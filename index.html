@@ -415,29 +415,6 @@
     flex: 0 0 auto;
   }
 
-  .subtask-bar.done .sub-check {
-    position: relative; z-index: 2;
-    width: 12px; height: 12px; border-radius: 50%;
-    background: #fff; color: var(--primary-strong);
-    display: inline-flex; align-items: center; justify-content: center;
-    flex-shrink: 0; margin-right: 4px;
-  }
-  .subtask-bar.done .sub-check svg { width: 8px; height: 8px; }
-
-  .task-check {
-    position: relative; z-index: 2;
-    width: 18px; height: 18px; border-radius: 50%; padding: 0;
-    border: 2px solid rgba(255,255,255,.95);
-    background: rgba(0,0,0,.15); color: #fff;
-    cursor: pointer; flex-shrink: 0;
-    display: inline-flex; align-items: center; justify-content: center;
-    transition: background .15s ease, transform .15s ease;
-  }
-  .task-check:hover { background: rgba(255,255,255,.3); transform: scale(1.1); }
-  .task-check.done { background: #fff; border-color: #fff; }
-  .task-check.done svg { color: var(--primary-strong); }
-  .task-check svg { width: 11px; height: 11px; }
-
   .subtask-bar {
     position: absolute;
     height: 18px;
@@ -497,11 +474,6 @@
     background: var(--panel-strong); border: 1px solid var(--border);
   }
   .tl-days.sm { font-size: 10px; padding: 1px 6px; }
-  .task-bar .pri {
-    position: relative; font-size: 10px; font-weight: 800; letter-spacing: .05em;
-    padding: 2px 6px; border-radius: 4px; background: var(--pri-bg);
-    color: rgba(255,255,255,.95);
-  }
   .task-bar .handle {
     position: absolute; top:0; bottom:0; width:6px;
     cursor: ew-resize; background: rgba(0,0,0,0);
@@ -577,77 +549,6 @@
     font-size: 10px; color: var(--muted); padding: 1px 6px; cursor: pointer;
   }
   .cal-more:hover { color: var(--primary); }
-
-  /* ============== KANBAN ============== */
-  .kanban {
-    display: none; padding: 20px; gap: 16px;
-    overflow-x: auto; overflow-y: hidden;
-    grid-template-columns: repeat(3, minmax(300px, 1fr));
-    grid-auto-flow: column;
-  }
-  .kanban.active { display: grid; }
-  .kcol {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 16px; display:flex; flex-direction:column; gap:12px;
-    overflow: hidden; min-height: 0;
-  }
-  .kcol-head {
-    display:flex; align-items:center; gap:10px; font-weight:700; font-size:14px;
-    padding: 0 4px;
-  }
-  .kcol-head .dot { width:10px; height:10px; border-radius:50%; box-shadow: 0 0 10px currentColor; }
-  .kcol-head .count {
-    margin-left:auto; font-size:11px; color: var(--muted);
-    background: var(--panel-strong); padding: 2px 8px; border-radius: 999px;
-  }
-  .kcol-body {
-    flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px;
-    padding: 2px;
-  }
-  .kcol-body::-webkit-scrollbar { width: 6px; }
-  .kcol-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; }
-
-  .kcard {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 12px; padding: 14px;
-    cursor: grab; transition: all .15s ease;
-    position: relative; overflow: hidden;
-  }
-  .kcard::before {
-    content:""; position:absolute; left:0; top:0; bottom:0; width:3px;
-    background: linear-gradient(180deg, var(--c1,#22d3ee), var(--c2,#a78bfa));
-  }
-  .kcard:hover { border-color: var(--border-strong); background: var(--panel-strong); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.18); }
-  .kcard.dragging { opacity:.4; }
-  .kcard .k-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .kcard .k-title { font-weight: 600; font-size: 14px; flex: 1; min-width: 0; }
-  .kcard.done .k-title { text-decoration: line-through; color: var(--muted); }
-  .kcard.done { opacity: .55; }
-  .k-check {
-    width: 18px; height: 18px; border-radius: 50%; padding: 0;
-    border: 2px solid var(--muted); background: transparent; color: #fff;
-    cursor: pointer; flex-shrink: 0;
-    display: inline-flex; align-items: center; justify-content: center;
-    transition: all .15s ease;
-  }
-  .k-check:hover { border-color: var(--primary); background: rgba(37,99,235,.08); }
-  .k-check.done { background: var(--primary); border-color: var(--primary); }
-  .k-check svg { width: 10px; height: 10px; }
-  .kcard .k-desc { color: var(--muted); font-size: 12px; line-height:1.5; margin-bottom: 10px; max-height: 60px; overflow:hidden; }
-  .kcard .k-meta { display:flex; align-items:center; gap:8px; font-size: 11px; color: var(--dim); }
-  .kcard .k-sub {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 4px;
-    background: var(--panel); color: var(--primary); font-weight: 600;
-  }
-  .kcard .k-pri { padding: 2px 8px; border-radius: 4px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; font-size:10px; }
-  .k-pri.low      { background: rgba(16,185,129,.15); color: var(--emerald); }
-  .k-pri.medium   { background: rgba(96,165,250,.18); color: #60a5fa; }
-  .k-pri.high     { background: rgba(245,158,11,.18); color: var(--amber); }
-  .k-pri.urgent   { background: rgba(239,68,68,.18); color: var(--rose); }
-  .k-dates { margin-left:auto; font-family: var(--mono); color: var(--muted); }
-
-  .kcol-drop { outline: 2px dashed rgba(167,139,250,.5); outline-offset: -4px; }
 
   /* ============== EMPTY / LOADER ============== */
   .empty, .loader {
@@ -849,15 +750,6 @@
   }
   .subtask-input:focus { border-color: var(--primary); background: var(--panel-strong); }
 
-  /* subtask indicator on task bar */
-  .task-bar .st-badge {
-    position: relative; font-size: 10px; font-weight: 700;
-    padding: 2px 6px; border-radius: 4px;
-    background: rgba(255,255,255,.2); color: var(--bar-text);
-    display: inline-flex; align-items: center; gap: 3px;
-    flex-shrink: 0;
-  }
-
   .color-picker { display:flex; gap:8px; flex-wrap:wrap; }
   .color-dot {
     width: 28px; height: 28px; border-radius: 8px; cursor:pointer;
@@ -866,30 +758,6 @@
   .color-dot.selected { border-color: var(--text); box-shadow: 0 0 0 2px rgba(255,255,255,.15); transform: scale(1.1); }
 
   .modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
-
-  /* ============== SETUP SCREEN ============== */
-  .setup {
-    position: fixed; inset:0; display:none; align-items:center; justify-content:center;
-    z-index: 100; padding: 20px;
-  }
-  .setup.active { display:flex; }
-  .setup-card {
-    width: min(560px, 100%);
-    background: var(--modal-bg);
-    border: 1px solid var(--border-strong);
-    border-radius: 20px; padding: 32px;
-    box-shadow: var(--shadow-glow);
-    position: relative; overflow: hidden;
-  }
-  .setup-card h2 { margin: 0 0 8px; font-size: 22px; }
-  .setup-card p { color: var(--muted); font-size: 14px; margin: 0 0 20px; line-height:1.6; }
-  .setup-card code {
-    font-family: var(--mono); font-size: 12px;
-    background: var(--panel); padding: 2px 6px; border-radius: 4px;
-    color: var(--primary);
-  }
-  .setup-steps { font-size:13px; color: var(--muted); margin-bottom:20px; padding-left:18px; }
-  .setup-steps li { margin-bottom:6px; }
 
   /* toast */
   .toast {
@@ -1011,8 +879,6 @@
         </div>
       </div>
 
-      <div class="kanban" id="kanbanView"></div>
-
       <div class="calendar" id="calendarView">
         <div class="cal-header">
           <button class="btn ghost icon" id="calPrev" title="เดือนก่อน">
@@ -1084,7 +950,7 @@
       </label>
     </div>
 
-    <div class="field" style="display:none;">
+    <div class="field">
       <label>งาน</label>
       <select id="fCategory"></select>
     </div>
@@ -1124,33 +990,6 @@
   </div>
 </div>
 
-<!-- ============== SETUP SCREEN ============== -->
-<div class="setup" id="setup">
-  <div class="setup-card">
-    <h2>เชื่อม Supabase</h2>
-    <p>ตั้งค่าครั้งเดียว แล้วใช้งานได้เลย ข้อมูลจะถูกเก็บในเบราว์เซอร์ (localStorage) ไม่ส่งออกที่ไหน</p>
-
-    <ol class="setup-steps">
-      <li>เข้า <code>supabase.com</code> → เลือก Project → <b>SQL Editor</b> → เปิด <code>schema.sql</code> ในโฟลเดอร์นี้แล้ววางรันครั้งเดียว</li>
-      <li>ที่ Supabase → <b>Project Settings</b> → <b>API</b> คัดลอก <code>URL</code> และ <code>anon public</code> key</li>
-      <li>วางลงช่องด้านล่าง → กด <b>บันทึก</b></li>
-    </ol>
-
-    <div class="field">
-      <label>Supabase URL</label>
-      <input type="text" id="sUrl" placeholder="https://xxxxx.supabase.co" />
-    </div>
-    <div class="field">
-      <label>Anon key</label>
-      <input type="text" id="sKey" placeholder="eyJhbGciOi..." />
-    </div>
-
-    <div class="modal-actions" style="border-top:0;">
-      <button class="btn primary" id="btnSaveConfig">บันทึกและเริ่มใช้งาน</button>
-    </div>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
 
 <script type="module">
@@ -1172,17 +1011,13 @@ function loadConfig() {
   } catch {}
   return DEFAULT_CONFIG;
 }
-function saveConfig(url, key) {
-  localStorage.setItem(CFG_KEY, JSON.stringify({ url, key }));
-}
-
 /* =========================================================
    STATE
    ========================================================= */
 const STATE = {
   tasks: [],
   categories: [],            // [{id, name, color, sort_order}]
-  view: 'timeline',          // timeline | calendar | kanban
+  view: 'timeline',          // timeline | calendar
   calMonth: new Date(),      // first day of currently-shown month
   zoom: 'week',              // day | week | month | year
   filter: { catId: 'all' },
@@ -1236,20 +1071,12 @@ function toast(msg, type='') {
    ========================================================= */
 async function initSupabase() {
   const cfg = loadConfig();
-  if (!cfg?.url || !cfg?.key) {
-    $('#setup').classList.add('active');
-    $('#loader').style.display = 'none';
-    return false;
-  }
   try {
     supabase = createClient(cfg.url, cfg.key, { realtime: { params: { eventsPerSecond: 10 } } });
     await loadAll();
     setupRealtime();
-    return true;
   } catch (e) {
     toast('เชื่อมต่อ Supabase ไม่สำเร็จ: ' + e.message, 'error');
-    $('#setup').classList.add('active');
-    return false;
   }
 }
 
@@ -1447,12 +1274,11 @@ function catOfTask(t) {
 function render() {
   renderSidebar();
   updateCounts();
-  if (STATE.view === 'timeline')      renderTimeline();
-  else if (STATE.view === 'calendar') renderCalendar();
-  else                                renderKanban();
+  if (STATE.view === 'calendar') renderCalendar();
+  else renderTimeline();
 
   const tasks = filteredTasks();
-  $('#empty').style.display = (tasks.length === 0 && STATE.view === 'timeline') ? 'flex' : 'none';
+  $('#empty').style.display = (tasks.length === 0) ? 'flex' : 'none';
 }
 
 function renderSidebar() {
@@ -1500,7 +1326,6 @@ function updateCounts() {
 
 function renderTimeline() {
   $('#timelineView').style.display = 'grid';
-  $('#kanbanView').classList.remove('active');
   $('#calendarView').classList.remove('active');
 
   const totalDays = diffDays(STATE.startDate, STATE.endDate);
@@ -1583,7 +1408,7 @@ function renderTimeline() {
       const spanDays = diffDays(toDate(minS), toDate(maxE)) + 1;
       summaryHTML = `
         <div class="lane-summary">
-          <div class="ls-label">รายการย่อย</div>
+          <div class="ls-label">ช่วงเวลารวม</div>
           <div class="ls-range">${fmtDateShort(minS)} - ${fmtDateShort(maxE)}</div>
           <div class="ls-days">(${spanDays} วัน)</div>
         </div>
@@ -1821,10 +1646,11 @@ function attachDragSub(bar, parent, sub) {
     bar.classList.remove('dragging');
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
-    if (days === 0 && wasMode === 'move') {
-      if (Math.abs(dx) < 3) openModal(parent);
+    if (wasMode === 'move' && Math.abs(dx) < 5) {
+      openModal(parent);
       return;
     }
+    if (days === 0) return;
     let newStart = origStart, newEnd = origEnd;
     if (wasMode === 'move') {
       newStart = addDays(origStart, days);
@@ -1921,11 +1747,12 @@ function attachDrag(bar, task) {
     bar.classList.remove('dragging');
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
-    if (days === 0 && (wasMode === 'move')) {
-      // click → open editor
-      if (Math.abs(dx) < 3) openModal(task);
+    // ใช้ pixel threshold เพื่อแยก click/drag (ป้องกัน misfire ในโหมดปีที่ dayWidth เล็ก)
+    if (wasMode === 'move' && Math.abs(dx) < 5) {
+      openModal(task);
       return;
     }
+    if (days === 0) return;
     let newStart = origStart, newEnd = origEnd;
     if (wasMode === 'move') {
       newStart = addDays(origStart, days);
@@ -1959,7 +1786,6 @@ function attachDrag(bar, task) {
    ========================================================= */
 function renderCalendar() {
   $('#timelineView').style.display = 'none';
-  $('#kanbanView').classList.remove('active');
   $('#calendarView').classList.add('active');
 
   const base = STATE.calMonth;
@@ -2043,93 +1869,6 @@ function renderCalendar() {
   }
 }
 
-function renderKanban() {
-  $('#timelineView').style.display = 'none';
-  $('#calendarView').classList.remove('active');
-  $('#kanbanView').classList.add('active');
-
-  const tasks = filteredTasks();
-  const lanes = lanesForRender();
-  const kanban = $('#kanbanView');
-  kanban.innerHTML = '';
-  kanban.style.gridTemplateColumns = `repeat(${Math.max(1, lanes.length)}, minmax(280px, 1fr))`;
-
-  lanes.forEach(cat => {
-    const col = document.createElement('div');
-    col.className = 'kcol';
-    col.dataset.catId = cat.id;
-    const colTasks = tasks.filter(t => cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id);
-    col.innerHTML = `
-      <div class="kcol-head">
-        <span class="dot" style="color:${cat.color}"></span>
-        ${escapeHTML(cat.name)}
-        <span class="count">${colTasks.length}</span>
-      </div>
-      <div class="kcol-body" data-drop="${cat.id}"></div>
-    `;
-    const body = col.querySelector('.kcol-body');
-    colTasks
-      .sort((a,b) => a.start_date.localeCompare(b.start_date))
-      .forEach(t => body.appendChild(makeKCard(t)));
-
-    body.ondragover = e => { e.preventDefault(); body.classList.add('kcol-drop'); };
-    body.ondragleave = () => body.classList.remove('kcol-drop');
-    body.ondrop = async e => {
-      e.preventDefault();
-      body.classList.remove('kcol-drop');
-      const id = e.dataTransfer.getData('text/plain');
-      const newCatId = body.dataset.drop === UNCATEGORIZED.id ? null : body.dataset.drop;
-      const t = STATE.tasks.find(x => x.id === id);
-      if (!t || t.category_id === newCatId) return;
-      t.category_id = newCatId;
-      const saved = await saveTask({ id: t.id, category_id: newCatId }, false);
-      if (saved) {
-        const i = STATE.tasks.findIndex(x => x.id === id);
-        if (i >= 0) STATE.tasks[i] = saved;
-      }
-      render();
-    };
-
-    kanban.appendChild(col);
-  });
-}
-
-function makeKCard(t) {
-  const card = document.createElement('div');
-  card.className = 'kcard';
-  card.draggable = true;
-  card.dataset.id = t.id;
-  card.style.setProperty('--c1', shade(t.color, 0));
-  card.style.setProperty('--c2', shade(t.color, -30));
-  const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
-  const subHTML = subs.length > 0
-    ? `<span class="k-sub"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> ${subs.filter(s=>s.done).length}/${subs.length}</span>`
-    : '';
-  const isDone = t.status === 'done';
-  if (isDone) card.classList.add('done');
-  card.innerHTML = `
-    <div class="k-title">${escapeHTML(t.title)}</div>
-    ${t.description ? `<div class="k-desc">${escapeHTML(t.description)}</div>` : ''}
-    <div class="k-meta">
-      ${subHTML}
-      <span class="k-dates">${fmtShort(t.start_date)} → ${fmtShort(t.end_date)}</span>
-    </div>
-  `;
-  card.ondragstart = e => {
-    card.classList.add('dragging');
-    e.dataTransfer.setData('text/plain', t.id);
-    e.dataTransfer.effectAllowed = 'move';
-  };
-  card.ondragend = () => card.classList.remove('dragging');
-  card.onclick = () => openModal(t);
-  return card;
-}
-
-function fmtShort(iso) {
-  const d = toDate(iso);
-  return `${d.getDate()}/${d.getMonth()+1}`;
-}
-
 function fmtDatePill(iso) {
   if (!iso) return '<span style="color:var(--dim);">เลือกวัน</span>';
   const d = toDate(iso);
@@ -2182,16 +1921,19 @@ function normalizeSubtask(s, parentStart, parentEnd) {
   return { id: s.id, title: s.title, done: !!s.done, start_date: start, end_date: end };
 }
 
-/* คำนวณช่วงเวลาของงานหลักให้ครอบคลุมทุกงานย่อย */
-function subRange(subs, fallbackStart, fallbackEnd) {
-  const norm = (subs || []).map(s => normalizeSubtask(s, fallbackStart, fallbackEnd))
+/* ขยายช่วงงานหลักให้ครอบคลุมงานย่อย (expand-only — ไม่หด) */
+function subRange(subs, parentStart, parentEnd) {
+  const norm = (subs || []).map(s => normalizeSubtask(s, parentStart, parentEnd))
     .filter(s => s.start_date && s.end_date);
   if (norm.length === 0) return null;
-  let minS = norm[0].start_date, maxE = norm[0].end_date;
+  let minS = parentStart || norm[0].start_date;
+  let maxE = parentEnd   || norm[0].end_date;
   norm.forEach(s => {
     if (s.start_date < minS) minS = s.start_date;
     if (s.end_date > maxE) maxE = s.end_date;
   });
+  // ส่งคืน null ถ้าไม่มีการขยายจริง (ลดการ update ที่ไม่จำเป็น)
+  if (minS === parentStart && maxE === parentEnd) return null;
   return { start_date: minS, end_date: maxE };
 }
 
@@ -2538,16 +2280,6 @@ $('#sidebarResize').addEventListener('pointerdown', e => {
   window.addEventListener('pointerup', up);
 });
 
-
-$('#btnSaveConfig').onclick = async () => {
-  const url = $('#sUrl').value.trim();
-  const key = $('#sKey').value.trim();
-  if (!url || !key) { toast('ใส่ URL และ anon key ให้ครบ', 'error'); return; }
-  saveConfig(url, key);
-  $('#setup').classList.remove('active');
-  if (STATE.rtChannel) { STATE.rtChannel.unsubscribe(); STATE.rtChannel = null; }
-  await initSupabase();
-};
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); }
