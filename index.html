@@ -342,6 +342,28 @@
     width: 8px; height: 8px; border-radius: 50%;
     box-shadow: 0 0 10px currentColor;
   }
+  .lane-summary {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+    padding: 6px 10px;
+    background: var(--panel-strong);
+    border-radius: 6px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .lane-summary .ls-label {
+    font-size: 10px; font-weight: 700;
+    color: var(--muted); letter-spacing: .02em;
+    margin-bottom: 2px;
+  }
+  .lane-summary .ls-range {
+    font-size: 11px; color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .lane-summary .ls-days {
+    font-size: 11px; font-weight: 700;
+    color: var(--primary); margin-top: 1px;
+  }
   .lane-track {
     position: relative; flex: 1; min-height: 80px;
   }
@@ -1550,12 +1572,30 @@ function renderTimeline() {
     const label = document.createElement('div');
     label.className = 'lane-label';
     const canAdd = cat.id !== UNCATEGORIZED.id;
+    const laneTasksAll = tasks.filter(t =>
+      cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id
+    );
+    let summaryHTML = '';
+    if (laneTasksAll.length > 0) {
+      const starts = laneTasksAll.map(t => t.start_date).sort();
+      const ends = laneTasksAll.map(t => t.end_date).sort();
+      const minS = starts[0], maxE = ends[ends.length - 1];
+      const spanDays = diffDays(toDate(minS), toDate(maxE)) + 1;
+      summaryHTML = `
+        <div class="lane-summary">
+          <div class="ls-label">รายการย่อย</div>
+          <div class="ls-range">${fmtDateShort(minS)} - ${fmtDateShort(maxE)}</div>
+          <div class="ls-days">(${spanDays} วัน)</div>
+        </div>
+      `;
+    }
     label.innerHTML = `
       <span class="lane-icon" style="background:${cat.color}; color:${cat.color};"></span>
       <span class="lane-name">${escapeHTML(cat.name)}</span>
       ${canAdd ? `<button class="lane-add" title="เพิ่มงานในหมวดนี้">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>` : ''}
+      ${summaryHTML}
     `;
     if (canAdd) {
       label.querySelector('.lane-add').onclick = e => {
