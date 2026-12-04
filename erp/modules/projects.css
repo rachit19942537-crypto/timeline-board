@@ -27,6 +27,8 @@
   cursor: pointer;
 }
 
+.pj-list-code { display: inline-block; min-width: 9em; max-width: 100%; overflow-wrap: anywhere; }
+
 .pj-stats {
   display: grid;
   gap: 12px;

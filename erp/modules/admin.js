@@ -51,7 +51,7 @@ async function mountUsers(el) {
       format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length ? groups.length + ' เมนู' : 'เฉพาะภาพรวมและคู่มือ',
     });
     columns.push({
-      label: '', align: 'right', sortable: false,
+      label: 'จัดการ', align: 'right', sortable: false,
       format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end' },
         h('button', { class: 'btn small', type: 'button', onclick: () => editUser(r) }, 'แก้ไข'),
         r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r) }, 'เมนูที่เห็นได้') : null,
