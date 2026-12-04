@@ -372,8 +372,11 @@ async function enterShell() {
 }
 
 async function logout() {
+  const guard = leaveGuard();   // unsaved input on the page: ask about it first
+  if (guard && !(await guard())) return;
   if (!(await confirmBox('ออกจากระบบตอนนี้?', { okText: 'ออกจากระบบ' }))) return;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
+  setLeaveGuard(null);   // the user chose to sign out: no question about the form left behind after the next sign-in
   navToken++;
   await session.signOut();
   history.replaceState(null, '', location.pathname + location.search);
