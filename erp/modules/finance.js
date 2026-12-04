@@ -10,7 +10,7 @@ import {
 
 /* ============================================================ constants */
 const INV_STATUS = {
-  draft: ['ร่าง', 'gray'], issued: ['ออกแล้ว', 'blue'], partial: ['ชำระบางส่วน', 'amber'],
+  draft: ['ฉบับร่าง', 'gray'], issued: ['ออกแล้ว', 'blue'], partial: ['ชำระบางส่วน', 'amber'],
   paid: ['ชำระครบ', 'green'], void: ['ยกเลิก', 'red'],
 };
 const MS_STATUS = {
@@ -654,7 +654,7 @@ async function invoiceList(el, ctx, scope) {
   let filter = 'all', companyFilter = '';
 
   const FILTERS = [
-    ['all', 'ทุกสถานะ'], ['open', 'ค้างชำระ (ออกแล้ว + ชำระบางส่วน)'], ['overdue', 'เกินกำหนดชำระ'], ['draft', 'ร่าง'],
+    ['all', 'ทุกสถานะ'], ['open', 'ค้างชำระ (ออกแล้ว + ชำระบางส่วน)'], ['overdue', 'เกินกำหนดชำระ'], ['draft', 'ฉบับร่าง'],
     ['issued', 'ออกแล้ว'], ['partial', 'ชำระบางส่วน'], ['paid', 'ชำระครบ'], ['void', 'ยกเลิก'],
   ];
   const pick = (r) => (companyFilter === '' || String(r.company_id) === companyFilter)
@@ -673,7 +673,7 @@ async function invoiceList(el, ctx, scope) {
     statsEl.replaceChildren(
       statCard({ label: 'ค้างรับทั้งหมด', value: fmt.money(sumBy(open, (r) => r.outstanding)), detail: `${open.length} ใบ`, onClick: () => setFilter('open'), active: filter === 'open' }),
       statCard({ label: 'เกินกำหนดชำระ', value: fmt.money(sumBy(overdue, (r) => r.outstanding)), detail: `${overdue.length} ใบ`, tone: overdue.length ? 'neg' : '', onClick: () => setFilter('overdue'), active: filter === 'overdue' }),
-      statCard({ label: 'ร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
+      statCard({ label: 'ฉบับร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
       statCard({ label: `ออกใบแจ้งหนี้ ${monthLabel(month)}`, value: fmt.money(sumBy(thisMonth, (r) => r.total)), detail: `${thisMonth.length} ใบ (รวม VAT)` }));
   }
   filterSel.addEventListener('change', () => { filter = filterSel.value; drawStats(); table.update(rows.filter(pick)); });

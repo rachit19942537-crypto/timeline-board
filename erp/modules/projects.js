@@ -35,7 +35,7 @@ const MILESTONE_STATUS = {
 };
 
 const QUOTATION_STATUS = {
-  draft: ['ร่าง', 'gray'],
+  draft: ['ฉบับร่าง', 'gray'],
   ready: ['พร้อมส่ง', 'blue'],
   sent: ['ส่งแล้ว', 'blue'],
   sent_line: ['ส่งลูกค้าแล้ว', 'green'],
@@ -45,12 +45,12 @@ const QUOTATION_STATUS = {
 };
 
 const PO_STATUS = {
-  draft: ['ร่าง', 'gray'],
+  draft: ['ฉบับร่าง', 'gray'],
   issued: ['ออกแล้ว · รอส่งผู้ขาย', 'blue'],
   sent: ['ส่งผู้ขายแล้ว · รอของ', 'blue'],
-  ordered: ['สั่งซื้อแล้ว', 'blue'],
-  partial: ['รับบางส่วน', 'amber'],
-  received: ['รับครบแล้ว', 'green'],
+  ordered: ['สั่งซื้อแล้ว · รอของ', 'blue'],
+  partial: ['รับของบางส่วน', 'amber'],
+  received: ['รับของครบแล้ว', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
 
@@ -65,7 +65,7 @@ function moneyOrDash(value) {
 }
 
 const INVOICE_STATUS = {
-  draft: ['ร่าง', 'gray'],
+  draft: ['ฉบับร่าง', 'gray'],
   issued: ['ออกใบแจ้งหนี้', 'blue'],
   partial: ['ชำระบางส่วน', 'amber'],
   paid: ['ชำระแล้ว', 'green'],

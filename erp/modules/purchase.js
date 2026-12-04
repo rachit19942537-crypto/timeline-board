@@ -15,12 +15,12 @@ const ORDER_SELECT = '*, issuer:erp_company(code), supplier:erp_suppliers(*), pr
 const ORDER_LIST_SELECT = ORDER_IDENTITY + ',doc_date,status,currency,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
 const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders(' + ORDER_IDENTITY + ',deleted_at,status)';
 const ORDER_STATUS = {
-  draft: ['ร่าง', 'gray'],
+  draft: ['ฉบับร่าง', 'gray'],
   issued: ['ออกแล้ว · รอส่งผู้ขาย', 'blue'],
   sent: ['ส่งผู้ขายแล้ว · รอของ', 'blue'],
-  ordered: ['สั่งซื้อแล้ว', 'blue'],
-  partial: ['รับบางส่วน', 'amber'],
-  received: ['รับครบแล้ว', 'green'],
+  ordered: ['สั่งซื้อแล้ว · รอของ', 'blue'],
+  partial: ['รับของบางส่วน', 'amber'],
+  received: ['รับของครบแล้ว', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
 const SHIPMENT_STATUS = {
@@ -430,7 +430,7 @@ function landedCost(row, shipments) {
     ['ยอดสินค้าก่อนภาษี (บาท)', money(converted([row.subtotal], row.exchange_rate))],
     ['ค่าจัดส่งในใบสั่งซื้อ (บาท)', money(converted([row.shipping], row.exchange_rate))],
     ['ต้นทุนตามใบสั่งซื้อ (บาท)', money(base)],
-    ['ค่าขนส่งจาก Shipment (บาท)', money(charges[0])],
+    ['ค่าขนส่งจากรายการขนส่งนำเข้า (บาท)', money(charges[0])],
     ['อากรนำเข้า (บาท)', money(charges[1])],
     ['ค่าใช้จ่ายอื่น (บาท)', money(charges[2])],
     ['ต้นทุนนำเข้ารวม', h('strong', {}, money(sumKnown([base, ...charges])))],
