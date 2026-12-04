@@ -52,14 +52,14 @@ const vendorLabels = {
   phone: 'โทรศัพท์',
   email: 'อีเมล',
 };
-const group = (...kids) => h('div', { class: 'qp-group' }, ...kids);
-const col = (...kids) => h('div', { class: 'qp-stack' }, ...kids);
+const group = (...kids) => h('div', { class: 'qpo-group' }, ...kids);
+const col = (...kids) => h('div', { class: 'qpo-stack' }, ...kids);
 const field = (label, control, wide = false) =>
-  h('label', { class: 'qp-field' + (wide ? ' wide' : '') }, h('span', null, label), control);
-const hint = (s) => h('small', { class: 'qp-hint' }, s);
+  h('label', { class: 'qpo-field' + (wide ? ' wide' : '') }, h('span', null, label), control);
+const hint = (s) => h('small', { class: 'qpo-hint' }, s);
 const route = (page, id) => BASE + '/' + page + (id ? '/' + encodeURIComponent(id) : '');
 const go = (page, label, id, primary = false) =>
-  h('a', { class: 'qp-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
+  h('a', { class: 'qpo-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
 const input = (name, type = 'text', value = '', props = {}) =>
   h('input', { name, type, value: value ?? '', ...props });
 function select(name, options, value = '') {
@@ -74,12 +74,12 @@ function select(name, options, value = '') {
 function panel(title, tools, ...body) {
   return h(
     'section',
-    { class: 'qp-panel' },
-    h('header', { class: 'qp-head' }, h('h2', null, title), tools),
+    { class: 'qpo-panel' },
+    h('header', { class: 'qpo-head' }, h('h2', null, title), tools),
     ...body,
   );
 }
-const pad = (...kids) => h('div', { class: 'qp-pad' }, ...kids);
+const pad = (...kids) => h('div', { class: 'qpo-pad' }, ...kids);
 const message = (e) =>
   e?.code === '23505'
     ? 'เลขที่หรือรหัสนี้ถูกใช้แล้ว กรุณาตรวจบริษัทและถังขยะ'
@@ -104,7 +104,7 @@ async function all(make) {
   }
 }
 function button(label, action, style = '') {
-  const el = h('button', { type: 'button', class: 'qp-btn ' + style }, label);
+  const el = h('button', { type: 'button', class: 'qpo-btn ' + style }, label);
   el.addEventListener('click', async (e) => {
     if (el.disabled) return;
     el.disabled = true;
@@ -121,7 +121,7 @@ function button(label, action, style = '') {
 const money = (v, c = 'THB') => (v == null ? '—' : fmt.money(v) + (c === 'THB' ? '' : ' ' + c));
 const date = (v) => (v ? fmt.date(v) : '—');
 const status = (o) =>
-  h('span', { class: 'qp-badge', dataset: { status: o.status } }, statusText[o.status] || o.status);
+  h('span', { class: 'qpo-badge', dataset: { status: o.status } }, statusText[o.status] || o.status);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
 const vendorName = (o) => o.form_data?.vendorName || o.supplier?.name || '—';
 const job = (o) => (o.items || []).find((i) => i.description?.trim())?.description.split(/\r?\n/)[0] || '';
@@ -174,7 +174,7 @@ function formInfo(o) {
   return { ...info, ...o.form_data };
 }
 function table(headers, rows, render, empty) {
-  const host = h('div', { class: 'qp-tablewrap' });
+  const host = h('div', { class: 'qpo-tablewrap' });
   let page = 0;
   function draw() {
     const start = page * 40;
@@ -182,7 +182,7 @@ function table(headers, rows, render, empty) {
       rows.length
         ? h(
             'table',
-            { class: 'qp-table' },
+            { class: 'qpo-table' },
             h(
               'thead',
               null,
@@ -229,9 +229,9 @@ function table(headers, rows, render, empty) {
   return host;
 }
 async function preview(ctx, company, document, items, provisional, onIssue) {
-  const dialog = h('dialog', { class: 'qp-dialog', 'aria-label': 'ตัวอย่างใบสั่งซื้อ' }),
+  const dialog = h('dialog', { class: 'qpo-dialog', 'aria-label': 'ตัวอย่างใบสั่งซื้อ' }),
     body = pad(),
-    err = h('p', { class: 'qp-error', role: 'alert' }),
+    err = h('p', { class: 'qpo-error', role: 'alert' }),
     close = () => dialog.close();
   const confirm = onIssue
     ? button(
@@ -248,16 +248,18 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
       )
     : null;
   dialog.append(
-    h('header', { class: 'qp-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
+    h('header', { class: 'qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
     body,
     err,
     pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดหน้าพรีวิว', close), confirm)),
   );
+  if (confirm) confirm.disabled = true;
   ctx.root.append(dialog);
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();
   try {
     await renderPurchaseOrderPreview(body, { company, document, items, provisional });
+    if (confirm) confirm.disabled = false;
   } catch (e) {
     if (confirm) confirm.disabled = true;
     err.textContent = message(e);
@@ -321,7 +323,7 @@ function actions(ctx, o) {
       ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
       : null,
     can('delete') ? button('ลบ', () => trash(ctx, o, true), 'danger') : null,
-    h('a', { class: 'qp-inline', href: '#/purchase/orders/' + o.id }, 'ขนส่ง / ต้นทุน'),
+    h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, 'ขนส่ง / ต้นทุน'),
   );
 }
 function listPage(ctx, rows, receive) {
@@ -420,7 +422,7 @@ function dashboard(ctx, rows) {
       ),
       h(
         'div',
-        { class: 'qp-metrics' },
+        { class: 'qpo-metrics' },
         metrics.map(([l, v, p]) => h('a', { href: '#/' + route(p) }, hint(l), h('strong', null, v))),
       ),
     ),
@@ -479,10 +481,10 @@ async function insertVendor(id, data) {
 }
 function vendorPage(ctx, vendors, docs) {
   const write = can('write'),
-    form = h('form', { class: 'qp-form' }),
+    form = h('form', { class: 'qpo-form' }),
     fields = {},
     heading = h('h2', null, 'เพิ่มผู้ขายใหม่'),
-    feedback = h('p', { class: 'qp-error', role: 'alert' });
+    feedback = h('p', { class: 'qpo-error', role: 'alert' });
   let edit = null,
     id = crypto.randomUUID();
   function populate(v) {
@@ -504,11 +506,11 @@ function vendorPage(ctx, vendors, docs) {
   form.append(
     h(
       'div',
-      { class: 'qp-grid' },
+      { class: 'qpo-grid' },
       Object.entries(vendorLabels).map(([k, l]) => field(l, fields[k], ['name', 'address'].includes(k))),
     ),
     group(
-      h('button', { type: 'submit', class: 'qp-btn primary' }, 'บันทึกผู้ขาย'),
+      h('button', { type: 'submit', class: 'qpo-btn primary' }, 'บันทึกผู้ขาย'),
       button('ล้างฟอร์ม', () => populate(null)),
     ),
     feedback,
@@ -576,7 +578,7 @@ function vendorPage(ctx, vendors, docs) {
   search.oninput = draw;
   draw();
   return col(
-    write ? h('section', { class: 'qp-panel' }, h('header', { class: 'qp-head' }, heading), pad(form)) : null,
+    write ? h('section', { class: 'qpo-panel' }, h('header', { class: 'qpo-head' }, heading), pad(form)) : null,
     panel('รายชื่อผู้ขาย', search, list),
   );
 }
@@ -650,20 +652,20 @@ function settingsPage(ctx) {
         place: 'สถานที่ส่งของเริ่มต้น',
         terms: 'หมายเหตุท้ายเอกสารเริ่มต้น',
       };
-      const error = h('p', { role: 'status', class: 'qp-error' }),
+      const error = h('p', { role: 'status', class: 'qpo-error' }),
         number = hint('เลขถัดไป ' + forecast(ctx, c)),
         form = h(
           'form',
-          { class: 'qp-form' },
+          { class: 'qpo-form' },
           h(
             'div',
-            { class: 'qp-grid' },
+            { class: 'qpo-grid' },
             Object.entries(fields).map(([k, f]) => {
               f.disabled = !editable;
               return field(labels[k], f, ['payment', 'place', 'terms'].includes(k));
             }),
           ),
-          editable ? h('button', { type: 'submit', class: 'qp-btn primary' }, 'บันทึกการตั้งค่า ' + c.code) : null,
+          editable ? h('button', { type: 'submit', class: 'qpo-btn primary' }, 'บันทึกการตั้งค่า ' + c.code) : null,
           error,
         );
       form.onsubmit = async (e) => {
@@ -775,8 +777,8 @@ function decimal(v, label, limit, allowNegative = false) {
 }
 function editor(ctx, original, vendors, projects) {
   const id = original?.id || crypto.randomUUID(),
-    form = h('form', { class: 'qp-form qp-editor' }),
-    error = h('p', { class: 'qp-error', role: 'alert' });
+    form = h('form', { class: 'qpo-form qpo-editor' }),
+    error = h('p', { class: 'qpo-error', role: 'alert' });
   let dirty = false,
     saving = false;
   let c = issuer(ctx, original?.company_id || 1),
@@ -849,10 +851,10 @@ function editor(ctx, original, vendors, projects) {
       required: true,
     });
   const projectSelect = select('project_id', []),
-    numberLabel = field('เลขที่', number),
+    numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
     vatBox = group(),
-    summary = h('dl', { class: 'qp-totals' }),
-    itemBox = h('div', { class: 'qp-lines' });
+    summary = h('dl', { class: 'qpo-totals' }),
+    itemBox = h('div', { class: 'qpo-lines' });
   const rows = (original?.items || []).map((i) => ({ ...i }));
   if (!rows.length) rows.push(blank());
   function blank() {
@@ -891,7 +893,7 @@ function editor(ctx, original, vendors, projects) {
   if (original?.project_id && !projectSelect.value) throw Error('ไม่พบโครงการที่อ้างอิง กรุณาเปิดข้อมูลอีกครั้ง');
   const coPick = h(
     'div',
-    { class: 'qp-issuers' },
+    { class: 'qpo-issuers' },
     ctx.companies.map((co) =>
       h(
         'label',
@@ -959,7 +961,7 @@ function editor(ctx, original, vendors, projects) {
       ].map(([v, l]) =>
         h(
           'label',
-          { class: 'qp-radio' },
+          { class: 'qpo-radio' },
           h('input', {
             type: 'radio',
             name: 'po-vat',
@@ -1018,7 +1020,7 @@ function editor(ctx, original, vendors, projects) {
   function drawItems() {
     itemBox.replaceChildren(
       ...rows.map((row, i) => {
-        const amount = h('strong', { class: 'qp-line-total' });
+        const amount = h('strong', { class: 'qpo-line-total' });
         const name = h('textarea', {
             name: 'description',
             rows: 2,
@@ -1051,7 +1053,7 @@ function editor(ctx, original, vendors, projects) {
         sync();
         return h(
           'div',
-          { class: 'qp-line' },
+          { class: 'qpo-line' },
           field('รายการ ' + (i + 1), name),
           field('จำนวน', qty),
           field('หน่วย', unit),
@@ -1183,7 +1185,7 @@ function editor(ctx, original, vendors, projects) {
   const fieldSet = (keys) =>
     h(
       'div',
-      { class: 'qp-grid' },
+      { class: 'qpo-grid' },
       keys.map((k) =>
         field(textFields[k], fields[k], ['vendorName', 'vendorAddress', 'place', 'note'].includes(k)),
       ),
@@ -1224,7 +1226,7 @@ function editor(ctx, original, vendors, projects) {
       pad(
         itemBox,
         vatBox,
-        h('div', { class: 'qp-grid' }, field('ส่วนลด', discount), field('ค่าจัดส่ง', shipping)),
+        h('div', { class: 'qpo-grid' }, field('ส่วนลด', discount), field('ค่าจัดส่ง', shipping)),
         summary,
       ),
     ),
@@ -1236,13 +1238,13 @@ function editor(ctx, original, vendors, projects) {
         h(
           'details',
           {
-            class: 'qp-extra',
+            class: 'qpo-extra',
             open: !!original?.project_id || (original?.currency && original.currency !== 'THB'),
           },
           h('summary', null, 'โครงการและสกุลเงินใน ERP'),
           h(
             'div',
-            { class: 'qp-grid' },
+            { class: 'qpo-grid' },
             field('โครงการ', projectSelect),
             field('สกุลเงิน', currency),
             field('อัตราแลกเปลี่ยนเป็นบาท', fx),
@@ -1254,10 +1256,10 @@ function editor(ctx, original, vendors, projects) {
     error,
     h(
       'div',
-      { class: 'qp-savebar' },
+      { class: 'qpo-savebar' },
       h(
         'button',
-        { type: 'submit', class: 'qp-btn primary' },
+        { type: 'submit', class: 'qpo-btn primary' },
         original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
       ),
       original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
@@ -1270,14 +1272,14 @@ function editor(ctx, original, vendors, projects) {
 }
 
 async function mount(root, routeCtx, page) {
-  root.classList.add('qp');
+  root.classList.add('qpo');
   let revision = 0;
   const ctx = { ...routeCtx, root, page, refresh: load, cleanup: null };
   async function load() {
     ctx.cleanup?.();
     ctx.cleanup = null;
     const rev = ++revision;
-    root.replaceChildren(h('p', { class: 'qp-hint' }, 'กำลังโหลด…'));
+    root.replaceChildren(h('p', { class: 'qpo-hint' }, 'กำลังโหลด…'));
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       let result;
@@ -1323,7 +1325,7 @@ async function mount(root, routeCtx, page) {
     } catch (e) {
       if (rev === revision)
         root.replaceChildren(
-          pad(h('p', { class: 'qp-error', role: 'alert' }, message(e)), button('ลองใหม่', load)),
+          pad(h('p', { class: 'qpo-error', role: 'alert' }, message(e)), button('ลองใหม่', load)),
         );
     }
   }
