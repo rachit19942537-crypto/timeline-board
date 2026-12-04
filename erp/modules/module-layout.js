@@ -1,15 +1,16 @@
-import { h } from '../core.js';
+import { h, icon, pageHeader } from '../core.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: new URL('./module-layout.css', import.meta.url).href }));
 
 export function heading(title, purpose, ...actions) {
-  return h('header', { class: 'page-head' },
-    h('div', { class: 'titles' }, h('h2', null, title), h('p', { class: 'subtitle' }, purpose)),
-    actions.some(Boolean) ? h('div', { class: 'actions' }, ...actions) : null);
+  // Document workspaces also use links and form controls in the header.
+  const head = pageHeader(document.createDocumentFragment(), { title, subtitle: purpose });
+  if (actions.some(Boolean)) head.append(h('div', { class: 'actions' }, ...actions));
+  return head;
 }
 
 export function manageLink(route, label) {
-  return h('a', { class: 'module-manage', href: '#/' + route }, label, h('span', { 'aria-hidden': 'true' }, ' →'));
+  return h('a', { class: 'btn subtle small', href: '#/' + route }, label, icon('arrow', 'sm'));
 }
 
 // Chart blocks are independently released. Document lists remain usable when a

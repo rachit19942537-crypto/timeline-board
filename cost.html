@@ -444,7 +444,19 @@
     [data-erp-theme] body, [data-erp-theme] :is(h1,h2,h3,input,button,select,textarea) { font-family:var(--erp-font); }
     [data-erp-theme] .wrap { padding:clamp(.75rem,2vw,1.75rem); }
     [data-erp-theme] .card { box-shadow:none; }
-    [data-erp-theme] header.top { border-radius:var(--r); }
+    [data-erp-theme] body:not(.exporting) header.top {
+      background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); box-shadow:none;
+    }
+    [data-erp-theme] body:not(.exporting) header.top::before,
+    [data-erp-theme] body:not(.exporting) header.top::after { display:none; }
+    [data-erp-theme] body:not(.exporting) header.top :is(.sub,.cap) { color:var(--erp-muted); opacity:1; }
+    [data-erp-theme] body:not(.exporting) header.top :is(input,select,.backhub,.logo) {
+      color:var(--ink); background:var(--erp-bg-2); border-color:var(--line); box-shadow:none;
+    }
+    [data-erp-theme] body:not(.exporting) header.top :is(input,select) { font-size:var(--erp-fs-base); }
+    [data-erp-theme] body:not(.exporting) header.top input::placeholder { color:var(--erp-muted); font:inherit; }
+    [data-erp-theme] body:not(.exporting) header.top .backhub:hover { background:var(--erp-row-hover); }
+    [data-erp-theme] body:not(.exporting) header.top option { background:var(--card); color:var(--ink); }
     [data-erp-theme] :is(input,button,select,textarea,a):focus-visible { outline:2px solid var(--erp-primary); outline-offset:2px; }
     [data-erp-theme="dark"] :is(.nav,.f input,.f select,.histbar input,.modal-box) { background:var(--card); color:var(--ink); }
     [data-erp-theme="dark"] :is(th,fieldset legend) { background:var(--line2); color:var(--ink); }

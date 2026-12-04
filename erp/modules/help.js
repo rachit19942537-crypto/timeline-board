@@ -122,8 +122,8 @@ function mount(el) {
   el.classList.add('module-guide');
   pageHeader(el, { title: 'คู่มือ', subtitle: 'เลือกหัวข้อเพื่ออ่านขั้นตอน หรือค้นหาจากชื่อเมนูและสิ่งที่ต้องการทำ' });
   const search = h('input', { type: 'search', id: 'help-search', placeholder: 'เช่น ส่งมอบ หรือ ลืม PIN', class: 'input' });
-  const status = h('p', { class: 'muted', role: 'status' });
-  el.append(h('div', { class: 'module-filter' }, h('label', { for: 'help-search' }, 'ค้นหาหัวข้อ'), search, status));
+  const status = h('p', { class: 'count', role: 'status' });
+  el.append(h('div', { class: 'filter-bar' }, h('label', { for: 'help-search' }, 'ค้นหาหัวข้อ'), search, status));
   const sections = new Map();
   const cards = topics.map(topic => {
     if (!sections.has(topic.group)) {

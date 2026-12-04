@@ -91,18 +91,8 @@
 }
 
 
-.pj-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
+.pj-section-head { justify-content: space-between; }
 
-.pj-section-head h3 {
-  margin: 0;
-}
 
 .pj-row-actions {
   display: inline-flex;
@@ -127,7 +117,7 @@
 /* long names wrap inside their cell instead of widening the table */
 .pj-long {
   display: block;
-  min-width: 10em;
+  min-width: 8em;
   max-width: 40em;
   overflow-wrap: anywhere;
 }

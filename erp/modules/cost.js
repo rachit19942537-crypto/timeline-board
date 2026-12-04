@@ -18,7 +18,7 @@ function mountCost(view) {
       if (!root) return;
       root.dataset.erpTheme = document.documentElement.dataset.theme;
       const colors = getComputedStyle(document.documentElement);
-      for (const token of ['bg-0','bg-1','bg-2','text','muted','border','primary','row-hover','radius','font']) {
+      for (const token of ['bg-0','bg-1','bg-2','text','muted','border','primary','row-hover','radius','font','fs-base']) {
         root.style.setProperty('--erp-' + token, colors.getPropertyValue('--' + token));
       }
     };

@@ -980,8 +980,8 @@ function mountProjectDetail(el, ctx, projectId) {
   const msSection = h('div', { class: 'card stack' });
   const msHead = h(
     'div',
-    { class: 'pj-section-head' },
-    h('h3', null, `งวดงาน / การส่งมอบ (${milestones.length} งวด)`),
+    { class: 'section-head pj-section-head' },
+    h('h3', null, `งวดงานและส่งมอบ (${milestones.length} งวด)`),
     can('write')
       ? h(
           'button',
@@ -1156,7 +1156,7 @@ function mountProjectDetail(el, ctx, projectId) {
     const qtCard = h(
       'div',
       { class: 'card' },
-      h('div', { class: 'pj-section-head' },
+      h('div', { class: 'section-head pj-section-head' },
         h('h3', null, 'ใบเสนอราคาที่เชื่อมโยง (อ่านอย่างเดียว)'),
         h('button', { class: 'btn small', onclick: () => ctx.navigate(`sales/quotations/${quotation.id}`) }, 'เปิดใบเสนอราคา'),
       ),
@@ -1307,7 +1307,7 @@ function mountMilestones(el, ctx) {
   const tableHost = h('div');
 
   pageHeader(headHost, {
-    title: 'งวดงาน / ส่งมอบ',
+    title: 'งวดงานและส่งมอบ',
     subtitle: 'ติดตามกำหนดส่งมอบทุกโครงการ เรียงตามกำหนดส่ง',
   });
 

@@ -1552,7 +1552,7 @@ async function expensesPage(el, ctx, scope) {
   companySel.addEventListener('change', () => { companyFilter = companySel.value; apply(); });
   searchBox.addEventListener('input', () => { q = searchBox.value.trim().toLowerCase(); apply(); });
 
-  body.replaceChildren(sumEl, h('div', { class: 'dt-tools fin-tools' }, searchBox, companySel, monthSel, catSel, paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
+  body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, monthSel, catSel, paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   drawTable();
   scope.onNarrowChange(drawTable);
   await load();
@@ -1652,7 +1652,7 @@ async function profitPage(el, ctx, scope) {
     statusSel.addEventListener('change', () => { status = statusSel.value; draw(); });
     companySel.addEventListener('change', () => { company = companySel.value; draw(); });
     searchBox.addEventListener('input', () => { q = searchBox.value.trim().toLowerCase(); draw(); });
-    body.replaceChildren(statsEl, h('div', { class: 'dt-tools fin-tools' }, searchBox, companySel, statusSel, basisSel, h('span', { class: 'spacer' }), csvBtn), tableHost,
+    body.replaceChildren(statsEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, statusSel, basisSel, h('span', { class: 'spacer' }), csvBtn), tableHost,
       h('div', { class: 'muted fin-note' }, 'ต้นทุน = ใบสั่งซื้อ (ไม่รวมร่าง/ยกเลิก แปลงเป็นบาท) + ค่าขนส่ง/ภาษีนำเข้า + ค่าใช้จ่ายของโครงการที่ไม่ได้อ้างอิงใบสั่งซื้อ · ยอดวางบิลไม่รวมร่างและเอกสารที่ยกเลิก'));
     draw();
     scope.onNarrowChange(draw);
@@ -1667,7 +1667,7 @@ async function profitPage(el, ctx, scope) {
   const csvBtn = h('button', { class: 'btn', type: 'button' }, icon('download'), 'ส่งออก CSV');
   const statsEl = h('div', { class: 'fin-stats' });
   const tableHost = h('div');
-  body.replaceChildren(statsEl, h('div', { class: 'dt-tools fin-tools' }, yearSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
+  body.replaceChildren(statsEl, h('div', { class: 'filter-bar fin-tools' }, yearSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   let months = [];
   let missingSubtotal = 0;
 

@@ -1,21 +1,12 @@
-/* Shared document-workspace surfaces; navigation and general components belong to core.css. */
-.module-manage { display: inline-flex; align-items: center; gap: .4em; width: fit-content; font-weight: 600; }
-.module-manage:hover { text-decoration: underline; }
-.module-manage:focus-visible, .ql-drop:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
-:is(.qw, .qpo, .ql) .page-head { margin-block: 0 var(--sp-4, 1rem); }
-:is(.qw, .qpo, .ql) .page-head h2 { font-size: var(--fs-2xl, 1.5rem); line-height: 1.35; }
-:is(.qw-panel, .qpo-panel).card { padding: 0; min-width: 0; }
+/* Layouts used by multiple ERP modules: mobile row cards, native dialogs and the guide. */
+.ql-drop:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(.qw, .qpo, .ql) :is(.qw-empty, .ql-empty) { color: var(--muted); }
-:is(.qw-savebar, .qpo-savebar) { position: sticky; bottom: 0; z-index: 2; background: var(--bg-1); }
-:is(.ql-dialog, .qpo-dialog, .qw-dialog) { background: var(--bg-1); color: var(--text); margin: auto; }
+:is(.ql-dialog, .qpo-dialog, .qw-dialog) { background: var(--bg-1); color: var(--text); margin: auto; scrollbar-gutter: stable; }
 :is(.ql-dialog, .qpo-dialog, .qw-dialog)::backdrop { background: var(--backdrop); }
-.module-filter { display: grid; gap: .4em; max-width: 36rem; }
-.module-filter label { color: var(--muted); font-weight: 600; }
 .module-guide section { display: grid; gap: var(--sp-2, .5rem); margin-block: var(--sp-5, 1.5rem); }
 .module-guide details { padding-block: var(--sp-3, .75rem); }
 .module-guide details[open] summary { margin-bottom: .6em; }
 .module-guide summary { cursor: pointer; font-weight: 600; }
-.module-guide [hidden], .ql [hidden] { display: none !important; }
 .module-users .row { flex-wrap: wrap; }
 .module-users .nowrap { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 800px) {
@@ -45,5 +36,11 @@
   .fin-page table.dt td .nowrap { white-space: normal; }
   .fin-page .dt-scroll { overflow-x: clip; }
 }
+.qw-head, .qpo-head { flex-wrap: wrap; justify-content: space-between; }
 
-.modal .form-grid > .field[hidden] { display: none !important; }
+@media (min-width: 801px) {
+  :is(.qw-table, .qpo-table) td:is([data-label="วันที่"], [data-label="กำหนดส่ง"], [data-label="ยอดรวม"]) {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,6 +1,7 @@
 // Settings module: users, company info, my PIN.
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
+import { NAV_GROUPS } from '../nav.js';
 import { manageLink } from './module-layout.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
@@ -121,17 +122,7 @@ async function mountUsers(el) {
 
   async function editMenus(row) {
     if (!isAdmin || row.role === 'admin') return;
-    let groups;
-    try {
-      ({ NAV_GROUPS: groups } = await import('../nav.js'));
-    } catch {
-      groups = Object.entries({
-        home: 'ภาพรวม', timeline: 'Timeline งาน', quotation: 'ใบเสนอราคา', purchase: 'จัดซื้อและนำเข้า',
-        projects: 'โครงการ', finance: 'การเงิน', cost: 'คิดต้นทุนนำเข้า', master: 'ข้อมูลหลัก',
-        settings: 'ตั้งค่า', help: 'คู่มือ',
-      }).map(([key, label]) => ({ key, label }));
-    }
-    const choices = groups.filter(({ key }) => !['home', 'help'].includes(key));
+    const choices = NAV_GROUPS.filter(({ key }) => !['home', 'help'].includes(key));
     const limited = Array.isArray(row.menu_groups);
     const saved = await openForm({
       title: 'เมนูที่เห็นได้ · ' + row.name,

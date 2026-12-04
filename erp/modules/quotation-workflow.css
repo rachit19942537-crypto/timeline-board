@@ -14,7 +14,7 @@
 .qw p {
   margin: 0;
 }
-.qw h2 {
+.qw h2:not(.page-head h2) {
   font-size: var(--fs-xl, 18px);
   line-height: 1.5;
 }
@@ -32,29 +32,8 @@
 .qw-job {
   gap: 0.15rem;
 }
-.qw-inside {
-  padding: 1rem 1.15rem;
-}
-.qw-panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  min-width: 0;
-}
-.qw-head,
 .qw-hero,
 .qw-feed-row,
-.qw-savebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  flex-wrap: wrap;
-}
-.qw-head {
-  padding: 0.9rem 1.15rem;
-  border-bottom: 1px solid var(--border);
-}
 .qw-tools,
 .qw-flow,
 .qw-pager,
@@ -235,16 +214,6 @@
   padding: 0.4rem;
   border-radius: 8px;
 }
-.qw-savebar {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  justify-content: flex-end;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--qw-surface);
-}
 .qw-error:not(:empty) {
   color: var(--rose);
   padding: 0.7rem 0.9rem;
@@ -323,9 +292,7 @@
   .qw-companies {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .qw-inside,
-  .qw-fields,
-  .qw-head {
+  .qw-fields {
     padding: 0.7rem;
   }
 

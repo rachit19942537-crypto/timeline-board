@@ -16,7 +16,6 @@ button.fin-stat.active { border-color: var(--primary); box-shadow: 0 0 0 2px var
 .fin-tools { margin-bottom: 0; }
 .fin-tools .dt-search { flex: 1 1 220px; }
 .input.fin-filter { width: auto; max-width: 100%; min-width: 150px; flex: 0 1 auto; }
-.fin-tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); max-width: 100%; overflow-x: auto; }
 .fin-tabs .tab { white-space: normal; }
 
 /* ---------- table bits */
@@ -74,4 +73,3 @@ table.dt.fin-report td.right { white-space: nowrap; }
 }
 
 .fin-actions { position: sticky; bottom: 0; z-index: 2; padding: .75em; background: var(--bg-1); border-top: 1px solid var(--border); }
-.fin-tabs { flex-wrap: wrap; }

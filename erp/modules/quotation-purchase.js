@@ -77,12 +77,12 @@ function select(name, options, value = '') {
 function panel(title, tools, ...body) {
   return h(
     'section',
-    { class: 'card qpo-panel' },
-    h('header', { class: 'qpo-head' }, h('h2', null, title), tools),
+    { class: 'card pad-0 qpo-panel' },
+    h('header', { class: 'card-head qpo-head' }, h('h3', null, title), tools),
     ...body,
   );
 }
-const pad = (...kids) => h('div', { class: 'qpo-pad' }, ...kids);
+const pad = (...kids) => h('div', { class: 'card-body qpo-pad' }, ...kids);
 const message = (e) =>
   e?.code === '23505'
     ? 'เลขที่หรือรหัสนี้ถูกใช้แล้ว กรุณาตรวจบริษัทและถังขยะ'
@@ -251,7 +251,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
       )
     : null;
   dialog.append(
-    h('header', { class: 'qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
+    h('header', { class: 'card-head qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
     body,
     err,
     pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close), confirm)),
@@ -399,7 +399,7 @@ function listPage(ctx, rows, receive) {
   return col(
     heading(receive ? pages.receive : pages.list, receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
       can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
-    h('section', { class: 'card qpo-panel' }, receive ? null : pad(group(search, co, count), tabs), results));
+    h('section', { class: 'card pad-0 qpo-panel' }, receive ? null : pad(group(search, co, count), tabs), results));
 
 }
 function dashboard(ctx, rows) {
@@ -574,7 +574,7 @@ function vendorPage(ctx, vendors, docs) {
   search.oninput = draw;
   draw();
   return col(
-    write ? h('section', { class: 'card qpo-panel' }, h('header', { class: 'qpo-head' }, heading), pad(form)) : null,
+    write ? h('section', { class: 'card pad-0 qpo-panel' }, h('header', { class: 'card-head qpo-head' }, heading), pad(form)) : null,
     panel('รายชื่อผู้ขาย', search, list),
   );
 }

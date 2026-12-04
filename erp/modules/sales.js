@@ -456,7 +456,7 @@ async function renderQuotationList(root, ctx) {
     { value: '', label: 'ทุกบริษัท' },
     ...[...ISSUER_CODES].map(([value, label]) => ({ value: String(value), label })),
   ], { class: 'input' });
-  root.append(h('div', { class: 'sales-filters' },
+  root.append(h('div', { class: 'filter-bar sales-filters' },
     h('label', { class: 'sales-list-filter' }, h('span', {}, 'สถานะ'), filter),
     h('label', { class: 'sales-list-filter' }, h('span', {}, 'บริษัท'), company),
   ));

@@ -76,7 +76,7 @@ function btn(label, action, style = '') {
   );
 }
 function panel(title, actions, body) {
-  return h('section', { class: 'card qw-panel' }, box('qw-head', h('h2', null, title), actions), body);
+  return h('section', { class: 'card pad-0 qw-panel' }, box('card-head qw-head', h('h3', null, title), actions), body);
 }
 function grid(headers, rows, empty) {
   if (!rows.length) return box('qw-empty', empty);
@@ -202,7 +202,7 @@ async function preview(ctx, payloads, confirmSave) {
   const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
   const warning = box('qw-error');
   dialog.append(
-    box('qw-head', h('h2', null, 'ดูตัวอย่างใบเสนอราคา'), btn('ปิด', close)),
+    box('card-head qw-head', h('h2', null, 'ดูตัวอย่างใบเสนอราคา'), btn('ปิด', close)),
     tabs,
     ...bodies,
     warning,
@@ -543,7 +543,7 @@ function requestList(ctx, requests, quotes) {
     'รายการคำขอ',
     null,
     box(
-      'qw-inside',
+      'card-body qw-inside',
       strip(
         search('ค้นหาคำขอ', (e) => {
           term = e.target.value.trim().toLowerCase();
@@ -662,7 +662,7 @@ function dashboard(ctx, quotes, requests, legacy) {
       'ประวัติใบเสนอราคาที่นำเข้า',
       null,
       box(
-        'qw-inside',
+        'card-body qw-inside',
         strip(
           search('ค้นหาข้อมูลเดิม', (e) => {
             term = e.target.value.trim().toLowerCase();
@@ -1485,7 +1485,7 @@ async function editor(ctx) {
           renderSelection();
         }),
       ),
-      box('qw-inside', summary, cards, numbers),
+      box('card-body qw-inside', summary, cards, numbers),
     ),
     panel(
       'ข้อมูลลูกค้าและเงื่อนไข',
@@ -1515,7 +1515,7 @@ async function editor(ctx) {
         changed();
         renderLines();
       }),
-      box('qw-inside', assistant, items, vat, totals),
+      box('card-body qw-inside', assistant, items, vat, totals),
     ),
     errors,
     box(
