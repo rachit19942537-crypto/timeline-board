@@ -228,7 +228,7 @@
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; font-weight: 400; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 13px; font-weight: 400; }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }

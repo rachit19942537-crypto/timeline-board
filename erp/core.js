@@ -778,23 +778,23 @@ const PRINT_CSS = `
 @page { size: A4; margin: 14mm 14mm 16mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { font-family: 'IBM Plex Sans Thai', 'Inter', 'Leelawadee UI', Tahoma, sans-serif; font-size: 12.5px; line-height: 1.5; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'Sarabun', 'Leelawadee UI', sans-serif; font-size: 11pt; line-height: 1.6; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .co { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
 .co .name { font-size: 17px; font-weight: 700; color: #1e3a8a; }
-.co .en { font-size: 12px; color: #444; }
-.co .info { font-size: 11.5px; color: #333; white-space: pre-line; }
+.co .en { font-size: 13px; color: #444; }
+.co .info { font-size: 13px; color: #333; white-space: pre-line; }
 .co .doc { text-align: right; }
 .co .doc h1 { margin: 0; font-size: 20px; font-weight: 700; color: #1e3a8a; }
 h2 { font-size: 14px; margin: 14px 0 6px; } h3 { font-size: 13px; margin: 12px 0 4px; }
 p { margin: 0 0 6px; }
-table { width: 100%; border-collapse: collapse; }
+table { font-variant-numeric: tabular-nums; width: 100%; border-collapse: collapse; }
 table.doc th { background: #eef3ff; text-align: left; font-weight: 600; border: 1px solid #c8d3ea; padding: 6px 8px; }
 table.doc td { border: 1px solid #d5dcec; padding: 6px 8px; vertical-align: top; }
 table.doc tr { break-inside: avoid; }
 .right { text-align: right; } .center { text-align: center; } .muted { color: #555; } .nowrap { white-space: nowrap; }
 .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin-bottom: 12px; }
 .meta .box { border: 1px solid #d5dcec; border-radius: 6px; padding: 8px 10px; }
-.meta .k { color: #555; font-size: 11.5px; }
+.meta .k { color: #555; font-size: 13px; }
 .totals { margin: 10px 0 0 auto; width: 46%; }
 .totals td { padding: 4px 8px; } .totals .grand td { font-weight: 700; font-size: 14px; border-top: 1.5px solid #1e3a8a; }
 .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 46px; text-align: center; break-inside: avoid; }
@@ -813,7 +813,7 @@ export async function printDoc({ title = '', bodyHtml = '' } = {}) {
     .filter(Boolean).map(esc).join('\n');
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${PRINT_CSS}</style></head><body>
 <div class="co"><div><div class="name">${esc(co?.name || '')}</div>${co?.name_en ? `<div class="en">${esc(co.name_en)}</div>` : ''}<div class="info">${lines}</div></div>
 <div class="doc"><h1>${esc(title)}</h1></div></div>
