@@ -1,5 +1,6 @@
 // Read-only sources for the ERP chart blocks. Each mount has its own query cache.
 import { sb, fmt } from './core.js';
+import {filterYear,documentPages} from './document-year.js';
 import { chartCard } from './charts.js';
 
 const months = 'ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.'.split(' ');
@@ -85,8 +86,8 @@ export function context(ctx = {}) {
     }
   }
   return {
-    today,
-    months: monthsThrough(today),
+    today, year:ctx.year?.value, db,
+    months: monthsThrough(/^\d{4}$/.test(ctx.year?.value||'')?ctx.year.value+'-12-31':today),
     rows(table, fields, narrow, key = 'id') {
       if (!cache.has(table)) cache.set(table, read(table, fields, narrow, key));
       return cache.get(table);
@@ -98,10 +99,20 @@ export const quotes = (env, fields = '') =>
   env.rows(
     'erp_quotations',
     'doc_date,date_label,company_id,status,total' + (fields ? ',' + fields : ''),
-    (q) => q.is('deleted_at', null),
+    (q) => filterYear(q.is('deleted_at', null),env.year),
   );
 export const orders = (env, fields = '') =>
-  env.rows('erp_purchase_orders', fields, (q) => q.is('deleted_at', null));
+  env.rows('erp_purchase_orders', fields, (q) => filterYear(q.is('deleted_at', null),env.year));
+// Requests without a dated quotation appear under “ไม่ระบุปี”. A request can have documents in multiple years.
+export async function requestsForYear(requests,selectedQuotes,year,db) {
+  if(!year || year==='all')return requests;
+  const selected=new Set(selectedQuotes.map(q=>q.request_id).filter(Boolean));
+  if(year!=='unknown')return requests.filter(r=>selected.has(r.id));
+  const linked=await documentPages(()=>db.from('erp_quotations').select('request_id').is('deleted_at',null)
+    .not('request_id','is',null).not('printed_year','is',null).order('id'));
+  const dated=new Set(linked.map(q=>q.request_id));
+  return requests.filter(r=>selected.has(r.id)||!dated.has(r.id));
+}
 export function invoices(env, part = 'aging') {
   if (part === 'invoiced')
     return env.rows('erp_invoices', 'doc_date,total', (q) =>
@@ -114,18 +125,18 @@ export function invoices(env, part = 'aging') {
 export const one = (type, unit, name, labels, values) => ({ type, labels, unit, series: [{ name, values }] });
 export const quoteNames = {
   draft: 'ฉบับร่าง',
-  ready: 'พร้อมส่ง',
+  ready: 'เสร็จเรียบร้อย',
   sent: 'ส่งแล้ว',
-  sent_line: 'ส่งลูกค้าแล้ว',
+  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
   won: 'ได้รับงาน',
   lost: 'ไม่ได้งาน',
   cancelled: 'ยกเลิก',
 };
 export const poNames = {
   draft: 'ฉบับร่าง',
-  issued: 'ออกแล้ว รอส่งผู้ขาย',
-  sent: 'ส่งผู้ขายแล้ว',
-  ordered: 'สั่งซื้อแล้ว',
+  issued: 'ออกแล้ว · รอส่งผู้ขาย',
+  sent: 'ส่งผู้ขายแล้ว · รอของ',
+  ordered: 'สั่งซื้อแล้ว · รอของ',
   partial: 'รับของบางส่วน',
   received: 'รับของครบแล้ว',
   cancelled: 'ยกเลิก',
@@ -149,9 +160,20 @@ export const poColors = {
   received: '--success',
   cancelled: '--danger',
 };
-export function statusChart(rows, names, colors) {
+export function statusChart(rows, names, colors, split) {
   if (!rows.length) return null;
   const keys = [...new Set([...Object.keys(names), ...rows.map((r) => r.status)])];
+  if (split) {
+    const groups = Object.entries(split.groups);
+    return {
+      type: 'stacked', unit: 'ใบ', labels: groups.map(([,label]) => label),
+      colors: keys.map(key => colors[key] || ''),
+      series: keys.map(key => ({
+        name: names[key] || key || 'ไม่ระบุ',
+        values: groups.map(([group]) => rows.filter(row => row.status === key && row[split.field] === group).length),
+      })),
+    };
+  }
   const spec = one(
     'donut',
     'ใบ',
@@ -168,7 +190,8 @@ export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
   const groups = new Map(issuers.map((c) => [c.code, Array(12).fill(0)]));
   let valid = 0;
   for (const r of rows) {
-    const i = indices.get(documentDate(r)?.slice(0, 7)),
+    const key=documentDate(r)?.slice(0,7);
+    const i = env.year==='all' && key ? Number(key.slice(5))-1 : indices.get(key),
       value = getValue(r);
     if (i == null || value == null) continue;
     const code = codes.get(r.company_id) || 'ไม่ระบุ';
@@ -180,7 +203,7 @@ export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
     ? {
         type,
         unit,
-        labels: env.months.map(monthLabel),
+        labels: env.year==='all'?months:env.months.map(monthLabel),
         series: [...groups].map(([name, vs]) => ({ name, values: vs.map((v) => v / 100) })),
       }
     : null;
