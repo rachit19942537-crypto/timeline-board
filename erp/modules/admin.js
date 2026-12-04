@@ -251,7 +251,7 @@ const BACKUP_TABLES = [
   ['erp_milestones', 'งวดงาน'],
   ['erp_purchase_orders', 'ใบสั่งซื้อ'],
   ['erp_po_items', 'รายการในใบสั่งซื้อ'],
-  ['erp_shipments', 'Shipment (การนำเข้า)'],
+  ['erp_shipments', 'การขนส่ง/นำเข้า'],
   ['erp_invoices', 'ใบแจ้งหนี้'],
   ['erp_invoice_items', 'รายการในใบแจ้งหนี้'],
   ['erp_receipts', 'รับชำระเงิน'],

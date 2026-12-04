@@ -190,7 +190,7 @@ function ensureCss() {
   cssReady = true;
 }
 
-const mqNarrow = window.matchMedia('(max-width: 720px)');
+const mqNarrow = window.matchMedia('(max-width: 900px)');
 
 /**
  * Page wrapper. `fn(el, ctx, scope)` may be async; errors while loading show a retry card (never an uncaught error).
@@ -200,6 +200,7 @@ const STALE = Symbol('stale');
 function page(fn) {
   return function mount(el, ctx) {
     ensureCss();
+    el.classList.add('fin-page');
     const scope = {
       alive: true, off: [],
       live(v) { if (!scope.alive) throw STALE; return v; },
@@ -1091,7 +1092,7 @@ async function receiptsPage(el, ctx, scope) {
     const tableHost = h('div');
     const pick = (r) => bucket === 'all' || r.bucket === bucket;
     const viewSel = selectEl([{ value: 'invoice', label: 'แสดงรายใบแจ้งหนี้' }, { value: 'customer', label: 'สรุปตามลูกค้า' }], view, { 'aria-label': 'มุมมอง', class: 'input fin-filter' });
-    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออก CSV');
+    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
 
     function drawStats() {
       const all = sumBy(openRows, (r) => r.outstanding);
@@ -1252,7 +1253,7 @@ async function expensesPage(el, ctx, scope) {
   const catSel = selectEl([{ value: '', label: 'ทุกหมวด' }], '', { 'aria-label': 'กรองตามหมวด', class: 'input fin-filter' });
   const paidSel = selectEl([{ value: '', label: 'จ่ายแล้ว + ค้างจ่าย' }, { value: 'paid', label: 'จ่ายแล้ว' }, { value: 'unpaid', label: 'ค้างจ่าย' }], '', { 'aria-label': 'กรองตามสถานะจ่าย', class: 'input fin-filter' });
   const searchBox = h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหารายละเอียด เลขที่ โครงการ ผู้ขาย…', 'aria-label': 'ค้นหา' });
-  const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออก CSV');
+  const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
   const sumEl = h('div', { class: 'fin-stats' });
   const tableHost = h('div');
   let table = null;
@@ -1437,7 +1438,7 @@ async function profitPage(el, ctx, scope) {
     const basisSel = selectEl([{ value: 'invoiced', label: 'คิดกำไรจาก: ยอดวางบิล (ก่อน VAT)' }, { value: 'contract_value', label: 'คิดกำไรจาก: มูลค่าสัญญา' }], basis, { 'aria-label': 'ฐานคิดกำไร', class: 'input fin-filter' });
     const statusSel = selectEl([{ value: '', label: 'ทุกสถานะโครงการ' }, ...Object.entries(PROJECT_STATUS).map(([value, [label]]) => ({ value, label }))], status, { 'aria-label': 'กรองตามสถานะโครงการ', class: 'input fin-filter' });
     const searchBox = h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหารหัสหรือชื่อโครงการ…', 'aria-label': 'ค้นหา' });
-    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออก CSV');
+    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
     const statsEl = h('div', { class: 'fin-stats' });
     const tableHost = h('div');
     const cashLabel = 'รับเงินแล้ว (รวม VAT)';
@@ -1515,7 +1516,7 @@ async function profitPage(el, ctx, scope) {
   let year = /^\d{4}$/.test(ctx.params[1] || '') ? Number(ctx.params[1]) : thisYear;
   const yearSel = selectEl(Array.from({ length: 7 }, (_, i) => thisYear + 1 - i).map((y) => ({ value: y, label: `ปี ${y + 543} (${y})` })), year, { 'aria-label': 'เลือกปี', class: 'input fin-filter' });
   if (!yearSel.value || Number(yearSel.value) !== year) { year = thisYear; yearSel.value = String(year); }
-  const csvBtn = h('button', { class: 'btn', type: 'button' }, '⬇ ส่งออก CSV');
+  const csvBtn = h('button', { class: 'btn', type: 'button' }, '⬇ ส่งออกไฟล์ Excel (CSV)');
   const statsEl = h('div', { class: 'fin-stats' });
   const tableHost = h('div');
   body.replaceChildren(statsEl, h('div', { class: 'dt-tools fin-tools' }, yearSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
