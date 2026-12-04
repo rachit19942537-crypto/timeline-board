@@ -629,11 +629,12 @@ function invoiceRow(r, today) {
     ...r, total, paid_amount: paid, outstanding,
     company_code: issuerCode(r.company_id),
     customer_name: r.customer?.name || '', project_name: r.project ? `${r.project.code} ${r.project.name}` : '',
-    overdue_days: outstanding > 0 && r.due_date && r.due_date < today ? dayDiff(today, r.due_date) : 0,
+    // no due date: due on the invoice date, the same rule as the receivables page and the home page
+    overdue_days: outstanding > 0 && (r.due_date || r.doc_date) < today ? dayDiff(today, r.due_date || r.doc_date) : 0,
   };
 }
-const dueCell = (v, r) => (!v ? null : r.overdue_days > 0
-  ? h('span', { class: 'fin-overdue' }, fmt.date(v), h('span', { class: 'badge red' }, `เกิน ${r.overdue_days} วัน`))
+const dueCell = (v, r) => (!v && !r.overdue_days ? null : r.overdue_days > 0
+  ? h('span', { class: 'fin-overdue' }, fmt.date(v || r.doc_date), h('span', { class: 'badge red' }, `เกิน ${r.overdue_days} วัน`))
   : fmt.date(v));
 
 async function invoiceList(el, ctx, scope) {
@@ -746,7 +747,7 @@ async function invoiceDetail(el, ctx, scope, id) {
     const isOpen = OPEN.includes(inv.status);
     const outstanding = BILLED.includes(inv.status) ? Math.max(0, round2(total - paid)) : 0;
     const today = fmt.today();
-    const overdueDays = isOpen && outstanding > 0 && inv.due_date && inv.due_date < today ? dayDiff(today, inv.due_date) : 0;
+    const overdueDays = isOpen && outstanding > 0 && (inv.due_date || inv.doc_date) < today ? dayDiff(today, inv.due_date || inv.doc_date) : 0;
     const w = can('write');
 
     const actions = [{ label: 'กลับรายการ', icon: 'back', onClick: () => ctx.navigate('finance/invoices') }];

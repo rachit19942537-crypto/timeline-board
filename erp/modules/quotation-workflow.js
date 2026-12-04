@@ -1,6 +1,6 @@
 import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear} from '../chart-data.js';
-import { heading, chartSlot } from './module-layout.js';
+import { heading, chartSlot, loadFailed } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard } from '../core.js';
 import * as printing from '../quotation-print.js';
@@ -795,7 +795,7 @@ async function mountPage(root, route, page) {
         if (page === 'trash') root.prepend(heading(TITLES.trash, 'ตรวจและกู้คืนใบเสนอราคา ลูกค้า หรือสินค้าที่ลบ'));
       }
     } catch (e) {
-      if (revision === seq) root.replaceChildren(box('qw-error', errorText(e), ' ', btn('ลองใหม่', load)));
+      if (revision === seq) root.replaceChildren(loadFailed(errorText(e), load));
     }
   }
   await load();

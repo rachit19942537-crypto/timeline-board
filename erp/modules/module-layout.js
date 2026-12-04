@@ -9,6 +9,12 @@ export function heading(title, purpose, ...actions) {
   return head;
 }
 
+/** A whole page could not load: what happened, why, and one button to try again. The same look in every module. */
+export function loadFailed(message, retry) {
+  return h('div', { class: 'card empty', role: 'alert' },
+    h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลไม่สำเร็จ'), h('div', null, message),
+    retry ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: retry }, 'ลองใหม่')) : null);
+}
 export function manageLink(route, label) {
   return h('a', { class: 'btn subtle small', href: '#/' + route }, label, icon('arrow', 'sm'));
 }
