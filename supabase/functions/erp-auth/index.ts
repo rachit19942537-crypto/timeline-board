@@ -54,23 +54,24 @@ async function caller(req: Request): Promise<ErpUser | null> {
   return u && u.active ? (u as ErpUser) : null;
 }
 
-async function createUser(name: string, pin: string, role: string): Promise<{ id?: string; error?: string }> {
+async function createUser(name: string, pin: string, role: string, setup = false): Promise<{ id?: string; error?: string }> {
   if (!name || name.length > 60) return { error: "bad_name" };
   if (!PIN_RE.test(pin)) return { error: "bad_pin" };
   if (!ROLES.includes(role)) return { error: "bad_role" };
   const pattern = name.replace(/[\\%_]/g, (m) => "\\" + m);
   const { data: same } = await admin.from("erp_users").select("id").ilike("name", pattern).limit(1);
-  if (same && same.length) return { error: "name_taken" };
+  if (same && same.length) return { error: setup ? "has_admin" : "name_taken" };
 
   const email = `u-${crypto.randomUUID()}@erp-survey.invalid`;
   const password = crypto.randomUUID() + crypto.randomUUID();
   const { data: au, error: e1 } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (e1 || !au?.user) { console.error("createUser auth", e1?.message); return { error: "server" }; }
   const { data: id, error: e2 } = await admin.rpc("erp_auth_create", {
-    p_name: name, p_pin: pin, p_role: role, p_auth_user_id: au.user.id, p_email: email, p_password: password,
+    p_name: name, p_pin: pin, p_role: role, p_auth_user_id: au.user.id, p_email: email, p_password: password, p_setup: setup,
   });
   if (e2) {
     await admin.auth.admin.deleteUser(au.user.id);
+    if (e2.message === "has_admin") return { error: "has_admin" };
     if (e2.code === "23505") return { error: "name_taken" };
     if (/bad_pin/.test(e2.message)) return { error: "bad_pin" };
     if (/bad_name/.test(e2.message)) return { error: "bad_name" };
@@ -121,7 +122,7 @@ Deno.serve(async (req: Request) => {
       if (error) return fail("server");
       if (has) return fail("has_admin");
       const name = cleanName(b.name);
-      const made = await createUser(name, pin, "admin");
+      const made = await createUser(name, pin, "admin", true);
       if (made.error) return fail(made.error);
       return await signIn(name, pin);
     }
@@ -183,6 +184,7 @@ Deno.serve(async (req: Request) => {
       if (losesAdmin && (await activeAdminCount(id)) === 0) return fail("last_admin");
       if (Object.keys(patch).length === 0) return out({ ok: true });
       const { error } = await admin.from("erp_users").update(patch).eq("id", id);
+      if (error?.message === "last_admin") return fail("last_admin");
       if (error) return fail(error.code === "23505" ? "name_taken" : "server");
       return out({ ok: true });
     }

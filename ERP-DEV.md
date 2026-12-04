@@ -154,6 +154,11 @@ const { data, error } = await sb.rpc('erp_save_document', {
 - Errors arrive in `error.message`: `not_allowed`, `no_items`, `too_many_items`, `bad_number`, `customer_required`, `supplier_required`, `not_found`, `conflict` (someone else saved it first: tell the user to reload, keep their input), `locked_status`. `dbError(error)` turns all of these into Thai.
 - Show the user the totals returned by the function (they are what is stored); your live totals must use the same formulas.
 
+## Database hardening (0006)
+- Only `erp_save_document` writes document lines, numbers, parties and financial fields. A negative line is allowed when the resulting subtotal is nonnegative. Status, dates and notes still use the existing rules.
+- Delete a quotation, PO or invoice only in draft. Deleting a linked project, milestone, PO or quotation can return foreign-key error `23503`.
+- Save the rollback SQL using the read-only query at the end of 0006. Apply 0006, then deploy the matching `erp-auth` function. The old bundle can perform first setup, but cannot add further users during the rollout. Only the service role calls `erp_auth_create`: pass `p_setup: true` for the first admin or `false` for an authenticated admin creating another user. Any existing ERP user closes public setup. Last-admin removal and first setup require the default READ COMMITTED isolation so a waiting transaction sees the previous commit. Existing accounts are untouched.
+
 ## Running locally
 `npx serve -l 5173 .` (or `python -m http.server 5173`) in the repo root, open http://localhost:5173/ . Log in with the test account Manager gave you. The database is the real (still empty) project: create test rows freely, prefix their names with `TEST-`, and list in your report what you left behind.
 
