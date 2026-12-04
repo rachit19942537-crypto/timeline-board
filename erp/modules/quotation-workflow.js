@@ -248,3 +248,208 @@ async function mountPage(root,route,page){
 }
 export default {id:'quotation',title:'ใบเสนอราคา 4 บริษัท',icon:'🧾',order:19,
   pages:Object.entries(TITLES).map(([id,title])=>({id,title,mount:(root,route)=>mountPage(root,route,id)}))};
+
+const blankLine=()=>({name:'',qty:1,unit:'',prices:{}});
+const cents=v=>Math.round(Number((100*Number(v||0)).toPrecision(14)));
+const parsedNumber=v=>Number(txt(v).replaceAll(',','').match(/[-+]?\d+(?:\.\d+)?/)?.[0]||0);
+function quoteAmounts(lines,code,mode,rate,discount){
+  const gross=lines.filter(l=>txt(l.name)).reduce((sum,l)=>sum+cents(Number(l.qty||0)*Number(l.prices[code]||0)),0);
+  const after=gross-cents(discount),tax=Math.round(after*rate/(mode==='inclusive'?100+rate:100)),net=mode==='inclusive'?after-tax:after;
+  return {goods_amount:gross/100,subtotal:net/100,vat_amount:tax/100,total:(net+tax)/100};
+}
+function lineFromDoc(l,code){return {...l.item_data,name:l.description,qty:l.qty,unit:l.unit||'',product_id:l.product_id,
+  prices:{...l.item_data?.prices,[code]:l.unit_price??''}};}
+function expiry(date,days){
+  if(!date||days===''||!Number.isInteger(Number(days)))return null;
+  const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+Number(days));return d.toISOString().slice(0,10);
+}
+async function editor(ctx){
+  if(!can('write'))return box('qw-empty','สิทธิ์ดูอย่างเดียว');
+  const [type,id]=ctx.params;
+  const [customers,products,counters,original,request]=await Promise.all([
+    all(()=>sb.from('erp_customers').select('id,name,address,phone,updated_at').eq('active',true).is('deleted_at',null).order('name').order('id')),
+    all(()=>sb.from('erp_products').select('id,name,description,unit,price').eq('active',true).is('deleted_at',null).order('name').order('id')),
+    run(sb.from('erp_company_counters').select('company_id,yy,last_no').eq('kind','quotation')),
+    type==='edit'?detail(id):null,type==='request'?run(sb.from(REQUEST).select('*').eq('id',id).single()):null]);
+  if(original&&(original.deleted_at||['won','lost'].includes(original.status)))return box('qw-empty','สถานะเอกสารนี้แก้ไขไม่ได้');
+  const companies=ctx.companies, source=original?.form_data||{}, primary=original?issuer(ctx,original.company_id):null;
+  const docs=new Map(),ids=new Map(),manual=new Map(),modes=new Map();
+  const batch=original?.batch_id||crypto.randomUUID();
+  const selected=new Set(original?[primary.code]:request&&/3|สาม|ทั้ง/.test(request.mode)?['SEI','BDS','SWE']:['SEI']);
+  let lines=original?original.items.map(l=>lineFromDoc(l,primary.code)):[blankLine()];
+  if(original){
+    docs.set(primary.code,original);
+    if(original.status==='draft'){
+      const list=await allQuotes(false);
+      const siblings=list.filter(q=>q.id!==id&&q.status==='draft'&&batchOf(q)===batchOf({...original,party:source.customer}));
+      for(const other of await Promise.all(siblings.map(q=>detail(q.id)))){
+        const c=issuer(ctx,other.company_id);
+        if(docs.has(c.code))continue;
+        // Different line structures were edited independently. Leave those siblings intact.
+        if(other.items.length!==lines.length||other.items.some((l,i)=>l.description!==lines[i].name||Number(l.qty)!==Number(lines[i].qty)||txt(l.unit)!==txt(lines[i].unit)))continue;
+        docs.set(c.code,other);selected.add(c.code);other.items.forEach((l,i)=>lines[i].prices[c.code]=l.unit_price??'');
+      }
+    }
+  }
+  if(request){
+    const prices=Object.fromEntries(companies.map(c=>[c.code,parsedNumber(request.prices?.[c.code])]));
+    if(!Object.values(prices).some(Boolean))for(const c of companies)prices[c.code]=parsedNumber(request.price);
+    lines=[{name:[request.product,request.spec].filter(Boolean).join('\n'),qty:parsedNumber(request.qty)||1,unit:'ชุด',prices}];
+  }
+  if(!lines.length)lines=[blankLine()];
+  for(const c of companies){ids.set(c.code,docs.get(c.code)?.id||crypto.randomUUID());modes.set(c.code,docs.get(c.code)?.vat_mode||c.vat_mode||'exclusive');}
+  const data={customerId:original?.customer_id||'',customer:source.customer??original?.customer?.name??request?.customer??'',
+    address:source.address??original?.customer?.address??request?.address??'',phone:source.phone??original?.customer?.phone??'',
+    project:source.project??original?.title??'',date:original?.doc_date||fmt.today(),validity:source.validity??(original?'':'120'),
+    delivery:source.delivery??(original?'':'90'),payment:source.payment??original?.terms??'',
+    requestId:original?.request_id||request?.id||''};
+  let dirty=false,saving=false,base=[...selected][0],explicitMode='',dragged=-1;
+  const form=h('form',{class:'qw-form'}), guard=e=>{if(dirty){e.preventDefault();e.returnValue='';}};
+  const leave=e=>{const a=e.target.closest?.('a[href]');if(!dirty||!a||a.target==='_blank'||a.href===location.href)return;
+    if(!window.confirm('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?')){e.preventDefault();e.stopImmediatePropagation();}};
+  window.addEventListener('beforeunload',guard);document.addEventListener('click',leave,true);
+  ctx.cleanup=()=>{window.removeEventListener('beforeunload',guard);document.removeEventListener('click',leave,true);};
+  const changed=()=>{dirty=true;};form.addEventListener('input',changed);
+  const selectedCompanies=()=>companies.filter(c=>selected.has(c.code));
+  const amt=c=>quoteAmounts(lines,c.code,explicitMode||modes.get(c.code),Number(docs.get(c.code)?.vat_rate??c.vat_rate),Number(docs.get(c.code)?.discount||0));
+  const errors=box('qw-error');errors.setAttribute('role','alert');
+  const cards=box('qw-companies'),numbers=box('qw-number-grid'),summary=note('');
+  const items=box('qw-lines'),assistant=box('qw-tools'),totals=box('qw-totals'),vat=strip();
+  const markups=new Map(),fields={};
+  function nextNumber(c){
+    const yy=String((Number(fmt.today().slice(0,4))+543)%100).padStart(2,'0');
+    const last=counters.find(x=>x.company_id===c.id&&x.yy===yy)?.last_no??0;
+    return c.quote_prefix+yy+c.quote_separator+String(Number(last)+1).padStart(3,'0');
+  }
+  function renderSelection(){
+    const chosen=selectedCompanies(); summary.textContent='เลือกแล้ว '+chosen.length+' บริษัท';
+    cards.replaceChildren(...companies.map(c=>{
+      const on=selected.has(c.code),locked=c.code===primary?.code;
+      const b=btn('',()=>{if(locked)return;on?selected.delete(c.code):selected.add(c.code);changed();renderSelection();},'qw-issuer');
+      b.append(h('strong',null,c.code),note(c.name),h('span',null,on?'✓ เลือกแล้ว':'เลือกบริษัท'));b.setAttribute('aria-pressed',String(on));b.disabled=locked;return b;
+    }));
+    numbers.replaceChildren(...chosen.map(c=>field('เลขที่ '+c.code,h('input',{value:manual.get(c.code)??'',placeholder:docs.get(c.code)?.doc_no||nextNumber(c),maxLength:100,
+      oninput:e=>manual.set(c.code,e.target.value)}))));
+    if(!selected.has(base))base=chosen[0]?.code;
+    renderAssistant();renderLines();renderVat();renderTotals();
+  }
+  function renderAssistant(){
+    const chosen=selectedCompanies();
+    if(chosen.length<2){assistant.replaceChildren();return;}
+    assistant.replaceChildren(h('b',null,'ช่วยคำนวณราคาหลายบริษัท'),field('บริษัทหลัก',picker('บริษัทหลัก',chosen.map(c=>[c.code,c.code]),e=>{base=e.target.value;renderAssistant();},base)));
+    const others=chosen.filter(c=>c.code!==base);
+    others.forEach((c,i)=>{
+      const key=base+'/'+c.code;if(!markups.has(key))markups.set(key,7+2*i);
+      assistant.append(field(c.code+' เพิ่ม (%)',h('input',{type:'number',min:0,step:'any',value:markups.get(key),oninput:e=>markups.set(key,Number(e.target.value))})));
+    });
+    assistant.append(btn('คำนวณราคาบริษัทอื่น',()=>{
+      for(const l of lines)for(const c of others){const pct=markups.get(base+'/'+c.code);if(pct>0&&Number(l.prices[base])>0)l.prices[c.code]=cents(Number(l.prices[base])*(1+pct/100))/100;}
+      changed();renderLines();renderTotals();
+    }));
+  }
+  function renderTotals(){totals.replaceChildren(...selectedCompanies().map(c=>{const a=amt(c);return box('qw-total',chip(ctx,c.id),h('strong',null,money(a.total)+' บาท'),note('ก่อน VAT '+money(a.subtotal)+' · VAT '+money(a.vat_amount)));}));}
+  function renderVat(){
+    const resolved=new Set(selectedCompanies().map(c=>explicitMode||modes.get(c.code)));
+    vat.replaceChildren(...[['inclusive','ราคารวม VAT แล้ว'],['exclusive','บวก VAT ต่างหาก']].map(([mode,label])=>h('label',{class:'qw-radio'},
+      h('input',{type:'radio',name:'qw-vat',checked:resolved.size===1&&resolved.has(mode),onchange:()=>{explicitMode=mode;changed();renderTotals();}}),label)));
+    if(resolved.size>1)vat.append(note('ใช้โหมด VAT ตามแต่ละบริษัท'));
+  }
+  function move(i,j){
+    if(j<0||j>=lines.length||i===j)return;
+    lines.splice(j,0,lines.splice(i,1)[0]);changed();renderLines();
+  }
+  function renderLines(){
+    const chosen=selectedCompanies();
+    items.replaceChildren(...lines.map((l,i)=>{
+      const numberInput=(label,value,set)=>field(label,h('input',{type:'number','aria-label':label+' รายการ '+(i+1),step:'any',value,min:0,oninput:e=>{set(e.target.value);renderTotals();}}));
+      const row=box('qw-line',
+        box('qw-line-name',field('รายการ '+(l.no||i+1),h('textarea',{rows:2,value:l.name,'aria-label':'รายการ '+(i+1),oninput:e=>{l.name=e.target.value;}})),
+          field('เลือกสินค้า',picker('เลือกสินค้า รายการ '+(i+1),[['','— เลือกจากทะเบียน —'],...products.map(p=>[p.id,p.name])],e=>{
+            const p=products.find(p=>p.id===e.target.value);if(!p)return;l.name=p.name;l.unit=p.unit;l.product_id=p.id;
+            for(const c of chosen)if(!Number(l.prices[c.code]))l.prices[c.code]=p.price;changed();renderLines();renderTotals();
+          },l.product_id||''))),
+        numberInput('จำนวน',l.qty,v=>l.qty=v),field('หน่วย',h('input',{value:l.unit,oninput:e=>l.unit=e.target.value})),
+        box('qw-prices',...chosen.map(c=>numberInput('ราคา '+c.code,l.prices[c.code]??'',v=>l.prices[c.code]=v))),
+        strip(btn('↑',()=>move(i,i-1)),btn('↓',()=>move(i,i+1)),btn('ลบรายการ',()=>{lines.splice(i,1);changed();renderLines();renderTotals();},'danger')));
+      row.addEventListener('keydown',e=>{if(e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();move(i,i+(e.key==='ArrowUp'?-1:1));}});
+      const handle=h('span',{class:'qw-grip',draggable:true,title:'ลากเพื่อเลื่อนรายการ'},'⠿');handle.addEventListener('dragstart',()=>dragged=i);
+      row.prepend(handle);row.addEventListener('dragover',e=>e.preventDefault());row.addEventListener('drop',e=>{e.preventDefault();if(dragged>=0)move(dragged,i);dragged=-1;});
+      handle.addEventListener('dragend',()=>dragged=-1);return row;
+    }));
+  }
+  const quick=picker('เลือกลูกค้าที่บันทึกไว้',[['','— เลือกลูกค้าเพื่อกรอกอัตโนมัติ —'],...customers.map(c=>[c.id,c.name])],e=>{
+    data.customerId=e.target.value;const cust=customers.find(c=>c.id===data.customerId);
+    if(cust){for(const [a,b] of [['customer','name'],['address','address'],['phone','phone']])fields[a].value=data[a]=cust[b]||'';}changed();
+  },data.customerId);
+  async function remember(){
+    const name=txt(data.customer),address=txt(data.address),phone=txt(data.phone);
+    if(!name)throw new Error('กรุณากรอกชื่อลูกค้า');
+    const matching=customers.find(r=>r.id===data.customerId)||customers.find(r=>r.name===name&&txt(r.address)===address);
+    let result;
+    if(matching){
+      data.customerId=matching.id;quick.value=matching.id;
+      if(name===matching.name&&address===txt(matching.address)&&(!phone||phone===txt(matching.phone)))return;
+      const saved=await run(sb.from('erp_customers').update({name,address,phone:phone||matching.phone}).eq('id',matching.id).eq('updated_at',matching.updated_at).select('id,name,address,phone,updated_at'));ensureRow(saved);result=saved[0];Object.assign(matching,result);
+    }else{
+      result=await run(sb.from('erp_customers').insert({name,address,phone}).select('id,name,address,phone,updated_at').single());customers.push(result);quick.append(option(result.id,result.name));
+    }
+    data.customerId=result.id;quick.value=result.id;lookup.clear('customers');
+  }
+  function editField(key,label,opts={}){
+    const tag=opts.rows?'textarea':'input';
+    fields[key]=h(tag,{...opts,name:key,value:data[key],oninput:e=>data[key]=e.target.value});return field(label,fields[key],['customer','address','project'].includes(key));
+  }
+  function payload(c,status){
+    const old=docs.get(c.code),rate=Number(old?.vat_rate??c.vat_rate),mode=explicitMode||modes.get(c.code);
+    const rows=lines.filter(l=>txt(l.name)).map((l,i)=>{
+      const qty=Number(l.qty||0),price=Number(l.prices[c.code]||0);
+      const item={...l,qty,prices:Object.fromEntries(Object.entries(l.prices).map(([k,v])=>[k,Number(v||0)]))};
+      if(qty||Object.values(item.prices).some(Boolean))delete item.isTitle;
+      return {line_no:i+1,description:txt(l.name),qty,unit:l.unit,unit_price:price,amount:cents(qty*price)/100,product_id:l.product_id||null,item_data:item};
+    });
+    const formData={...old?.form_data,...data,customer:txt(data.customer),companies:[c.code],vatMode:mode,dateFromDocument:true};
+    const header={company_id:c.id,customer_id:data.customerId||null,doc_date:data.date,valid_until:expiry(data.date,data.validity)??old?.valid_until??null,
+      title:data.project,request_id:data.requestId||null,batch_id:batch,status,vat_mode:mode,vat_rate:rate,discount:Number(old?.discount||0),
+      terms:data.payment,note:old?.note||'',form_data:formData,manual_number:txt(manual.get(c.code))||null};
+    return {id:ids.get(c.code),header,items:rows,expected_updated_at:old?.updated_at||null};
+  }
+  function validate(final){
+    errors.textContent='';if(!form.reportValidity())return false;
+    if(!selected.size)throw new Error('กรุณาเลือกบริษัทอย่างน้อย 1 บริษัท');
+    if(!txt(data.customer))throw new Error('กรุณากรอกชื่อลูกค้า');
+    if(lines.some(l=>!txt(l.name)&&(Object.values(l.prices).some(Number)||l.product_id)))throw new Error('กรุณากรอกชื่อรายการที่มีราคา');
+    if(final&&!lines.some(l=>txt(l.name)))throw new Error('กรุณาใส่รายการสินค้าอย่างน้อย 1 รายการ');
+    return true;
+  }
+  async function save(packets,isDraft){
+    if(saving)return;saving=true;
+    try{
+      const result=await run(sb.rpc('erp_save_quotation_batch',{p_documents:packets}));
+      if(!Array.isArray(result)||result.length!==packets.length)throw new Error('ยังไม่ได้รับผลครบทุกบริษัท กรุณาตรวจรายการก่อนลองอีกครั้ง');
+      dirty=false;let warning='';
+      try{await remember();}catch(e){warning=' · สมุดลูกค้า '+errorText(e);}
+      toast('บันทึกแล้ว '+result.map(d=>d.doc_no).join(' · ')+warning,warning?'info':'ok');
+      ctx.navigate('quotation/'+(isDraft?'drafts':'quotes'));
+    }finally{saving=false;}
+  }
+  async function submit(isDraft){
+    try{
+      if(!validate(!isDraft))return;
+      const chosen=selectedCompanies(),packets=chosen.map(c=>payload(c,isDraft?'draft':docs.get(c.code)?.status==='draft'?'ready':docs.get(c.code)?.status||'ready'));
+      if(isDraft){await save(packets,true);return;}
+      if(chosen.every(c=>amt(c).total<=0)&&!await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการพรีวิวต่อหรือไม่?'))return;
+      const previews=packets.map((p,i)=>({company:chosen[i],document:{...p.header,...amt(chosen[i]),id:docs.get(chosen[i].code)?.id,
+        doc_no:p.header.manual_number||docs.get(chosen[i].code)?.doc_no||nextNumber(chosen[i])},items:p.items,provisional:!docs.has(chosen[i].code)&&!p.header.manual_number}));
+      await preview(ctx,previews,{label:original?'บันทึกการแก้ไข':'สร้างใบเสนอราคา',apply:()=>save(packets,false)});
+    }catch(e){errors.textContent=errorText(e);errors.scrollIntoView({block:'nearest'});}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();submit(false);});
+  form.append(panel('บริษัทผู้ออกใบเสนอราคา',strip(btn('เลือกทั้งหมด',()=>{companies.forEach(c=>selected.add(c.code));changed();renderSelection();}),
+    btn('ล้าง',()=>{selected.clear();if(primary)selected.add(primary.code);changed();renderSelection();})),box('qw-inside',summary,cards,numbers)),
+    panel('ข้อมูลลูกค้าและเงื่อนไข',null,box('qw-fields',field('เลือกลูกค้าที่บันทึกไว้',quick,true),btn('บันทึกลูกค้าที่พิมพ์อยู่',async()=>{await remember();toast('บันทึกข้อมูลลูกค้าแล้ว');}),
+      editField('customer','ชื่อลูกค้า',{required:true}),editField('address','ที่อยู่',{rows:2}),editField('phone','โทรศัพท์ลูกค้า'),editField('project','ชื่อโครงการ'),
+      editField('date','วันที่',{type:'date',required:true}),editField('validity','วันยืนราคา',{type:'number',min:0}),editField('delivery','วันส่งมอบ',{type:'number',min:0}),editField('payment','เงื่อนไขชำระเงิน'))),
+    panel('รายการสินค้าและบริการ',btn('+ เพิ่มรายการ',()=>{if(lines.length>=300)throw new Error('รองรับไม่เกิน 300 รายการ');lines.push(blankLine());changed();renderLines();}),box('qw-inside',assistant,items,vat,totals)),
+    errors,box('qw-savebar',btn('บันทึกร่าง',()=>submit(true)),h('button',{class:'qw-btn primary',type:'submit'},'พรีวิวใบเสนอราคา')));
+  renderSelection();return form;
+}
