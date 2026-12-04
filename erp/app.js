@@ -239,22 +239,25 @@ function menuForUser() {
 }
 
 /* ============================================================ shell */
-function openGroups() {
+// Sidebar groups: the group of the open page is open; a group the user opened by hand stays open (remembered) until they close it.
+function pinnedGroups() {
   try { const v = JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
 }
-function setGroupOpen(key, open) {
-  const el = ui?.nav.querySelector(`.nav-group[data-group="${key}"]`);
-  if (!el) return;
+function showGroup(el, open) {
   el.classList.toggle('open', open);
   el.querySelector('.nav-title')?.setAttribute('aria-expanded', String(open));
-  const set = openGroups();
-  if (open) set.add(key); else set.delete(key);
+}
+function toggleGroup(el) {
+  const open = !el.classList.contains('open');
+  showGroup(el, open);
+  const set = pinnedGroups();
+  if (open) set.add(el.dataset.group); else set.delete(el.dataset.group);
   try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
 }
 
 function buildNav() {
   const nav = ui.nav;
-  const open = openGroups();
+  const open = pinnedGroups();
   const link = (item, label, ico) => h('a', {
     href: `#/${item.route}`, dataset: { route: item.route },
     onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
@@ -268,7 +271,7 @@ function buildNav() {
     return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
       h('button', {
         class: 'nav-title', type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
-        onclick: (ev) => { const el = ev.currentTarget.parentElement; setGroupOpen(g.key, !el.classList.contains('open')); },
+        onclick: (ev) => toggleGroup(ev.currentTarget.parentElement),
       }, h('span', { class: 'ico' }, icon(g.icon)), h('span', { class: 'lbl' }, g.label), h('span', { class: 'chev' }, icon('chevron', 'sm'))),
       h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label))));
   }));
@@ -397,13 +400,16 @@ function setActive(routeKey, title) {
     a.classList.toggle('active', on);
     if (on) { a.setAttribute('aria-current', 'page'); activeGroup = a.closest('.nav-group'); } else a.removeAttribute('aria-current');
   }
-  for (const g of ui.nav.querySelectorAll('.nav-group')) g.classList.toggle('current', g === activeGroup);
-  if (activeGroup && !activeGroup.classList.contains('open')) setGroupOpen(activeGroup.dataset.group, true);
+  const pinned = pinnedGroups();
+  for (const g of ui.nav.querySelectorAll('.nav-group')) {
+    g.classList.toggle('current', g === activeGroup);
+    showGroup(g, g === activeGroup || pinned.has(g.dataset.group));
+  }
 
   ui.active = { routeKey, title };
-  const showGroup = info.groupLabel && info.groupLabel !== title;
+  const withGroup = info.groupLabel && info.groupLabel !== title;
   ui.crumbs.replaceChildren(
-    ...(showGroup ? [h('span', { class: 'grp' }, info.groupLabel), h('span', { class: 'sep', 'aria-hidden': 'true' }, icon('chevron', 'sm'))] : []),
+    ...(withGroup ? [h('span', { class: 'grp' }, info.groupLabel), h('span', { class: 'sep', 'aria-hidden': 'true' }, icon('chevron', 'sm'))] : []),
     h('span', { class: 'here' }, title));
   document.title = `${title} · ${APP_NAME}`;
 }

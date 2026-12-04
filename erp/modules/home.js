@@ -238,8 +238,8 @@ function mount(el, ctx) {
   if (chartGroups.length) {
     const host = h('div', { class: 'home-charts' }, h('div', { class: 'card chart-box skeleton', 'aria-hidden': 'true' }));
     el.append(section('กราฟสรุป'), host);
-    const noCharts = (text) => host.replaceChildren(h('div', { class: 'card chart-box' },
-      h('div', { class: 'empty', style: 'margin:auto' }, h('div', { class: 'big' }, icon('chart')), h('div', { class: 't' }, 'ยังไม่มีกราฟสรุป'), h('div', null, text))));
+    const noCharts = (text) => host.replaceChildren(h('div', { class: 'card empty small' },
+      h('div', { class: 'big' }, icon('chart')), h('div', { class: 't' }, 'ยังไม่มีกราฟสรุป'), h('div', null, text)));
     import('./charts-home.js').then(async (mod) => {
       if (!alive) return;
       const render = mod.render || mod.default?.render || (typeof mod.default === 'function' ? mod.default : null);
