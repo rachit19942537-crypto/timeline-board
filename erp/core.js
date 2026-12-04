@@ -331,7 +331,16 @@ document.addEventListener('keydown', (ev) => {
   modalStack[modalStack.length - 1].requestClose();
 }, true);
 
-function openModal({ title, size = '', onRequestClose }) {
+/**
+ * Close the dialogs that belong to a page the user has left (called by the shell on every route change).
+ * A dialog remembers the address it was opened on; one opened for the new address stays.
+ * Confirm dialogs answer "no"; forms close without saving and without asking again.
+ */
+export function closeModals(hash = location.hash) {
+  for (const m of [...modalStack].reverse()) if (m.openedOn !== hash) (m.onLeave || m.requestClose)();
+}
+
+function openModal({ title, size = '', onRequestClose, onLeave }) {
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
   const foot = h('div', { class: 'modal-foot' });
@@ -341,7 +350,7 @@ function openModal({ title, size = '', onRequestClose }) {
   const backdrop = h('div', { class: 'modal-backdrop' }, box);
   let closed = false;
   const api = {
-    box, body, foot, backdrop,
+    box, body, foot, backdrop, openedOn: location.hash, onLeave,
     requestClose() { (onRequestClose || api.close)(); },
     close() {
       if (closed) return;
@@ -532,7 +541,7 @@ export function openForm({ title, fields = [], values = {}, onSubmit, submitText
       if (dirty && !(await confirmBox('ปิดหน้าต่างนี้โดยไม่บันทึก?\nข้อมูลที่กรอกไว้จะหายไป', { okText: 'ปิดโดยไม่บันทึก', cancelText: 'กลับไปแก้ไข', danger: true }))) return;
       finish(null);
     };
-    const m = openModal({ title, size: wide ? 'wide' : '', onRequestClose: tryCancel });
+    const m = openModal({ title, size: wide ? 'wide' : '', onRequestClose: tryCancel, onLeave: () => finish(null) });
 
     const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
     const grid = h('div', { class: 'form-grid' });

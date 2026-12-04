@@ -1,6 +1,6 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, h, icon, toast, confirmBox, authCall, session, ROLE_LABEL, dbError } from './core.js';
+import { sb, user, h, icon, toast, confirmBox, closeModals, authCall, session, ROLE_LABEL, dbError } from './core.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 
@@ -428,6 +428,7 @@ async function route() {
 
   const token = ++navToken;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
+  closeModals(); // a question asked by the page the user just left must not hang over the next page
   closeDrawer();
   closeUserMenu();
 
