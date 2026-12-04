@@ -3,12 +3,12 @@
 begin;
 set local search_path = pg_catalog;
 
--- The function-local setting is restored on every exit, including exceptions. The
+-- The transaction-local flag is cleared on return and rolled back on error. The
 -- invoker-mode header trigger also checks the function owner, so the flag alone grants nothing.
 create or replace function public.erp_save_document(
   p_kind text, p_id uuid, p_header jsonb, p_items jsonb, p_expected_updated_at timestamptz default null
 ) returns jsonb
-language plpgsql security definer set search_path = '' set erp.doc_save = '1' as $$
+language plpgsql security definer set search_path = '' as $$
 declare
   v_role text := public.erp_my_role();
   h jsonb := coalesce(p_header, '{}'::jsonb);
@@ -32,6 +32,9 @@ declare
   v_rate numeric(14,6);
   v_bad int;
 begin
+  -- Supabase does not let the owner attach a custom setting to a function, so the flag is set
+  -- for the transaction here and cleared before returning (an error rolls it back anyway).
+  perform set_config('erp.doc_save', '1', true);
   if v_role is null or v_role not in ('admin', 'manager', 'staff') then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
@@ -178,6 +181,7 @@ begin
     from jsonb_array_elements(p_items) with ordinality as e(v, ord);
   end if;
 
+  perform set_config('erp.doc_save', '', true);
   return jsonb_build_object('id', v_id, 'doc_no', v_doc_no, 'status', v_status, 'updated_at', v_updated,
     'subtotal', v_sub, 'discount', v_discount, 'vat_rate', v_vat_rate, 'vat_amount', v_vat,
     'wht_rate', v_wht_rate, 'wht_amount', v_wht, 'total', v_total);
