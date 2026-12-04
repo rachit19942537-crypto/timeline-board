@@ -187,8 +187,18 @@ export function icon(name, cls = '') {
   return svg;
 }
 
-/** An icon name → its SVG; any other text (for example an emoji a module still passes) stays as it is. */
-const glyph = (v, cls) => (typeof v === 'string' && Object.hasOwn(ICONS, v) ? icon(v, cls) : v);
+// Symbols and emoji that pages passed as "icon" before the icon set existed → the matching icon.
+const ICON_ALIAS = {
+  '+': 'plus', '＋': 'plus', '➕': 'plus', '✎': 'edit', '✏': 'edit', '⬇': 'download', '⬆': 'upload', '✔': 'check', '✓': 'check', '✅': 'check',
+  '🖨': 'print', '🧾': 'quote', '📄': 'quote', '🔒': 'lock', '📭': 'inbox', '🔍': 'search', '↻': 'refresh', '🔄': 'refresh', '🗑': 'trash',
+  '⚠': 'alert', '📁': 'folder', '🛒': 'cart', '🚢': 'truck', '💰': 'money', '👥': 'users', '🗓': 'calendar', '📅': 'calendar', '⚙': 'settings', 'ℹ': 'info',
+};
+/** An icon name (or an old symbol listed above) → its SVG; any other value stays as it is. */
+function glyph(v, cls) {
+  if (typeof v !== 'string') return v;
+  const name = Object.hasOwn(ICONS, v) ? v : ICON_ALIAS[v.replace(/️/g, '').trim()];
+  return name ? icon(name, cls) : v;
+}
 
 /* ============================================================ formatting */
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -379,7 +389,7 @@ export function confirmBox(message, { okText = 'ตกลง', cancelText = 'ย
 export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
   const acts = (actions || []).filter(Boolean).map((a) =>
     h('button', { class: 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : ''), type: 'button', onclick: a.onClick },
-      a.icon ? (Object.hasOwn(ICONS, a.icon) ? icon(a.icon) : h('span', null, a.icon)) : null, a.label));
+      a.icon ? (typeof glyph(a.icon) === 'string' ? h('span', null, a.icon) : glyph(a.icon)) : null, a.label));
   const head = h('div', { class: 'page-head' },
     h('div', { class: 'titles' }, h('h2', null, title || ''), subtitle ? h('div', { class: 'subtitle' }, subtitle) : null),
     acts.length ? h('div', { class: 'actions' }, acts) : null);
@@ -875,9 +885,10 @@ table.doc tr { break-inside: avoid; }
  * Print view (A4, Thai font) with the company header. bodyHtml is inserted as HTML: escape user text with esc().
  * Classes available inside bodyHtml: table.doc, .meta > .box (.k), table.totals (.grand), .sign > div > .line, .note, .right, .center, .muted.
  */
-export async function printDoc({ title = '', bodyHtml = '' } = {}) {
-  let co = null;
-  try { co = await company(); } catch (e) { console.warn('printDoc company', e); }
+export async function printDoc({ title = '', bodyHtml = '', issuer } = {}) {
+  // issuer: the erp_company row of the company that issues this document. Omitted → company 1, as before.
+  let co = issuer && typeof issuer === 'object' ? issuer : null;
+  if (!co) { try { co = await company(); } catch (e) { console.warn('printDoc company', e); } }
   const lines = [co?.address, [co?.phone ? 'โทร. ' + co.phone : '', co?.email || ''].filter(Boolean).join('  ·  '), co?.tax_id ? 'เลขประจำตัวผู้เสียภาษี ' + co.tax_id : '']
     .filter(Boolean).map(esc).join('\n');
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title>
