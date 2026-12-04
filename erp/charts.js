@@ -215,7 +215,7 @@ function plainBars(spec) {
     else if (spec.notes?.[i]) val.append(element('small', spec.notes[i]));
     row.append(element('span', labels[i], 'hbar-name'), track, val);
     // the bar shows a rounded amount: the full one (with satang) opens from the row
-    if (scale) exactRow(row, labels[i] + ' · ' + format(v, unit) + ' ' + unit);
+    if (scale && v) exactRow(row, labels[i] + ' · ' + format(v, unit) + ' ' + unit);
     list.append(row);
   }
   wrap.append(list);

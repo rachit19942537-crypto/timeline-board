@@ -47,7 +47,7 @@ function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
       h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
       h('span', { class: 'hbar-val' }, (v < 0 ? 'ขาดทุน ' : '') + text(Math.abs(v)), sub && sub(i) ? h('small', null, sub(i)) : null));
     // money bars are rounded: the full amount opens from the row by hover, tap or keyboard
-    return full ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
+    return full && v ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
   }));
   return full ? barTips(list) : list;
 }
@@ -63,7 +63,7 @@ function mbars(labels, values, { text, hi = -1, future = [] }) {
       h('span', { class: 'mbar-val' }, shown),
       h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${pct.toFixed(2)}` }, h('i')),
       h('span', { class: 'mbar-name' }, name));
-    return future[i] ? row : exactRow(row, `${name} · ${exact(v)}`);
+    return future[i] || !v ? row : exactRow(row, `${name} · ${exact(v)}`);   // a zero is already exact: no tab stop for it
   })));
 }
 
