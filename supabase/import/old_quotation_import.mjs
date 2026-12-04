@@ -79,13 +79,51 @@ function keyed(rows,label) {
   for (const [i,r] of rows.entries()) {
     if (!object(r)) fail(label+' row '+(i+1)+' must be an object');
     let id=text(r.id);
-    if (!id && label==='sheet requests' && Number.isSafeInteger(Number(r.row))&&Number(r.row)>0) id='sheet-row:'+r.row;
     if (!id && label==='quotes' && r.no && r.company) id='legacy-'+r.company+'-'+r.no+'-'+i;
     if (!id || records.has(id)) fail(label+' row '+(i+1)+' has missing or duplicate identity');
     records.set(id,r);
   }
   return records;
 }
+
+function indexSheetRequests(rows, referencedIds, warnings) {
+  const groups = new Map();
+  for (const [i, sheet] of rows.entries()) {
+    if (!object(sheet)) fail('sheet requests row '+(i+1)+' must be an object');
+    const rawId = text(sheet.id);
+    const row = Number(integer(sheet.row, 2147483647n));
+    let id = rawId;
+    if (!id.trim()) id = row > 0 ? 'sheet-row:'+sheet.row : null;
+    if (!id) fail('sheet requests row '+(i+1)+' has missing identity');
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push({sheet, row});
+  }
+
+  const records = new Map();
+  let repeatedRows = 0, rowsSharingId = 0;
+  for (const [id, group] of groups) {
+    if (group.length > 1) {
+      const numbers = new Set(group.map(r => r.row));
+      if (group.some(r => r.row <= 0 || !text(r.sheet.id).trim()) || numbers.size !== group.length)
+        fail('Repeated sheet request identity requires distinct positive sheet row numbers');
+      // Historical quotations reference only the old id. Keep it on the lowest numbered row.
+      group.sort((a,b) => a.row-b.row);
+      repeatedRows += group.length-1;
+      rowsSharingId += group.length;
+    }
+    for (const [i, {sheet, row}] of group.entries()) {
+      const key = i === 0 ? id : id+':sheet-row:'+row;
+      if (i > 0 && (groups.has(key) || referencedIds.has(key))) fail('Generated sheet request identity collides with a source identity');
+      records.set(key, {sheet, markId:id});
+    }
+  }
+  if (repeatedRows) {
+    warnings['sheetRequests.repeatedRows'] = repeatedRows;
+    warnings['sheetRequests.rowsSharingId'] = rowsSharingId;
+  }
+  return records;
+}
+
 async function loadSnapshot(dir, stateFile) {
   const names=await readdir(dir);
   const candidates=['state.json','snapshot.json','records.json','quotation-state.json'].filter(k=>names.includes(k));
@@ -95,7 +133,7 @@ async function loadSnapshot(dir, stateFile) {
   const groups={};
   for (const k of kinds) groups[k]=keyed(array(records[k]??(['archives','requests'].includes(k)?[]:undefined),'records.'+k),k);
   const sheet=await loadJson(dir,'requests.json'), archive=await loadJson(dir,'archives.json');
-  const sheetRows=keyed(array(sheet.requests??sheet,'requests.json'),'sheet requests');
+  const sheetRows=array(sheet.requests??sheet,'requests.json');
   const files=keyed(array(archive.archives??archive,'archives.json'),'archive list');
   return {groups,sheetRows,files,legacy:array(snapshot.legacy??[],'legacy'),next:snapshot.nextNumbers??{},poNext:snapshot.poNextNumbers??{}};
 }
@@ -139,8 +177,10 @@ function makePlan({groups:g,sheetRows,files,legacy,next,poNext}) {
   // The sheet contains the request; records.requests is the independent manual completion mark.
   // Keep orphan marks and historic quote references even when the corresponding sheet row disappeared.
   const linked=[...g.quotes.values()].map(q=>text(q.detail?.requestId)).filter(Boolean);
-  for (const key of new Set([...sheetRows.keys(),...g.requests.keys(),...linked])) {
-    const sheet=sheetRows.get(key), mark=g.requests.get(key);
+  const referencedIds=new Set([...g.requests.keys(),...linked]);
+  const indexedSheet=indexSheetRequests(sheetRows,referencedIds,warnings);
+  for (const key of new Set([...indexedSheet.keys(),...referencedIds])) {
+    const entry=indexedSheet.get(key), sheet=entry?.sheet, mark=g.requests.get(entry?.markId??key);
     const r=sheet??mark??{};
     if (!sheet && !mark) waiting.push('request_without_source');
     const f={id:key,sheet_row:integer(r.row,2147483647n),fiscal_year:r.fiscalYear,quote_no:r.quoteNo,done:mark?.done===true,
@@ -229,7 +269,7 @@ function makePlan({groups:g,sheetRows,files,legacy,next,poNext}) {
     }
   }
   const sourceCounts=Object.fromEntries(kinds.map(kind=>[kind,g[kind].size]));
-  Object.assign(sourceCounts,{sheetRequests:sheetRows.size,archiveListing:files.size,legacy:legacy.length});
+  Object.assign(sourceCounts,{sheetRequests:sheetRows.length,archiveListing:files.size,legacy:legacy.length});
   return {rows,warnings,assets,expectedAssets,missingRequests:waiting.length,sourceCounts};
 }
 
