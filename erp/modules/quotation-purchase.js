@@ -26,7 +26,7 @@ const pages = {
   create: 'สร้างใบสั่งซื้อ',
   list: 'ใบสั่งซื้อทั้งหมด',
   receive: 'รอรับของ',
-  vendors: 'ทะเบียนผู้ขาย',
+  vendors: 'ผู้ขาย',
   settings: 'ตั้งค่าใบสั่งซื้อ',
   trash: 'ถังขยะ',
 };
@@ -1318,7 +1318,7 @@ async function mount(root, routeCtx, page) {
       }
       if (rev === revision && root.isConnected) {
         root.replaceChildren(result);
-        if (page === 'vendors') root.prepend(heading(pages.vendors, 'บันทึกผู้ขายเพื่อเลือกใช้ในใบสั่งซื้อ', manageLink('purchase/suppliers', 'จัดการทะเบียนผู้ขาย')));
+        if (page === 'vendors') root.prepend(heading(pages.vendors, 'บันทึกผู้ขายเพื่อเลือกใช้ในใบสั่งซื้อ', manageLink('purchase/suppliers', 'จัดการผู้ขาย')));
         if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท'));
         if (page === 'trash') root.prepend(heading(pages.trash, 'ตรวจและกู้คืนใบสั่งซื้อหรือผู้ขายที่ลบ'));
         if (page === 'list' && ctx.params[0]) await savedPreview(ctx, ctx.params[0]);

@@ -1,4 +1,4 @@
-import { manageLink } from './module-layout.js';
+import { labelResponsiveTables, manageLink } from './module-layout.js';
 import {
   sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   itemsEditor, lookup, nextDocNo, company, printDoc, fmt, statusBadge, dbError, esc, round2,
@@ -50,8 +50,8 @@ ${LOCK_NOTE}`,
 ยกเลิกแล้วจะแก้ไขหรือเปลี่ยนสถานะกลับไม่ได้`,
 };
 const QUOTE_SAVE_ERRORS = {
-  bad_items: 'รูปแบบรายการสินค้า/บริการไม่ถูกต้อง กรุณาตรวจสอบแล้วลองอีกครั้ง',
-  no_items: 'เพิ่มรายการสินค้า/บริการอย่างน้อย 1 รายการ',
+  bad_items: 'รูปแบบรายการสินค้าและบริการไม่ถูกต้อง กรุณาตรวจสอบแล้วลองอีกครั้ง',
+  no_items: 'เพิ่มรายการสินค้าและบริการอย่างน้อย 1 รายการ',
   too_many_items: `ใบเสนอราคาหนึ่งฉบับมีได้ไม่เกิน ${MAX_QUOTE_LINES} รายการ`,
   bad_number: 'ยอดเงินหรือจำนวนไม่ถูกต้อง กรุณาตรวจสอบรายการ ส่วนลด และภาษี',
   customer_required: 'กรุณาเลือกลูกค้า',
@@ -223,13 +223,13 @@ const CUSTOMER = {
 const PRODUCT = {
   page: 'products',
   table: 'erp_products',
-  title: 'สินค้า/บริการ',
-  label: 'สินค้า/บริการ',
+  title: 'สินค้าและบริการ',
+  label: 'สินค้าและบริการ',
   code: 'sku',
   codeLabel: 'รหัสสินค้า',
   fields: [
     { key: 'sku', label: 'รหัสสินค้า (SKU)' },
-    { key: 'name', label: 'ชื่อสินค้า/บริการ', required: true },
+    { key: 'name', label: 'ชื่อสินค้าและบริการ', required: true },
     { key: 'description', label: 'รายละเอียด', type: 'textarea', full: true },
     { key: 'unit', label: 'หน่วย', required: true },
     { key: 'supplier_id', label: 'ผู้ขาย', type: 'select' },
@@ -318,7 +318,7 @@ async function deleteMaster(config, row, refresh, goBack) {
   if (!can('delete')) return;
   const question = config === CUSTOMER
     ? `ลบลูกค้า “${row.name}” หรือไม่`
-    : `ลบสินค้า/บริการ “${row.name}” หรือไม่\nเอกสารเดิมที่เคยใช้รายการนี้ยังเก็บรายละเอียดและราคาไว้ครบ`;
+    : `ลบสินค้าและบริการ “${row.name}” หรือไม่\nเอกสารเดิมที่เคยใช้รายการนี้ยังเก็บรายละเอียดและราคาไว้ครบ`;
   if (!await confirmBox(question, { okText: `ลบ${config.label}`, danger: true })) return;
   let removed;
   try {
@@ -396,7 +396,7 @@ async function renderMaster(root, ctx, config) {
   root.replaceChildren();
   const refresh = () => loadPage(root, () => renderMaster(root, ctx, config));
   pageHeader(root, {
-    title: config === CUSTOMER ? 'ทะเบียนลูกค้า' : 'ทะเบียนสินค้าและบริการ',
+    title: config === CUSTOMER ? 'ลูกค้า' : 'สินค้าและบริการ',
     subtitle: config === CUSTOMER ? 'ค้นหาและแก้ไขข้อมูลติดต่อสำหรับออกเอกสาร' : 'จัดการรหัสสินค้า หน่วย ต้นทุน และราคาขาย',
     actions: can('write') ? [{
       label: `เพิ่ม${config.label}`, icon: '＋', primary: true,
@@ -540,7 +540,7 @@ function filledRows(itemsHost) {
 
 function normalizedItems(items, itemsHost) {
   const firstInput = itemsHost.querySelector('.items-row .c-desc input');
-  if (!items.length) throw new FormError('เพิ่มรายการสินค้า/บริการอย่างน้อย 1 รายการ', firstInput);
+  if (!items.length) throw new FormError('เพิ่มรายการสินค้าและบริการอย่างน้อย 1 รายการ', firstInput);
   if (items.length > MAX_QUOTE_LINES) throw new FormError(QUOTE_SAVE_ERRORS.too_many_items);
   const filled = filledRows(itemsHost);
   const rows = filled.length === items.length ? filled : [];
@@ -731,7 +731,7 @@ async function renderQuotationEditor(root, ctx, original, lines, duplicate = fal
   const notice = h('p', { class: 'sales-error', role: 'alert', hidden: true });
   const controls = h('fieldset', { class: 'sales-fields' },
     details,
-    h('section', { class: 'card sales-form-section' }, h('h2', {}, 'รายการสินค้า/บริการ'), itemsHost),
+    h('section', { class: 'card sales-form-section' }, h('h2', {}, 'รายการสินค้าและบริการ'), itemsHost),
     amounts,
     note,
     notice,
@@ -987,7 +987,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
       ? 'ใบนี้จัดทำในหน้าใบเสนอราคา จึงเปิดดูอย่างเดียวที่นี่'
       : 'ใบนี้ไม่มียอดก่อนภาษีหรือภาษีแยกไว้ จึงเปิดดูอย่างเดียวที่นี่ ยอดที่ใช้คือยอดสุทธิ') : null,
   );
-  const itemSection = h('section', { class: 'card sales-form-section' }, h('h2', {}, 'รายการสินค้า/บริการ'));
+  const itemSection = h('section', { class: 'card sales-form-section sales-quote-lines' }, h('h2', {}, 'รายการสินค้าและบริการ'));
   dataTable(itemSection, {
     rows: lines,
     empty: 'ยังไม่มีรายการ',
@@ -1001,6 +1001,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
     ],
     pageSize: LIST_LIMIT,
   });
+  leaveHooks.add(labelResponsiveTables(itemSection));
   const totals = h('dl', { class: 'sales-totals' });
   const missingParts = quote.subtotal == null || quote.vat_amount == null;
   paintTotals(totals, {
@@ -1146,6 +1147,6 @@ export default {
   pages: [
     { id: 'quotations', title: 'ใบเสนอราคา', mount: (el, ctx) => pageMount(el, root => renderQuotations(root, ctx), QUOTATIONS) },
     { id: 'customers', title: 'ลูกค้า', mount: (el, ctx) => pageMount(el, root => renderMaster(root, ctx, CUSTOMER), route('customers')) },
-    { id: 'products', title: 'สินค้า/บริการ', mount: (el, ctx) => pageMount(el, root => renderMaster(root, ctx, PRODUCT), route('products')) },
+    { id: 'products', title: 'สินค้าและบริการ', mount: (el, ctx) => pageMount(el, root => renderMaster(root, ctx, PRODUCT), route('products')) },
   ],
 };

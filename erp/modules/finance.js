@@ -1383,7 +1383,7 @@ async function expensesPage(el, ctx, scope) {
       { key: 'doc_date', label: 'วันที่', format: (v) => h('span', { class: 'nowrap' }, fmt.date(v)) },
       { key: 'doc_no', label: 'เลขที่', format: (v, r) => (v ? docWithIssuer(v, r.company_id) : issuerBadge(r.company_id)) },
       { key: 'category', label: 'หมวด', format: (v) => h('span', { class: 'badge gray' }, v) },
-      { key: 'description', label: 'รายละเอียด', format: (v, r) => h('div', null, v || '—', r.po_no ? sub('PO ' + r.po_no) : null) },
+      { key: 'description', label: 'รายละเอียด', format: (v, r) => h('div', null, v || '—', r.po_no ? sub('ใบสั่งซื้อ ' + r.po_no) : null) },
       { key: 'project_name', label: 'โครงการ' },
       { key: 'supplier_name', label: 'ผู้ขาย' },
       { key: 'amount', label: 'จำนวนเงิน', align: 'right', format: (v) => fmt.money(v) },
@@ -1442,9 +1442,9 @@ async function expensesPage(el, ctx, scope) {
         { key: 'vat_amount', label: 'VAT (บาท)', type: 'money', min: 0, max: 999999999999, help: 'ใส่ 0 ถ้าไม่มีใบกำกับภาษี' },
         { key: 'project_id', label: 'โครงการ (ถ้ามี)', type: 'select', placeholder: '— ไม่ผูกโครงการ —', options: projects.filter((p) => p.status !== 'cancelled' || p.id === row?.project_id).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })) },
         { key: 'supplier_id', label: 'ผู้ขาย (ถ้ามี)', type: 'select', placeholder: '— ไม่ระบุ —', options: suppliers.filter((s) => s.active !== false || s.id === row?.supplier_id).map((s) => ({ value: s.id, label: s.name })) },
-        { key: 'po_id', label: 'ใบสั่งซื้อ PO (ถ้ามี)', type: 'select', full: true, placeholder: '— ไม่อ้างอิง PO —',
+        { key: 'po_id', label: 'ใบสั่งซื้อที่เกี่ยวข้อง (ถ้ามี)', type: 'select', full: true, placeholder: '— ไม่อ้างอิงใบสั่งซื้อ —',
           options: pos.filter((p) => p.status !== 'cancelled' || p.id === row?.po_id).map((p) => ({ value: p.id, label: `${issuerCode(p.company_id)} · ${p.doc_no}${supName(p.supplier_id) ? ' · ' + supName(p.supplier_id) : ''}${projName(p.project_id) ? ' · ' + projName(p.project_id) : ''}` })),
-          help: 'ค่าใช้จ่ายที่อ้างอิง PO จะไม่ถูกนับซ้ำในต้นทุนโครงการ (ต้นทุนนับจากยอด PO อยู่แล้ว)' },
+          help: 'ระบบรวมยอดใบสั่งซื้อนี้ในต้นทุนโครงการแล้ว' },
         { key: 'paid', label: 'จ่ายเงินแล้ว', type: 'checkbox' },
         { key: 'paid_date', label: 'วันที่จ่าย', type: 'date' },
         { key: 'note', label: 'หมายเหตุ', type: 'textarea', maxlength: 1000 },
@@ -1565,7 +1565,7 @@ async function profitPage(el, ctx, scope) {
       const narrow = mqNarrow.matches;
       statsEl.replaceChildren(
         statCard({ label: basis === 'invoiced' ? 'รายได้ (วางบิลแล้ว ก่อน VAT)' : 'รายได้ (มูลค่าสัญญา)', value: fmt.money(t.revenue), detail: `${list.length} โครงการ` }),
-        statCard({ label: 'ต้นทุนรวม', value: fmt.money(t.cost), detail: `PO ${fmt.money(t.po_cost)} · นำเข้า ${fmt.money(t.import_cost)} · อื่น ๆ ${fmt.money(t.expense_cost)}` }),
+        statCard({ label: 'ต้นทุนรวม', value: fmt.money(t.cost), detail: `สั่งซื้อ ${fmt.money(t.po_cost)} · นำเข้า ${fmt.money(t.import_cost)} · อื่น ๆ ${fmt.money(t.expense_cost)}` }),
         statCard({ label: 'กำไรขั้นต้น', value: fmt.money(t.profit), detail: 'อัตรากำไร ' + marginText(t.margin), tone: t.profit < 0 ? 'neg' : t.profit > 0 ? 'pos' : '' }),
         statCard({ label: cashLabel, value: fmt.money(t.cashReceived), detail: 'เงินที่ได้รับจริงหลังหักภาษี ณ ที่จ่าย' }));
       const head = narrow
@@ -1612,7 +1612,7 @@ async function profitPage(el, ctx, scope) {
     companySel.addEventListener('change', () => { company = companySel.value; draw(); });
     searchBox.addEventListener('input', () => { q = searchBox.value.trim().toLowerCase(); draw(); });
     body.replaceChildren(statsEl, h('div', { class: 'dt-tools fin-tools' }, searchBox, companySel, statusSel, basisSel, h('span', { class: 'spacer' }), csvBtn), tableHost,
-      h('div', { class: 'muted fin-note' }, 'ต้นทุน = ใบสั่งซื้อ (ไม่รวมร่าง/ยกเลิก แปลงเป็นบาท) + ค่าขนส่ง/ภาษีนำเข้า + ค่าใช้จ่ายของโครงการที่ไม่ได้อ้างอิง PO · ยอดวางบิลไม่รวมร่างและเอกสารที่ยกเลิก'));
+      h('div', { class: 'muted fin-note' }, 'ต้นทุน = ใบสั่งซื้อ (ไม่รวมร่าง/ยกเลิก แปลงเป็นบาท) + ค่าขนส่ง/ภาษีนำเข้า + ค่าใช้จ่ายของโครงการที่ไม่ได้อ้างอิงใบสั่งซื้อ · ยอดวางบิลไม่รวมร่างและเอกสารที่ยกเลิก'));
     draw();
     scope.onNarrowChange(draw);
     return;

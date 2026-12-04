@@ -319,7 +319,7 @@ function actions(ctx, q) {
   return strip(
     btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
-    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
+    can('write') && q.status === 'draft' ? btn('พร้อมส่ง', () => transition(ctx, q, 'ready'), 'primary') : null,
     can('write') && q.status === 'ready'
       ? typeof printing.sendQuotationToLine === 'function'
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
@@ -509,7 +509,7 @@ function requestList(ctx, requests, quotes) {
           st.drafts.length && !st.finished.length && !r.done && !r.status
             ? strip(
                 link('แก้ไขร่าง', 'create', 'primary', 'edit', st.drafts[0].id),
-                btn('ทำเสร็จแล้ว', () => finish(r)),
+                btn('พร้อมส่ง', () => finish(r)),
               )
             : strip(
                 btn(st.open ? 'สร้างใบจากคำขอ' : 'สร้างใบเพิ่ม', () => fromRequest(ctx, r, quotes), 'primary'),

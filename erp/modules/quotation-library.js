@@ -12,7 +12,7 @@ const BUCKET = 'erp-quotation-files';
 const CODES = ['SEI', 'BDS', 'SH', 'SWE'];
 const MAX_FILE = 3000000;
 const MAX_PNG = 2000000;
-const AI_NOTE = 'ปุ่มนี้ยังใช้ไม่ได้ เพราะการให้ AI อ่านไฟล์ต้องมีฟังก์ชันบนเซิร์ฟเวอร์สำหรับกุญแจผู้ให้บริการ';
+const AI_NOTE = 'ยังไม่เปิดใช้การแยกข้อมูลด้วย AI';
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
@@ -903,17 +903,17 @@ function mountLegacy(root) {
   const prev = h('button', { type: 'button', class: 'btn ghost small', 'data-prev': '1', onclick: () => { view.page -= 1; drawLegacy(); } }, 'หน้าก่อน');
   const next = h('button', { type: 'button', class: 'btn ghost small', 'data-next': '1', onclick: () => { view.page += 1; drawLegacy(); } }, 'หน้าถัดไป');
   root.replaceChildren(h('div', { class: 'ql-stack' },
-    heading('นำเข้าใบเสนอราคาเดิม', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'),
+    heading('ข้อมูลเก่า', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'),
     h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ประวัติใบเสนอราคาที่นำเข้า'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดใบเสนอราคาปัจจุบัน'))),
       h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick)),
       count, legacyBody, h('div', { class: 'ql-pager' }, prev, pageLabel, next),
       h('p', { class: 'ql-note' }, 'ประวัติที่นำเข้ามีเฉพาะเลขที่ บริษัท ลูกค้า ยอดสุทธิ และรหัสเดิม จึงดูอย่างเดียว ไม่สร้างใบเสนอราคาจากแถวเหล่านี้')),
     write() ? h('section', { class: 'card ql-card' },
-      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'นำเข้าใบเสนอราคาเก่า'), h('p', { class: 'ql-note' }, 'เก็บไฟล์ต้นฉบับจริง พร้อมอ่านตาราง Excel และข้อความ PDF ในเบราว์เซอร์'))),
+      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'นำเข้าใบเสนอราคาเก่า'), h('p', { class: 'ql-note' }, 'เลือกไฟล์ Excel หรือ PDF เพื่อตรวจข้อมูลก่อนนำเข้า'))),
       drop, h('div', { class: 'ql-row' }, h('small', { class: 'ql-note' }, 'ระบบตรวจบริษัทจากชื่อไฟล์ และไม่นำเข้าไฟล์หรือเลขที่ซ้ำ'), importButton), queueHost) : h('p', { class: 'ql-note' }, 'บัญชีนี้ดูรายการได้อย่างเดียว'),
     h('section', { class: 'card ql-card' },
-      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'เอกสารที่นำเข้า'), h('p', { class: 'ql-note' }, 'เปิดต้นฉบับแสดงไฟล์ที่เก็บไว้ · แก้ไขข้อมูลแก้หัวเอกสารที่อ่านได้ · ทำใบใหม่เปิดหน้าสร้างใบเสนอราคา · ' + AI_NOTE)), h('div', null, archiveSearch, h('div', null, result))),
+      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'เอกสารที่นำเข้า'), h('p', { class: 'ql-note' }, 'เปิดไฟล์ต้นฉบับ แก้ไขข้อมูลที่อ่านได้ หรือนำไปสร้างใบเสนอราคาใหม่')), h('div', null, archiveSearch, h('div', null, result))),
       archiveBody)));
   drawQueue();
   (async () => {
@@ -1006,7 +1006,7 @@ function mountLibrary(root, ctx) {
     if (!write()) return h('p', { class: 'ql-note' }, 'บัญชีนี้ดูรายการได้อย่างเดียว');
     const customer = kind === 'customers';
     const form = h('form', { class: 'ql-form' },
-      field(customer ? 'ชื่อลูกค้า' : 'ชื่อสินค้า/บริการ', input({ name: 'name', required: true, value: editing?.name || '' }), true),
+      field(customer ? 'ชื่อลูกค้า' : 'ชื่อสินค้าและบริการ', input({ name: 'name', required: true, value: editing?.name || '' }), true),
       customer ? field('เลขประจำตัวผู้เสียภาษี', input({ name: 'tax', value: editing?.tax_id || '' })) : field('หน่วย', input({ name: 'unit', required: true, value: editing?.unit || '' })),
       customer ? field('โทรศัพท์', input({ name: 'phone', value: editing?.phone || '' })) : field('ราคาหลัก', input({ name: 'price', type: 'number', min: '0', step: '0.01', value: editing ? String(editing.price ?? 0) : '' })),
       customer ? field('ที่อยู่', h('textarea', { name: 'address', rows: '2' }, editing?.address || ''), true) : null,
@@ -1052,8 +1052,8 @@ function mountLibrary(root, ctx) {
       write() ? h('details', { class: 'card ql-register-form', open: Boolean(editing && tab === 'products') },
         h('summary', null, editing && tab === 'products' ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'),
         editor('products', tab === 'products' ? editing : null)) : null,
-      h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
-      h('section', { class: 'card' }, h('h2', null, 'สินค้าที่ลบ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'วันที่ลบ', 'จัดการ'], productTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_products', row, true)))), 'ไม่มีสินค้าในถังขยะ')));
+      h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้าและบริการ', 'หน่วย', 'ราคาหลัก', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
+      h('section', { class: 'card' }, h('h2', null, 'สินค้าที่ลบ'), table(['สินค้าและบริการ', 'หน่วย', 'ราคาหลัก', 'วันที่ลบ', 'จัดการ'], productTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_products', row, true)))), 'ไม่มีสินค้าในถังขยะ')));
     const search = h('input', { type: 'search', class: 'input grow', placeholder: 'ค้นหาชื่อหรือข้อมูลในทะเบียน', 'aria-label': 'ค้นหาในทะเบียน' });
     const count = h('span', { class: 'count muted', role: 'status' });
     const pane = tab === 'customers' ? customerPane : productPane;
@@ -1131,7 +1131,7 @@ function mountCompany(root) {
   const urls = [];
   const host = h('div', { class: 'ql-stack' });
   root.replaceChildren(h('div', { class: 'ql-stack' },
-    heading('ตั้งค่าบริษัท', 'กำหนดข้อมูลผู้ออกเอกสาร ลายเซ็น และตราประทับของแต่ละบริษัท'),
+    heading('บริษัท', 'กำหนดข้อมูลผู้ออกเอกสาร ลายเซ็น และตราประทับของแต่ละบริษัท'),
     h('section', { class: 'card' }, h('p', { class: 'ql-note' }, 'รองรับเฉพาะไฟล์ PNG และแนะนำให้ใช้พื้นหลังโปร่งใส'), manage() ? null : h('p', { class: 'ql-warn' }, 'แก้ไขข้อมูลบริษัทได้เฉพาะผู้ดูแลระบบและผู้จัดการ')),
     host));
   function remember(id, kind, file) {
@@ -1373,8 +1373,8 @@ function mountCompany(root) {
 
 export function libraryPages() {
   return [
-    { id: 'legacy', title: 'นำเข้าใบเสนอราคาเดิม', mount: mountLegacy },
+    { id: 'legacy', title: 'ข้อมูลเก่า', mount: mountLegacy },
     { id: 'library', title: 'ลูกค้าและสินค้า', mount: mountLibrary },
-    { id: 'company', title: 'ตั้งค่าบริษัท', mount: mountCompany },
+    { id: 'company', title: 'บริษัท', mount: mountCompany },
   ];
 }

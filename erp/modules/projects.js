@@ -930,10 +930,10 @@ function mountProjectDetail(el, ctx, projectId) {
       statBox('มูลค่าสัญญา', fmt.money(contractVal), 'ไม่รวม VAT (ตามสัญญา)'),
       statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
       statBox('รับเงินแล้ว', fmt.money(cashReceived), `ยอดตัดชำระ (รวมภาษีหัก ณ ที่จ่าย) ${fmt.money(settled)}`),
-      statBox('ต้นทุนสั่งซื้อ (PO)', fmt.money(poCost), 'ยอด PO ที่สั่งแล้ว'),
+      statBox('ต้นทุนสั่งซื้อ', fmt.money(poCost), 'ยอดใบสั่งซื้อที่สั่งแล้ว'),
       statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง/ภาษี/อื่นๆ'),
       statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายไม่ผูก PO'),
-      statBox('ต้นทุนรวม', fmt.money(totalCost), 'PO + นำเข้า + ค่าใช้จ่าย'),
+      statBox('ต้นทุนรวม', fmt.money(totalCost), 'ค่าสั่งซื้อ ค่านำเข้า และค่าใช้จ่าย'),
       statBox(
         'กำไรโครงการ (ประมาณการ)',
         fmt.money(profit),
@@ -1482,7 +1482,7 @@ export default {
     },
     {
       id: 'milestones',
-      title: 'งวดงาน/ส่งมอบ',
+      title: 'งวดงานและส่งมอบ',
       mount: (el, ctx) => {
         ensureStyles();
         return mountMilestones(el, ctx);

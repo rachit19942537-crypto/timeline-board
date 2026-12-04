@@ -126,8 +126,8 @@ async function mountUsers(el) {
       ({ NAV_GROUPS: groups } = await import('../nav.js'));
     } catch {
       groups = Object.entries({
-        home: 'หน้าหลัก', timeline: 'แผนงาน', quotation: 'ใบเสนอราคา', purchase: 'จัดซื้อ',
-        projects: 'โครงการ', finance: 'การเงิน', cost: 'ต้นทุนนำเข้า', master: 'ทะเบียน',
+        home: 'ภาพรวม', timeline: 'Timeline งาน', quotation: 'ใบเสนอราคา', purchase: 'จัดซื้อและนำเข้า',
+        projects: 'โครงการ', finance: 'การเงิน', cost: 'คิดต้นทุนนำเข้า', master: 'ข้อมูลหลัก',
         settings: 'ตั้งค่า', help: 'คู่มือ',
       }).map(([key, label]) => ({ key, label }));
     }
@@ -186,7 +186,7 @@ async function mountCompany(el) {
   function draw() {
     head.replaceChildren();
     pageHeader(head, {
-      title: 'ข้อมูลบริษัท',
+      title: 'บริษัท',
       subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่',
       actions: canEdit && row ? [{ label: 'แก้ไข', icon: '✎', primary: true, onClick: edit }] : [],
     });
@@ -214,7 +214,7 @@ async function mountCompany(el) {
       draw();
     } catch (e) {
       box.remove();
-      pageHeader(head, { title: 'ข้อมูลบริษัท' });
+      pageHeader(head, { title: 'บริษัท' });
       body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '⚠️'), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
         h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { head.replaceChildren(); body.replaceChildren(); load(); } }, 'ลองใหม่'))));
     }
@@ -253,7 +253,7 @@ async function mountCompany(el) {
 
 /* ============================================================ my PIN */
 function mountMyPin(el) {
-  pageHeader(el, { title: 'เปลี่ยน PIN ของฉัน', subtitle: `บัญชี: ${user().name} · ${ROLE_LABEL[user().role] || user().role}` });
+  pageHeader(el, { title: 'เปลี่ยน PIN', subtitle: `บัญชี: ${user().name} · ${ROLE_LABEL[user().role] || user().role}` });
 
   const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const pinInput = (id, auto) => h('input', { id, type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: auto, placeholder: PIN_HELP });
@@ -292,14 +292,14 @@ function mountMyPin(el) {
 const BACKUP_TABLES = [
   ['erp_customers', 'ลูกค้า'],
   ['erp_suppliers', 'ผู้ขาย'],
-  ['erp_products', 'สินค้า/บริการ'],
+  ['erp_products', 'สินค้าและบริการ'],
   ['erp_quotations', 'ใบเสนอราคา'],
   ['erp_quotation_items', 'รายการในใบเสนอราคา'],
   ['erp_projects', 'โครงการ'],
   ['erp_milestones', 'งวดงาน'],
   ['erp_purchase_orders', 'ใบสั่งซื้อ'],
   ['erp_po_items', 'รายการในใบสั่งซื้อ'],
-  ['erp_shipments', 'การขนส่ง/นำเข้า'],
+  ['erp_shipments', 'การขนส่งนำเข้า'],
   ['erp_invoices', 'ใบแจ้งหนี้'],
   ['erp_invoice_items', 'รายการในใบแจ้งหนี้'],
   ['erp_receipts', 'รับชำระเงิน'],
@@ -545,8 +545,8 @@ export default {
   order: 90,
   pages: [
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
-    { id: 'company', title: 'ข้อมูลบริษัท', mount: mountCompany },
-    { id: 'pin', title: 'เปลี่ยน PIN ของฉัน', mount: mountMyPin },
+    { id: 'company', title: 'บริษัท', mount: mountCompany },
+    { id: 'pin', title: 'เปลี่ยน PIN', mount: mountMyPin },
     { id: 'backup', title: 'สำรองข้อมูล', mount: mountBackup, visible: () => can('admin') },
   ],
 };

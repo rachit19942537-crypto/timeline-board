@@ -16,7 +16,12 @@ export function manageLink(route, label) {
 // block is unavailable or the user navigates away before it finishes loading.
 export function chartSlot(load, ctx) {
   const host = h('div', { class: 'module-charts' });
-  load().then(({ render }) => render(host, ctx)).catch(() => host.replaceChildren());
+  load().then(({ render }) => {
+    if (!host.isConnected) return;
+    Promise.resolve().then(() => render(host, ctx)).catch(() => {
+      if (host.isConnected) host.replaceChildren(h('p', { class: 'alert info', role: 'status' }, 'โหลดกราฟไม่สำเร็จ กรุณาเปิดหน้านี้อีกครั้ง'));
+    });
+  }, () => host.replaceChildren());
   return host;
 }
 

@@ -19,11 +19,11 @@
 .module-users .row { flex-wrap: wrap; }
 .module-users .nowrap { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 800px) {
-  :is(.module-users, .ql-wrap, .fin-page .dt-scroll) :is(table.dt, tbody, tr) { display: block; width: 100%; min-width: 0; }
-  :is(.module-users, .ql-wrap, .fin-page .dt-scroll) table.dt thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  :is(.module-users, .ql-wrap, .fin-page .dt-scroll) table.dt tr { padding: var(--sp-3, .75rem); border-bottom: 1px solid var(--border); }
-  :is(.module-users, .ql-wrap, .fin-page .dt-scroll) table.dt td { display: grid; grid-template-columns: minmax(6em, 32%) minmax(0, 1fr); gap: .5em; text-align: start; border: 0; padding: .25em 0; overflow-wrap: anywhere; white-space: normal; }
-  :is(.module-users, .ql-wrap, .fin-page .dt-scroll) table.dt td::before { content: attr(data-label); color: var(--muted); font-size: .875em; }
+  :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) :is(table.dt, tbody, tr) { display: block; width: 100%; min-width: 0; }
+  :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt tr { padding: var(--sp-3, .75rem); border-bottom: 1px solid var(--border); }
+  :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt td { display: grid; grid-template-columns: minmax(6em, 32%) minmax(0, 1fr); gap: .5em; text-align: start; border: 0; padding: .25em 0; overflow-wrap: anywhere; white-space: normal; }
+  :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt td::before { content: attr(data-label); color: var(--muted); font-size: .875em; }
   .module-users td:nth-child(1)::before { content: 'ชื่อ'; }
   .module-users td:nth-child(2)::before { content: 'สิทธิ์'; }
   .module-users td:nth-child(3)::before { content: 'สถานะ'; }
