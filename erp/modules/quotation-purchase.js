@@ -1,7 +1,7 @@
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
-import { heading, manageLink, chartSlot, loadFailed } from './module-layout.js';
+import { heading, manageLink, chartSlot, loadFailed, savingNote } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
   icon,
@@ -564,7 +564,7 @@ function vendorPage(ctx, vendors, docs) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (form.inert) return;
-    form.inert = true;
+    form.inert = true; savingNote(form, true);
     try {
       const data = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value.trim()]));
       if (!data.name) throw Error('กรุณากรอกชื่อผู้ขาย');
@@ -587,7 +587,7 @@ function vendorPage(ctx, vendors, docs) {
     } catch (e) {
       feedback.textContent = message(e);
     } finally {
-      form.inert = false;
+      form.inert = false; savingNote(form, false);
     }
   };
   const search = input('vendorSearch', 'search', '', { placeholder: 'ค้นหาผู้ขาย', 'aria-label': 'ค้นหาผู้ขาย' }),
@@ -717,7 +717,7 @@ function settingsPage(ctx) {
       form.onsubmit = async (e) => {
         e.preventDefault();
         if (!editable || form.inert) return;
-        form.inert = true;
+        form.inert = true; savingNote(form, true);
         error.textContent = '';
         let settingsSaved = false;
         try {
@@ -757,7 +757,7 @@ function settingsPage(ctx) {
             (settingsSaved ? 'บันทึกรูปแบบแล้ว แต่ยังตั้งเลขขั้นต่ำไม่สำเร็จ กดบันทึกเพื่อลองอีกครั้ง · ' : '') +
             message(e);
         } finally {
-          form.inert = false;
+          form.inert = false; savingNote(form, false);
         }
       };
       return panel(c.code + ' · ' + (c.short_name || c.name), number, pad(form));
@@ -1270,7 +1270,7 @@ function editor(ctx, original, vendors, projects) {
       const save = async () => {
         if (saving) return;
         saving = true;
-        form.inert = true;
+        form.inert = true; savingNote(form, true);
         try {
           p.header.supplier_id = await remember();
           p.header.form_data.vendorId = supplierId;
@@ -1286,7 +1286,7 @@ function editor(ctx, original, vendors, projects) {
           if (draft && original && ctx.root.isConnected) await ctx.refresh();
         } finally {
           saving = false;
-          form.inert = false;
+          form.inert = false; savingNote(form, false);
         }
       };
       if (draft) await save();
