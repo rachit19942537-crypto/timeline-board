@@ -360,6 +360,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
 .stat .k { font-size: var(--fs-sm); color: var(--muted); display: flex; gap: 7px; align-items: center; font-weight: var(--fw-medium); }
 .stat .v { font-size: 26px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); margin-left: 6px; }
 .stat .d { font-size: var(--fs-sm); color: var(--dim); }
 .kpi-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr)); }
 .kpi {
@@ -386,6 +387,7 @@ a.list-row:hover, a.list-row:focus-visible { background: var(--row-hover); }
 .list-row .a { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row .b { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row .late { color: var(--danger-text); font-weight: 600; }
+.list-row.list-more { justify-content: center; min-height: 42px; font-size: var(--fs-sm); font-weight: 600; color: var(--primary-text); }
 .empty { text-align: center; padding: 44px 16px; color: var(--muted); font-size: var(--fs-md); }
 .empty .big { font-size: 30px; margin-bottom: 8px; line-height: 1.2; filter: grayscale(1); opacity: .55; }
 .empty .big .icon { width: 36px; height: 36px; stroke-width: 1.5; }
