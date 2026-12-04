@@ -1,0 +1,167 @@
+// ERP Survey — the one place that defines the menu.
+// Groups, labels, routes, role rules, the route → group map, per-user menu visibility and the shell icon set.
+// Modules do not describe the menu any more: add or move an entry here, nowhere else.
+import { user, can, icon } from './core.js';
+
+/* ============================================================ menu groups (stable keys) */
+/**
+ * Main menu groups in display order. `key` is stored per user in erp_users.menu_groups:
+ * never rename or reuse a key once released. Labels may change freely.
+ */
+export const NAV_GROUPS = [
+  { key: 'home', label: 'ภาพรวม' },
+  { key: 'timeline', label: 'Timeline งาน' },
+  { key: 'quotation', label: 'ใบเสนอราคา' },
+  { key: 'purchase', label: 'จัดซื้อและนำเข้า' },
+  { key: 'projects', label: 'โครงการ' },
+  { key: 'finance', label: 'การเงิน' },
+  { key: 'cost', label: 'คิดต้นทุนนำเข้า' },
+  { key: 'master', label: 'ข้อมูลหลัก' },
+  { key: 'settings', label: 'ตั้งค่า' },
+  { key: 'help', label: 'คู่มือ' },
+];
+
+/** Groups that no per-user setting can hide. */
+export const ALWAYS_VISIBLE_GROUPS = ['home', 'help'];
+
+const GROUP_ICON = {
+  home: 'home', timeline: 'calendar', quotation: 'quote', purchase: 'cart', projects: 'folder',
+  finance: 'money', cost: 'calculator', master: 'database', settings: 'settings', help: 'help',
+};
+
+/* ============================================================ menu entries */
+// route = '<module id>/<page id>'. need = permission for can() ('write' | 'delete' | 'admin'); empty = every role.
+// A group with one entry is drawn as a single link.
+const MENU = {
+  home: [{ route: 'home/dashboard', label: 'ภาพรวม' }],
+  timeline: [{ route: 'timeline/board', label: 'Timeline งาน' }],
+  quotation: [
+    { route: 'quotation/dashboard', label: 'ภาพรวมใบเสนอราคา' },
+    { route: 'quotation/requests', label: 'คำขอใบเสนอราคา' },
+    { route: 'quotation/create', label: 'สร้างใบเสนอราคา', need: 'write' },
+    { route: 'quotation/drafts', label: 'ฉบับร่าง' },
+    { route: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
+    { route: 'quotation/legacy', label: 'ข้อมูลเก่า' },
+    { route: 'quotation/trash', label: 'ถังขยะ' },
+  ],
+  purchase: [
+    { route: 'quotation-purchase/dashboard', label: 'ภาพรวมจัดซื้อ' },
+    { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
+    { route: 'quotation-purchase/list', label: 'ใบสั่งซื้อทั้งหมด' },
+    { route: 'quotation-purchase/receive', label: 'รอรับของ' },
+    { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
+    { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
+    { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
+  ],
+  projects: [
+    { route: 'projects/list', label: 'รายการโครงการ' },
+    { route: 'projects/milestones', label: 'งวดงานและส่งมอบ' },
+  ],
+  finance: [
+    { route: 'finance/invoices', label: 'ใบแจ้งหนี้' },
+    { route: 'finance/receipts', label: 'รับชำระเงิน' },
+    { route: 'finance/expenses', label: 'ค่าใช้จ่าย' },
+    { route: 'finance/profit', label: 'รายงานกำไร' },
+  ],
+  cost: [{ route: 'cost/calc', label: 'คิดต้นทุนนำเข้า' }],
+  master: [
+    { route: 'sales/customers', label: 'ลูกค้า' },
+    { route: 'sales/products', label: 'สินค้าและบริการ' },
+    { route: 'purchase/suppliers', label: 'ผู้ขาย' },
+    { route: 'quotation/company', label: 'บริษัท' },
+  ],
+  settings: [
+    { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
+    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
+    { route: 'admin/backup', label: 'สำรองข้อมูล', need: 'admin' },
+  ],
+  help: [{ route: 'help/guide', label: 'คู่มือ' }],
+};
+
+// Pages that left the menu. They still open by URL and from links inside pages (old bookmarks keep working).
+// group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
+const OFF_MENU = {
+  'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
+  'purchase/orders': { group: 'purchase', under: 'quotation-purchase/list', label: 'ใบสั่งซื้อ (รายการเดิม)' },
+  'quotation/library': { group: 'master', under: 'sales/customers', label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
+  'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
+  'admin/company': { group: 'master', under: 'quotation/company', label: 'ข้อมูลบริษัท (แบบเดิม)' },
+  'cost/history': { group: 'cost', under: 'cost/calc', label: 'ประวัติการคิดต้นทุน' },
+  'admin/pin': { group: null, under: '', label: 'เปลี่ยน PIN' },
+};
+
+// Fallback for a route that is listed nowhere above (a page added to a module later): group by module id.
+const MODULE_GROUP = {
+  home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation',
+  'quotation-purchase': 'purchase', purchase: 'purchase', projects: 'projects', finance: 'finance',
+  cost: 'cost', admin: 'settings', help: 'help',
+};
+
+const GROUP_BY_KEY = new Map(NAV_GROUPS.map((g) => [g.key, g]));
+const ENTRY_BY_ROUTE = new Map();
+for (const g of NAV_GROUPS) for (const item of MENU[g.key] || []) ENTRY_BY_ROUTE.set(item.route, { ...item, group: g.key });
+
+/** The route the "change PIN" entry of the user menu opens (always allowed). */
+export const PIN_ROUTE = 'admin/pin';
+
+/* ============================================================ per-user menu visibility */
+// erp_users.menu_groups: null = no restriction, otherwise the list of allowed group keys.
+// This hides menus and screens only. It is not data security: row-level security decides what a user can read or write.
+// core.js reads it with the user's row (user().menu_groups); a database without the column gives null.
+
+/** May the signed-in user see this menu group? Admin always can; home and help always show. */
+export function groupVisible(key) {
+  const u = user();
+  if (!u) return false;
+  if (!key || ALWAYS_VISIBLE_GROUPS.includes(key) || u.role === 'admin') return true;
+  return !Array.isArray(u.menu_groups) || u.menu_groups.includes(key);
+}
+
+/* ============================================================ route lookups */
+/**
+ * What the shell needs to know about a route ('module/page').
+ * → { route, group, groupLabel, label, under, inMenu, need }
+ */
+export function routeInfo(route) {
+  const entry = ENTRY_BY_ROUTE.get(route);
+  if (entry) {
+    return { route, group: entry.group, groupLabel: GROUP_BY_KEY.get(entry.group).label, label: entry.label, under: route, inMenu: true, need: entry.need || '' };
+  }
+  const off = OFF_MENU[route];
+  if (off) {
+    return { route, group: off.group, groupLabel: off.group ? GROUP_BY_KEY.get(off.group).label : '', label: off.label, under: off.under, inMenu: false, need: '' };
+  }
+  const group = MODULE_GROUP[String(route || '').split('/')[0]] || null;
+  return { route, group, groupLabel: group ? GROUP_BY_KEY.get(group).label : '', label: '', under: '', inMenu: false, need: '' };
+}
+
+/** May the signed-in user open this route? (menu group visibility + the role rule of the menu entry) */
+export function routeAllowed(route) {
+  const info = routeInfo(route);
+  if (info.need && !can(info.need)) return false;
+  return groupVisible(info.group);
+}
+
+/**
+ * The menu for the signed-in user.
+ * hasPage(route) tells whether the loaded modules offer that page to this user (module missing or page hidden → false).
+ * → [{ key, label, icon, single, items: [{ route, label }] }]
+ */
+export function buildMenu(hasPage = () => true) {
+  const out = [];
+  for (const g of NAV_GROUPS) {
+    if (!groupVisible(g.key)) continue;
+    const all = MENU[g.key] || [];
+    const items = all.filter((item) => (!item.need || can(item.need)) && hasPage(item.route)).map((item) => ({ route: item.route, label: item.label }));
+    if (!items.length) continue;
+    out.push({ key: g.key, label: g.label, icon: GROUP_ICON[g.key] || 'dot', single: all.length === 1, items });
+  }
+  return out;
+}
+
+/** Every route the menu or the off-menu list knows (for checks and docs). */
+export function knownRoutes() { return [...ENTRY_BY_ROUTE.keys(), ...Object.keys(OFF_MENU)]; }
+
+/* ============================================================ icons */
+// The icon set lives in core.js (shared UI kit); re-exported here for the shell.
+export { icon };
