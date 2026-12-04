@@ -1,7 +1,7 @@
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
-import { heading, manageLink, chartSlot, loadFailed, savingNote } from './module-layout.js';
+import { heading, manageLink, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
   icon,
@@ -205,7 +205,7 @@ function table(headers, rows, render, empty) {
               h(
                 'tr',
                 null,
-                headers.map((x) => h('th', null, x)),
+                headers.map((x) => h('th', { class: amountColumn(x) }, x)),
               ),
             ),
             h(
@@ -215,7 +215,7 @@ function table(headers, rows, render, empty) {
                 h(
                   'tr',
                   null,
-                  render(row).map((cell, i) => h('td', { 'data-label': headers[i] }, cell)),
+                  render(row).map((cell, i) => h('td', { 'data-label': headers[i], class: amountColumn(headers[i]) }, cell)),
                 ),
               ),
             ),
