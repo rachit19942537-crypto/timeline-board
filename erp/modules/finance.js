@@ -643,7 +643,7 @@ async function invoiceList(el, ctx, scope) {
     actions: can('write') ? [{ label: 'สร้างใบแจ้งหนี้', icon: 'plus', primary: true, onClick: () => ctx.navigate('finance/invoices/new') }] : [],
   });
   const body = h('div', { class: 'stack' });
-  el.append(body);
+  el.append(body, chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'invoiced' }));
   loadingBox(body);
 
   const raw = scope.live(await run(sb.from('erp_invoices')
@@ -1380,7 +1380,7 @@ async function expensesPage(el, ctx, scope) {
     actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: 'plus', primary: true, onClick: () => edit(null) }] : [],
   });
   const body = h('div', { class: 'stack' });
-  el.append(body);
+  el.append(body, chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' }));
   loadingBox(body);
 
   const [projects, suppliers] = scope.live(await Promise.all([lookup('projects'), lookup('suppliers')]));

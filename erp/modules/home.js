@@ -234,7 +234,7 @@ function mount(el, ctx) {
   }
 
   /* --- charts: erp/modules/charts-home.js draws into this container (render(host, ctx)); a quiet note stands in until it exists */
-  const chartGroups = ['quotation', 'purchase', 'projects', 'finance'].filter(groupVisible);
+  const chartGroups = ['quotation', 'purchase', 'finance', 'cost'].filter(groupVisible);
   if (chartGroups.length) {
     const host = h('div', { class: 'home-charts' }, h('div', { class: 'card chart-box skeleton', 'aria-hidden': 'true' }));
     el.append(section('กราฟสรุป'), host);
