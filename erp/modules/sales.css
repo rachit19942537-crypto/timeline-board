@@ -1,0 +1,278 @@
+.erp-sales {
+  min-width: 0;
+}
+
+.erp-sales .sales-load-error p {
+  margin: 0 0 14px;
+}
+
+.erp-sales .sales-load-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.erp-sales .sales-load-actions a.btn:hover {
+  text-decoration: none;
+}
+
+/* long names, titles and descriptions wrap inside their cell instead of widening the table */
+.erp-sales .sales-long {
+  display: block;
+  min-width: 11em;
+  max-width: 46em;
+  overflow-wrap: anywhere;
+}
+
+.erp-sales .sales-list-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.erp-sales .sales-list-filter select {
+  width: auto;
+  min-width: 142px;
+}
+
+.erp-sales .sales-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.erp-sales dt {
+  color: var(--muted);
+}
+
+.erp-sales dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-sales .sales-detail-grid dd,
+.erp-sales .sales-document-text dd {
+  white-space: pre-wrap;
+}
+
+.erp-sales .sales-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.erp-sales .sales-form-section {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.erp-sales .sales-fields .sales-form-section {
+  margin-bottom: 0;
+}
+
+.erp-sales .sales-form-section h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.erp-sales .sales-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.erp-sales .sales-field-grid .field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  margin: 0;
+}
+
+.erp-sales .sales-field-grid input,
+.erp-sales .sales-field-grid textarea,
+.erp-sales .sales-field-grid select {
+  min-width: 0;
+}
+
+.erp-sales .sales-span {
+  grid-column: 1 / -1;
+}
+
+.erp-sales .sales-items-host {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.erp-sales .sales-amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  gap: 20px;
+  align-items: start;
+}
+
+.erp-sales .sales-totals,
+.erp-sales .sales-document-text {
+  margin: 0;
+}
+
+.erp-sales .sales-document-text > div + div {
+  margin-top: 10px;
+}
+
+.erp-sales .sales-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-sales .sales-totals > div:last-child {
+  border-top: 1px solid var(--border-strong);
+  margin-top: 5px;
+  padding-top: 9px;
+  font-weight: 700;
+}
+
+.erp-sales .sales-totals > div:last-child dt {
+  color: var(--text);
+}
+
+.erp-sales .sales-totals dd {
+  text-align: right;
+}
+
+.erp-sales .sales-error {
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--rose);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.erp-sales .sales-invalid,
+.erp-sales .items .sales-invalid {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+}
+
+.erp-sales .sales-draft-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.erp-sales .sales-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 680px) {
+  .erp-sales .sales-detail-grid,
+  .erp-sales .sales-amounts,
+  .erp-sales .sales-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-sales .sales-form-section,
+  .erp-sales .sales-detail-grid.card {
+    padding: 12px;
+  }
+
+  .erp-sales .sales-form-actions .btn {
+    min-height: 42px;
+  }
+
+  .erp-sales .sales-editor:has(.sales-error:not([hidden])) {
+    padding-bottom: 80px;
+  }
+}
+
+@media (max-width: 800px) {
+  /* Only the list pages mount dataTable directly under the sales root. */
+  .erp-sales > .dt {
+    & table.dt, & thead, & tbody { display: block; }
+    & thead tr { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+    & table.dt th { position: static; padding: 5px 8px; border: 0; border-radius: 4px; }
+    & th:empty { display: none; }
+
+    & tbody tr { display: grid; gap: 4px; padding: 12px; border-top: 1px solid var(--border); }
+    & table.dt td {
+      display: grid;
+      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+      padding: 2px 0;
+      border: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; font-weight: 400; }
+    & table.dt td[colspan] { display: block; }
+    & td[colspan]::before { content: none; }
+    & td > .badge { justify-self: start; }
+    & td > .nowrap { white-space: normal; }
+    & .sales-long { min-width: 0; }
+    & td:nth-child(1) { --heading: var(--heading-1); }
+    & td:nth-child(2) { --heading: var(--heading-2); }
+    & td:nth-child(3) { --heading: var(--heading-3); }
+    & td:nth-child(4) { --heading: var(--heading-4); }
+    & td:nth-child(5) { --heading: var(--heading-5); }
+    & td:nth-child(6) { --heading: var(--heading-6); }
+    & td:nth-child(7) { --heading: var(--heading-7); }
+  }
+
+  .erp-sales[data-list-route="sales/quotations"] > .dt {
+    --heading-1: "เลขที่เอกสาร"; --heading-2: "วันที่"; --heading-3: "ลูกค้า";
+    --heading-4: "เรื่อง"; --heading-5: "ยอดสุทธิ"; --heading-6: "สถานะ";
+    & td:nth-child(1) { order: -3; font-weight: 600; }
+    & td:nth-child(6) { order: -2; }
+    & td:nth-child(5) { order: -1; }
+  }
+
+  .erp-sales[data-list-route="sales/customers"] > .dt {
+    --heading-1: "รหัสลูกค้า"; --heading-2: "ชื่อ"; --heading-3: "ผู้ติดต่อ";
+    --heading-4: "โทรศัพท์"; --heading-5: "อีเมล"; --heading-6: "สถานะ";
+    & td:nth-child(2) { order: -2; font-weight: 600; }
+    & td:nth-child(6) { order: -1; }
+  }
+
+  .erp-sales[data-list-route="sales/products"] > .dt {
+    --heading-1: "รหัสสินค้า"; --heading-2: "ชื่อ"; --heading-3: "หน่วย";
+    --heading-4: "ผู้ขาย"; --heading-5: "ต้นทุน"; --heading-6: "ราคาขาย"; --heading-7: "สถานะ";
+    & td:nth-child(2) { order: -4; font-weight: 600; }
+    & td:nth-child(7) { order: -3; }
+    & td:nth-child(6) { order: -2; }
+    & td:nth-child(5) { order: -1; }
+  }
+
+  .erp-sales .sales-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--modal-bg);
+    border-top: 1px solid var(--border);
+    padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+  }
+}

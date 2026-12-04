@@ -1,0 +1,185 @@
+.purchase {
+  min-width: 0;
+}
+
+.purchase .page-head .titles {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.purchase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.purchase-actions .btn {
+  min-height: 40px;
+  white-space: normal;
+  text-align: center;
+}
+
+.purchase-actions a.btn {
+  text-decoration: none;
+}
+
+.purchase-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.purchase-section {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.purchase-section h2,
+.purchase-editor h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.purchase-kv {
+  grid-template-columns: minmax(0, 148px) minmax(0, 1fr);
+  line-height: 1.55;
+}
+
+.purchase-kv :is(dt, dd) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.purchase-kv dd {
+  white-space: pre-line;
+}
+
+.purchase-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
+.purchase-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 275px;
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+
+.purchase-list,
+.purchase .dt-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.purchase-overdue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.purchase-preview {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.purchase-preview .purchase-totals {
+  width: min(100%, 330px);
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.purchase-totals > :nth-child(even) {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.purchase-error p {
+  margin: 0 0 12px;
+}
+
+@media (max-width: 760px) {
+  .purchase-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .purchase-section {
+    padding: 12px;
+  }
+
+  .purchase .page-head,
+  .purchase .dt-tools {
+    flex-wrap: wrap;
+  }
+
+  .purchase .dt-tools .dt-search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .purchase .dt-scroll th,
+  .purchase .dt-scroll td {
+    padding: 8px 10px;
+  }
+
+  .purchase-kv {
+    grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+  }
+}
+
+/* a locked field (exchange rate of a THB order) must look locked */
+.modal .field input[readonly] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .purchase-list {
+
+    & table.dt, & thead, & tbody { display: block; }
+    & thead tr { display: flex; flex-wrap: wrap; padding: 4px; gap: 2px; }
+    & table.dt th {
+      position: static;
+      width: auto !important; /* core sets widths on sortable headers */
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 4px;
+    }
+    & th:empty { display: none; }
+    & tbody tr {
+      display: grid;
+      gap: 4px;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+    & table.dt td {
+      display: grid;
+      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 0;
+      border: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; }
+    & td[colspan] { display: block; }
+    & td[colspan]::before { content: none; }
+    & td:nth-child(1) { --heading: var(--heading-1); }
+    & td:nth-child(2) { --heading: var(--heading-2); }
+    & td:nth-child(3) { --heading: var(--heading-3); }
+    & td:nth-child(4) { --heading: var(--heading-4); }
+    & td:nth-child(5) { --heading: var(--heading-5); }
+    & td:nth-child(6) { --heading: var(--heading-6); }
+    & td:nth-child(7) { --heading: var(--heading-7); }
+  }
+}
