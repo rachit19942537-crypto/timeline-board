@@ -288,3 +288,7 @@
     width: 96vw;
   }
 }
+.qpo .po-type-choice { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qpo .po-type-choice label { display: inline-flex; gap: var(--sp-2); align-items: center; cursor: pointer; }
+.qpo .po-type-choice label:has(:checked) { background: var(--primary-soft); color: var(--primary-text); }
+.qpo .po-type-choice label:focus-within { outline: 2px solid var(--focus); }

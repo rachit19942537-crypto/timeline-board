@@ -46,6 +46,7 @@ const statusText = {
 };
 const waiting = ['issued', 'sent', 'ordered', 'partial'];
 const vendorKeys = {
+  vendorCountry: 'country',
   vendorName: 'name',
   vendorAddress: 'address',
   vendorTax: 'tax_id',
@@ -336,7 +337,7 @@ function actions(ctx, o) {
       ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
       : null,
     can('delete') ? button('ลบ', () => trash(ctx, o, true), 'danger') : null,
-    h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, 'ขนส่ง / ต้นทุน'),
+    h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, o.purchase_type==='import'?'ขนส่ง / ต้นทุนนำเข้า':'รายละเอียดต้นทุน'),
   );
 }
 function listPage(ctx, rows, receive) {
@@ -383,7 +384,7 @@ function listPage(ctx, rows, receive) {
         .includes(term);
     });
     if (receive) visible.sort((a, b) => (a.expected_date || '9999').localeCompare(b.expected_date || '9999'));
-    count.textContent = documentSummary(visible, rows.length, poBaht);
+    count.textContent = documentSummary(visible, ctx.year.total, poBaht);
     [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(filters[i][0] === filter)));
     results.replaceChildren(
       table(
@@ -416,8 +417,7 @@ function listPage(ctx, rows, receive) {
 
 }
 function dashboard(ctx, rows) {
-  const open = rows.filter((o) => waiting.includes(o.status)),
-    known = open.every((o) => o.total != null && Number(o.exchange_rate) > 0);
+  const open = rows.filter((o) => waiting.includes(o.status));
   const metrics = [
     ...Object.entries(typeNames).map(([type,label]) => [label, rows.filter(o=>o.purchase_type===type).length, type]),
     ...Object.entries(typeNames).map(([type,label]) => {
@@ -427,11 +427,7 @@ function dashboard(ctx, rows) {
     ['ฉบับร่าง', rows.filter((o) => o.status === 'draft').length, 'list'],
     ['ออกแล้ว · รอของ', open.length, 'receive'],
     ['รับของครบแล้ว', rows.filter((o) => o.status === 'received').length, 'list'],
-    [
-      'มูลค่าสั่งซื้อที่ยังรอของ',
-      known ? money(open.reduce((n, o) => n + o.total * o.exchange_rate, 0)) + ' บาท' : 'ยอดต้นฉบับไม่ครบ',
-      'receive',
-    ],
+
   ];
   return col(
     heading(pages.dashboard, 'ติดตามยอดสั่งซื้อและเอกสารที่รอรับสินค้า',
@@ -597,7 +593,7 @@ function vendorPage(ctx, vendors, docs) {
   );
 }
 function trashPage(ctx, docs, vendors) {
-  return col(ctx.year.control, hint(documentSummary(docs,docs.length,poBaht)),
+  return col(ctx.year.control, hint(documentSummary(docs,ctx.year.total,poBaht)),
     panel(
       'ใบสั่งซื้อที่ลบ',
       hint('กู้คืนได้ตลอด'),
@@ -734,6 +730,7 @@ function settingsPage(ctx) {
 }
 
 const textFields = {
+  vendorCountry:'ประเทศผู้ขาย',
   vendorName: 'ชื่อผู้ขาย',
   vendorAddress: 'ที่อยู่ผู้ขาย',
   vendorTax: 'เลขประจำตัวผู้เสียภาษีผู้ขาย',
@@ -941,11 +938,11 @@ function editor(ctx, original, vendors, projects) {
   let purchaseType=original?.purchase_type || (ctx.params[0]==='import'?'import':'domestic');
   let manualType=!!original || Object.hasOwn(typeNames,ctx.params[0]);
   let importCurrency=original?.purchase_type==='import'?currency.value:'', importRate=original?.purchase_type==='import'?fx.value:'';
-  const typeButtons=group();
+  const typeButtons=h('div',{class:'seg po-type-choice',role:'radiogroup','aria-label':'ประเภทการซื้อ'});
   const importBox=pad(h('div',{class:'qpo-grid'},field('สกุลเงิน',currency),field('อัตราแลกเปลี่ยนเป็นบาท',fx)),
     group(h('a',{href:'#/purchase/simulate'},'จำลองค่าขนส่ง'),h('a',{href:original?'#/purchase/orders/'+id:'#/purchase/shipments'},'การขนส่งนำเข้า')));
   function selectType(type) {
-    if(purchaseType==='import'){ importCurrency=currency.value; importRate=fx.value; }
+    if(purchaseType==='import' && type!==purchaseType){ importCurrency=currency.value; importRate=fx.value; }
     purchaseType=type;
     const imported=type==='import';
     currency.value=imported?importCurrency:'THB';
@@ -963,9 +960,18 @@ function editor(ctx, original, vendors, projects) {
   pick.onchange = () => {
     supplierId = pick.value;
     const v = active.find((x) => x.id === supplierId);
-    if (v && !manualType) selectType(supplierType(v.country));
+    if (v && !manualType) {
+      const inferred=supplierType(v.country);
+      if(inferred==='import' && v.currency && !importCurrency){
+        importCurrency=v.currency.toUpperCase();
+        importRate=importCurrency==='THB'?'1':'';
+      }
+      selectType(inferred);
+    }
     if (v) for (const [key, k] of Object.entries(vendorKeys)) fields[key].value = v[k] || '';
   };
+  fields.vendorCountry.addEventListener('change',()=>{if(!manualType)selectType(supplierType(fields.vendorCountry.value));});
+  fx.addEventListener('input',()=>{importRate=fx.value;});
   fields.vendorName.addEventListener('input', () => {
     const v = active.find((x) => x.id === supplierId);
     if (v && fields.vendorName.value.trim() !== v.name) {
@@ -1119,6 +1125,8 @@ function editor(ctx, original, vendors, projects) {
   discount.oninput = shipping.oninput = totals;
   currency.oninput = () => {
     if (currency.value.toUpperCase() === 'THB') fx.value = 1;
+    else if (importCurrency==='THB') fx.value='';
+    importCurrency=currency.value.toUpperCase();
     drawItems();
   };
   function collect(status) {
@@ -1244,6 +1252,7 @@ function editor(ctx, original, vendors, projects) {
         fieldSet([
           'vendorName',
           'vendorAddress',
+          'vendorCountry',
           'vendorTax',
           'vendorPhone',
           'vendorContact',

@@ -349,7 +349,7 @@ function quoteList(ctx, rows, mode) {
       const visible=rows.filter(q=>q.status==='draft' && (!code || q.company_id===Number(code)) &&
         [q.doc_no,titleOf(q),nameOf(q),issuer(ctx,q.company_id)?.code].join(' ').toLowerCase().includes(term));
       const sets=groups(visible);
-      summary.textContent=documentSummary(visible,rows.length);
+      summary.textContent=documentSummary(visible,ctx.year.total);
       paged(host, head, sets, 'ไม่มีฉบับร่างค้าง', (gs) => {
         const q = gs[0];
         return [
@@ -376,7 +376,7 @@ function quoteList(ctx, rows, mode) {
             .toLowerCase()
             .includes(term),
       );
-      summary.textContent=documentSummary(list,rows.length);
+      summary.textContent=documentSummary(list,ctx.year.total);
       paged(host, head, list, 'ไม่พบใบเสนอราคา', (q) => [
         strip(chip(ctx, q.company_id), h('b', null, q.doc_no)),
         job(q),
@@ -731,7 +731,7 @@ async function trashPage(ctx) {
     if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
     ctx.refresh();
   }
-  const host = box('qw-content',ctx.year.control,note(documentSummary(quotes,quotes.length)));
+  const host = box('qw-content',ctx.year.control,note(documentSummary(quotes,ctx.year.total)));
   for (const [title, table, rows] of [
     ['ใบเสนอราคาในถังขยะ', QT, quotes],
     ['ลูกค้าในถังขยะ', 'erp_customers', customers],

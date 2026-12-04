@@ -209,7 +209,7 @@ function tableContainer(root, columns) {
   return host;
 }
 
-function listing(root, { columns, rows, search, filter, empty, onRow, typeOf, origin, sum }) {
+function listing(root, { columns, rows, search, filter, empty, onRow, typeOf, origin, sum, total=rows.length }) {
   let filterControl;
   if (filter) {
     filterControl = h('select', { 'aria-label': 'กรองตามสถานะ' },
@@ -229,7 +229,7 @@ function listing(root, { columns, rows, search, filter, empty, onRow, typeOf, or
     table.update(visible);
     if(summary){
       const term=(searchBox?.value||'').trim().toLowerCase();
-      summary.textContent=documentSummary(visible.filter(r=>search.some(key=>String(r[key]??'').toLowerCase().includes(term))),rows.length,sum);
+      summary.textContent=documentSummary(visible.filter(r=>search.some(key=>String(r[key]??'').toLowerCase().includes(term))),total,sum);
     }
   }
   filterControl?.addEventListener('change',update);
@@ -507,6 +507,7 @@ async function orderDetail(root, ctx, id, refresh) {
   ]));
   if(row.purchase_type==='import') section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
     h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
+  else section(overview,'ต้นทุนตามใบสั่งซื้อ').append(details(landedCost(row,[]).slice(0,3)));
   const items = section(root, 'รายการสั่งซื้อ');
   dataTable(tableContainer(items, ITEM_COLUMNS), { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
   items.append(details([
@@ -565,7 +566,7 @@ async function ordersPage(root, ctx, refresh) {
       { key: 'total', label: 'ยอดรวม', align: 'right', format: (value, row) => money(value, row.currency) },
       { key: 'status', label: 'สถานะ', format: value => statusBadge(value, ORDER_STATUS) },
     ],
-    rows, filter: ORDER_STATUS,typeOf:r=>r.purchase_type,sum:poBaht, search: ['poNo', 'supplierName', 'projectName', 'currency'],
+    rows, filter: ORDER_STATUS,typeOf:r=>r.purchase_type,sum:poBaht,total:year.total, search: ['poNo', 'supplierName', 'projectName', 'currency'],
     empty: 'ยังไม่มีใบสั่งซื้อ',
     onRow: row => ctx.navigate(`purchase/orders/${row.id}`),
   });
@@ -651,6 +652,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
   section(overview, 'รายละเอียดการขนส่ง').append(details([
     ['สถานะ', statusBadge(row.status, SHIPMENT_STATUS)],
     ['ใบสั่งซื้อ', row.purchase_order ? link(`orders/${row.po_id}`, orderNumber(row.purchase_order) + (row.purchase_order.deleted_at ? ' (อยู่ในถังขยะ)' : '')) : '—'],
+    ...(row.purchase_order?[['ประเภทการซื้อ',typeBadge(row.purchase_order.purchase_type)]]:[]),
     ['ผู้ให้บริการขนส่ง', row.forwarder],
     ['เงื่อนไขการส่งมอบ (Incoterm)', row.incoterm],
     ['เลขติดตาม', row.tracking_no],

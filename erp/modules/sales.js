@@ -488,7 +488,7 @@ async function renderQuotationList(root, ctx) {
     const list=rows.filter(row=>(!filter.value || row.status===filter.value) && (!company.value || String(row.company_id)===company.value));
     table.update(list);
     const term=search.value.trim().toLowerCase();
-    summary.textContent=documentSummary(list.filter(r=>['doc_no','company_code','customer_name','title'].some(k=>String(r[k]||'').toLowerCase().includes(term))),rows.length);
+    summary.textContent=documentSummary(list.filter(r=>['doc_no','company_code','customer_name','title'].some(k=>String(r[k]||'').toLowerCase().includes(term))),year.total);
   }
   search.addEventListener('input',apply);
   apply();
