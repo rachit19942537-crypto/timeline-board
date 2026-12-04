@@ -154,9 +154,9 @@ a.btn:hover { text-decoration: none; }
 .btn.primary:hover:not(:disabled) { background: var(--btn-primary-hover); filter: none; }
 .btn.danger { color: #fff; background: var(--danger); border-color: transparent; }
 .btn.danger:hover:not(:disabled) { background: var(--danger-hover); }
-/* Actions repeated on every table row stay quiet: a solid red or blue block on each line makes a list heavy. */
-tbody td .btn.danger { background: transparent; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); box-shadow: none; }
-tbody td .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
+/* Actions repeated on every table row or item line stay quiet: a solid red or blue block on each line makes a list heavy. */
+tbody td .btn.danger, .qw-line .btn.danger, .qpo-line .btn.danger { background: transparent; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); box-shadow: none; }
+tbody td .btn.danger:hover:not(:disabled), .qw-line .btn.danger:hover:not(:disabled), .qpo-line .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
 tbody td .btn.primary { background: var(--primary-soft); color: var(--primary-text); border-color: transparent; box-shadow: none; }
 tbody td .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 18%, var(--panel)); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
@@ -401,6 +401,9 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
 .kpi-delta.ok b { background: var(--success-soft); }
 .kpi-delta.warn { color: var(--warning-text); }
 .kpi-delta.warn b { background: var(--warning-soft); }
+/* the four numbers: one row where they fit, otherwise two by two — never three and an orphan */
+.exec-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1180px) { .exec-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .exec-grid { display: grid; gap: var(--sp-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .exec-grid > .exec-card:first-child, .exec-grid > .exec-card:last-child:nth-child(even) { grid-column: 1 / -1; }
 .exec-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; min-width: 0; container-type: inline-size; }
@@ -460,7 +463,7 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   .mbar-name { order: -1; font-size: var(--fs-sm); }
   .mbar-track { max-width: none; height: 16px; border-bottom: 0; border-radius: var(--radius-sm); background: var(--bg-2); overflow: hidden; }
   .mbar-track i { width: calc(var(--p) * 1%); border-radius: var(--radius-sm); }
-  .mbar-val { text-align: right; font-size: var(--fs-sm); }
+  .mbar-val { order: 1; text-align: right; font-size: var(--fs-sm); }   /* rows read name, bar, value */
 }
 @container (max-width: 400px) {
   .hbars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; }
@@ -484,7 +487,7 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   /* bars and tinted boxes are backgrounds: without this a printer leaves them out and the charts come out empty */
   .exec-say, .hbar-track, .hbar-track i, .mbar-track, .mbar-track i, .kpi-ico, .kpi-delta b, .badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   /* A4: the four numbers in one row, the question cards two abreast (the first stays wide) */
-  .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .kpi-grid, .exec-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .kpi-grid .kpi { padding: 10px; }
   .kpi-grid .kpi-value { font-size: var(--fs-xl); }
   .exec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
