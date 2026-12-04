@@ -14,8 +14,8 @@ const QT = 'erp_quotations';
 const REQUEST = 'erp_quotation_requests';
 const STATUS = {
   draft: 'ฉบับร่าง',
-  ready: 'พร้อมส่ง',
-  sent_line: 'ส่งลูกค้าแล้ว',
+  ready: 'เสร็จเรียบร้อย',
+  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
   cancelled: 'ยกเลิก',
   sent: 'ส่งแล้ว',
   won: 'ได้รับงาน',
@@ -194,7 +194,7 @@ async function detail(id) {
   return r;
 }
 async function preview(ctx, payloads, confirmSave) {
-  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'ดูตัวอย่างใบเสนอราคา' });
+  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
   const close = () => dialog.close();
   const bodies = payloads.map(() => box('qw-preview'));
   function select(i) {
@@ -206,7 +206,7 @@ async function preview(ctx, payloads, confirmSave) {
   const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
   const warning = box('qw-error');
   dialog.append(
-    box('card-head qw-head', h('h2', null, 'ดูตัวอย่างใบเสนอราคา'), btn('ปิด', close)),
+    box('card-head qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
     tabs,
     ...bodies,
     warning,
@@ -278,7 +278,7 @@ async function transition(ctx, q, status) {
   const message =
     status === 'sent_line'
       ? 'ยืนยันว่าได้ส่งเอกสาร ' + q.doc_no + ' ให้ลูกค้าแล้วและต้องการปิดงานหรือไม่?'
-      : 'เปลี่ยน ' + q.doc_no + ' เป็นพร้อมส่งหรือไม่?';
+      : 'ยืนยันว่าทำใบเสนอราคา ' + q.doc_no + ' เสร็จแล้วหรือไม่?';
   if (!(await confirmBox(message))) return;
   ensureRow(
     await run(
@@ -323,7 +323,7 @@ function actions(ctx, q) {
   return strip(
     btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
-    can('write') && q.status === 'draft' ? btn('พร้อมส่ง', () => transition(ctx, q, 'ready'), 'primary') : null,
+    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
     can('write') && q.status === 'ready'
       ? typeof printing.sendQuotationToLine === 'function'
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
@@ -346,10 +346,10 @@ function quoteList(ctx, rows, mode) {
     term = '';
   function draw() {
     if (drafts) {
-      const visible=rows.filter(q=>q.status==='draft' && (!code || q.company_id===Number(code)) &&
-        [q.doc_no,titleOf(q),nameOf(q),issuer(ctx,q.company_id)?.code].join(' ').toLowerCase().includes(term));
-      const sets=groups(visible);
-      summary.textContent=documentSummary(visible,ctx.year.total);
+      const sets = groups(rows.filter(q => q.status === 'draft')).filter(batch =>
+        batch.some(q => (!code || q.company_id === Number(code)) &&
+          [q.doc_no,titleOf(q),nameOf(q),issuer(ctx,q.company_id)?.code].join(' ').toLowerCase().includes(term)));
+      summary.textContent = documentSummary(sets.flat(),ctx.year.total);
       paged(host, head, sets, 'ไม่มีฉบับร่างค้าง', (gs) => {
         const q = gs[0];
         return [
@@ -467,7 +467,7 @@ function requestList(ctx, requests, quotes) {
   }
   async function finish(r) {
     const ids = r.state.drafts.map((q) => q.id);
-    if (!(await confirmBox('เปลี่ยนร่าง ' + ids.length + ' ฉบับของคำขอนี้เป็นพร้อมส่งหรือไม่?'))) return;
+    if (!(await confirmBox('ยืนยันว่าทำใบเสนอราคา ' + ids.length + ' ฉบับของคำขอนี้เสร็จแล้วหรือไม่?'))) return;
     const changed = await run(
       sb
         .from(QT)
@@ -513,7 +513,7 @@ function requestList(ctx, requests, quotes) {
           st.drafts.length && !st.finished.length && !r.done && !r.status
             ? strip(
                 link('แก้ไขร่าง', 'create', 'primary', 'edit', st.drafts[0].id),
-                btn('พร้อมส่ง', () => finish(r)),
+                btn('ทำเสร็จแล้ว', () => finish(r)),
               )
             : strip(
                 btn(st.open ? 'สร้างใบจากคำขอ' : 'สร้างใบเพิ่ม', () => fromRequest(ctx, r, quotes), 'primary'),
@@ -567,7 +567,7 @@ function dashboard(ctx, quotes, requests, legacy) {
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
     ['ใบเสนอราคาทั้งหมด', quotes.length, 'quotes'],
-    ['พร้อมส่ง', quotes.filter((q) => q.status === 'ready').length, 'quotes'],
+    [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
       'มูลค่ารวมทุกใบที่ยังใช้งาน',
@@ -1527,7 +1527,7 @@ async function editor(ctx) {
     box(
       'action-bar qw-savebar',
       btn('บันทึกร่าง', () => submit(true)),
-      h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'ดูตัวอย่างใบเสนอราคา'),
+      h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'พรีวิวใบเสนอราคา'),
     ),
   );
   renderSelection();

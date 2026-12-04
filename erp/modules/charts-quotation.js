@@ -28,7 +28,7 @@ export async function render(host, ctx = {}) {
           groups = [['draft'], ['ready'], ['sent', 'sent_line']];
         const values = groups.map((keys) => data.filter((r) => keys.includes(r.status)).length);
         return values.some(Boolean)
-          ? one('horizontal', 'ใบ', 'จำนวนใบเสนอราคา', ['ฉบับร่าง', 'พร้อมส่ง', 'ส่งลูกค้าแล้ว'], values)
+          ? one('horizontal', 'ใบ', 'จำนวนใบเสนอราคา', ['ฉบับร่าง', 'เสร็จเรียบร้อย', 'ส่งลูกค้าแล้ว'], values)
           : null;
       },
     ]);

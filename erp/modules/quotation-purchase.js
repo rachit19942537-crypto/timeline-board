@@ -942,8 +942,14 @@ function editor(ctx, original, vendors, projects) {
   let manualType=!!original || Object.hasOwn(typeNames,ctx.params[0]);
   let importCurrency=original?.purchase_type==='import'?currency.value:'', importRate=original?.purchase_type==='import'?fx.value:'';
   const typeButtons=h('div',{class:'seg po-type-choice',role:'radiogroup','aria-label':'ประเภทการซื้อ'});
-  const importBox=pad(h('div',{class:'qpo-grid'},field('สกุลเงิน',currency),field('อัตราแลกเปลี่ยนเป็นบาท',fx)),
-    group(h('a',{href:'#/purchase/simulate'},'จำลองค่าขนส่ง'),h('a',{href:original?'#/purchase/orders/'+id:'#/purchase/shipments'},'การขนส่งนำเข้า')));
+  const currencyField = field('สกุลเงิน', currency);
+  const rateField = field('อัตราแลกเปลี่ยนเป็นบาท', fx);
+  const importLinks = group(h('a',{href:'#/purchase/simulate'},'จำลองค่าขนส่ง'),
+    h('a',{href:original?'#/purchase/orders/'+id:'#/purchase/shipments'},'การขนส่งนำเข้า'));
+  const projectDetails = h('details', {class: 'qpo-extra', open: !!original?.project_id},
+    h('summary', null, 'โครงการและสกุลเงิน'),
+    h('div', {class:'qpo-grid'}, field('โครงการ', projectSelect), currencyField, rateField, field('อัตรา VAT (%)', rate)),
+    importLinks);
   function selectType(type) {
     if(purchaseType==='import' && type!==purchaseType){ importCurrency=currency.value; importRate=fx.value; }
     purchaseType=type;
@@ -951,8 +957,8 @@ function editor(ctx, original, vendors, projects) {
     currency.value=imported?importCurrency:'THB';
     fx.value=imported?importRate:'1';
     currency.disabled=fx.disabled=!imported;
-    importBox.hidden=!imported;
-    importBox.style.display=imported?'':'none';
+    for (const node of [currencyField, rateField, importLinks]) node.hidden = !imported;
+    if (imported) projectDetails.open = true;
     for(const radio of typeButtons.querySelectorAll('input')) radio.checked=radio.value===type;
     totals();
   }
@@ -1242,7 +1248,7 @@ function editor(ctx, original, vendors, projects) {
     );
   form.append(
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
-    panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null),importBox),
+    panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
     panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick)),
     panel(
       'ผู้ขายและเงื่อนไข',
@@ -1288,20 +1294,7 @@ function editor(ctx, original, vendors, projects) {
       null,
       pad(
         fieldSet(['orderedBy', 'approver', 'approverRole', 'note']),
-        h(
-          'details',
-          {
-            class: 'qpo-extra',
-            open: !!original?.project_id || (original?.currency && original.currency !== 'THB'),
-          },
-          h('summary', null, 'โครงการและภาษี'),
-          h(
-            'div',
-            { class: 'qpo-grid' },
-            field('โครงการ', projectSelect),
-            field('อัตรา VAT (%)', rate),
-          ),
-        ),
+        projectDetails,
       ),
     ),
     error,

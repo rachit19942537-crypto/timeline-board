@@ -125,9 +125,9 @@ export function invoices(env, part = 'aging') {
 export const one = (type, unit, name, labels, values) => ({ type, labels, unit, series: [{ name, values }] });
 export const quoteNames = {
   draft: 'ฉบับร่าง',
-  ready: 'พร้อมส่ง',
+  ready: 'เสร็จเรียบร้อย',
   sent: 'ส่งแล้ว',
-  sent_line: 'ส่งลูกค้าแล้ว',
+  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
   won: 'ได้รับงาน',
   lost: 'ไม่ได้งาน',
   cancelled: 'ยกเลิก',
