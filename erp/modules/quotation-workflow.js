@@ -287,6 +287,7 @@ async function transition(ctx, q, status) {
         .select('id'),
     ),
   );
+  toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว' : 'พร้อมส่ง'));
   ctx.refresh();
 }
 async function trash(ctx, docs, remove) {
@@ -310,6 +311,7 @@ async function trash(ctx, docs, remove) {
       );
       completed++;
     }
+    toast(remove ? 'ย้ายไปถังขยะแล้ว' : 'กู้คืนแล้ว');
   } catch (e) {
     toast((completed ? 'สำเร็จ ' + completed + '/' + docs.length + ' ฉบับ · ' : '') + errorText(e), 'err');
   }
@@ -460,6 +462,7 @@ function requestList(ctx, requests, quotes) {
           .select('id'),
       ),
     );
+    toast(done ? 'ทำเครื่องหมายว่าทำแล้ว' : 'ยกเลิกเครื่องหมายทำแล้ว');
     ctx.refresh();
   }
   async function finish(r) {
@@ -725,6 +728,7 @@ async function trashPage(ctx) {
       await run(query.eq('id', r.id).eq('updated_at', r.updated_at).not('deleted_at', 'is', null).select('id')),
     );
     if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
+    toast(purge ? 'ลบถาวรแล้ว' : 'กู้คืนแล้ว');
     ctx.refresh();
   }
   const host = box('qw-content');
