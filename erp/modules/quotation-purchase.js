@@ -790,23 +790,31 @@ function editor(ctx, original, vendors, projects) {
   };
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
+  let asking = false;
   const before = (e) => {
       if (dirty) {
         e.preventDefault();
         e.returnValue = '';
       }
     },
-    leave = (e) => {
-      const a = e.target.closest('a[href]');
-      if (
-        dirty &&
-        a &&
-        a.hash !== location.hash &&
-        !window.confirm('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?')
-      ) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
+    // Leaving through a link with unsaved input: hold the click, ask in the app's own dialog, then go.
+    leave = async (e) => {
+      const a = e.target.closest?.('a[href]');
+      if (!dirty || !a || a.target === '_blank' || a.hasAttribute('download') || a.hash === location.hash) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (asking) return;
+      asking = true;
+      const ok = await confirmBox('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?', {
+        title: 'ยังไม่ได้บันทึก',
+        okText: 'ออกจากหน้านี้',
+        cancelText: 'กรอกต่อ',
+        danger: true,
+      });
+      asking = false;
+      if (!ok) return;
+      dirty = false;
+      location.href = a.href;
     };
   window.addEventListener('beforeunload', before);
   document.addEventListener('click', leave, true);
