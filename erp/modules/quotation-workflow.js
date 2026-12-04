@@ -1,3 +1,4 @@
+import { companyForPreview } from '../quotation-company-images.js';
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup } from '../core.js';
 import * as printing from '../quotation-print.js';
 
@@ -226,7 +227,10 @@ async function preview(ctx, payloads, confirmSave) {
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   select(0);
   try {
-    await Promise.all(payloads.map((p, i) => printing.renderQuotationPreview(bodies[i], p)));
+    await Promise.all(payloads.map(async (p, i) => {
+      const company = await ctx.printCompany(p.company);
+      return printing.renderQuotationPreview(bodies[i], { ...p, company });
+    }));
   } catch (e) {
     warning.textContent = errorText(e);
   }
@@ -748,7 +752,7 @@ async function trashPage(ctx) {
 async function mountPage(root, route, page) {
   root.classList.add('qw');
   let revision = 0;
-  const ctx = { ...route, root, refresh: load };
+  const ctx = { ...route, root, printCompany: companyForPreview(sb.storage), refresh: load };
   async function load() {
     const seq = ++revision;
     root.replaceChildren(box('qw-empty', 'กำลังโหลด…'));

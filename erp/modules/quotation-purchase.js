@@ -1,3 +1,4 @@
+import { companyForPreview } from '../quotation-company-images.js';
 import {
   sb,
   h,
@@ -258,7 +259,8 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();
   try {
-    await renderPurchaseOrderPreview(body, { company, document, items, provisional });
+    const printCompany = await ctx.printCompany(company);
+    await renderPurchaseOrderPreview(body, { company: printCompany, document, items, provisional });
     if (confirm) confirm.disabled = false;
   } catch (e) {
     if (confirm) confirm.disabled = true;
@@ -1274,7 +1276,7 @@ function editor(ctx, original, vendors, projects) {
 async function mount(root, routeCtx, page) {
   root.classList.add('qpo');
   let revision = 0;
-  const ctx = { ...routeCtx, root, page, refresh: load, cleanup: null };
+  const ctx = { ...routeCtx, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
   async function load() {
     ctx.cleanup?.();
     ctx.cleanup = null;
