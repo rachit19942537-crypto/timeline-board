@@ -1,7 +1,7 @@
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
-import { heading, manageLink, chartSlot } from './module-layout.js';
+import { heading, manageLink, chartSlot, loadFailed } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
   icon,
@@ -443,7 +443,7 @@ function dashboard(ctx, rows) {
     ctx.year.control,
     h('div', { class: 'kpi-grid qpo-metrics' },
       metrics.map(([l, v, p]) => h('a', { class: 'kpi', href: '#/' + route(p) }, h('span', { class: 'kpi-label' }, l), h('strong', { class: 'kpi-value' }, v)))),
-    chartSlot(() => import('./charts-purchase.js'), ctx),
+    chartSlot(() => import('./charts-purchase.js'), ctx, { reserve: 4 }),
     panel(
       'ใบสั่งซื้อล่าสุด',
       go('list', 'ดูทั้งหมด'),
@@ -1402,7 +1402,7 @@ async function mount(root, routeCtx, page) {
     } catch (e) {
       if (rev === revision)
         root.replaceChildren(
-          pad(h('p', { class: 'qpo-error', role: 'alert' }, message(e)), button('ลองใหม่', load)),
+          loadFailed(message(e), load),
         );
     }
   }

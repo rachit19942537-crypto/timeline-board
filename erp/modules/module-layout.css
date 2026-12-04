@@ -31,6 +31,10 @@
 .module-charts:empty:not(.module-charts-hold) { display: none; }
 .module-charts-hold { min-height: 375px; }
 @media (max-width: 600px) { .module-charts-hold { min-height: 434px; } }
+/* several cards: stacked, or two per row where the chart grid has two columns */
+.module-charts-hold[style] { min-height: calc(var(--hold-rows) * 375px + (var(--hold-rows) - 1) * var(--sp-4)); }
+@media (max-width: 600px) { .module-charts-hold[style] { min-height: calc(var(--hold-rows) * 434px + (var(--hold-rows) - 1) * var(--sp-4)); } }
+@media (min-width: 1220px) { .module-charts-hold[style] { min-height: calc(var(--hold-rows-wide) * 375px + (var(--hold-rows-wide) - 1) * var(--sp-4)); } }
 .doc-year .field { margin: 0; }
 /* the chip repeats the chosen year for paper, where a select prints poorly; on screen the select already says it */
 .doc-year .chip { display: none; }
