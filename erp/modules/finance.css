@@ -51,7 +51,8 @@ table.dt.fin-report td.right { white-space: nowrap; }
 .fin-form { display: grid; gap: 12px 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .fin-form .field.full { grid-column: 1 / -1; }
 .fin-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-.fin-x { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 6px; line-height: 1; }
+.fin-x { display: inline-flex; align-items: center; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 6px; line-height: 1; }
+.fin-x .icon { width: 12px; height: 12px; }
 .fin-box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; }
 .fin-live { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: var(--fs-sm, 13px); }
 

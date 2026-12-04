@@ -198,6 +198,11 @@ async function mountCompany(el) {
   }
 
   async function load() {
+    // Title first, so the card does not jump down when the data arrives.
+    if (!head.firstChild) {
+      pageHeader(head, { title: 'บริษัท', subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่' });
+      head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
+    }
     const box = loadingBox(body);
     company.clear();
     try {
@@ -205,6 +210,7 @@ async function mountCompany(el) {
       draw();
     } catch (e) {
       box.remove();
+      head.replaceChildren();
       pageHeader(head, { title: 'บริษัท' });
       body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
         h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { head.replaceChildren(); body.replaceChildren(); load(); } }, 'ลองใหม่'))));
