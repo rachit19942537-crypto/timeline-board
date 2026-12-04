@@ -1,15 +1,18 @@
-// ERP Survey — boot, login, sidebar, hash router.
-import { sb, user, h, toast, confirmBox, authCall, session, ROLE_LABEL, dbError } from './core.js';
+// ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
+// The menu itself is defined in erp/nav.js; this file only draws it.
+import { sb, user, h, icon, toast, confirmBox, authCall, session, ROLE_LABEL, dbError } from './core.js';
 import MODULE_IDS from './modules/registry.js';
+import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 
 const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
 const LAST_NAME_KEY = 'erp-last-name';
+const NAV_OPEN_KEY = 'erp-nav-open';
 const APP_NAME = 'ERP Survey';
 const PIN_RE = /^[0-9]{4,8}$/;
 
 // Built-in entry: the original Timeline Board page, kept alive in an iframe.
-const TIMELINE = { id: 'timeline', title: 'Timeline', icon: '🗓️', order: 5, pages: [{ id: 'board', title: 'Timeline', frame: 'timeline.html' }] };
+const TIMELINE = { id: 'timeline', title: 'Timeline งาน', pages: [{ id: 'board', title: 'Timeline งาน', frame: 'timeline.html' }] };
 
 let modules = null;      // loaded once per page load
 let ui = null;           // shell elements while logged in
@@ -21,10 +24,12 @@ const currentTheme = () => (document.documentElement.dataset.theme === 'light' ?
 function applyTheme(theme, { save = true } = {}) {
   document.documentElement.dataset.theme = theme;
   if (save) { try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ } }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f3f7ff' : '#040a1a');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#121a2b');
   if (ui?.themeBtn) {
-    ui.themeBtn.textContent = theme === 'light' ? '🌙' : '☀️';
-    ui.themeBtn.title = theme === 'light' ? 'เปลี่ยนเป็นโหมดมืด' : 'เปลี่ยนเป็นโหมดสว่าง';
+    const label = theme === 'light' ? 'เปลี่ยนเป็นโหมดมืด' : 'เปลี่ยนเป็นโหมดสว่าง';
+    ui.themeBtn.replaceChildren(icon(theme === 'light' ? 'moon' : 'sun'));
+    ui.themeBtn.title = label;
+    ui.themeBtn.setAttribute('aria-label', label);
   }
   // keep the embedded Timeline page in step, through its own toggle so its icons stay right
   try {
@@ -47,7 +52,7 @@ function fatal(message, retry) {
   const btn = h('button', { class: 'btn primary', type: 'button', onclick: retry }, 'ลองใหม่');
   app.replaceChildren(h('div', { class: 'login-wrap' },
     h('div', { class: 'login-card center' },
-      h('div', { style: 'font-size:34px;margin-bottom:6px' }, '📡'),
+      h('div', { class: 'big-ico' }, icon('offline')),
       h('h1', null, 'เปิดระบบไม่ได้'),
       h('p', { class: 'sub', style: 'margin-top:6px' }, message), btn)));
   btn.focus();
@@ -65,7 +70,8 @@ async function boot() {
 /* ============================================================ login / first admin */
 function brandBlock(sub) {
   return [
-    h('div', { class: 'login-brand' }, h('div', { class: 'logo' }, 'SE'), h('h1', null, APP_NAME)),
+    h('div', { class: 'login-brand' }, h('div', { class: 'logo' }, 'SE'),
+      h('div', null, h('h1', null, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
     h('p', { class: 'sub' }, sub),
   ];
 }
@@ -80,7 +86,7 @@ async function showLogin(notice) {
 
 function authForm({ sub, fields, submitText, note, notice, onSubmit }) {
   const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
-  const infoBox = notice ? h('div', { class: 'form-error', style: 'background:rgba(96,165,250,.12);border-color:rgba(96,165,250,.35);color:var(--text)' }, notice) : null;
+  const infoBox = notice ? h('div', { class: 'form-error info' }, notice) : null;
   const btn = h('button', { class: 'btn primary', type: 'submit' }, submitText);
   const inputs = {};
   const rows = fields.map((f) => {
@@ -126,10 +132,10 @@ function renderLogin(notice) {
   let lastName = '';
   try { lastName = localStorage.getItem(LAST_NAME_KEY) || ''; } catch { /* storage blocked */ }
   authForm({
-    sub: 'Survey Engineer Intertech · เข้าสู่ระบบด้วยชื่อและ PIN',
+    sub: 'เข้าสู่ระบบด้วยชื่อผู้ใช้และ PIN',
     notice,
     submitText: 'เข้าสู่ระบบ',
-    note: 'ลืม PIN? แจ้งผู้ดูแลระบบให้ตั้ง PIN ใหม่ให้',
+    note: 'ลืม PIN ให้แจ้งผู้ดูแลระบบเพื่อตั้ง PIN ใหม่',
     fields: [
       { key: 'name', label: 'ชื่อผู้ใช้', autocomplete: 'username', placeholder: 'ชื่อที่ผู้ดูแลตั้งให้', value: lastName },
       { key: 'pin', label: 'PIN', pin: true, autocomplete: 'current-password', placeholder: 'ตัวเลข 4–8 หลัก' },
@@ -154,9 +160,9 @@ function renderLogin(notice) {
 
 function renderSetup() {
   authForm({
-    sub: 'ตั้งค่าผู้ดูแลระบบคนแรก · ทำครั้งเดียวตอนเริ่มใช้ระบบ',
+    sub: 'สร้างผู้ดูแลระบบคนแรก ทำครั้งเดียวตอนเริ่มใช้ระบบ',
     submitText: 'สร้างผู้ดูแลและเข้าสู่ระบบ',
-    note: 'ผู้ดูแลระบบเพิ่มผู้ใช้คนอื่นได้ภายหลังที่เมนู ตั้งค่า › ผู้ใช้ระบบ',
+    note: 'เพิ่มผู้ใช้คนอื่นได้ภายหลังที่เมนู ตั้งค่า › ผู้ใช้ระบบ',
     fields: [
       { key: 'name', label: 'ชื่อผู้ดูแลระบบ', autocomplete: 'username', placeholder: 'เช่น ชื่อเล่นของคุณ' },
       { key: 'pin', label: 'ตั้ง PIN', pin: true, autocomplete: 'new-password', placeholder: 'ตัวเลข 4–8 หลัก' },
@@ -192,78 +198,172 @@ async function loadModules() {
     } catch (e) {
       console.error(`ERP module "${id}" failed to load`, e);
       return {
-        id, title: id, icon: '⚠️', order: 999, broken: true,
-        pages: [{ id: 'error', title: 'โหลดโมดูลไม่สำเร็จ', mount(el) {
-          el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '⚠️'),
-            h('div', { class: 't' }, `โหลดโมดูล "${id}" ไม่สำเร็จ`), h('div', null, 'กรุณาแจ้งผู้ดูแลระบบ ส่วนอื่นของระบบยังใช้งานได้ตามปกติ')));
+        id, title: id, broken: true,
+        pages: [{ id: 'error', title: 'เปิดส่วนนี้ไม่ได้', mount(el) {
+          pageMessage(el, { icon: 'alert', title: 'เปิดส่วนนี้ไม่ได้', text: 'โหลดไฟล์ของส่วนนี้ไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ ส่วนอื่นของระบบยังใช้งานได้ตามปกติ' });
         } }],
       };
     }
   }));
-  modules = [...loaded, TIMELINE].sort((a, b) => (a.order ?? 500) - (b.order ?? 500));
+  modules = [...loaded, TIMELINE];
   return modules;
 }
 
 const visiblePages = (mod) => mod.pages.filter((p) => typeof p.visible !== 'function' || p.visible());
 
-/* ============================================================ shell */
-function buildNav() {
-  const nav = ui.nav;
-  nav.replaceChildren();
-  const link = (mod, page, label, icon) => h('a', {
-    href: `#/${mod.id}/${page.id}`, dataset: { route: `${mod.id}/${page.id}` },
-    onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
-  }, icon ? h('span', { class: 'ico' }, icon) : null, h('span', null, label));
+/** The page a route ('module/page') opens for this user, or null. A module that failed to load answers every route with its error page. */
+function findPage(routeKey) {
+  const [modId, pageId] = String(routeKey).split('/');
+  const mod = modules.find((m) => m.id === modId);
+  if (!mod) return null;
+  if (mod.broken) return mod.pages[0];
+  return visiblePages(mod).find((p) => p.id === pageId) || null;
+}
+
+/** Menu from nav.js, plus any module page nav.js does not know yet (so a new page is never unreachable). */
+function menuForUser() {
+  const menu = buildMenu((r) => !!findPage(r));
   for (const mod of modules) {
-    const pages = visiblePages(mod);
-    if (!pages.length) continue;
-    if (pages.length === 1 && mod.pages.length === 1) {
-      nav.append(link(mod, pages[0], mod.title, mod.icon || '•'));
-    } else {
-      nav.append(h('div', { class: 'nav-group' },
-        h('div', { class: 'nav-title' }, h('span', null, mod.icon || ''), h('span', null, mod.title)),
-        pages.map((p) => link(mod, p, p.title, ''))));
+    if (mod.broken) continue;
+    for (const p of visiblePages(mod)) {
+      const r = `${mod.id}/${p.id}`;
+      const info = routeInfo(r);
+      if (info.label || !groupVisible(info.group)) continue;
+      let g = menu.find((x) => x.key === (info.group || `x-${mod.id}`));
+      if (!g) { g = { key: info.group || `x-${mod.id}`, label: info.groupLabel || mod.title || mod.id, icon: 'dot', single: false, items: [] }; menu.push(g); }
+      g.single = false;
+      g.items.push({ route: r, label: p.title || p.id });
     }
   }
+  return menu;
+}
+
+/* ============================================================ shell */
+// Sidebar groups: the group of the open page is open; a group the user opened by hand stays open (remembered) until they close it.
+function pinnedGroups() {
+  try { const v = JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
+}
+function showGroup(el, open) {
+  el.classList.toggle('open', open);
+  el.querySelector('.nav-title')?.setAttribute('aria-expanded', String(open));
+}
+function toggleGroup(el) {
+  const open = !el.classList.contains('open');
+  showGroup(el, open);
+  const set = pinnedGroups();
+  if (open) set.add(el.dataset.group); else set.delete(el.dataset.group);
+  try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
+}
+
+function buildNav() {
+  const nav = ui.nav;
+  const open = pinnedGroups();
+  const link = (item, label, ico) => h('a', {
+    href: `#/${item.route}`, dataset: { route: item.route },
+    onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
+  }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label));
+
+  ui.menu = menuForUser();
+  nav.replaceChildren(...ui.menu.map((g) => {
+    if (g.single && g.items.length === 1) return link(g.items[0], g.label, g.icon);
+    const isOpen = open.has(g.key);
+    const subId = `nav-sub-${g.key}`;
+    return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
+      h('button', {
+        class: 'nav-title', type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
+        onclick: (ev) => toggleGroup(ev.currentTarget.parentElement),
+      }, h('span', { class: 'ico' }, icon(g.icon)), h('span', { class: 'lbl' }, g.label), h('span', { class: 'chev' }, icon('chevron', 'sm'))),
+      h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label))));
+  }));
 }
 
 function drawUser() {
   const u = user();
   if (!ui || !u) return;
+  const role = ROLE_LABEL[u.role] || u.role;
   ui.avatar.textContent = (u.name || '?').trim().charAt(0).toUpperCase();
   ui.whoName.textContent = u.name;
-  ui.whoName.title = u.name;
-  ui.whoRole.textContent = ROLE_LABEL[u.role] || u.role;
+  ui.whoRole.textContent = role;
+  ui.menuName.textContent = u.name;
+  ui.menuRole.textContent = role;
+  ui.userBtn.title = `${u.name} · ${role}`;
 }
 
-function openDrawer() { ui?.shell.classList.add('nav-open'); ui?.menuBtn.setAttribute('aria-expanded', 'true'); }
-function closeDrawer() { ui?.shell.classList.remove('nav-open'); ui?.menuBtn.setAttribute('aria-expanded', 'false'); }
+function openDrawer() {
+  if (!ui) return;
+  ui.shell.classList.add('nav-open');
+  ui.menuBtn.setAttribute('aria-expanded', 'true');
+  (ui.nav.querySelector('a.active') || ui.nav.querySelector('a, button'))?.focus();
+}
+function closeDrawer() {
+  if (!ui || !ui.shell.classList.contains('nav-open')) return;
+  const hadFocus = ui.sidebar.contains(document.activeElement);
+  ui.shell.classList.remove('nav-open');
+  ui.menuBtn.setAttribute('aria-expanded', 'false');
+  if (hadFocus) ui.menuBtn.focus();
+}
+
+function openUserMenu() {
+  if (!ui) return;
+  ui.userMenu.hidden = false;
+  ui.userBtn.setAttribute('aria-expanded', 'true');
+  ui.userMenu.querySelector('.menu-item')?.focus();
+}
+function closeUserMenu({ focus = false } = {}) {
+  if (!ui || ui.userMenu.hidden) return;
+  ui.userMenu.hidden = true;
+  ui.userBtn.setAttribute('aria-expanded', 'false');
+  if (focus) ui.userBtn.focus();
+}
 
 async function enterShell() {
   splash('กำลังโหลดเมนู…');
   await loadModules();
 
   const nav = h('nav', { class: 'nav', 'aria-label': 'เมนูหลัก' });
-  const avatar = h('div', { class: 'avatar' });
-  const whoName = h('div', { class: 'n' });
-  const whoRole = h('div', { class: 'r' });
+  const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' });
+  const whoName = h('span', { class: 'n' });
+  const whoRole = h('span', { class: 'r' });
+  const menuName = h('div', { class: 'n' });
+  const menuRole = h('div', { class: 'r' });
   const themeBtn = h('button', { class: 'icon-btn', type: 'button', onclick: () => applyTheme(currentTheme() === 'light' ? 'dark' : 'light') });
-  const logoutBtn = h('button', { class: 'icon-btn', type: 'button', title: 'ออกจากระบบ', 'aria-label': 'ออกจากระบบ', onclick: logout }, '⏻');
-  const menuBtn = h('button', { class: 'icon-btn', type: 'button', title: 'เมนู', 'aria-label': 'เปิดเมนู', 'aria-expanded': 'false', onclick: () => (ui.shell.classList.contains('nav-open') ? closeDrawer() : openDrawer()) }, '☰');
-  const topTitle = h('div', { class: 't' });
-  const page = h('main', { class: 'page', id: 'page' });
+  const menuBtn = h('button', {
+    class: 'icon-btn menu-btn', type: 'button', title: 'เมนู', 'aria-label': 'เมนู', 'aria-expanded': 'false',
+    onclick: () => (ui.shell.classList.contains('nav-open') ? closeDrawer() : openDrawer()),
+  }, icon('menu'));
+  const crumbs = h('div', { class: 'crumbs' });
+  const userBtn = h('button', {
+    class: 'user-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: () => (ui.userMenu.hidden ? openUserMenu() : closeUserMenu()),
+  }, avatar, h('span', { class: 'who' }, whoName, whoRole), icon('chevron-down', 'sm'));
+  const userMenu = h('div', { class: 'menu', role: 'menu', hidden: true, 'aria-label': 'บัญชีของฉัน' },
+    h('div', { class: 'menu-head' }, menuName, menuRole),
+    h('a', { class: 'menu-item', role: 'menuitem', href: `#/${PIN_ROUTE}`, onclick: () => closeUserMenu() }, icon('key'), 'เปลี่ยน PIN'),
+    h('div', { class: 'menu-sep' }),
+    h('button', { class: 'menu-item danger', role: 'menuitem', type: 'button', onclick: () => { closeUserMenu(); logout(); } }, icon('logout'), 'ออกจากระบบ'));
+  userMenu.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+    ev.preventDefault();
+    const items = [...userMenu.querySelectorAll('.menu-item')];
+    const i = items.indexOf(document.activeElement);
+    items[(i + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  });
+  const page = h('main', { class: 'page', id: 'page', tabindex: '-1' });
   const frameHost = h('div', { class: 'frame-host', hidden: true });
+  const sidebar = h('aside', { class: 'sidebar' },
+    h('a', { class: 'side-brand', href: '#/home', onclick: () => closeDrawer() },
+      h('div', { class: 'logo' }, 'SE'),
+      h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
+    nav);
   const shell = h('div', { class: 'shell' },
-    h('aside', { class: 'sidebar' },
-      h('a', { class: 'side-brand', href: '#/home', style: 'text-decoration:none;color:inherit', onclick: () => closeDrawer() },
-        h('div', { class: 'logo' }, 'SE'),
-        h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
-      nav,
-      h('div', { class: 'side-foot' }, avatar, h('div', { class: 'who' }, whoName, whoRole), themeBtn, logoutBtn)),
+    h('a', { class: 'skip-link', href: '#/', onclick: (ev) => { ev.preventDefault(); (ui.frameHost.hidden ? ui.page : ui.frame)?.focus(); } }, 'ข้ามไปที่เนื้อหา'),
+    sidebar,
     h('div', { class: 'scrim', onclick: () => closeDrawer() }),
-    h('div', { class: 'main' }, h('header', { class: 'topbar' }, menuBtn, topTitle), page, frameHost));
+    h('div', { class: 'main' },
+      h('header', { class: 'topbar' }, menuBtn, crumbs, themeBtn, h('div', { class: 'menu-wrap' }, userBtn, userMenu)),
+      page, frameHost));
 
-  ui = { shell, nav, avatar, whoName, whoRole, themeBtn, menuBtn, topTitle, page, frameHost, frame: null };
+  ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
   app.replaceChildren(shell);
   applyTheme(currentTheme(), { save: false });
   buildNav();
@@ -290,20 +390,34 @@ function navigate(path) {
   if (location.hash === target) route(); else location.hash = target;
 }
 
+/** Mark the open page in the sidebar and write the top bar ("group › page"). */
 function setActive(routeKey, title) {
+  const info = routeKey ? routeInfo(routeKey) : { group: null, groupLabel: '', under: '' };
+  const under = info.under || routeKey;
+  let activeGroup = null;
   for (const a of ui.nav.querySelectorAll('a')) {
-    const on = a.dataset.route === routeKey;
+    const on = !!under && a.dataset.route === under;
     a.classList.toggle('active', on);
-    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (on) { a.setAttribute('aria-current', 'page'); activeGroup = a.closest('.nav-group'); } else a.removeAttribute('aria-current');
   }
+  const pinned = pinnedGroups();
+  for (const g of ui.nav.querySelectorAll('.nav-group')) {
+    g.classList.toggle('current', g === activeGroup);
+    showGroup(g, g === activeGroup || pinned.has(g.dataset.group));
+  }
+  ui.nav.querySelector('a.active')?.scrollIntoView({ block: 'nearest' });
+
   ui.active = { routeKey, title };
-  ui.topTitle.textContent = title;
+  const withGroup = info.groupLabel && info.groupLabel !== title;
+  ui.crumbs.replaceChildren(
+    ...(withGroup ? [h('span', { class: 'grp' }, info.groupLabel), h('span', { class: 'sep', 'aria-hidden': 'true' }, icon('chevron', 'sm'))] : []),
+    h('span', { class: 'here' }, title));
   document.title = `${title} · ${APP_NAME}`;
 }
 
-function pageMessage(el, { icon, title, text, action }) {
+function pageMessage(el, { icon: ico, title, text, action }) {
   el.replaceChildren(h('div', { class: 'card empty' },
-    h('div', { class: 'big' }, icon), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
+    h('div', { class: 'big-ico' }, icon(ico)), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
     action ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: action.onClick }, action.label)) : null));
 }
 
@@ -315,13 +429,27 @@ async function route() {
   const token = ++navToken;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   closeDrawer();
+  closeUserMenu();
 
+  // Which page? '#/module' alone opens the first page of that module this user may see.
   const mod = modules.find((m) => m.id === parts[0]);
-  const pages = mod ? visiblePages(mod) : [];
-  const page = mod ? (parts[1] ? pages.find((p) => p.id === parts[1]) : pages[0]) : null;
+  let page = null;
+  let denied = false;
+  if (mod?.broken) page = mod.pages[0];
+  else if (mod && parts[1]) {
+    const known = mod.pages.find((p) => p.id === parts[1]);
+    page = findPage(`${mod.id}/${parts[1]}`);
+    // the page exists but the role (page.visible / nav need) or the user's menu setting hides it
+    denied = !!known && (!page || !routeAllowed(`${mod.id}/${parts[1]}`));
+  } else if (mod) {
+    const pages = visiblePages(mod);
+    page = pages.find((p) => routeAllowed(`${mod.id}/${p.id}`)) || null;
+    denied = !page && mod.pages.length > 0;
+  }
+  const routeKey = mod && page && !mod.broken ? `${mod.id}/${page.id}` : (mod && parts[1] ? `${mod.id}/${parts[1]}` : '');
 
-  if (page?.frame) {
-    setActive(`${mod.id}/${page.id}`, page.title);
+  if (page?.frame && !denied) {
+    setActive(routeKey, routeInfo(routeKey).label || page.title);
     ui.page.hidden = true;
     ui.frameHost.hidden = false;
     if (!ui.frame) {
@@ -338,31 +466,48 @@ async function route() {
   ui.page.replaceChildren(inner);
   ui.page.scrollTop = 0;
 
+  if (denied) {
+    setActive('', 'ไม่มีสิทธิ์เปิดหน้านี้');
+    pageMessage(inner, { icon: 'lock', title: 'ไม่มีสิทธิ์เปิดหน้านี้', text: 'บัญชีของคุณไม่ได้เปิดใช้เมนูนี้ หากต้องใช้งาน กรุณาแจ้งผู้ดูแลระบบ', action: { label: 'กลับหน้าภาพรวม', onClick: () => navigate('home') } });
+    return;
+  }
   if (!page) {
     setActive('', 'ไม่พบหน้านี้');
-    pageMessage(inner, { icon: '🧭', title: 'ไม่พบหน้านี้', text: 'ลิงก์อาจไม่ถูกต้อง หรือคุณไม่มีสิทธิ์เปิดหน้านี้', action: { label: 'กลับหน้าภาพรวม', onClick: () => navigate('home') } });
+    pageMessage(inner, { icon: 'compass', title: 'ไม่พบหน้านี้', text: 'ลิงก์อาจไม่ถูกต้อง หรือหน้านี้ถูกย้ายแล้ว', action: { label: 'กลับหน้าภาพรวม', onClick: () => navigate('home') } });
     return;
   }
 
-  setActive(`${mod.id}/${page.id}`, page.title);
+  setActive(routeKey, routeInfo(routeKey).label || page.title);
   try {
     const ret = await page.mount(inner, { params: parts.slice(2), navigate });
     if (typeof ret === 'function') { if (token === navToken) cleanup = ret; else { try { ret(); } catch (e) { console.error(e); } } }
   } catch (e) {
-    console.error(`page ${mod.id}/${page.id}`, e);
+    console.error(`page ${routeKey}`, e);
     if (token === navToken) {
-      pageMessage(inner, { icon: '⚠️', title: 'เปิดหน้านี้ไม่สำเร็จ', text: dbError(e), action: { label: 'ลองใหม่', onClick: () => route() } });
+      pageMessage(inner, { icon: 'alert', title: 'เปิดหน้านี้ไม่สำเร็จ', text: dbError(e), action: { label: 'ลองใหม่', onClick: () => route() } });
     }
   }
 }
 
 window.addEventListener('hashchange', () => { route(); });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui?.shell.classList.contains('nav-open')) closeDrawer(); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || !ui) return;
+  if (!ui.userMenu.hidden) closeUserMenu({ focus: true });
+  else closeDrawer();
+});
+document.addEventListener('pointerdown', (ev) => {
+  if (ui && !ui.userMenu.hidden && !ui.userMenu.parentElement.contains(ev.target)) closeUserMenu();
+});
+window.addEventListener('blur', () => closeUserMenu());   // a click inside the Timeline frame
+
+// Name, role or menu rights of the signed-in user changed (the admin edited their own row).
 window.addEventListener('erp:user-changed', () => {
   if (!ui) return;
   drawUser();
   buildNav();
-  if (ui.active) setActive(ui.active.routeKey, ui.active.title);
+  const open = ui.active?.routeKey;
+  if (open && (!findPage(open) || !routeAllowed(open))) route();
+  else if (ui.active) setActive(ui.active.routeKey, ui.active.title);
 });
 
 // Signed out elsewhere (another tab, expired login): start clean at the login screen.

@@ -41,9 +41,12 @@ export async function authCall(body) {
 }
 
 async function loadErpUser(authUserId) {
-  const { data, error } = await sb.from('erp_users').select('id,name,role,active').eq('auth_user_id', authUserId).maybeSingle();
+  // select('*'): menu_groups is read when the column exists (migration 0009) and is simply absent on an older database.
+  const { data, error } = await sb.from('erp_users').select('*').eq('auth_user_id', authUserId).maybeSingle();
   if (error) throw new Error(dbError(error));
-  return data && data.active ? { id: data.id, name: data.name, role: data.role } : null;
+  if (!data || !data.active) return null;
+  // menu_groups: null = every menu the role allows; otherwise the allowed menu group keys (see erp/nav.js). Screen visibility only, not data security.
+  return { id: data.id, name: data.name, role: data.role, menu_groups: Array.isArray(data.menu_groups) ? data.menu_groups.map(String) : null };
 }
 
 /** Session helpers used by erp/app.js (modules do not need them). */
@@ -120,6 +123,81 @@ export function h(tag, attrs, ...kids) {
   };
   kids.forEach(add);
   return el;
+}
+
+/* ============================================================ icons */
+// One small set, drawn with the text colour (class .icon in core.css). Use these instead of emoji.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>',
+  quote: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.3 11.2a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.5-1.2l1.2-7.2H6"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>',
+  calculator: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/>',
+  database: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5V12c0 1.7 3.6 3 8 3s8-1.3 8-3V5.5"/><path d="M4 12v6.5c0 1.7 3.6 3 8 3s8-1.3 8-3V12"/>',
+  settings: '<path d="M4 6h8M18 6h2M4 12h3M13 12h7M4 18h8M18 18h2"/><circle cx="15" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="15" cy="18" r="2.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.8M12 17.2h.01"/>',
+  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  moon: '<path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.6 6.6 0 0 0 10 10z"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M13.5 9.5l2 2"/>',
+  alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2h.01"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  offline: '<path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.6M19 13a10 10 0 0 0-5-2.9M12 20h.01"/>',
+  truck: '<path d="M2.5 6.5h11v10h-11zM13.5 10h4l3 3v3.5h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  inbox: '<path d="M3 13.5 5.5 5h13L21 13.5V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/>',
+  chart: '<path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  flag: '<path d="M5 21V4M5 4.5h11l-1.8 3.8L16 12H5"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5"/>',
+  edit: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8h.01"/>',
+  print: '<path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6.5H7z"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>',
+  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/>',
+  filter: '<path d="M4 5.5h16l-6 7.5v5.5l-4 1.5v-7z"/>',
+  'sort-up': '<path d="m7 14 5-5 5 5"/>',
+  'sort-down': '<path d="m7 10 5 5 5-5"/>',
+  dot: '<circle cx="12" cy="12" r="2.5"/>',
+};
+
+/** <svg class="icon …"> for one of the names above (cls: 'sm' | 'lg'). Decorative: give the button or link its own label. */
+export function icon(name, cls = '') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', cls ? `icon ${cls}` : 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.innerHTML = ICONS[name] || ICONS.dot;
+  return svg;
+}
+
+// Symbols and emoji that pages passed as "icon" before the icon set existed → the matching icon.
+const ICON_ALIAS = {
+  '+': 'plus', '＋': 'plus', '➕': 'plus', '✎': 'edit', '✏': 'edit', '⬇': 'download', '⬆': 'upload', '✔': 'check', '✓': 'check', '✅': 'check',
+  '🖨': 'print', '🧾': 'quote', '📄': 'quote', '🔒': 'lock', '📭': 'inbox', '🔍': 'search', '↻': 'refresh', '🔄': 'refresh', '🗑': 'trash',
+  '⚠': 'alert', '📁': 'folder', '🛒': 'cart', '🚢': 'truck', '💰': 'money', '👥': 'users', '🗓': 'calendar', '📅': 'calendar', '⚙': 'settings', 'ℹ': 'info',
+};
+/** An icon name (or an old symbol listed above) → its SVG; any other value stays as it is. */
+function glyph(v, cls) {
+  if (typeof v !== 'string') return v;
+  const name = Object.hasOwn(ICONS, v) ? v : ICON_ALIAS[v.replace(/️/g, '').trim()];
+  return name ? icon(name, cls) : v;
 }
 
 /* ============================================================ formatting */
@@ -229,8 +307,8 @@ export function toast(message, type = 'ok') {
     document.body.append(toastHost);
   }
   const kind = ['ok', 'err', 'info'].includes(type) ? type : 'ok';
-  const icon = kind === 'err' ? '⚠️' : kind === 'info' ? 'ℹ️' : '✅';
-  const el = h('div', { class: 'toast ' + kind }, h('span', null, icon), h('span', null, String(message ?? '')));
+  const el = h('div', { class: 'toast ' + kind },
+    h('span', { class: 'toast-ico' }, icon(kind === 'err' ? 'alert' : kind === 'info' ? 'info' : 'check')), h('span', null, String(message ?? '')));
   toastHost.append(el);
   requestAnimationFrame(() => el.classList.add('show'));
   const ttl = kind === 'err' ? 6000 : 3200;
@@ -253,7 +331,7 @@ function openModal({ title, size = '', onRequestClose }) {
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
   const foot = h('div', { class: 'modal-foot' });
-  const closeBtn = h('button', { class: 'icon-btn', type: 'button', title: 'ปิด (Esc)', 'aria-label': 'ปิด' }, '✕');
+  const closeBtn = h('button', { class: 'icon-btn', type: 'button', title: 'ปิด (Esc)', 'aria-label': 'ปิด' }, icon('close'));
   const box = h('div', { class: 'modal ' + size, role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '' },
     h('div', { class: 'modal-head' }, h('h3', null, title || ''), closeBtn), body, foot);
   const backdrop = h('div', { class: 'modal-backdrop' }, box);
@@ -307,11 +385,11 @@ export function confirmBox(message, { okText = 'ตกลง', cancelText = 'ย
 }
 
 /* ============================================================ page pieces */
-/** Page title row. actions: [{ label, onClick, primary, danger, icon }] */
+/** Page title row. actions: [{ label, onClick, primary, danger, icon }] — icon: a name from the icon set ('plus', 'print', …). */
 export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
   const acts = (actions || []).filter(Boolean).map((a) =>
     h('button', { class: 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : ''), type: 'button', onclick: a.onClick },
-      a.icon ? h('span', null, a.icon) : null, a.label));
+      a.icon ? (typeof glyph(a.icon) === 'string' ? h('span', null, a.icon) : glyph(a.icon)) : null, a.label));
   const head = h('div', { class: 'page-head' },
     h('div', { class: 'titles' }, h('h2', null, title || ''), subtitle ? h('div', { class: 'subtitle' }, subtitle) : null),
     acts.length ? h('div', { class: 'actions' }, acts) : null);
@@ -326,10 +404,10 @@ export function loadingBox(el, text = 'กำลังโหลด…') {
   return box;
 }
 
-/** Empty / placeholder card. */
-export function emptyBox(el, { icon = '📭', title = 'ยังไม่มีข้อมูล', text = '', action } = {}) {
+/** Empty / placeholder card. icon: a name from the icon set ('inbox', 'search', 'lock', …). */
+export function emptyBox(el, { icon: ico = 'inbox', title = 'ยังไม่มีข้อมูล', text = '', action } = {}) {
   const box = h('div', { class: 'card empty' },
-    h('div', { class: 'big' }, icon), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
+    h('div', { class: 'big' }, glyph(ico)), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
     action ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: action.onClick }, action.label)) : null);
   el.append(box);
   return box;
@@ -363,7 +441,8 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     thead.replaceChildren(h('tr', null, columns.map((c) => {
       const sortable = c.sortable !== false && !!c.key;
       const th = h('th', { class: [c.align === 'right' ? 'right' : c.align === 'center' ? 'center' : '', sortable ? 'sortable' : ''].filter(Boolean).join(' '), style: c.width ? { width: typeof c.width === 'number' ? c.width + 'px' : c.width } : null },
-        c.label ?? '', sortable && sortKey === c.key ? (sortDir > 0 ? ' ▲' : ' ▼') : '');
+        c.label ?? '', sortable && sortKey === c.key ? h('span', { class: 'sort-mark' }, icon(sortDir > 0 ? 'sort-up' : 'sort-down', 'sm')) : null);
+      if (sortable && sortKey === c.key) th.setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending');
       if (sortable) th.addEventListener('click', () => { if (sortKey === c.key) sortDir = -sortDir; else { sortKey = c.key; sortDir = 1; } draw(); });
       return th;
     })));
@@ -396,7 +475,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     if (!slice.length) {
       const msg = q ? `ไม่พบรายการที่ตรงกับ "${q}"` : empty;
       tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 },
-        h('div', { class: 'empty' }, h('div', { class: 'big' }, q ? '🔍' : '📭'), h('div', null, msg)))));
+        h('div', { class: 'empty' }, h('div', { class: 'big' }, icon(q ? 'search' : 'inbox')), h('div', null, msg)))));
     } else {
       tbody.replaceChildren(...slice.map((row) => {
         const tr = h('tr', onRow ? { class: 'click', tabindex: '0' } : null, columns.map((c) => {
@@ -683,7 +762,7 @@ export function itemsEditor(el, { items = [], onChange, products, readOnly = fal
       rows.splice(i, 1);
       if (!rows.length) rows.push(norm());
       draw(); fire();
-    } }, '🗑️', h('span', { class: 'm-only' }, 'ลบรายการนี้'));
+    } }, icon('trash'), h('span', { class: 'm-only' }, 'ลบรายการนี้'));
     const row = h('div', { class: 'items-row' },
       sel ? h('div', { class: 'c-product' }, sel) : null,
       h('div', { class: 'c-desc' }, desc),
@@ -806,9 +885,10 @@ table.doc tr { break-inside: avoid; }
  * Print view (A4, Thai font) with the company header. bodyHtml is inserted as HTML: escape user text with esc().
  * Classes available inside bodyHtml: table.doc, .meta > .box (.k), table.totals (.grand), .sign > div > .line, .note, .right, .center, .muted.
  */
-export async function printDoc({ title = '', bodyHtml = '' } = {}) {
-  let co = null;
-  try { co = await company(); } catch (e) { console.warn('printDoc company', e); }
+export async function printDoc({ title = '', bodyHtml = '', issuer } = {}) {
+  // issuer: the erp_company row of the company that issues this document. Omitted → company 1, as before.
+  let co = issuer && typeof issuer === 'object' ? issuer : null;
+  if (!co) { try { co = await company(); } catch (e) { console.warn('printDoc company', e); } }
   const lines = [co?.address, [co?.phone ? 'โทร. ' + co.phone : '', co?.email || ''].filter(Boolean).join('  ·  '), co?.tax_id ? 'เลขประจำตัวผู้เสียภาษี ' + co.tax_id : '']
     .filter(Boolean).map(esc).join('\n');
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title>

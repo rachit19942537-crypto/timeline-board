@@ -1,37 +1,19 @@
-// Home dashboard: live counts, things needing attention, this month's money, quick actions.
-// Every block loads on its own: one failing query shows its own error and never breaks the page.
-import { sb, user, can, h, fmt, toast, dbError, pageHeader, statusBadge, ROLE_LABEL } from '../core.js';
+// Home: the overview. KPI cards, a chart area (erp/modules/charts-home.js), "to follow up" lists, this month's money.
+// - Every block loads on its own: one failing query shows its own error and never breaks the page.
+// - A block belongs to a menu group (erp/nav.js); it is not drawn, and its query is not sent, when that group is hidden for the user.
+// - Soft-deleted quotations and purchase orders are left out; amounts come from `total` (imported old quotations have no subtotal).
+import { sb, user, can, h, icon, fmt, dbError, pageHeader, statusBadge } from '../core.js';
+import { groupVisible } from '../nav.js';
 
-const CARDS = [
-  { icon: '📁', label: 'โครงการที่กำลังทำ', hint: 'วางแผน + ดำเนินการ', to: 'projects/list', table: 'erp_projects', status: ['planning', 'active'] },
-  { icon: '🧾', label: 'ใบเสนอราคารอผล', hint: 'ร่าง · พร้อมส่ง · ส่งแล้ว', to: 'sales/quotations', table: 'erp_quotations', status: ['draft', 'ready', 'sent', 'sent_line'] },
-  { icon: '🛒', label: 'ใบสั่งซื้อค้างรับ', hint: 'ออกแล้ว + ส่งแล้ว + รับบางส่วน', to: 'purchase/orders', table: 'erp_purchase_orders', status: ['issued', 'sent', 'ordered', 'partial'] },
-  { icon: '🚢', label: 'การขนส่งระหว่างทาง', hint: 'จองแล้ว · ระหว่างทาง · ศุลกากร', to: 'purchase/shipments', table: 'erp_shipments', status: ['booked', 'in_transit', 'customs'] },
-  { icon: '💰', label: 'ใบแจ้งหนี้ค้างชำระ', hint: 'ออกแล้ว + ชำระบางส่วน', to: 'finance/invoices', table: 'erp_invoices', status: ['issued', 'partial'] },
-  { icon: '👥', label: 'ลูกค้า', hint: 'ในทะเบียนลูกค้า', to: 'sales/customers', table: 'erp_customers' },
-  { icon: '🗓️', label: 'งานใน Timeline', hint: 'แผนงานบนบอร์ด', to: 'timeline/board', table: 'tasks' },
-];
-
-const LIST_MAX = 8;      // rows shown per attention list
+const LIST_MAX = 6;      // rows shown per list
 const FETCH_MAX = 200;   // rows read per query
 const SHIP_BADGE = { booked: ['จองแล้ว', 'blue'], in_transit: ['ระหว่างทาง', 'amber'], customs: ['ศุลกากร', 'purple'] };
+const QUOTE_OPEN = ['draft', 'ready', 'sent'];                      // not finished yet: draft, ready to send, sent and waiting
+const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];        // goods not fully received
 const ISSUER_CODES = new Map([[1, 'SEI'], [2, 'BDS'], [3, 'SH'], [4, 'SWE']]);
-function issuerCode(id) { return ISSUER_CODES.get(Number(id)) || '—'; }
-function issuerBadge(id) {
-  return h('span', { class: 'badge gray', title: 'บริษัทผู้ออกเอกสาร' }, issuerCode(id));
-}
-function moneyOrDash(value) {
-  if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
-  return fmt.money(value);
-}
-
-const QUICK = [
-  { icon: '🧾', label: 'ใบเสนอราคา', to: 'sales/quotations' },
-  { icon: '🛒', label: 'ใบสั่งซื้อ', to: 'purchase/orders' },
-  { icon: '💰', label: 'ใบแจ้งหนี้', to: 'finance/invoices' },
-  { icon: '💸', label: 'ค่าใช้จ่าย', to: 'finance/expenses' },
-  { icon: '📁', label: 'โครงการ', to: 'projects/list' },
-];
+const issuerBadge = (id) => (ISSUER_CODES.has(Number(id)) ? h('span', { class: 'badge gray', title: 'บริษัทผู้ออกเอกสาร' }, ISSUER_CODES.get(Number(id))) : null);
+const moneyOrDash = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? '—' : fmt.money(v));
+const cents = (v) => Math.round((Number(v) || 0) * 100);
 
 /* ---------- dates: plain 'YYYY-MM-DD' strings in Thailand time (fmt.today()) */
 const utc = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -41,7 +23,6 @@ function monthRange(today) {
   const [y, m] = today.split('-').map(Number);
   return { from: today.slice(0, 8) + '01', to: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) }; // first day of next month
 }
-
 /** '4 ธ.ค. 2569 · เกิน 3 วัน' and whether the date has passed. */
 function dueInfo(ymd, today) {
   if (!ymd) return { text: 'ไม่ระบุวันครบกำหนด', late: false };
@@ -49,135 +30,22 @@ function dueInfo(ymd, today) {
   return { text: `${fmt.date(ymd)} · ${n < 0 ? `เกิน ${fmt.num(-n)} วัน` : n === 0 ? 'วันนี้' : `อีก ${fmt.num(n)} วัน`}`, late: n < 0 };
 }
 
-/* ---------- styles used only by this page (same theme variables as core.css) */
-const CSS = `
-.home-sec { margin-top: 26px; }
-.home-sec > .sh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.home-sec > .sh h3 { font-size: 16px; font-weight: 700; }
-.home-sec > .sh span { color: var(--muted); font-size: 12.5px; }
-.home-panels { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
-.home-panel { padding: 14px 6px 6px; min-width: 0; }
-.home-panel .ph { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 24px; }
-.home-panel .ph .t { font-weight: 700; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-panel .ph .all { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
-.home-panel .hint { font-size: 12px; color: var(--dim); padding: 1px 12px 8px; }
-.home-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none !important; }
-.home-row:hover, .home-row:focus-visible { background: var(--row-hover); }
-.home-row .l { flex: 1; min-width: 0; }
-.home-row .r { flex: none; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.home-row .a { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-row .b { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-row .late { color: #f87171; font-weight: 600; }
-:root[data-theme="light"] .home-row .late { color: #b91c1c; }
-.home-more { display: block; padding: 8px 12px 6px; border-top: 1px solid var(--border); font-size: 12.5px; }
-.home-state { padding: 20px 12px 22px; text-align: center; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); }
-.home-state .btn { margin-top: 10px; }
-.home-month { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
-.home-month .stat .v { font-size: 24px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.home-month .stat .v small { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
-.home-quick { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-.home-quick .btn { min-height: 42px; }
-@media (max-width: 600px) {
-  .home-sec { margin-top: 22px; }
-  .home-panel { padding: 12px 2px 4px; }
-  .home-panel .ph .t, .home-row .l .a, .home-row .l .b { white-space: normal; overflow-wrap: anywhere; }
-  .home-month { gap: 10px; }
-  .home-month .stat .v { font-size: 22px; }
-}
-`;
-function ensureCss() {
-  if (document.getElementById('home-css')) return;
-  document.head.append(h('style', { id: 'home-css' }, CSS));
-}
-
 /* ---------- queries */
-async function countRows(card) {
-  let q = sb.from(card.table).select('*', { count: 'exact', head: true });
-  if (card.table === 'erp_quotations' || card.table === 'erp_purchase_orders' || card.table === 'erp_customers') q = q.is('deleted_at', null);
-  if (card.status) q = q.in('status', card.status);
+async function countRows(table, statuses, { live = false } = {}) {
+  let q = sb.from(table).select('*', { count: 'exact', head: true }).in('status', statuses);
+  if (live) q = q.is('deleted_at', null);
   const { count, error } = await q;
   if (error) throw error;
   if (typeof count !== 'number') throw new Error('นับจำนวนไม่ได้'); // a HEAD request to a missing table answers with no error and no count
   return count;
 }
 
-/** Attention lists. query(today) → Supabase query; row(record, today) → { href, main, sub, top, due, late } */
-const PANELS = [
-  {
-    key: 'milestones', icon: '🎯', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
-    // milestones of cancelled projects are left out: nothing to follow up there
-    query: (today) => sb.from('erp_milestones')
-      .select('id,seq,title,due_date,amount,project_id,project:erp_projects!inner(code,name,company_id,status)')
-      .eq('status', 'pending').lte('due_date', addDays(today, 14)).neq('project.status', 'cancelled')
-      .order('due_date').order('seq').limit(FETCH_MAX),
-    row(r, today) {
-      const due = dueInfo(r.due_date, today);
-      return {
-        href: '#/projects/list/' + encodeURIComponent(r.project_id),
-        main: [r.project?.code, r.project?.name].filter(Boolean).join(' · ') || '—',
-        sub: `งวดที่ ${r.seq}${r.title ? ' · ' + r.title : ''}`,
-        companyId: r.project?.company_id,
-        top: moneyOrDash(r.amount), due: due.text, late: due.late,
-      };
-    },
-  },
-  {
-    key: 'invoices', icon: '💰', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้ว + ชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/invoices',
-    query: () => sb.from('erp_invoices')
-      .select('id,company_id,doc_no,due_date,total,paid_amount,customer:erp_customers(name)')
-      .in('status', ['issued', 'partial'])
-      .order('due_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX),
-    row(r, today) {
-      const due = dueInfo(r.due_date, today);
-      const outstanding = (Math.round(Number(r.total) * 100) - Math.round(Number(r.paid_amount) * 100)) / 100; // simple rule: total − paid_amount
-      return {
-        href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no,
-        companyId: r.company_id, top: moneyOrDash(outstanding), due: due.text, late: due.late,
-      };
-    },
-  },
-  {
-    key: 'shipments', icon: '🚢', title: 'รายการขนส่งใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · ETA ภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
-    query: (today) => sb.from('erp_shipments')
-      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
-      .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
-      .order('eta').order('ref_no').limit(FETCH_MAX),
-    accept: (r) => !r.po?.deleted_at,
-    row(r, today) {
-      const due = dueInfo(r.eta, today);
-      return {
-        href: '#/purchase/shipments',
-        main: [r.ref_no, r.po?.supplier?.name].filter(Boolean).join(' · ') || '—',
-        sub: [r.po?.doc_no, r.forwarder].filter(Boolean).join(' · ') || '—',
-        companyId: r.po?.company_id,
-        top: statusBadge(r.status, SHIP_BADGE), due: 'ETA ' + due.text, late: due.late,
-      };
-    },
-  },
-  {
-    key: 'quotations', icon: '🧾', title: 'ใบเสนอราคาใกล้หมดอายุ', hint: 'ส่งแล้วรอผล · ยืนราคาถึงภายใน 7 วันหรือหมดอายุแล้ว', all: 'sales/quotations',
-    query: (today) => sb.from('erp_quotations')
-      .select('id,company_id,doc_no,valid_until,total,title,customer:erp_customers(name)')
-      .is('deleted_at', null).in('status', ['ready', 'sent', 'sent_line']).lte('valid_until', addDays(today, 7))
-      .order('valid_until').order('doc_no').limit(FETCH_MAX),
-    row(r, today) {
-      const due = dueInfo(r.valid_until, today);
-      return {
-        href: '#/sales/quotations/' + encodeURIComponent(r.id), main: r.customer?.name || '—',
-        sub: [r.doc_no, r.title].filter(Boolean).join(' · '),
-        companyId: r.company_id,
-        top: moneyOrDash(r.total), due: due.text, late: due.late,
-      };
-    },
-  },
-];
-
 /**
  * Sum one money column over the rows dated in [from, to). Reads only id + that column, FETCH_MAX rows per request,
  * and keeps going by id while a request comes back full, so a busy month is never silently cut short.
  */
 async function sumMonth(table, column, { from, to }, narrow) {
-  let cents = 0, rows = 0, lastId = null, more = false;
+  let sum = 0, rows = 0, lastId = null, more = false;
   for (let page = 0; page < 50; page++) {
     let q = sb.from(table).select('id,' + column).gte('doc_date', from).lt('doc_date', to).order('id').limit(FETCH_MAX);
     if (narrow) q = narrow(q);
@@ -185,21 +53,141 @@ async function sumMonth(table, column, { from, to }, narrow) {
     const { data, error } = await q;
     if (error) throw error;
     const list = data || [];
-    for (const r of list) cents += Math.round((Number(r[column]) || 0) * 100);
+    for (const r of list) sum += cents(r[column]);
     rows += list.length;
     more = list.length === FETCH_MAX;
     if (!more) break;
     lastId = list[list.length - 1].id;
   }
-  return { sum: cents / 100, rows, more };
+  return { sum: sum / 100, rows, more };
 }
 
+/** Rows shared by a KPI card and a list: asked once per page view. */
+function sources(today) {
+  const cache = new Map();
+  const once = (key, run) => () => {
+    if (!cache.has(key)) cache.set(key, run().then(({ data, error }) => { if (error) throw error; return data || []; }));
+    return cache.get(key);
+  };
+  return {
+    forget: (key) => cache.delete(key),
+    // milestones of cancelled projects are left out: nothing to follow up there
+    milestones: once('milestones', () => sb.from('erp_milestones')
+      .select('id,seq,title,due_date,amount,project_id,project:erp_projects!inner(code,name,company_id,status)')
+      .eq('status', 'pending').lte('due_date', addDays(today, 14)).neq('project.status', 'cancelled')
+      .order('due_date').order('seq').limit(FETCH_MAX)),
+    invoices: once('invoices', () => sb.from('erp_invoices')
+      .select('id,company_id,doc_no,due_date,total,paid_amount,customer:erp_customers(name)')
+      .in('status', ['issued', 'partial'])
+      .order('due_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX)),
+    shipments: once('shipments', () => sb.from('erp_shipments')
+      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
+      .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
+      .order('eta').order('ref_no').limit(FETCH_MAX)),
+    quotations: once('quotations', () => sb.from('erp_quotations')
+      .select('id,company_id,doc_no,valid_until,total,title,customer:erp_customers(name)')
+      .is('deleted_at', null).in('status', ['ready', 'sent']).lte('valid_until', addDays(today, 7))
+      .order('valid_until').order('doc_no').limit(FETCH_MAX)),
+  };
+}
+
+/* ---------- KPI cards. load(src, range, today) → { value, unit?, hint?, tone? } */
+const KPIS = [
+  {
+    group: 'quotation', icon: 'quote', label: 'ใบเสนอราคาที่ยังเปิดอยู่', hint: 'ร่าง · รอส่ง · ส่งแล้วรอผล', to: 'quotation/quotes',
+    load: async () => ({ value: fmt.num(await countRows('erp_quotations', QUOTE_OPEN, { live: true })), unit: 'ใบ' }),
+  },
+  {
+    group: 'quotation', icon: 'chart', label: 'มูลค่าใบเสนอราคาเดือนนี้', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', to: 'quotation/quotes',
+    load: async (src, range) => {
+      const res = await sumMonth('erp_quotations', 'total', range, (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'));
+      return { value: (res.more ? '≥ ' : '') + fmt.money(res.sum), unit: 'บาท', hint: `${fmt.num(res.rows)}${res.more ? '+' : ''} ใบ · ไม่นับฉบับร่างและที่ยกเลิก` };
+    },
+  },
+  {
+    group: 'purchase', icon: 'truck', label: 'ใบสั่งซื้อรอรับของ', hint: 'ออกแล้ว แต่ยังรับของไม่ครบ', to: 'quotation-purchase/receive',
+    load: async () => {
+      const n = await countRows('erp_purchase_orders', PO_WAITING, { live: true });
+      return { value: fmt.num(n), unit: 'ใบ', tone: n ? 'warn' : '' };
+    },
+  },
+  {
+    group: 'finance', icon: 'money', label: 'ลูกหนี้เกินกำหนดชำระ', hint: 'ใบแจ้งหนี้ที่เลยวันครบกำหนด', to: 'finance/invoices',
+    load: async (src, range, today) => {
+      const late = (await src.invoices()).filter((r) => r.due_date && r.due_date < today);
+      const sum = late.reduce((s, r) => s + cents(r.total) - cents(r.paid_amount), 0) / 100;
+      return { value: fmt.money(sum), unit: 'บาท', hint: late.length ? `${fmt.num(late.length)} ใบ เลยวันครบกำหนดแล้ว` : 'ไม่มีใบแจ้งหนี้ที่เกินกำหนด', tone: late.length ? 'danger' : 'ok' };
+    },
+  },
+  {
+    group: 'projects', icon: 'flag', label: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ภายใน 14 วัน', to: 'projects/milestones',
+    load: async (src, range, today) => {
+      const rows = await src.milestones();
+      const late = rows.filter((r) => r.due_date && r.due_date < today).length;
+      return {
+        value: fmt.num(rows.length) + (rows.length >= FETCH_MAX ? '+' : ''), unit: 'งวด',
+        hint: late ? `เกินกำหนดแล้ว ${fmt.num(late)} งวด` : 'ภายใน 14 วัน · ไม่มีงวดเกินกำหนด', tone: late ? 'danger' : rows.length ? 'warn' : 'ok',
+      };
+    },
+  },
+];
+
+/* ---------- "to follow up" lists. row(record, today) → { href, main, sub, companyId, top, due, late } */
+const LISTS = [
+  {
+    key: 'milestones', group: 'projects', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
+    row(r, today) {
+      const due = dueInfo(r.due_date, today);
+      return {
+        href: '#/projects/list/' + encodeURIComponent(r.project_id),
+        main: [r.project?.code, r.project?.name].filter(Boolean).join(' · ') || '—',
+        sub: `งวดที่ ${r.seq}${r.title ? ' · ' + r.title : ''}`,
+        companyId: r.project?.company_id, top: moneyOrDash(r.amount), due: due.text, late: due.late,
+      };
+    },
+  },
+  {
+    key: 'invoices', group: 'finance', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้วหรือชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/invoices',
+    row(r, today) {
+      const due = dueInfo(r.due_date, today);
+      return {
+        href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no,
+        companyId: r.company_id, top: moneyOrDash((cents(r.total) - cents(r.paid_amount)) / 100), due: due.text, late: due.late,
+      };
+    },
+  },
+  {
+    key: 'shipments', group: 'purchase', title: 'ของนำเข้าใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · กำหนดถึงภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
+    accept: (r) => !r.po?.deleted_at,
+    row(r, today) {
+      const due = dueInfo(r.eta, today);
+      return {
+        href: '#/purchase/shipments',
+        main: [r.ref_no, r.po?.supplier?.name].filter(Boolean).join(' · ') || '—',
+        sub: [r.po?.doc_no, r.forwarder].filter(Boolean).join(' · ') || '—',
+        companyId: r.po?.company_id, top: statusBadge(r.status, SHIP_BADGE), due: 'กำหนดถึง ' + due.text, late: due.late,
+      };
+    },
+  },
+  {
+    key: 'quotations', group: 'quotation', title: 'ใบเสนอราคาใกล้หมดอายุ', hint: 'ยังรอผล · ยืนราคาถึงภายใน 7 วันหรือหมดอายุแล้ว', all: 'quotation/quotes',
+    row(r, today) {
+      const due = dueInfo(r.valid_until, today);
+      return {
+        href: '#/sales/quotations/' + encodeURIComponent(r.id), main: r.customer?.name || '—',
+        sub: [r.doc_no, r.title].filter(Boolean).join(' · '),
+        companyId: r.company_id, top: moneyOrDash(r.total), due: due.text, late: due.late,
+      };
+    },
+  },
+];
+
 const MONTH = [
-  { icon: '🧾', label: 'ออกใบแจ้งหนี้', unit: 'ใบ', hint: 'ยอดรวม VAT · ไม่นับร่างและยกเลิก', to: 'finance/invoices',
+  { label: 'ออกใบแจ้งหนี้', unit: 'ใบ', hint: 'ยอดรวมภาษีมูลค่าเพิ่ม · ไม่นับร่างและที่ยกเลิก', to: 'finance/invoices',
     load: (range) => sumMonth('erp_invoices', 'total', range, (q) => q.not('status', 'in', '(draft,void)')) },
-  { icon: '💵', label: 'รับชำระ', unit: 'รายการ', hint: 'ยอดเงินที่รับจริงตามใบรับชำระ', to: 'finance/receipts/history',
+  { label: 'รับชำระแล้ว', unit: 'รายการ', hint: 'ยอดเงินที่รับจริง', to: 'finance/receipts/history',
     load: (range) => sumMonth('erp_receipts', 'amount', range) },
-  { icon: '💸', label: 'ค่าใช้จ่าย', unit: 'รายการ', hint: 'ตามวันที่ของรายการค่าใช้จ่าย', to: 'finance/expenses',
+  { label: 'ค่าใช้จ่าย', unit: 'รายการ', hint: 'ตามวันที่ของรายการ', to: 'finance/expenses',
     load: (range) => sumMonth('erp_expenses', 'amount', range) },
 ];
 
@@ -207,131 +195,142 @@ const MONTH = [
 function mount(el, ctx) {
   const u = user();
   const today = fmt.today();
+  const range = monthRange(today);
+  const src = sources(today);
   let alive = true;
-  ensureCss();
-  pageHeader(el, {
-    title: `สวัสดี คุณ ${u.name}`,
-    subtitle: `วันนี้ ${fmt.date(today)} · สิทธิ์ของคุณ: ${ROLE_LABEL[u.role] || u.role}`,
-    actions: [{ label: 'รีเฟรช', icon: '↻', onClick: () => ctx.navigate('home/dashboard') }],
-  });
+  let chartCleanup = null;
 
-  const section = (title, note, body) => h('section', { class: 'home-sec' },
-    h('div', { class: 'sh' }, h('h3', null, title), note ? h('span', null, note) : null), body);
-  const stateBox = (...kids) => h('div', { class: 'home-state' }, kids);
+  const actions = [];
+  if (can('write') && groupVisible('quotation')) actions.push({ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') });
+  if (can('write') && groupVisible('purchase')) actions.push({ label: 'สร้างใบสั่งซื้อ', icon: 'plus', onClick: () => ctx.navigate('quotation-purchase/create') });
+  pageHeader(el, { title: `สวัสดี คุณ ${u.name}`, subtitle: `ภาพรวมงาน ณ วันที่ ${fmt.date(today)}`, actions });
 
-  /* --- count cards */
-  const grid = h('div', { class: 'grid' });
-  const tip = h('div', { class: 'card', style: 'margin-top:16px', hidden: true },
-    h('h3', null, 'เริ่มต้นใช้งาน'),
-    h('ol', { style: 'margin:0;padding-left:20px;line-height:2' },
-      h('li', null, 'ตรวจข้อมูลบริษัทที่ ', h('a', { href: '#/admin/company' }, 'ตั้งค่า › ข้อมูลบริษัท'), ' (ใช้เป็นหัวกระดาษของเอกสาร)'),
-      h('li', null, 'เพิ่มผู้ใช้งานที่ ', h('a', { href: '#/admin/users' }, 'ตั้งค่า › ผู้ใช้ระบบ')),
-      h('li', null, 'เพิ่มลูกค้าและสินค้า/บริการ แล้วเริ่มออกใบเสนอราคา'),
-      h('li', null, 'เมื่อได้งาน สร้างโครงการ แบ่งงวดงาน แล้วออกใบแจ้งหนี้ตามงวด')));
-  el.append(grid, tip);
+  const section = (title, note) => h('div', { class: 'section-head' }, h('h3', null, title), note ? h('span', { class: 'note' }, note) : null);
+  const failed = (e, retry) => h('div', { class: 'empty small' },
+    h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
+    retry ? h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: retry }, 'ลองใหม่')) : null);
 
-  const cells = CARDS.map((card) => {
-    const value = h('div', { class: 'v' }, h('span', { class: 'spinner' }));
-    grid.append(h('a', { class: 'card stat', href: '#/' + card.to },
-      h('div', { class: 'k' }, h('span', null, card.icon), h('span', null, card.label)), value, h('div', { class: 'd' }, card.hint)));
-    return value;
-  });
+  /* --- KPI cards */
+  const kpis = KPIS.filter((k) => groupVisible(k.group));
+  if (kpis.length) {
+    el.append(h('div', { class: 'kpi-grid' }, kpis.map((k) => {
+      const value = h('div', { class: 'kpi-value' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:96px;height:24px' }));
+      const hint = h('div', { class: 'kpi-hint' }, k.hint);
+      const card = h('a', { class: 'kpi', href: '#/' + k.to },
+        h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(k.icon)), h('span', null, k.label)), value, hint);
+      k.load(src, range, today).then((res) => {
+        if (!alive) return;
+        value.replaceChildren(res.value, res.unit ? h('small', null, res.unit) : null);
+        if (res.hint) hint.textContent = res.hint;
+        if (res.tone) card.classList.add(res.tone);
+      }).catch((e) => {
+        if (!alive) return;
+        console.warn('home: kpi ' + k.label, e);
+        value.textContent = '—';
+        hint.textContent = 'โหลดไม่สำเร็จ: ' + dbError(e);
+      });
+      return card;
+    })));
+  }
 
-  Promise.allSettled(CARDS.map(countRows)).then((results) => {
-    if (!alive) return;
-    let firstError = null, erpTotal = 0;
-    results.forEach((r, i) => {
-      if (r.status === 'fulfilled') {
-        cells[i].textContent = fmt.num(r.value);
-        if (CARDS[i].table.startsWith('erp_')) erpTotal += r.value;
-      } else {
-        cells[i].textContent = '—';
-        cells[i].title = dbError(r.reason);
-        firstError = firstError || r.reason;
-      }
+  /* --- charts: erp/modules/charts-home.js draws into this container (render(host, ctx)); a quiet note stands in until it exists */
+  const chartGroups = ['quotation', 'purchase', 'projects', 'finance'].filter(groupVisible);
+  if (chartGroups.length) {
+    const host = h('div', { class: 'home-charts' }, h('div', { class: 'card chart-box skeleton', 'aria-hidden': 'true' }));
+    el.append(section('กราฟสรุป'), host);
+    const noCharts = (text) => host.replaceChildren(h('div', { class: 'card empty small' },
+      h('div', { class: 'big' }, icon('chart')), h('div', { class: 't' }, 'ยังไม่มีกราฟสรุป'), h('div', null, text)));
+    import('./charts-home.js').then(async (mod) => {
+      if (!alive) return;
+      const render = mod.render || mod.default?.render || (typeof mod.default === 'function' ? mod.default : null);
+      if (typeof render !== 'function') { noCharts('ส่วนกราฟยังไม่พร้อมใช้งาน'); return; }
+      host.replaceChildren();
+      const ret = await render(host, { navigate: ctx.navigate, params: [], today, range, groupVisible, groups: chartGroups });
+      if (typeof ret === 'function') { if (alive) chartCleanup = ret; else ret(); }
+    }).catch((e) => {
+      if (!alive) return;
+      console.warn('home: charts', e);
+      noCharts('ส่วนกราฟยังไม่พร้อมใช้งาน ข้อมูลส่วนอื่นของหน้านี้ใช้ได้ตามปกติ');
     });
-    if (firstError) toast('โหลดตัวเลขบางรายการไม่สำเร็จ: ' + dbError(firstError), 'err');
-    else if (erpTotal === 0) tip.hidden = false;
-  });
+  }
 
-  /* --- things needing attention: each list loads, fails and retries on its own */
-  function attentionPanel(def) {
+  /* --- to follow up: each list loads, fails and retries on its own */
+  function listCard(def) {
     const badge = h('span', { class: 'badge gray', hidden: true });
-    const body = h('div');
-    const card = h('section', { class: 'card home-panel' },
-      h('div', { class: 'ph' }, h('span', null, def.icon), h('div', { class: 't' }, def.title), badge,
-        h('a', { class: 'all', href: '#/' + def.all }, 'ดูทั้งหมด ›')),
-      h('div', { class: 'hint' }, def.hint), body);
+    const body = h('div', { class: 'list', style: 'min-height:156px' });
+    const card = h('section', { class: 'card pad-0' },
+      h('div', { class: 'card-head' }, h('h3', null, def.title), badge, h('a', { href: '#/' + def.all, class: 'note' }, 'ดูทั้งหมด')),
+      body);
 
-    async function load() {
+    async function load(retry) {
       badge.hidden = true;
-      body.replaceChildren(stateBox(h('span', { class: 'spinner' })));
+      body.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' })));
+      if (retry) src.forget(def.key);
       let rows;
       try {
-        const { data, error } = await def.query(today);
-        if (error) throw error;
-        rows = (data || []).filter((r) => !def.accept || def.accept(r)).map((r) => def.row(r, today));
+        rows = (await src[def.key]()).filter((r) => !def.accept || def.accept(r)).map((r) => def.row(r, today));
       } catch (e) {
         if (!alive) return;
         console.warn('home: ' + def.key, e);
-        body.replaceChildren(stateBox(
-          h('div', null, '⚠️ โหลดรายการนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
-          h('button', { class: 'btn small', type: 'button', onclick: load }, 'ลองใหม่')));
+        body.replaceChildren(failed(e, () => load(true)));
         return;
       }
       if (!alive) return;
-      if (!rows.length) { body.replaceChildren(stateBox('ไม่มีรายการค้าง 🎉')); return; }
+      if (!rows.length) {
+        body.replaceChildren(h('div', { class: 'empty small', style: 'margin:auto' }, h('div', { class: 't' }, 'ไม่มีรายการค้าง'), h('div', null, def.hint)));
+        return;
+      }
       const lateCount = rows.filter((r) => r.late).length;
       badge.textContent = fmt.num(rows.length) + (rows.length >= FETCH_MAX ? '+' : '');
       badge.className = 'badge ' + (lateCount ? 'red' : 'amber');
       badge.title = lateCount ? `เกินกำหนด ${fmt.num(lateCount)} จาก ${badge.textContent} รายการ` : `${badge.textContent} รายการ`;
       badge.hidden = false;
       const rest = rows.length - LIST_MAX;
-      body.replaceChildren(...rows.slice(0, LIST_MAX).map((r) => h('a', { class: 'home-row', href: r.href },
+      body.replaceChildren(...rows.slice(0, LIST_MAX).map((r) => h('a', { class: 'list-row', href: r.href },
         h('div', { class: 'l' }, h('div', { class: 'a' }, r.main), h('div', { class: 'b' }, r.sub || '—', r.companyId != null ? [' ', issuerBadge(r.companyId)] : null)),
         h('div', { class: 'r' }, h('div', { class: 'a' }, r.top), h('div', { class: 'b' + (r.late ? ' late' : '') }, r.due)))));
-      if (rest > 0) body.append(h('a', { class: 'home-more', href: '#/' + def.all }, `และอีก ${fmt.num(rest)}${rows.length >= FETCH_MAX ? '+' : ''} รายการ ›`));
+      if (rest > 0) body.append(h('a', { class: 'list-row list-more', href: '#/' + def.all }, `และอีก ${fmt.num(rest)}${rows.length >= FETCH_MAX ? '+' : ''} รายการ`));
     }
-    load();
+    load(false);
     return card;
   }
-  el.append(section('ต้องติดตาม', 'เรียงตามวันที่ใกล้ที่สุด · สีแดงคือเกินกำหนดแล้ว', h('div', { class: 'home-panels' }, PANELS.map(attentionPanel))));
+  const lists = LISTS.filter((d) => groupVisible(d.group));
+  if (lists.length) el.append(section('ต้องติดตาม', 'เรียงตามวันที่ใกล้ที่สุด · สีแดงคือเกินกำหนดแล้ว'), h('div', { class: 'grid-2' }, lists.map(listCard)));
 
-  /* --- this month (Thailand time) */
-  const range = monthRange(today);
-  function monthCard(def) {
-    const value = h('div', { class: 'v' });
-    const hint = h('div', { class: 'd' }, def.hint);
-    value.append(h('span', { class: 'spinner' }));
-    def.load(range).then((res) => {
-      if (!alive) return;
-      value.replaceChildren((res.more ? '≥ ' : '') + fmt.money(res.sum), h('small', null, 'บาท'));
-      hint.textContent = `${fmt.num(res.rows)}${res.more ? '+' : ''} ${def.unit} · ${def.hint}`;
-    }).catch((e) => {
-      if (!alive) return;
-      console.warn('home: month ' + def.label, e);
-      value.textContent = '—';
-      hint.textContent = '⚠️ โหลดไม่สำเร็จ: ' + dbError(e) + ' (กดรีเฟรชเพื่อลองใหม่)';
-    });
-    return h('a', { class: 'card stat', href: '#/' + def.to },
-      h('div', { class: 'k' }, h('span', null, def.icon), h('span', null, def.label)), value, hint);
-  }
-  el.append(section('เดือนนี้', `${fmt.date(range.from)} – ${fmt.date(addDays(range.to, -1))} (เวลาประเทศไทย)`,
-    h('div', { class: 'home-month' }, MONTH.map(monthCard))));
-
-  /* --- quick actions (people who can add or edit) */
-  if (can('write')) {
-    el.append(section('ทางลัด', 'ไปหน้าทำรายการที่ใช้บ่อย', h('div', { class: 'home-quick' },
-      QUICK.map((a) => h('button', { class: 'btn', type: 'button', onclick: () => ctx.navigate(a.to) }, h('span', null, a.icon), a.label)))));
+  /* --- this month's money (Thailand time) */
+  if (groupVisible('finance')) {
+    el.append(section('การเงินเดือนนี้', `${fmt.date(range.from)} – ${fmt.date(addDays(range.to, -1))}`),
+      h('div', { class: 'grid-3' }, MONTH.map((def) => {
+        const value = h('div', { class: 'v' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:110px;height:24px' }));
+        const hint = h('div', { class: 'd' }, def.hint);
+        def.load(range).then((res) => {
+          if (!alive) return;
+          value.replaceChildren((res.more ? '≥ ' : '') + fmt.money(res.sum), h('small', null, 'บาท'));
+          hint.textContent = `${fmt.num(res.rows)}${res.more ? '+' : ''} ${def.unit} · ${def.hint}`;
+        }).catch((e) => {
+          if (!alive) return;
+          console.warn('home: month ' + def.label, e);
+          value.textContent = '—';
+          hint.textContent = 'โหลดไม่สำเร็จ: ' + dbError(e);
+        });
+        return h('a', { class: 'card stat', href: '#/' + def.to }, h('div', { class: 'k' }, def.label), value, hint);
+      })));
   }
 
-  return () => { alive = false; };
+  // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
+  if (!kpis.length && !lists.length && !groupVisible('finance')) {
+    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
+      h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูทางซ้ายเพื่อเริ่มทำงาน หรือดูวิธีใช้ที่เมนู คู่มือ')));
+  }
+
+  return () => {
+    alive = false;
+    if (chartCleanup) { try { chartCleanup(); } catch (e) { console.error(e); } }
+  };
 }
 
 export default {
   id: 'home',
   title: 'ภาพรวม',
-  icon: '🏠',
-  order: 0,
   pages: [{ id: 'dashboard', title: 'ภาพรวม', mount }],
 };
