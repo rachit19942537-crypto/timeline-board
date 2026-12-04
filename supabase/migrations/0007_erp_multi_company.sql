@@ -261,7 +261,6 @@ declare
   v_bad int;
   v_company int;
   v_existing_company int;
-  v_existing_mode text;
   v_deleted timestamptz;
   v_mode text;
   v_shipping numeric(14,2) := 0;
@@ -286,10 +285,10 @@ begin
   -- existing document: lock, check version and status
   if p_id is not null then
     if p_kind = 'quotation' then
-      select q.status, q.updated_at, q.doc_no, q.company_id, q.vat_mode, q.deleted_at, q.form_data into v_status, v_updated, v_doc_no, v_existing_company, v_existing_mode, v_deleted, v_form
+      select q.status, q.updated_at, q.doc_no, q.company_id, q.deleted_at, q.form_data into v_status, v_updated, v_doc_no, v_existing_company, v_deleted, v_form
         from public.erp_quotations q where q.id = v_id for update;
     elsif p_kind = 'po' then
-      select q.status, q.updated_at, q.doc_no, q.company_id, q.vat_mode, q.deleted_at, q.form_data into v_status, v_updated, v_doc_no, v_existing_company, v_existing_mode, v_deleted, v_form
+      select q.status, q.updated_at, q.doc_no, q.company_id, q.deleted_at, q.form_data into v_status, v_updated, v_doc_no, v_existing_company, v_deleted, v_form
         from public.erp_purchase_orders q where q.id = v_id for update;
     else
       select q.status, q.updated_at, q.doc_no, q.company_id into v_status, v_updated, v_doc_no, v_existing_company
@@ -358,8 +357,9 @@ begin
   end if;
   v_sub := v_lines - v_discount;
   if v_sub < 0 then raise exception 'bad_number'; end if;
-  v_mode := case when p_kind='invoice' then 'exclusive' else coalesce(nullif(h->>'vat_mode',''),v_existing_mode,
-    case when p_kind='quotation' then (select vat_mode from public.erp_company where id=v_company) else 'exclusive' end) end;
+  -- An omitted mode is the pre-0007 API contract, including on edit. The new UI
+  -- supplies the issuer's chosen mode explicitly. Invoices always use exclusive prices.
+  v_mode := case when p_kind='invoice' then 'exclusive' else coalesce(nullif(h->>'vat_mode',''),'exclusive') end;
   if v_mode not in ('inclusive','exclusive','none') or (p_kind='quotation' and v_mode='none') then raise exception 'bad_number'; end if;
   if v_mode='none' then v_vat_rate:=0; end if;
   if v_mode='inclusive' then

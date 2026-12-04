@@ -145,7 +145,24 @@ try {
  await db.query('insert into auth.users(id) values($1)',[authId]);
  await db.query("insert into erp_users(name,role,auth_user_id) values('fixtureuser','staff',$1)",[authId]);
  await asRole('staff');
- const header={company_id:1,customer_id:customer,doc_date:date,status:'ready',batch_id:'ui-batch'};
+ const header={vat_mode:'inclusive',company_id:1,customer_id:customer,doc_date:date,status:'ready',batch_id:'ui-batch'};
+ await db.query('begin');
+ try {
+   const items=[{description:'fixture',qty:2,unit_price:100}];
+   for (const kind of ['quotation','po','invoice']) {
+     const party=kind==='po'?{supplier_id:vendor}:{customer_id:customer};
+     const id=randomUUID(), base={...party,vat_rate:7};
+     const d=await save(kind,id,base,items);
+     assert.deepEqual([d.subtotal,d.vat_amount,d.total],[200,14,214]);
+     if (kind!=='invoice') {
+       const inclusive=await save(kind,id,{...base,vat_mode:'inclusive'},items,d.updated_at);
+       assert.equal(inclusive.total,200);
+       const edited=await save(kind,id,base,items,inclusive.updated_at);
+       assert.deepEqual([edited.subtotal,edited.vat_amount,edited.total],[200,14,214]);
+     }
+   }
+ } finally { await db.query('rollback'); }
+ ok('omitted VAT mode preserves legacy quotation, PO and invoice maths on creation and edits');
  const newId=randomUUID();
  const q=await save('quotation',newId,header);assert.equal(q.doc_no,number(302));assert.equal(q.subtotal,100);assert.equal(q.vat_amount,7);assert.equal(q.total,107);
  const edit=await save('quotation',newId,{...header,status:'sent_line',manual_number:number(400)},undefined,q.updated_at);
