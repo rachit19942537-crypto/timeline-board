@@ -1404,7 +1404,12 @@ async function expensesPage(el, ctx, scope) {
     && (!paidFilter || (paidFilter === 'paid') === !!r.paid)
     && (!q || [r.doc_no, r.company_code, r.description, r.category, r.project_name, r.supplier_name, r.po_no, r.note].some((s) => String(s || '').toLowerCase().includes(q))));
 
-  function drawSummary(list) {
+  // pending = first paint before the rows arrive: the same three cards, so the tools and the table below do not jump.
+  function drawSummary(list, pending = false) {
+    if (pending) {
+      sumEl.replaceChildren(...['ค่าใช้จ่ายตามตัวกรอง', 'VAT ซื้อ', 'ค้างจ่าย'].map((label) => statCard({ label, value: '…', detail: 'กำลังโหลด…' })));
+      return;
+    }
     const unpaid = list.filter((r) => !r.paid);
     sumEl.replaceChildren(
       statCard({ label: month ? `ค่าใช้จ่าย ${monthLabel(month)}` : 'ค่าใช้จ่ายตามตัวกรอง', value: fmt.money(sumBy(list, (r) => r.amount)), detail: `${list.length} รายการ (ก่อน VAT)` }),
@@ -1552,6 +1557,7 @@ async function expensesPage(el, ctx, scope) {
   companySel.addEventListener('change', () => { companyFilter = companySel.value; apply(); });
   searchBox.addEventListener('input', () => { q = searchBox.value.trim().toLowerCase(); apply(); });
 
+  drawSummary([], true);
   body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, monthSel, catSel, paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   drawTable();
   scope.onNarrowChange(drawTable);

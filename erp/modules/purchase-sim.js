@@ -379,11 +379,21 @@ function readShipment(controls, defaultClearance) {
 }
 
 export function mountPurchaseSimulator(el) {
-  if (!document.querySelector('link[data-erp-ship-sim]')) {
-    document.head.append(h('link', { rel: 'stylesheet', href: new URL('./purchase-sim.css', import.meta.url).href, 'data-erp-ship-sim': true }));
+  let sheet = document.querySelector('link[data-erp-ship-sim]');
+  if (!sheet) {
+    sheet = h('link', { rel: 'stylesheet', href: new URL('./purchase-sim.css', import.meta.url).href, 'data-erp-ship-sim': true });
+    document.head.append(sheet);
   }
   const root = h('div', { class: 'ship-sim' });
   el.append(root);
+  // Show the page only once its stylesheet is in: the unstyled first paint made the whole form jump.
+  if (!sheet.sheet) {
+    root.style.visibility = 'hidden';
+    const show = () => { root.style.visibility = ''; };
+    sheet.addEventListener('load', show, { once: true });
+    sheet.addEventListener('error', show, { once: true });
+    setTimeout(show, 2000);
+  }
   pageHeader(root, { title: TITLE, subtitle: DISCLAIMER });
 
   let rateTable = readRates();
