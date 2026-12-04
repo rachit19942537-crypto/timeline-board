@@ -1251,7 +1251,7 @@ async function expensesPage(el, ctx, scope) {
       { key: 'supplier_name', label: 'ผู้ขาย' },
       { key: 'amount', label: 'จำนวนเงิน', align: 'right', format: (v) => fmt.money(v) },
       { key: 'vat_amount', label: 'VAT', align: 'right', format: (v) => (v ? fmt.money(v) : null) },
-      { key: 'paid', label: 'การจ่าย', format: (_, r) => h('div', null, paidBadge(r), r.paid && r.paid_date ? sub(fmt.date(r.paid_date)) : null) },
+      { key: 'paid', label: 'การจ่าย', format: (_, r) => h('div', { class: 'nowrap' }, paidBadge(r), r.paid && r.paid_date ? sub(fmt.date(r.paid_date)) : null) },
       ...(can('delete') ? [{ label: '', align: 'right', sortable: false, format: (_, r) => delBtn(r) }] : []),
     ];
     tableHost.replaceChildren();
@@ -1424,7 +1424,11 @@ async function profitPage(el, ctx, scope) {
         statCard({ label: 'รับเงินแล้ว (รวม VAT)', value: fmt.money(t.received), detail: `วางบิลแล้ว ${fmt.money(t.invoiced)} (ก่อน VAT)` }));
       const head = narrow
         ? ['โครงการ', 'รายได้ / ต้นทุน', 'กำไร']
-        : ['โครงการ', 'สถานะ', 'มูลค่าสัญญา', 'วางบิลแล้ว', 'รับเงินแล้ว', 'ต้นทุน PO', 'ต้นทุนนำเข้า', 'ค่าใช้จ่ายอื่น', 'ต้นทุนรวม', 'กำไร', '% กำไร'];
+        : ['โครงการ', 'สถานะ', 'มูลค่าสัญญา', 'วางบิลแล้ว (ก่อน VAT)', 'รับเงินแล้ว (รวม VAT)', 'ต้นทุน', 'กำไร', '% กำไร'];
+      const costParts = (r) => {
+        const parts = [['PO', r.po_cost], ['นำเข้า', r.import_cost], ['อื่น ๆ', r.expense_cost]].filter(([, v]) => v);
+        return parts.length ? h('div', { class: 'fin-sub fin-wrap' }, parts.map(([k, v], i) => [i ? ' · ' : '', h('span', { class: 'nowrap' }, `${k} ${fmt.money(v)}`)])) : null;
+      };
       const thead = h('thead', null, h('tr', null, head.map((t2, i) => h('th', { class: i === 0 || (!narrow && i === 1) ? '' : 'right' }, t2))));
       const tbody = h('tbody', null, list.length ? list.map((r) => (narrow
         ? h('tr', null,
@@ -1432,17 +1436,16 @@ async function profitPage(el, ctx, scope) {
           h('td', { class: 'right' }, fmt.money(r.revenue), sub('ต้นทุน ' + fmt.money(r.cost))),
           h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit)), sub(marginText(r.margin))))
         : h('tr', null,
-          h('td', null, h('span', { class: 'mono' }, r.code), sub(r.name)),
+          h('td', null, h('span', { class: 'mono nowrap' }, r.code), sub(r.name)),
           h('td', null, statusBadge(r.status, PROJECT_STATUS)),
           h('td', { class: 'right' }, fmt.money(r.contract_value)), h('td', { class: 'right' }, fmt.money(r.invoiced)), h('td', { class: 'right' }, fmt.money(r.received)),
-          h('td', { class: 'right' }, fmt.money(r.po_cost)), h('td', { class: 'right' }, fmt.money(r.import_cost)), h('td', { class: 'right' }, fmt.money(r.expense_cost)),
-          h('td', { class: 'right' }, fmt.money(r.cost)), h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit))),
+          h('td', { class: 'right' }, fmt.money(r.cost), costParts(r)), h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit))),
           h('td', { class: 'right ' + signClass(r.profit) }, marginText(r.margin)))))
         : h('tr', null, h('td', { colspan: head.length }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📊'), h('div', null, base.length ? 'ไม่มีโครงการที่ตรงกับตัวกรอง' : 'ยังไม่มีโครงการ — เพิ่มโครงการที่เมนู โครงการ ก่อน')))));
       const tfoot = list.length ? h('tfoot', null, narrow
         ? h('tr', null, h('td', null, `รวม ${list.length} โครงการ`), h('td', { class: 'right' }, fmt.money(t.revenue), sub('ต้นทุน ' + fmt.money(t.cost))), h('td', { class: 'right ' + signClass(t.profit) }, fmt.money(t.profit), sub(marginText(t.margin))))
         : h('tr', null, h('td', { colspan: 2 }, `รวม ${list.length} โครงการ`), tfootCell(fmt.money(t.contract_value)), tfootCell(fmt.money(t.invoiced)), tfootCell(fmt.money(t.received)),
-          tfootCell(fmt.money(t.po_cost)), tfootCell(fmt.money(t.import_cost)), tfootCell(fmt.money(t.expense_cost)), tfootCell(fmt.money(t.cost)),
+          h('td', { class: 'right' }, fmt.money(t.cost), costParts(t)),
           tfootCell(fmt.money(t.profit), signClass(t.profit)), tfootCell(marginText(t.margin), signClass(t.profit)))) : null;
       tableHost.replaceChildren(h('div', { class: 'dt-scroll' }, h('table', { class: 'dt fin-report' }, thead, tbody, tfoot)));
     }
@@ -1506,7 +1509,7 @@ async function profitPage(el, ctx, scope) {
       statCard({ label: 'รับชำระ', value: fmt.money(t.received), detail: `รวมภาษีถูกหัก ณ ที่จ่าย ${fmt.money(t.wht)}` }),
       statCard({ label: 'ค่าใช้จ่าย', value: fmt.money(t.expenses), detail: 'ก่อน VAT' }),
       statCard({ label: 'รับ − จ่าย', value: fmt.money(t.net), detail: 'รับชำระ หัก ค่าใช้จ่าย', tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
-    const bar = (v, cls) => h('div', { class: 'fin-mini ' + cls, style: `width:${Math.round(v / peak * 100)}%`, title: fmt.money(v) });
+    const bar = (v, cls) => h('div', { class: 'fin-mini ' + cls, style: `width:${Math.round(v / peak * 100)}%${v > 0 ? '' : ';visibility:hidden'}`, title: fmt.money(v) });
     const head = narrow ? ['เดือน', 'วางบิล / รับ', 'ค่าใช้จ่าย'] : ['เดือน', 'วางบิล (ก่อน VAT)', 'รับชำระ', 'ค่าใช้จ่าย (ก่อน VAT)', 'รับ − จ่าย', ''];
     tableHost.replaceChildren(h('div', { class: 'dt-scroll' }, h('table', { class: 'dt fin-report' },
       h('thead', null, h('tr', null, head.map((x, i) => h('th', { class: i === 0 || x === '' ? '' : 'right' }, x)))),
