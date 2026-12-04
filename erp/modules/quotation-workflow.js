@@ -1,8 +1,8 @@
 import {documentYear,documentSummary} from '../document-year.js';
-import {requestsForYear} from '../chart-data.js';
-import { heading, chartSlot, loadFailed } from './module-layout.js';
+import {requestsForYear, quoted} from '../chart-data.js';
+import { heading, chartSlot, loadFailed, savingNote } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
-import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
 
@@ -228,6 +228,10 @@ async function preview(ctx, payloads, confirmSave) {
         : null,
     ),
   );
+  // one company without prices among others with prices is easy to miss: say it beside the button, do not block
+  const unpriced = confirmSave ? payloads.filter((p) => !(Number(p.document.total) > 0)).map((p) => p.company.code) : [];
+  if (unpriced.length && unpriced.length < payloads.length)
+    warning.textContent = unpriced.join(', ') + ' ยังไม่มีราคา ยอดรวมเป็น 0.00 บาท · ถ้าไม่ได้ตั้งใจ กด “กลับไปแก้ไข” แล้วใส่ราคา หรือกด “คำนวณราคาบริษัทอื่น”';
   ctx.root.append(dialog);
   dialog.showModal();
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -510,7 +514,10 @@ function requestList(ctx, requests, quotes) {
         'จัดการ',
       ],
       list,
-      'ไม่มีคำขอที่ตรงกับตัวกรอง',
+      // say why the list is empty, and what to do next
+      !rows.length ? 'ยังไม่มีคำขอใบเสนอราคา · เริ่มใบใหม่ได้ที่เมนู “สร้างใบเสนอราคา”'
+        : !term && !showDone ? 'ไม่มีคำขอที่รอทำ · เลือก “แสดงรายการที่เสร็จแล้วด้วย” เพื่อดูคำขอที่ทำแล้ว'
+        : 'ไม่มีคำขอที่ตรงกับคำค้น',
       (r) => {
         const st = r.state;
         const ops =
@@ -568,14 +575,17 @@ function requestList(ctx, requests, quotes) {
 function dashboard(ctx, quotes, requests, legacy) {
   const open = requests.filter((r) => requestState(r, quotes).open),
     drafts = groups(quotes.filter((q) => q.status === 'draft'));
+  // One definition of "quoted" on every page: not in the trash, without drafts and cancelled. Drafts get their own card.
+  const issued = quotes.filter(quoted);
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
-    ['ใบเสนอราคาทั้งหมด', quotes.length, 'quotes'],
+    ['ใบเสนอราคา (ไม่นับฉบับร่าง)', issued.length.toLocaleString('en-US') + ' ใบ', 'quotes'],
+    ['ฉบับร่าง', quotes.filter((q) => q.status === 'draft').length.toLocaleString('en-US') + ' ใบ', 'drafts'],
     [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
-      'มูลค่ารวมทุกใบที่ยังใช้งาน',
-      money(quotes.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
+      'มูลค่าที่เสนอราคา (ไม่นับฉบับร่างและที่ยกเลิก)',
+      money(issued.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
       'quotes',
     ],
   ];
@@ -1002,12 +1012,29 @@ async function editor(ctx) {
     if (ok) dirty = false;
     return ok;
   });
+  // Local draft: typed input survives a reload or an expired login on this computer (this user only; cleared on save).
+  const draft = formDraft('quotation', [type || 'new', id || ''].join(':')),
+    draftVersion = original?.updated_at || null;
+  let draftTimer = 0;
+  const keepDraft = () => {
+    if (dirty && !saving)
+      draft.write(
+        { data, lines, selected: [...selected], modes: [...modes], manual: [...manual], markups: [...markups], base, explicitMode },
+        draftVersion,
+      );
+  };
+  window.addEventListener('pagehide', keepDraft);
   ctx.cleanup = () => {
     window.removeEventListener('beforeunload', guard);
     document.removeEventListener('click', leave, true);
+    window.removeEventListener('pagehide', keepDraft);
+    clearTimeout(draftTimer);
+    if (!dirty) draft.drop(); // saved, or the user agreed to leave without saving
   };
   const changed = () => {
     dirty = true;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(keepDraft, 700);
   };
   form.addEventListener('input', changed);
   const selectedCompanies = () => companies.filter((c) => selected.has(c.code));
@@ -1038,7 +1065,8 @@ async function editor(ctx) {
   }
   function renderSelection() {
     const chosen = selectedCompanies();
-    summary.textContent = 'เลือกแล้ว ' + chosen.length + ' บริษัท';
+    // more than one company: say what will happen, a first-time user cannot guess it
+    summary.textContent = 'เลือกแล้ว ' + chosen.length + ' บริษัท' + (chosen.length > 1 ? ' · ออกใบเสนอราคาบริษัทละ 1 ใบ ใส่ราคาของแต่ละบริษัทได้ในรายการสินค้า' : '');
     cards.replaceChildren(
       ...companies.map((c) => {
         const on = selected.has(c.code),
@@ -1070,7 +1098,7 @@ async function editor(ctx) {
     numbers.replaceChildren(
       ...chosen.map((c) =>
         field(
-          'เลขที่ ' + c.code,
+          'เลขที่ ' + c.code + (docs.get(c.code)?.doc_no ? ' · เว้นว่าง = ใช้เลขเดิม' : ' · เว้นว่าง = รันอัตโนมัติ'),
           h('input', {
             value: manual.get(c.code) ?? '',
             placeholder: docs.get(c.code)?.doc_no || nextNumber(c),
@@ -1420,6 +1448,7 @@ async function editor(ctx) {
     if (saving) return;
     saving = true;
     form.inert = true;
+    savingNote(form, true);
     try {
       // Resolve the free-text customer once so the saved quote can feed projects and invoices.
       // The master and documents have separate RPCs: keep the selected master id on any retry.
@@ -1445,6 +1474,7 @@ async function editor(ctx) {
     } finally {
       saving = false;
       form.inert = false;
+      savingNote(form, false);
     }
   }
   async function submit(isDraft) {
@@ -1504,8 +1534,39 @@ async function editor(ctx) {
     e.preventDefault();
     submit(false);
   });
+  // A draft left by a reload or an expired login comes back, with a line that says so and a way to drop it.
+  const kept = draft.read(draftVersion);
+  let restored = null;
+  if (kept?.state?.data && Array.isArray(kept.state.lines) && kept.state.lines.length) {
+    const st = kept.state,
+      codes = new Set(companies.map((c) => c.code));
+    Object.assign(data, st.data);
+    lines = st.lines.map((l) => ({ ...blankLine(), ...l, prices: { ...(l.prices || {}) } }));
+    const pick = (st.selected || []).filter((c) => codes.has(c) && !separate.has(c));
+    if (pick.length) {
+      selected.clear();
+      pick.forEach((c) => selected.add(c));
+      if (primary) selected.add(primary.code);
+    }
+    for (const [c, v] of st.modes || []) if (codes.has(c)) modes.set(c, v);
+    for (const [c, v] of st.manual || []) if (codes.has(c)) manual.set(c, v);
+    for (const [k, v] of st.markups || []) markups.set(k, v);
+    base = selected.has(st.base) ? st.base : [...selected][0];
+    explicitMode = st.explicitMode || '';
+    dirty = true;
+    restored = box(
+      'alert info qw-restored',
+      h('span', null, 'กู้คืนข้อมูลที่กรอกค้างไว้แล้ว (บันทึกอัตโนมัติบนเครื่องนี้เมื่อ ' + fmt.dateTime(new Date(kept.at).toISOString()) + ') ตรวจแล้วกดบันทึกเพื่อเก็บเข้าระบบ'),
+      btn('ทิ้งข้อมูลที่กู้คืน', async () => {
+        dirty = false;
+        draft.drop();
+        await ctx.refresh();
+      }),
+    );
+  }
   form.append(
     heading(original ? 'แก้ไขใบเสนอราคา' : TITLES.create, 'เลือกบริษัท กรอกข้อมูลลูกค้า แล้วตรวจรายการก่อนออกใบเสนอราคา'),
+    ...(restored ? [restored] : []),
     panel(
       'บริษัทผู้ออกใบเสนอราคา',
       strip(

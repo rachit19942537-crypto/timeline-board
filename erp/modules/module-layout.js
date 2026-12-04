@@ -9,6 +9,15 @@ export function heading(title, purpose, ...actions) {
   return head;
 }
 
+/**
+ * A saving form is inert; this says so in words (also to screen readers), so a slow connection does not look like a dead button.
+ * The note sits beside the form, outside the inert part.
+ */
+export function savingNote(form, on, text = 'กำลังบันทึก… กรุณารอสักครู่') {
+  const old = form.nextElementSibling?.classList.contains('saving-note') ? form.nextElementSibling : null;
+  if (on && !old && form.parentNode) form.after(h('div', { class: 'saving-note', role: 'status' }, h('span', { class: 'spinner' }), h('span', null, text)));
+  if (!on && old) old.remove();
+}
 /** A whole page could not load: what happened, why, and one button to try again. The same look in every module. */
 export function loadFailed(message, retry) {
   return h('div', { class: 'card empty', role: 'alert' },

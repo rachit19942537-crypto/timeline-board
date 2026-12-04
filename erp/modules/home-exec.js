@@ -6,6 +6,7 @@
 import { h, icon, fmt, dbError } from '../core.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
+import { exactRow, barTips } from '../charts.js';
 
 const PERIOD_KEY = 'erp-home-period';
 const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
@@ -36,30 +37,34 @@ const exact = (baht) => fmt.money(baht) + ' บาท';
 const trendIcon = (dir) => icon(dir === 'up' || dir === 'new' ? 'trend-up' : dir === 'down' ? 'trend-down' : 'minus');
 
 /** Horizontal bars: name, bar, value. values may be negative (drawn as a loss). */
-function hbars(labels, values, { text, sub, hi = -1, tone = '' }) {
+function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
   const max = Math.max(...values.map((v) => Math.abs(v)), 0) || 1;
-  return h('div', { class: 'hbars', role: 'list' }, labels.map((name, i) => {
+  const list = h('div', { class: 'hbars', role: 'list' }, labels.map((name, i) => {
     const v = values[i] || 0;
     const pct = v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0;
-    return h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem' },
+    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem' },
       h('span', { class: 'hbar-name' }, name),
       h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
       h('span', { class: 'hbar-val' }, (v < 0 ? 'ขาดทุน ' : '') + text(Math.abs(v)), sub && sub(i) ? h('small', null, sub(i)) : null));
+    // money bars are rounded: the full amount opens from the row by hover, tap or keyboard
+    return full && v ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
   }));
+  return full ? barTips(list) : list;
 }
 
 /** Twelve months: columns on a wide card, rows on a narrow one (the CSS decides; the markup is the same). */
 function mbars(labels, values, { text, hi = -1, future = [] }) {
   const max = Math.max(...values, 0) || 1;
-  return h('div', { class: 'mbars', role: 'list' }, labels.map((name, i) => {
+  return barTips(h('div', { class: 'mbars', role: 'list' }, labels.map((name, i) => {
     const v = values[i] || 0;
     const pct = v ? Math.max((v / max) * 100, 1.5) : 0;
     const shown = future[i] ? '' : v ? text(v).replace('น้อยกว่า ', '<') : '–';
-    return h('div', { class: 'mbar' + (i === hi ? ' hi' : '') + (future[i] ? ' future' : ''), role: 'listitem', title: future[i] ? `${name}: ยังไม่ถึง` : `${name}: ${exact(v)}` },
+    const row = h('div', { class: 'mbar' + (i === hi ? ' hi' : '') + (future[i] ? ' future' : ''), role: 'listitem', title: future[i] ? `${name}: ยังไม่ถึง` : null },
       h('span', { class: 'mbar-val' }, shown),
       h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${pct.toFixed(2)}` }, h('i')),
       h('span', { class: 'mbar-name' }, name));
-  }));
+    return future[i] || !v ? row : exactRow(row, `${name} · ${exact(v)}`);   // a zero is already exact: no tab stop for it
+  })));
 }
 
 /* ---------- the view */
@@ -83,8 +88,21 @@ export function mountExec(el, { today, groupVisible }) {
   /* --- period switch: one choice for the numbers and the charts */
   const segButtons = KINDS.map(([k, label]) => h('button', { type: 'button', class: 'seg-btn', 'data-kind': k, onclick: () => choose(k, null) }, label));
   const yearSel = h('select', { class: 'input seg-year', 'aria-label': 'เลือกปีอื่น', onchange: () => { if (yearSel.value) choose('pick', Number(yearSel.value)); } },
-    h('option', { value: '' }, 'เลือกปี…'),
-    Array.from({ length: 8 }, (_, i) => thisYear - 2 - i).map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
+    h('option', { value: '' }, 'เลือกปี…'));
+  yearSel.hidden = true;
+  // Older years are offered only when the data has them (this year and last year have their own buttons).
+  async function fillYears() {
+    const lists = await Promise.allSettled([show.quotation && src.quotes(), show.finance && src.invoices(), show.finance && src.receipts(),
+      show.finance && src.expenses(), show.cost && src.jobs()]);
+    if (!alive) return;
+    const years = new Set(kind === 'pick' && pickYear ? [pickYear] : []);
+    for (const r of lists) if (r.status === 'fulfilled' && Array.isArray(r.value))
+      for (const row of r.value) { const y = Number(String(row.d || row.doc_date || '').slice(0, 4)); if (y > 1990 && y < thisYear - 1) years.add(y); }
+    const list = [...years].sort((a, b) => b - a);
+    yearSel.replaceChildren(h('option', { value: '' }, 'เลือกปี…'), ...list.map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
+    yearSel.hidden = !list.length;
+    yearSel.value = kind === 'pick' ? String(pickYear) : '';
+  }
   const now = h('span', { class: 'exec-period-now', role: 'status' });
   const kpiHost = h('div', { class: 'kpi-grid exec-kpis' });
   const grid = h('div', { class: 'exec-grid' });
@@ -185,7 +203,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.quotation) cards.push(card({
       q: 'เสนอราคาไปเท่าไรในแต่ละเดือน',
       how: 'แต่ละแท่งคือยอดเสนอราคารวมของหนึ่งเดือน แท่งยาวคือเดือนที่เสนอราคามาก แท่งสีเข้มคือเดือนที่ควรดู ตัวเลขที่กำกับคือยอดของเดือนนั้น',
-      list: ['ดูรายการใบเสนอราคา', `quotation/quotes/year/${period.year}`], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
+      list: [`ดูใบเสนอราคาทั้งปี ${period.year + 543} (รวมฉบับร่าง)`, `quotation/quotes/year/${period.year}`], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);
@@ -197,12 +215,12 @@ export function mountExec(el, { today, groupVisible }) {
       cards.push(card({
         q: 'เงินเข้าและเงินออกเป็นอย่างไร',
         how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
-        list: ['ดูรายการรับชำระ', 'finance/receipts/history'], more: ['ดูรายงานกำไร', 'finance/profit'],
+        list: ['ดูประวัติรับชำระทั้งหมด (ทุกช่วงเวลา)', 'finance/receipts/history'], more: ['ดูรายงานกำไร', 'finance/profit'],
         emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
         load: async (p) => {
           const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
           const unit = X.chartUnit(Math.max(...story.values, 0));
-          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
+          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
         },
       }, period));
       cards.push(card({
@@ -214,7 +232,7 @@ export function mountExec(el, { today, groupVisible }) {
           const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
             .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
           const unit = X.chartUnit(Math.max(...story.values, 0));
-          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
+          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
         },
       }, period));
     }
@@ -231,16 +249,17 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.cost) cards.push(card({
       q: 'กำไรแต่ละงานเป็นอย่างไร',
       how: 'แต่ละแท่งคือกำไรสุทธิของหนึ่งงานที่บันทึกไว้ในหน้าคิดต้นทุนนำเข้า แท่งยาวคือกำไรมาก แท่งสีแดงคืองานที่ขาดทุน',
-      list: ['ดูประวัติการคิดต้นทุน', 'cost/history'], more: null,
+      list: ['ดูประวัติการคิดต้นทุนทั้งหมด', 'cost/history'], more: null,
       emptyText: 'ช่วงนี้ยังไม่มีงานที่บันทึกต้นทุน บันทึกงานในหน้า คิดต้นทุนนำเข้า แล้วกำไรของแต่ละงานจะแสดงที่นี่',
       load: async (p) => {
         const story = X.jobStory(await src.jobs(), p);
         const unit = X.chartUnit(Math.max(...story.values.map((v) => Math.abs(v)), 0));
-        return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, hi: story.hi }) };
+        return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi }) };
       },
     }, period));
     grid.replaceChildren(...cards);
   }
   draw();
+  fillYears();
   return () => { alive = false; };
 }

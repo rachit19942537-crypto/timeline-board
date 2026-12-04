@@ -62,7 +62,9 @@ export function sumRange(rows, from, to) {
 export function compare(cur, prev, prevPhrase, mode = 'income') {
   const income = mode === 'income';
   if (!cur && !prev) return { dir: 'none', text: 'ยังไม่มียอดให้เทียบ', word: '', tone: '' };
-  if (!prev) return { dir: 'new', text: `${sp(prevPhrase)}ไม่มียอด`, word: income ? 'เริ่มมียอด' : 'เริ่มมีรายจ่าย', tone: income ? 'ok' : 'warn' };
+  // money coming in that starts is good news (green arrow); money going out that starts is only a fact (no arrow, no colour)
+  if (!prev) return income ? { dir: 'new', text: `${sp(prevPhrase)}ไม่มียอด`, word: 'เริ่มมียอด', tone: 'ok' }
+    : { dir: 'none', text: `${sp(prevPhrase)}ไม่มีรายจ่าย`, word: 'เริ่มมีรายจ่าย', tone: '' };
   const ratio = cur / prev;
   const pct = Math.round(Math.abs(ratio - 1) * 100);
   if (pct < 1) return { dir: 'flat', text: `ใกล้เคียงกับ${prevPhrase}`, word: 'ทรงตัว', tone: '' };
@@ -72,7 +74,7 @@ export function compare(cur, prev, prevPhrase, mode = 'income') {
     : !up && pct >= 100 && cur > 0 ? `ลดลงมากกว่า 99% จาก${prevPhrase}`
     : `${up ? 'เพิ่มขึ้น' : 'ลดลง'} ${nf0.format(pct)}% จาก${prevPhrase}`;
   if (income) return { dir: up ? 'up' : 'down', text, word: up ? 'ดีขึ้น' : 'ลดลง', tone: up ? 'ok' : 'warn' };
-  return { dir: up ? 'up' : 'down', text, word: up ? 'จ่ายมากขึ้น' : 'จ่ายน้อยลง', tone: up ? 'warn' : 'ok' };
+  return { dir: up ? 'up' : 'down', text: 'จ่าย' + text, word: up ? 'ต้องติดตาม' : 'จ่ายน้อยลง', tone: up ? 'warn' : 'ok' };
 }
 
 /** One unit for a whole chart, chosen from its largest value. text(baht) → the label on a bar. */

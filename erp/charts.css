@@ -89,6 +89,22 @@ erp-chart-graphic {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* bars whose full value opens on hover, tap and focus (charts.js barTips) */
+.chart-tips {
+  position: relative;
+}
+.chart-tips [data-exact] {
+  border-radius: var(--radius-sm);
+  -webkit-tap-highlight-color: transparent;
+}
+.chart-tips [data-exact]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.chart-tips > .chart-tip {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .chart-key {
   display: flex;
   flex-wrap: wrap;

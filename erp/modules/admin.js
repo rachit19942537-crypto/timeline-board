@@ -48,7 +48,7 @@ async function mountUsers(el) {
   if (isAdmin) {
     columns.push({
       key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false,
-      format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length + ' เมนู',
+      format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length ? groups.length + ' เมนู' : 'เฉพาะภาพรวมและคู่มือ',
     });
     columns.push({
       label: '', align: 'right', sortable: false,
@@ -129,7 +129,7 @@ async function mountUsers(el) {
       fields: [
         { key: 'mode', label: 'การแสดงเมนู', type: 'select', required: true, full: true,
           options: [{ value: 'all', label: 'ทุกเมนูตามสิทธิ์' }, { value: 'selected', label: 'เลือกเมนู' }],
-          help: 'ผู้ใช้เปิดหน้าหลัก คู่มือ และเปลี่ยน PIN ของตนเองได้เสมอ' },
+          help: 'ผู้ใช้เปิดภาพรวม คู่มือ และเปลี่ยน PIN ของตนเองได้เสมอ' },
         ...choices.map(({ key, label }) => ({ key, label, type: 'checkbox' })),
       ],
       values: { mode: limited ? 'selected' : 'all',
