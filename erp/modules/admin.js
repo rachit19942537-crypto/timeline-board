@@ -153,8 +153,9 @@ async function mountCompany(el) {
         line('โทรศัพท์', row.phone),
         line('อีเมล', row.email),
         line('อัตรา VAT ตั้งต้น', `${fmt.num(row.vat_rate, 2)} %`),
-        line('แก้ไขล่าสุด', fmt.dateTime(row.updated_at)))),
-      canEdit ? null : h('p', { class: 'muted', style: 'margin-top:12px' }, 'แก้ไขได้เฉพาะผู้ดูแลระบบและผู้จัดการ'));
+        line('แก้ไขล่าสุด', fmt.dateTime(row.updated_at)))));
+    // append, not a null argument to replaceChildren: the DOM would print the word "null"
+    if (!canEdit) body.append(h('p', { class: 'muted', style: 'margin-top:12px' }, 'แก้ไขได้เฉพาะผู้ดูแลระบบและผู้จัดการ'));
   }
 
   async function load() {
@@ -238,6 +239,253 @@ function mountMyPin(el) {
   oldPin.focus();
 }
 
+/* ============================================================ data backup (admin only) */
+// Every table the browser can read. Not included (not readable from the browser, by design): PIN secrets, document-number counters.
+const BACKUP_TABLES = [
+  ['erp_customers', 'ลูกค้า'],
+  ['erp_suppliers', 'ผู้ขาย'],
+  ['erp_products', 'สินค้า/บริการ'],
+  ['erp_quotations', 'ใบเสนอราคา'],
+  ['erp_quotation_items', 'รายการในใบเสนอราคา'],
+  ['erp_projects', 'โครงการ'],
+  ['erp_milestones', 'งวดงาน'],
+  ['erp_purchase_orders', 'ใบสั่งซื้อ'],
+  ['erp_po_items', 'รายการในใบสั่งซื้อ'],
+  ['erp_shipments', 'Shipment (การนำเข้า)'],
+  ['erp_invoices', 'ใบแจ้งหนี้'],
+  ['erp_invoice_items', 'รายการในใบแจ้งหนี้'],
+  ['erp_receipts', 'รับชำระเงิน'],
+  ['erp_expenses', 'ค่าใช้จ่าย'],
+  ['erp_company', 'ข้อมูลบริษัท'],
+  ['erp_users', 'ผู้ใช้ระบบ'],
+  ['tasks', 'งานใน Timeline'],
+  ['categories', 'หมวดงานใน Timeline'],
+].map(([name, label]) => ({ name, label }));
+const BACKUP_PAGE = 1000;
+
+/**
+ * Read a whole table, BACKUP_PAGE rows at a time, ordered by its primary key `id`. Each request asks for the rows after
+ * the last id already read (stable while other people add rows) and reading stops only at an empty answer, so a server
+ * row cap smaller than the page size cannot cut a table short. Throws the Supabase error.
+ */
+async function readWholeTable(name, onProgress) {
+  const rows = [];
+  let lastId = null;
+  for (;;) {
+    let q = sb.from(name).select('*').order('id', { ascending: true }).limit(BACKUP_PAGE);
+    if (lastId != null) q = q.gt('id', lastId);
+    const { data, error } = await q;
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง');
+    if (!data.length) return rows;
+    const nextId = data[data.length - 1].id;
+    if (nextId == null || nextId === lastId) throw new Error('อ่านข้อมูลต่อเนื่องไม่ได้');
+    for (const r of data) rows.push(r);
+    lastId = nextId;
+    if (onProgress) onProgress(rows.length);
+  }
+}
+
+/** One CSV field: nested values as JSON text; quoted when it holds a comma, quote, line break or outer space. */
+function csvCell(v) {
+  if (v == null) return '';
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+/** Rows → CSV text for Excel: UTF-8 with BOM (Thai shows correctly), CRLF lines, columns = every key seen, in first-seen order. */
+function toCsv(rows) {
+  const cols = [];
+  const seen = new Set();
+  for (const r of rows) for (const k of Object.keys(r)) if (!seen.has(k)) { seen.add(k); cols.push(k); }
+  const lines = [cols.map(csvCell).join(',')];
+  for (const r of rows) lines.push(cols.map((k) => csvCell(r[k])).join(','));
+  return '﻿' + lines.join('\r\n') + '\r\n';
+}
+
+/** 'YYYY-MM-DD-HHmm' in Thailand time, for file names. */
+function fileStamp(d = new Date()) {
+  const s = new Date(d.getTime() + 7 * 3600 * 1000).toISOString();
+  return `${s.slice(0, 10)}-${s.slice(11, 13)}${s.slice(14, 16)}`;
+}
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name, style: 'display:none' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function mountBackup(el) {
+  if (!can('admin')) {   // the page is hidden from other roles (visible()); this is a second lock
+    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '🔒'), h('div', { class: 't' }, 'คุณไม่มีสิทธิ์เปิดหน้านี้'), h('div', null, 'หน้าสำรองข้อมูลใช้ได้เฉพาะผู้ดูแลระบบ')));
+    return undefined;
+  }
+  let alive = true, busy = false;
+  const head = pageHeader(el, {
+    title: 'สำรองข้อมูล',
+    subtitle: 'ดาวน์โหลดข้อมูลทั้งหมดของระบบเก็บไว้เอง',
+    actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: '⬇', primary: true, onClick: backupAll }],
+  });
+  const allBtn = head.querySelector('.actions .btn');
+
+  const status = h('div', { class: 'card', role: 'status', 'aria-live': 'polite', style: 'margin-bottom:14px;padding:12px 16px', hidden: true });
+  const setStatus = (kind, text) => {
+    status.hidden = !text;
+    status.style.borderColor = kind === 'err' ? 'rgba(239,68,68,.55)' : kind === 'ok' ? 'rgba(16,185,129,.55)' : '';
+    status.replaceChildren(kind === 'busy' ? h('span', { class: 'spinner', style: 'margin-right:8px' }) : (kind === 'err' ? '⚠️ ' : kind === 'ok' ? '✅ ' : ''), text || '');
+  };
+  el.append(
+    h('div', { class: 'card', style: 'margin-bottom:14px' },
+      h('ul', { style: 'margin:0;padding-left:20px;line-height:1.9' },
+        h('li', null, 'ฐานข้อมูลของระบบนี้ใช้แพ็กเกจฟรี ซึ่ง', h('b', null, 'ไม่มีการสำรองข้อมูลอัตโนมัติ'), ' จึงควรดาวน์โหลดไฟล์สำรองเป็นประจำ เช่น ทุกสัปดาห์ และทุกครั้งก่อนแก้ไขข้อมูลจำนวนมาก'),
+        h('li', null, 'ไฟล์สำรองมีข้อมูลลูกค้าและการเงินทั้งหมดของบริษัท ', h('b', null, 'ควรเก็บไว้ในที่ปลอดภัย'), ' (เช่น ไดรฟ์ของบริษัท และสำเนาอีกชุดนอกเครื่องนี้) และไม่ส่งต่อให้ผู้ไม่เกี่ยวข้อง'),
+        h('li', null, 'ไฟล์ .json คือไฟล์สำรองตัวจริงที่มีครบทุกตาราง ส่วนปุ่ม CSV ใช้เปิดดูทีละตารางใน Excel'),
+        h('li', null, 'การกู้คืนข้อมูลจากไฟล์สำรองต้องให้ผู้ดูแลระบบฝ่ายเทคนิค (ผู้พัฒนาระบบ) เป็นผู้ดำเนินการ หน้านี้ไม่มีการนำข้อมูลกลับเข้าระบบ'))),
+    status);
+
+  // count: undefined = still counting, number = rows; error: Thai message when the table could not be read
+  const rows = BACKUP_TABLES.map((t) => ({ ...t, count: undefined, error: null }));
+  const csvBtns = new Map();
+  const setBusy = (on) => {
+    busy = on;
+    allBtn.disabled = on;
+    for (const b of csvBtns.values()) b.disabled = on;
+  };
+  const table = dataTable(el, {
+    pageSize: 50,
+    columns: [
+      { key: 'label', label: 'ข้อมูล', format: (v, r) => h('div', null, h('div', null, h('b', null, v)), h('div', { class: 'mono dim' }, r.name)) },
+      { key: 'count', label: 'จำนวนแถว', align: 'right', format: (v, r) => (r.error
+        ? h('span', { class: 'badge red', title: r.error }, 'อ่านไม่ได้')
+        : v === undefined ? h('span', { class: 'spinner', style: 'width:14px;height:14px' }) : fmt.num(v)) },
+      { label: '', align: 'right', sortable: false, format: (_, r) => {
+        const b = h('button', { class: 'btn small', type: 'button', disabled: busy, title: `ดาวน์โหลด ${r.label} เป็นไฟล์ CSV`, onclick: () => exportCsv(r) }, 'CSV');
+        csvBtns.set(r.name, b);
+        return b;
+      } },
+    ],
+    rows,
+  });
+  const totalEl = h('p', { class: 'muted', style: 'margin-top:10px' });
+  el.append(totalEl);
+
+  const redraw = () => {
+    csvBtns.clear();
+    table.update(rows);
+    const known = rows.filter((r) => typeof r.count === 'number');
+    const failed = rows.filter((r) => r.error).length;
+    totalEl.textContent = known.length === rows.length
+      ? `รวม ${fmt.num(known.reduce((s, r) => s + r.count, 0))} แถว ใน ${rows.length} ตาราง`
+      : failed ? `นับจำนวนแถวไม่ได้ ${failed} ตาราง (ชี้ที่คำว่า "อ่านไม่ได้" เพื่อดูสาเหตุ)` : '';
+  };
+
+  async function loadCounts() {
+    await Promise.all(rows.map(async (r) => {
+      r.count = undefined; r.error = null;
+      try {
+        // a normal read of one id, not a HEAD request: HEAD answers carry no error text, and a missing table would count as 0
+        const { count, error } = await sb.from(r.name).select('id', { count: 'exact' }).limit(1);
+        if (error) throw error;
+        if (typeof count !== 'number') throw new Error('นับจำนวนแถวไม่ได้');
+        r.count = count;
+      } catch (e) {
+        console.warn('backup count ' + r.name, e);
+        r.error = dbError(e);
+      }
+    }));
+    if (alive) redraw();
+  }
+
+  const failText = (t, e) => `อ่านข้อมูล "${t.label}" (${t.name}) ไม่สำเร็จ: ${dbError(e)}`;
+
+  async function backupAll() {
+    if (busy) return;
+    setBusy(true);
+    const createdAt = new Date();
+    const tables = {};
+    let total = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const t = rows[i];
+      const progress = (n) => setStatus('busy', `กำลังอ่านข้อมูล ${i + 1}/${rows.length}: ${t.label} … ${fmt.num(n)} แถว (รวมแล้ว ${fmt.num(total + n)} แถว)`);
+      progress(0);
+      try {
+        tables[t.name] = await readWholeTable(t.name, (n) => { if (alive) progress(n); });
+      } catch (e) {
+        console.warn('backup ' + t.name, e);
+        if (!alive) return;
+        // stop here: a file with a table missing would look like a complete backup
+        t.error = dbError(e);
+        setBusy(false);
+        redraw();
+        setStatus('err', `สำรองข้อมูลไม่สำเร็จ และยังไม่มีไฟล์ถูกบันทึก — ${failText(t, e)} กรุณาลองใหม่อีกครั้ง`);
+        toast(`สำรองข้อมูลไม่สำเร็จ: อ่าน "${t.label}" ไม่ได้ (ไม่มีไฟล์ถูกบันทึก)`, 'err');
+        return;
+      }
+      if (!alive) return;   // left the page: drop it, nothing was saved
+      t.count = tables[t.name].length; t.error = null;
+      total += t.count;
+    }
+    const fileName = `erp-backup-${fileStamp(createdAt)}.json`;
+    try {
+      saveFile(fileName, JSON.stringify({ created_at: createdAt.toISOString(), tables }), 'application/json');
+    } catch (e) {
+      console.warn('backup save', e);
+      setBusy(false);
+      redraw();
+      setStatus('err', 'อ่านข้อมูลครบแล้ว แต่บันทึกไฟล์ลงเครื่องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      toast('บันทึกไฟล์สำรองไม่สำเร็จ', 'err');
+      return;
+    }
+    setBusy(false);
+    redraw();
+    setStatus('ok', `สำรองข้อมูลครบ ${rows.length} ตาราง รวม ${fmt.num(total)} แถว เมื่อ ${fmt.dateTime(createdAt)} — ไฟล์ ${fileName} อยู่ในโฟลเดอร์ดาวน์โหลดของเครื่องนี้ อย่าลืมย้ายไปเก็บในที่ปลอดภัย`);
+    toast('ดาวน์โหลดไฟล์สำรองแล้ว');
+  }
+
+  async function exportCsv(t) {
+    if (busy) return;
+    setBusy(true);
+    const progress = (n) => setStatus('busy', `กำลังอ่านข้อมูล ${t.label} … ${fmt.num(n)} แถว`);
+    progress(0);
+    let data;
+    try {
+      data = await readWholeTable(t.name, (n) => { if (alive) progress(n); });
+    } catch (e) {
+      console.warn('csv ' + t.name, e);
+      if (!alive) return;
+      t.error = dbError(e);
+      setBusy(false);
+      redraw();
+      setStatus('err', `ยังไม่มีไฟล์ถูกบันทึก — ${failText(t, e)}`);
+      toast(failText(t, e), 'err');
+      return;
+    }
+    if (!alive) return;
+    t.count = data.length; t.error = null;
+    setBusy(false);
+    redraw();
+    if (!data.length) {
+      setStatus('', '');
+      toast(`"${t.label}" ยังไม่มีข้อมูล จึงไม่มีไฟล์ให้ดาวน์โหลด`, 'info');
+      return;
+    }
+    const fileName = `${t.name}-${fileStamp()}.csv`;
+    try {
+      saveFile(fileName, toCsv(data), 'text/csv;charset=utf-8');
+    } catch (e) {
+      console.warn('csv save', e);
+      setStatus('err', 'บันทึกไฟล์ลงเครื่องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      toast('บันทึกไฟล์ไม่สำเร็จ', 'err');
+      return;
+    }
+    setStatus('ok', `ดาวน์โหลด ${t.label} ${fmt.num(data.length)} แถว เป็นไฟล์ ${fileName} แล้ว`);
+  }
+
+  loadCounts();
+  return () => { alive = false; };
+}
+
 export default {
   id: 'admin',
   title: 'ตั้งค่า',
@@ -247,5 +495,6 @@ export default {
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
     { id: 'company', title: 'ข้อมูลบริษัท', mount: mountCompany },
     { id: 'pin', title: 'เปลี่ยน PIN ของฉัน', mount: mountMyPin },
+    { id: 'backup', title: 'สำรองข้อมูล', mount: mountBackup, visible: () => can('admin') },
   ],
 };

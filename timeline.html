@@ -2289,7 +2289,8 @@ document.addEventListener('keydown', e => {
 /* =========================================================
    BOOT
    ========================================================= */
-initSupabase();
+// Opened on its own (not inside the ERP shell's iframe): go to the shell, which handles login, and load no data here.
+if (window.top === window.self) location.replace('./#/timeline/board'); else initSupabase();
 </script>
 </body>
 </html>
