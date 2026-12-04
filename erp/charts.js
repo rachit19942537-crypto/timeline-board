@@ -66,14 +66,22 @@ function extent(values, stacked) {
     step,
   };
 }
-function legend(host, labels, palette, series) {
+// Lines differ by dash as well as by colour, in the chart and in its key.
+const DASHES = ['', '7 4', '2 4', '12 3 2 3'];
+function legend(host, labels, palette, series, lines = false) {
   const list = element('ul', null, 'chart-key');
   labels.forEach((label, i) => {
     if (label == null) return;
-    const li = element('li'),
+    const li = element('li');
+    let mark;
+    if (lines) {
+      mark = svg('svg', { viewBox: '0 0 26 8', width: 26, height: 8, class: 'chart-line-key' });
+      mark.append(svg('line', { x1: 1, y1: 4, x2: 25, y2: 4, stroke: palette[i % palette.length], 'stroke-width': 2.5, 'stroke-dasharray': DASHES[i % DASHES.length] }));
+    } else {
       mark = element('i');
-    mark.style.backgroundColor = palette[i % palette.length];
-    if (series[i]?.pattern === 'stripe') mark.className = 'chart-striped-key';
+      mark.style.backgroundColor = palette[i % palette.length];
+      if (series[i]?.pattern === 'stripe') mark.className = 'chart-striped-key';
+    }
     mark.setAttribute('aria-hidden', 'true');
     li.append(mark, document.createTextNode(label));
     list.append(li);
@@ -325,6 +333,7 @@ function chartPicture(host, spec, width) {
               stroke: color(j),
               'stroke-width': 2.5,
               'stroke-linejoin': 'round',
+              'stroke-dasharray': DASHES[j % DASHES.length],
             }),
           );
           points = [];
@@ -407,6 +416,7 @@ function chartPicture(host, spec, width) {
         : series.map((s) => s.name),
       palette.series,
       donut ? [] : series,
+      type === 'line' || type === 'area',
     );
 }
 
@@ -461,7 +471,10 @@ export function chartCard(host, title, caption = '') {
     card.classList.remove('chart-card-empty');
     if (!spec?.labels?.length || !spec.series?.some((s) => s.values.some(numeric))) {
       card.classList.add('chart-card-empty');
-      box.append(element('p', 'ยังไม่มีข้อมูล', 'chart-state'));
+      // Say what is missing and when the picture will appear, not just that the card is empty.
+      const state = element('p', 'ยังไม่มีข้อมูลสำหรับกราฟนี้', 'chart-state');
+      state.append(element('span', 'เมื่อมีรายการในช่วงที่เลือก กราฟจะแสดงที่นี่'));
+      box.append(state);
       return;
     }
     const full = { ...spec, title };

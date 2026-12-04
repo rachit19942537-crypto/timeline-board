@@ -35,7 +35,9 @@
 /* the chip repeats the chosen year for paper, where a select prints poorly; on screen the select already says it */
 .doc-year .chip { display: none; }
 @media print { .doc-year .chip { display: inline-flex; } .doc-year .field { display: none; } }
-.doc-year select, .purchase-filter select { min-height: var(--control-h-lg); }
+/* same height as the filters beside it; the taller touch size only where fingers are used */
+.doc-year select, .purchase-filter select { min-height: var(--control-h); }
+@media (max-width: 600px), (pointer: coarse) { .doc-year select, .purchase-filter select { min-height: var(--control-h-lg); } }
 @media (max-width: 800px) {
   .fin-page .dt-scroll table.dt td[colspan] { display: block; }
   .fin-page .dt-scroll table.dt tfoot { display: block; }

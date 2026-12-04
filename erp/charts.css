@@ -50,6 +50,9 @@
   margin: auto 0;
   container-type: inline-size;
 }
+.chart-key .chart-line-key {
+  flex: none;
+}
 .chart-plot text.chart-value {
   fill: var(--muted);
   font-weight: 600;
@@ -124,6 +127,14 @@ erp-chart-graphic {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+.chart-state > span {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+.chart-card.chart-card-empty { display: flex; flex-direction: column; }
+.chart-card.chart-card-empty > .chart-box { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; }
 .chart-key .chart-striped-key {
   width: 1em;
   height: 0.8em;
