@@ -37,7 +37,7 @@ export async function render(host, ctx = {}) {
         if(!keys.length)return null;
         return {type:'stacked',unit:'บาท',labels:keys.map(k=>names.get(k)),series:Object.entries(typeNames).map(([type,name])=>{
           const totals=new Map(byName(data.filter(r=>r.purchase_type===type),key,poBaht));
-          return {name,values:keys.map(k=>totals.get(k)||0)};
+          return {name,pattern:type==='import'?'stripe':undefined,values:keys.map(k=>totals.get(k)||0)};
         })};
       },
     ]);
@@ -53,7 +53,7 @@ export async function render(host, ctx = {}) {
             const age = dayAge(env.today, r.doc_date);
             counts[r.purchase_type][!Number.isFinite(age) ? 4 : age <= 7 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : 3]++;
           }
-        return Object.values(counts).flat().some(Boolean)?{type:'stacked',unit:'ใบ',labels,series:Object.entries(typeNames).map(([type,name])=>({name,values:counts[type]}))}:null;
+        return Object.values(counts).flat().some(Boolean)?{type:'stacked',unit:'ใบ',labels,series:Object.entries(typeNames).map(([type,name])=>({name,pattern:type==='import'?'stripe':undefined,values:counts[type]}))}:null;
       },
     ]);
   return mount(host, cards);

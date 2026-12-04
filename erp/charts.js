@@ -1,5 +1,6 @@
 // Lightweight SVG charts. Specs use categories and series in the same order.
 const NS = 'http://www.w3.org/2000/svg';
+let patternSerial = 0;
 const style = document.createElement('link');
 style.rel = 'stylesheet';
 style.href = new URL('./charts.css', import.meta.url).href;
@@ -53,13 +54,15 @@ function extent(values, stacked) {
     step,
   };
 }
-function legend(host, labels, palette) {
+function legend(host, labels, palette, series) {
   const list = element('ul', null, 'chart-key');
   labels.forEach((label, i) => {
     if (label == null) return;
     const li = element('li'),
       mark = element('i');
     mark.style.backgroundColor = palette[i % palette.length];
+    if (series[i]?.pattern === 'stripe') mark.className = 'chart-striped-key';
+    mark.setAttribute('aria-hidden', 'true');
     li.append(mark, document.createTextNode(label));
     list.append(li);
   });
@@ -140,6 +143,18 @@ function chartPicture(host, spec, width) {
     canvas.append(node);
   };
   const color = (i) => palette.series[i % palette.series.length];
+  // Local SVG paint servers need unique IDs when several cards are on the page.
+  const barFills = series.map((s, i) => {
+    if (s.pattern !== 'stripe') return color(i);
+    const id = 'chart-stripe-' + (++patternSerial);
+    const defs = svg('defs', {});
+    const pattern = svg('pattern', {id, width: 6, height: 6, patternUnits: 'userSpaceOnUse'});
+    pattern.append(svg('rect', {width: 6, height: 6, fill: color(i)}),
+      svg('path', {d: 'M-1 1L1 -1 M0 6L6 0 M5 7L7 5', stroke: palette.panel, 'stroke-width': 1.5}));
+    defs.append(pattern);
+    canvas.append(defs);
+    return 'url(#' + id + ')';
+  });
   const text = (x, y, label, anchor = 'middle', cls = '') =>
     canvas.append(svg('text', { x, y, 'text-anchor': anchor, fill: palette.axis, class: cls }, label));
   const line = (x1, y1, x2, y2) =>
@@ -291,7 +306,7 @@ function chartPicture(host, spec, width) {
           mark(
             svg('rect', {
               ...attrs,
-              fill: v === 0 ? 'transparent' : color(j),
+              fill: v === 0 ? 'transparent' : barFills[j],
               rx: Math.min(2, thickness / 3),
             }),
             i,
@@ -312,6 +327,7 @@ function chartPicture(host, spec, width) {
           )
         : series.map((s) => s.name),
       palette.series,
+      donut ? [] : series,
     );
 }
 

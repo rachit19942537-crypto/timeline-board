@@ -64,7 +64,9 @@ export async function documentYear(page, kind, {scope = 'live', type = null, ext
     sessionStorage.setItem(key, select.value);
     location.hash = '#/' + base + '/year/' + select.value;
   };
-  const control = h('div', {class: 'filter-bar doc-year'}, select, h('span', {class: 'chip'}, yearLabel(value)));
+  const control = h('div', {class: 'filter-bar doc-year'},
+    h('label', {class: 'field'}, h('span', {}, 'ปีเอกสาร'), select),
+    h('span', {class: 'chip'}, yearLabel(value)));
   return {value, total, apply: query => filterYear(query, value), control};
 }
 

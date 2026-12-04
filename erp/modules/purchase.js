@@ -219,8 +219,8 @@ function listing(root, { columns, rows, search, filter, empty, onRow, typeOf, or
     root.append(h('label', { class: 'purchase-filter' }, h('span', {}, 'สถานะ'), filterControl));
   }
   const types = typeOf && typeSelector(origin?'ประเทศผู้ขาย':'ประเภทการซื้อ',origin);
-  const summary = sum && h('p',{class:'muted'});
-  if(types)root.append(types);
+  const summary = sum && h('p',{class:'muted',role:'status'});
+  if(types)root.append(h('label',{class:'purchase-filter'},h('span',{},types.getAttribute('aria-label')),types));
   if(summary)root.append(summary);
   const table = dataTable(tableContainer(root, columns), { columns, rows, search, empty, onRow, pageSize: 15 });
   const searchBox=table.el.querySelector('.dt-search');

@@ -353,7 +353,7 @@ function listPage(ctx, rows, receive) {
     co = select('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])]),
     types = typeSelector(),
     results = h('div'),
-    count = hint('');
+    count = h('small', {class: 'qpo-hint', role: 'status'});
   let filter = 'all';
   const tabs = group(
     ...filters.map(([k, l]) =>
@@ -412,8 +412,11 @@ function listPage(ctx, rows, receive) {
     heading(pages[ctx.page], receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
       can('write') ? go('create', 'สร้างใบสั่งซื้อ', ctx.fixedType, true) : null),
     ctx.year?.control,
-    receive ? null : group(go('domestic',pages.domestic),go('import',pages.import),go('list',pages.list)),
-    h('section', { class: 'card pad-0 qpo-panel' }, pad(group(search, co, ctx.fixedType ? null : types, count), receive ? null : tabs), results));
+    receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
+      ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:'#/'+route(page),
+        'aria-current':page===ctx.page?'page':null},pages[page]))),
+    h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
+      ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
 }
 function dashboard(ctx, rows) {
@@ -589,7 +592,7 @@ function vendorPage(ctx, vendors, docs) {
   draw();
   return col(
     write ? h('section', { class: 'card pad-0 qpo-panel' }, h('header', { class: 'card-head qpo-head' }, heading), pad(form)) : null,
-    panel('รายชื่อผู้ขาย', group(search, origin), list),
+    panel('รายชื่อผู้ขาย', group(field('ค้นหา',search), field('ประเทศผู้ขาย',origin)), list),
   );
 }
 function trashPage(ctx, docs, vendors) {

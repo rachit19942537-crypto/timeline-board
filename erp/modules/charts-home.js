@@ -63,7 +63,7 @@ export async function render(host, ctx = {}) {
       async () => {
         const rows=await orders(env,'status,purchase_type');
         return rows.length?{type:'stacked',unit:'ใบ',labels:Object.values(poNames),series:Object.entries(typeNames).map(([type,name])=>({
-          name,values:Object.keys(poNames).map(status=>rows.filter(r=>r.status===status && r.purchase_type===type).length)
+            name,pattern:type==='import'?'stripe':undefined,values:Object.keys(poNames).map(status=>rows.filter(r=>r.status===status && r.purchase_type===type).length)
         }))}:null;
       },
     ]);

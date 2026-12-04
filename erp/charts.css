@@ -80,6 +80,12 @@ erp-chart-graphic {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+.chart-key .chart-striped-key {
+  width: 1em;
+  height: 0.8em;
+  border-radius: 0;
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--panel) 3px 4.5px);
+}
 .chart-tip {
   position: absolute;
   pointer-events: none;
