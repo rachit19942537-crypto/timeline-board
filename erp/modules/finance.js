@@ -1,3 +1,4 @@
+import { monthlyFinance, agingIndex } from '../exec-data.js';
 import { chartSlot, labelResponsiveTables } from './module-layout.js';
 // Finance module: invoices, receipts & receivables, expenses, profit report. Owner: Claude 1.
 // Money rules (ERP-DEV.md): invoices are saved only through erp_save_document (totals come from the database),
@@ -36,6 +37,7 @@ const BUCKETS = [
   { id: 'd60', label: 'เกิน 31–60 วัน', color: 'amber' },
   { id: 'd90', label: 'เกิน 61–90 วัน', color: 'red' },
   { id: 'd90p', label: 'เกิน 90 วัน', color: 'red' },
+  { id: 'undated', label: 'ไม่กำหนดวันครบ', color: 'gray' },
 ];
 const BUCKET_BADGE = Object.fromEntries(BUCKETS.map((b) => [b.id, [b.label, b.color]]));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -405,7 +407,7 @@ async function receiptContext(invoiceId, excludeReceiptId) {
   const whtOther = sumBy(others, (r) => r.wht_amount);
   const outstanding = Math.max(0, round2(num(inv.total) - paidOther));
   const whtLeft = Math.min(outstanding, Math.max(0, round2(num(inv.wht_amount) - whtOther)));
-  return { inv, paidOther, outstanding, whtLeft };
+  return { inv, paidOther, outstanding, whtLeft, whtOther };
 }
 
 /**
@@ -444,10 +446,12 @@ async function receiptForm(invoiceId, receipt) {
         const v = api.getValues();
         const applied = round2(num(v.amount) + num(v.wht_amount));
         const left = round2(info.outstanding - applied);
+        const excess = round2(info.whtOther + num(v.wht_amount) - num(info.inv.wht_amount));
         live.replaceChildren(
           h('span', null, 'ตัดชำระครั้งนี้ ', h('b', null, fmt.money(applied)), ' บาท'),
           left < 0
             ? h('span', { class: 'fin-neg' }, `เกินยอดค้างชำระ ${fmt.money(-left)} บาท`)
+            : excess > 0 ? h('span', { class: 'fin-neg' }, `ภาษีหักสะสมเกินยอดตามบิล ${fmt.money(excess)} บาท ต้องยืนยันก่อนบันทึก`)
             : h('span', { class: left === 0 ? 'fin-pos' : 'muted' }, left === 0 ? 'ชำระครบพอดี' : `คงค้างหลังรับ ${fmt.money(left)} บาท`));
       };
       host.append(h('div', { class: 'fin-box' },
@@ -470,6 +474,14 @@ async function receiptForm(invoiceId, receipt) {
       if (!BILLED.includes(info.inv.status)) throw new Error('ใบแจ้งหนี้นี้ยังไม่ออกหรือถูกยกเลิก จึงรับชำระไม่ได้');
       if (round2(amount + wht) > info.outstanding) {
         throw new Error(`ยอดตัดชำระ ${fmt.money(amount + wht)} บาท เกินยอดค้างชำระ ${fmt.money(info.outstanding)} บาท`);
+      }
+      const cumulative = round2(info.whtOther + wht);
+      const excess = round2(cumulative - num(info.inv.wht_amount));
+      if (excess > 0) {
+        const confirmed = await confirmBox(
+          `ภาษีหัก ณ ที่จ่ายสะสม ${fmt.money(cumulative)} บาท สูงกว่ายอดตามใบแจ้งหนี้ ${fmt.money(info.inv.wht_amount)} บาท อยู่ ${fmt.money(excess)} บาท ต้องการบันทึกยอดนี้หรือไม่?`,
+          { title: 'ตรวจยอดภาษีหัก ณ ที่จ่าย', okText: 'ยืนยันยอดภาษีส่วนเกิน', cancelText: 'กลับไปแก้ไข', danger: true });
+        if (!confirmed) throw new Error('ยังไม่ได้บันทึก กรุณาตรวจสอบยอดภาษีที่ลูกค้าหัก');
       }
       const row = { doc_date: v.doc_date, amount, wht_amount: wht, method: v.method, bank_ref: text(v.bank_ref), note: text(v.note) };
       if (!state.id) {
@@ -629,12 +641,11 @@ function invoiceRow(r, today) {
     ...r, total, paid_amount: paid, outstanding,
     company_code: issuerCode(r.company_id),
     customer_name: r.customer?.name || '', project_name: r.project ? `${r.project.code} ${r.project.name}` : '',
-    // no due date: due on the invoice date, the same rule as the receivables page and the home page
-    overdue_days: outstanding > 0 && (r.due_date || r.doc_date) < today ? dayDiff(today, r.due_date || r.doc_date) : 0,
+    overdue_days: outstanding > 0 && r.due_date && r.due_date < today ? dayDiff(today, r.due_date) : 0,
   };
 }
-const dueCell = (v, r) => (!v && !r.overdue_days ? null : r.overdue_days > 0
-  ? h('span', { class: 'fin-overdue' }, fmt.date(v || r.doc_date), h('span', { class: 'badge red' }, `เกิน ${r.overdue_days} วัน`))
+const dueCell = (v, r) => (!v ? 'ไม่กำหนดวันครบ' : r.overdue_days > 0
+  ? h('span', { class: 'fin-overdue' }, fmt.date(v), h('span', { class: 'badge red' }, `เกิน ${r.overdue_days} วัน`))
   : fmt.date(v));
 
 async function invoiceList(el, ctx, scope) {
@@ -686,7 +697,7 @@ async function invoiceList(el, ctx, scope) {
   function drawTable(narrow) {
     const columns = narrow ? [
       { key: 'doc_no', label: 'เอกสาร', format: (v, r) => h('div', null, docWithIssuer(v, r.company_id), sub(r.customer_name || '—'),
-        sub(r.due_date ? 'ครบกำหนด ' + fmt.date(r.due_date) : fmt.date(r.doc_date), r.overdue_days > 0 ? h('span', { class: 'badge red', style: 'margin-left:6px' }, `เกิน ${r.overdue_days} วัน`) : null)) },
+        sub(r.due_date ? 'ครบกำหนด ' + fmt.date(r.due_date) : 'ไม่กำหนดวันครบ', r.overdue_days > 0 ? h('span', { class: 'badge red', style: 'margin-left:6px' }, `เกิน ${r.overdue_days} วัน`) : null)) },
       { key: 'total', label: 'ยอดเงิน', align: 'right', format: (v, r) => h('div', null, h('div', null, fmt.money(v)),
         r.outstanding > 0 && r.outstanding !== v ? sub('ค้าง ' + fmt.money(r.outstanding)) : null, h('div', { style: 'margin-top:3px' }, statusBadge(r.status, INV_STATUS))) },
     ] : [
@@ -747,7 +758,7 @@ async function invoiceDetail(el, ctx, scope, id) {
     const isOpen = OPEN.includes(inv.status);
     const outstanding = BILLED.includes(inv.status) ? Math.max(0, round2(total - paid)) : 0;
     const today = fmt.today();
-    const overdueDays = isOpen && outstanding > 0 && (inv.due_date || inv.doc_date) < today ? dayDiff(today, inv.due_date || inv.doc_date) : 0;
+    const overdueDays = isOpen && outstanding > 0 && inv.due_date && inv.due_date < today ? dayDiff(today, inv.due_date) : 0;
     const w = can('write');
 
     const actions = [{ label: 'กลับรายการ', icon: 'back', onClick: () => ctx.navigate('finance/invoices') }];
@@ -807,7 +818,7 @@ async function invoiceDetail(el, ctx, scope, id) {
       h('dt', null, 'สถานะ'), h('dd', null, statusBadge(inv.status, INV_STATUS), overdueDays ? h('span', { class: 'badge red', style: 'margin-left:6px' }, `เกินกำหนด ${overdueDays} วัน`) : null),
       h('dt', null, 'ลูกค้า'), h('dd', null, inv.customer?.name || '—', inv.customer?.tax_id ? sub('เลขผู้เสียภาษี ' + inv.customer.tax_id) : null),
       h('dt', null, 'วันที่เอกสาร'), h('dd', null, fmt.date(inv.doc_date)),
-      h('dt', null, 'ครบกำหนดชำระ'), h('dd', null, fmt.date(inv.due_date)),
+      h('dt', null, 'ครบกำหนดชำระ'), h('dd', null, inv.due_date ? fmt.date(inv.due_date) : 'ไม่กำหนดวันครบ'),
       inv.project ? [h('dt', null, 'โครงการ'), h('dd', null, `${inv.project.code} ${inv.project.name}`)] : null,
       inv.milestone ? [h('dt', null, 'งวดงาน'), h('dd', null, `งวดที่ ${inv.milestone.seq} ${inv.milestone.title} `, statusBadge(msHint || inv.milestone.status, MS_STATUS))] : null,
       inv.quotation && !inv.quotation.deleted_at ? [h('dt', null, 'อ้างอิงใบเสนอราคา'), h('dd', null, issuerBadge(inv.quotation.company_id), ' ', inv.quotation.doc_no)] : null,
@@ -1179,7 +1190,7 @@ const invoicesPage = page((el, ctx, scope) => {
 });
 
 /* ============================================================ receipts & receivables */
-const bucketOf = (days) => (days <= 0 ? 'current' : days <= 30 ? 'd30' : days <= 60 ? 'd60' : days <= 90 ? 'd90' : 'd90p');
+const bucketOf = days => BUCKETS[agingIndex(days)].id;
 
 async function receiptsPage(el, ctx, scope) {
   const tab = ctx.params[0] === 'history' ? 'history' : 'open';
@@ -1204,7 +1215,7 @@ async function receiptsPage(el, ctx, scope) {
     const today = fmt.today();
     return raw.map((r) => {
       const base = invoiceRow(r, today);
-      const days = dayDiff(today, r.due_date || r.doc_date);
+      const days = r.due_date ? dayDiff(today, r.due_date) : null;
       return { ...base, days, bucket: bucketOf(days) };
     }).filter((r) => r.outstanding > 0);
   }
@@ -1249,7 +1260,7 @@ async function receiptsPage(el, ctx, scope) {
       const map = new Map();
       for (const r of openRows.filter(pick)) {
         const key = r.customer_id || '-';
-        if (!map.has(key)) map.set(key, { id: key, customer_name: r.customer_name || '—', count: 0, total: 0, current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 });
+        if (!map.has(key)) map.set(key, { id: key, customer_name: r.customer_name || '—', count: 0, total: 0, current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, undated: 0 });
         const g = map.get(key);
         g.count += 1; g.total = round2(g.total + r.outstanding); g[r.bucket] = round2(g[r.bucket] + r.outstanding);
       }
@@ -1259,7 +1270,7 @@ async function receiptsPage(el, ctx, scope) {
       const narrow = mqNarrow.matches;
       tableHost.replaceChildren();
       const receiveBtn = (r) => (w ? h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await receiptForm(r.id)) await refresh(); } }, 'รับชำระ') : null);
-      const ageCell = (r) => (r.days > 0 ? h('span', { class: 'badge ' + BUCKET_BADGE[r.bucket][1] }, `เกิน ${r.days} วัน`) : h('span', { class: 'badge green' }, r.due_date ? `อีก ${-r.days} วัน` : 'ยังไม่ครบกำหนด'));
+      const ageCell = (r) => (r.days > 0 ? h('span', { class: 'badge ' + BUCKET_BADGE[r.bucket][1] }, `เกิน ${r.days} วัน`) : h('span', { class: 'badge ' + BUCKET_BADGE[r.bucket][1] }, r.days == null ? 'ไม่กำหนดวันครบ' : r.days === 0 ? 'ครบกำหนดวันนี้' : `อีก ${-r.days} วัน`));
       let columns, rows, search, onRow;
       if (view === 'customer') {
         rows = byCustomer(); search = ['customer_name']; onRow = null;
@@ -1277,7 +1288,7 @@ async function receiptsPage(el, ctx, scope) {
           { key: 'doc_no', label: 'เลขที่', format: (v, r) => docWithIssuer(v, r.company_id) },
           { key: 'customer_name', label: 'ลูกค้า' },
           { key: 'project_name', label: 'โครงการ' },
-          { key: 'due_date', label: 'ครบกำหนด', format: (v, r) => h('span', { class: 'nowrap' }, fmt.date(v || r.doc_date)) },
+          { key: 'due_date', label: 'ครบกำหนด', format: (v) => h('span', { class: 'nowrap' }, v ? fmt.date(v) : 'ไม่กำหนดวันครบ') },
           { key: 'days', label: 'อายุหนี้', format: (_, r) => ageCell(r) },
           { key: 'total', label: 'ยอดรวม', align: 'right', format: (v) => fmt.money(v) },
           { key: 'paid_amount', label: 'ชำระแล้ว', align: 'right', format: (v) => fmt.money(v) },
@@ -1303,7 +1314,7 @@ async function receiptsPage(el, ctx, scope) {
         const rows = openRows.filter(pick);
         downloadCsv(`ลูกหนี้ค้างชำระ-${today}.csv`, [
           ['เลขที่ใบแจ้งหนี้', 'ลูกค้า', 'โครงการ', 'วันที่เอกสาร', 'ครบกำหนด', 'เกินกำหนด (วัน)', 'ช่วงอายุหนี้', 'ยอดรวม', 'ชำระแล้ว', 'ค้างชำระ'],
-          ...rows.map((r) => [r.doc_no, r.customer_name, r.project_name, r.doc_date, r.due_date || '', Math.max(0, r.days), BUCKET_BADGE[r.bucket][0], r.total, r.paid_amount, r.outstanding]),
+          ...rows.map((r) => [r.doc_no, r.customer_name, r.project_name, r.doc_date, r.due_date || '', r.days == null ? '' : Math.max(0, r.days), BUCKET_BADGE[r.bucket][0], r.total, r.paid_amount, r.outstanding]),
           ['รวม', '', '', '', '', '', '', sumBy(rows, (r) => r.total), sumBy(rows, (r) => r.paid_amount), sumBy(rows, (r) => r.outstanding)],
         ]);
       }
@@ -1484,14 +1495,18 @@ async function expensesPage(el, ctx, scope) {
     try { vatRate = num((await company())?.vat_rate ?? 7); } catch { /* keep default */ }
     const state = { id: row?.id || null, newId: row ? null : uuid(), docNo: row?.doc_no || null };
     const cats = [...new Set([...EXPENSE_CATEGORIES, ...rows.map((r) => r.category), row?.category].filter(Boolean))];
+    let initialValues, formApi;
+    let version = row?.updated_at;
+    let companyChosen = Boolean(row) || Boolean(companyFilter);
     const saved = await openForm({
       title: row ? `แก้ไขค่าใช้จ่าย ${row.doc_no || ''}` : 'เพิ่มค่าใช้จ่าย',
       wide: true,
       values: row
-        ? { doc_date: row.doc_date, category: row.category, description: row.description, project_id: row.project_id, supplier_id: row.supplier_id, po_id: row.po_id, amount: row.amount, vat_amount: row.vat_amount, paid: row.paid, paid_date: row.paid_date, note: row.note || '' }
-        : { doc_date: fmt.today(), category: 'ทั่วไป', description: '', amount: null, vat_amount: 0, paid: false, paid_date: null, note: '' },
+        ? { company_id: row.company_id, doc_date: row.doc_date, category: row.category, description: row.description, project_id: row.project_id, supplier_id: row.supplier_id, po_id: row.po_id, amount: row.amount, vat_amount: row.vat_amount, paid: row.paid, paid_date: row.paid_date, note: row.note || '' }
+        : { company_id: companyFilter || '1', doc_date: fmt.today(), category: 'ทั่วไป', description: '', amount: null, vat_amount: 0, paid: false, paid_date: null, note: '' },
       fields: [
         { key: 'doc_date', label: 'วันที่', type: 'date', required: true },
+        { key: 'company_id', label: 'บริษัทผู้จ่าย', type: 'select', required: true, options: companyOptions().slice(1) },
         { key: 'category', label: 'หมวด', type: 'select', required: true, options: cats.map((c) => ({ value: c, label: c })) },
         { key: 'description', label: 'รายละเอียด', type: 'text', required: true, full: true, maxlength: 500, placeholder: 'เช่น ค่าเดินทางสำรวจภาคสนาม จ.เชียงใหม่' },
         { key: 'amount', label: 'จำนวนเงินก่อน VAT (บาท)', type: 'money', required: true, min: 0.01, max: 999999999999 },
@@ -1506,10 +1521,17 @@ async function expensesPage(el, ctx, scope) {
         { key: 'note', label: 'หมายเหตุ', type: 'textarea', maxlength: 1000 },
       ],
       extra(host, api) {
+        formApi = api;
+        initialValues = api.getValues();
         host.append(h('div', { class: 'row' },
           h('button', { class: 'btn small', type: 'button', onclick: () => { api.setValue('vat_amount', pct(round2(api.getValues().amount), vatRate)); api.markDirty?.(); } }, `คิด VAT ${fmt.num(vatRate, 2)}% จากจำนวนเงิน`),
           h('span', { class: 'muted fin-note' }, 'จำนวนเงินที่บันทึกเป็นยอดก่อน VAT')));
         api.onChange((key, v) => {
+          if (key === 'company_id') companyChosen = true;
+          if (!companyChosen && (key === 'project_id' || key === 'po_id')) {
+            const linked = key === 'project_id' ? projects.find(p => p.id === v.project_id) : pos.find(p => p.id === v.po_id);
+            if (linked) api.setValue('company_id', String(linked.company_id));
+          }
           if (key === 'paid' && v.paid && !v.paid_date) api.setValue('paid_date', v.doc_date || fmt.today());
           if (key === 'po_id' && v.po_id) {
             const po = pos.find((p) => p.id === v.po_id);
@@ -1519,8 +1541,14 @@ async function expensesPage(el, ctx, scope) {
         });
       },
       async onSubmit(v) {
+        const issuer = Number(v.company_id);
+        for (const [label, linked] of [['โครงการ', projects.find(p => p.id === v.project_id)], ['ใบสั่งซื้อ', pos.find(p => p.id === v.po_id)]]) {
+          if (linked && linked.company_id !== issuer) {
+            throw new Error(`${label}เป็นของบริษัท ${issuerCode(linked.company_id)} แต่บริษัทผู้จ่ายคือ ${issuerCode(issuer)} กรุณาเลือกให้ตรงกัน`);
+          }
+        }
         const rec = {
-          doc_date: v.doc_date, category: v.category || 'ทั่วไป', description: text(v.description),
+          company_id: issuer, doc_date: v.doc_date, category: v.category || 'ทั่วไป', description: text(v.description),
           project_id: v.project_id || null, supplier_id: v.supplier_id || null, po_id: v.po_id || null,
           amount: round2(v.amount), vat_amount: round2(v.vat_amount), paid: !!v.paid,
           paid_date: v.paid ? (v.paid_date || v.doc_date) : null, note: text(v.note),
@@ -1531,8 +1559,31 @@ async function expensesPage(el, ctx, scope) {
           if (!state.docNo) state.docNo = await nextDocNo('EX');   // kept for a retry
           state.id = await insertOnce('erp_expenses', state.newId, { ...rec, doc_no: state.docNo }, rec);
         } else {
-          const up = await run(sb.from('erp_expenses').update(rec).eq('id', state.id).select('id'));
-          if (!up.length) throw new Error('แก้ไขไม่ได้: ไม่พบรายการนี้ หรือคุณไม่มีสิทธิ์');
+          const changes = Object.fromEntries(Object.entries(rec).filter(([key]) =>
+            v[key] !== initialValues[key] || (key === 'paid_date' && v.paid !== initialValues.paid)));
+          if (!Object.keys(changes).length) return;
+          const up = await run(sb.from('erp_expenses').update(changes).eq('id', state.id)
+            .eq('updated_at', version).select('id'));
+          if (!up.length) {
+            const latest = await run(sb.from('erp_expenses').select('*').eq('id', state.id).maybeSingle());
+            if (!latest || latest.updated_at === version) throw new Error('บันทึกไม่ได้ รายการอาจถูกลบหรือสิทธิ์ของคุณเปลี่ยนไป');
+            const previous = initialValues;
+            for (const key of Object.keys(previous)) formApi.setValue(key, latest[key]);
+            initialValues = formApi.getValues();
+            version = latest.updated_at;
+            const overlaps = [];
+            for (const key of Object.keys(changes)) {
+              if (initialValues[key] !== previous[key] && initialValues[key] !== v[key]) {
+                const input = formApi.field(key);
+                const label = input?.labels?.[0]?.textContent.replace(/\*$/, '') || key;
+                const current = input?.selectedOptions?.[0]?.textContent ?? initialValues[key];
+                overlaps.push(`${label} (ค่าล่าสุด ${current ?? '—'})`);
+              }
+              formApi.setValue(key, v[key]);
+            }
+            const warning = overlaps.length ? ' แก้ช่องเดียวกัน: ' + overlaps.join(', ') + ' หากบันทึกอีกครั้งจะใช้ค่าที่คุณกรอก' : '';
+            throw new Error('มีคนอื่นแก้ไขรายการนี้ก่อนแล้ว ระบบโหลดข้อมูลล่าสุดและเก็บช่องที่คุณแก้ไว้ กรุณาตรวจแล้วกดบันทึกอีกครั้ง' + warning);
+          }
         }
       },
     });
@@ -1691,26 +1742,20 @@ async function profitPage(el, ctx, scope) {
     tableHost.replaceChildren();
     loadingBox(tableHost);
     const from = `${year}-01-01`, to = `${year}-12-31`;
-    const [invs, recs, exps] = scope.live(await Promise.all([
+    const [invs, recs, exps, payments] = scope.live(await Promise.all([
       fetchAll(() => sb.from('erp_invoices').select('id,doc_date,subtotal,total').in('status', BILLED).gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
       fetchAll(() => sb.from('erp_receipts').select('id,doc_date,amount,wht_amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
-      fetchAll(() => sb.from('erp_expenses').select('id,doc_date,amount,vat_amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
+      fetchAll(() => sb.from('erp_expenses').select('id,doc_date,amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
+      fetchAll(() => sb.from('erp_expenses').select('id,paid,paid_date,amount,vat_amount').eq('paid', true)
+        .gte('paid_date', from).lte('paid_date', to).order('paid_date').order('id')),
     ]));
-    months = Array.from({ length: 12 }, (_, i) => ({ ym: `${year}-${String(i + 1).padStart(2, '0')}`, invoiced: 0, received: 0, wht: 0, expenses: 0 }));
-    missingSubtotal = 0;
-    const at = (d) => months[Number(String(d).slice(5, 7)) - 1];
-    for (const r of invs) {
-      const m = at(r.doc_date);
-      if (!m) continue;
-      if (r.subtotal == null || r.subtotal === '') { missingSubtotal += 1; continue; }
-      m.invoiced += num(r.subtotal);
-    }
-    for (const r of recs) { const m = at(r.doc_date); if (m) { m.received += num(r.amount) + num(r.wht_amount); m.wht += num(r.wht_amount); } }
-    for (const r of exps) { const m = at(r.doc_date); if (m) m.expenses += num(r.amount); }
-    for (const m of months) { m.invoiced = round2(m.invoiced); m.received = round2(m.received); m.wht = round2(m.wht); m.expenses = round2(m.expenses); m.net = round2(m.received - m.expenses); }
+    if (from.slice(0, 4) !== String(year)) return;
+    months = monthlyFinance(year, invs, recs, exps, payments);
+    missingSubtotal = invs.filter(r => r.subtotal == null || r.subtotal === '').length;
     draw();
   }
-  const totals = () => ({ invoiced: sumBy(months, (m) => m.invoiced), received: sumBy(months, (m) => m.received), wht: sumBy(months, (m) => m.wht), expenses: sumBy(months, (m) => m.expenses), net: sumBy(months, (m) => m.net) });
+  const totals = () => Object.fromEntries(['invoiced', 'received', 'wht', 'expenses', 'cashIn', 'cashOut', 'net']
+    .map(key => [key, sumBy(months, m => m[key])]));
   function draw() {
     if (!months.length) return;
     const t = totals();
@@ -1718,30 +1763,36 @@ async function profitPage(el, ctx, scope) {
     const peak = Math.max(1, ...months.map((m) => Math.max(m.invoiced, m.received, m.expenses)));
     statsEl.replaceChildren(
       statCard({ label: `วางบิล ปี ${year + 543}`, value: fmt.money(t.invoiced), detail: 'ก่อน VAT ไม่รวมร่าง/ยกเลิก' + (missingSubtotal ? ` · ไม่นับ ${missingSubtotal} ใบที่ไม่มียอดก่อนภาษี` : '') }),
-      statCard({ label: 'รับชำระ', value: fmt.money(t.received), detail: `รวมภาษีถูกหัก ณ ที่จ่าย ${fmt.money(t.wht)}` }),
+      statCard({ label: 'ยอดตัดชำระลูกหนี้', value: fmt.money(t.received), detail: `รวมภาษีถูกหัก ณ ที่จ่าย ${fmt.money(t.wht)}` }),
       statCard({ label: 'ค่าใช้จ่าย', value: fmt.money(t.expenses), detail: 'ก่อน VAT' }),
-      statCard({ label: 'รับ − จ่าย', value: fmt.money(t.net), detail: 'รับชำระ หัก ค่าใช้จ่าย', tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
+      statCard({ label: 'เงินสดรับสุทธิหลังจ่าย', value: fmt.money(t.net), detail: `รับเงินจริง ${fmt.money(t.cashIn)} − จ่ายจริง ${fmt.money(t.cashOut)} บาท`, tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
     const bar = (v, cls) => h('div', { class: 'fin-mini ' + cls, style: `width:${Math.round(v / peak * 100)}%${v > 0 ? '' : ';visibility:hidden'}`, title: fmt.money(v) });
-    const head = narrow ? ['เดือน', 'วางบิล / รับ', 'ค่าใช้จ่าย'] : ['เดือน', 'วางบิล (ก่อน VAT)', 'รับชำระ', 'ค่าใช้จ่าย (ก่อน VAT)', 'รับ − จ่าย', ''];
+    const head = narrow ? ['เดือน', 'ตามเอกสาร', 'เงินสด'] :
+      ['เดือน', 'วางบิลก่อน VAT', 'ยอดตัดชำระ', 'ค่าใช้จ่ายก่อน VAT', 'ส่วนต่างตามเอกสาร', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ', ''];
+    const reportRow = (m, label, footer = false) => {
+      const difference = round2(m.received - m.expenses);
+      const cell = (v, cls = '') => h('td', { class: 'right ' + cls }, fmt.money(v));
+      const numbers = narrow ? [
+        h('td', { class: 'right' }, 'วางบิล ' + fmt.money(m.invoiced), sub('ตัดชำระ ' + fmt.money(m.received)),
+          sub('ค่าใช้จ่ายก่อน VAT ' + fmt.money(m.expenses)), sub('ส่วนต่างตามเอกสาร ' + fmt.money(difference))),
+        h('td', { class: 'right' }, 'รับ ' + fmt.money(m.cashIn), sub('จ่าย ' + fmt.money(m.cashOut)), sub('สุทธิ ' + fmt.money(m.net))),
+      ] : [cell(m.invoiced), cell(m.received), cell(m.expenses), cell(difference), cell(m.cashIn), cell(m.cashOut), cell(m.net, signClass(m.net)),
+        footer ? h('td', { class: 'fin-legend' }, h('span', { class: 'a' }, 'วางบิล'), h('span', { class: 'b' }, 'ตัดชำระ'), h('span', { class: 'c' }, 'ค่าใช้จ่าย')) :
+          h('td', { class: 'fin-mini-cell', 'aria-hidden': 'true' }, bar(m.invoiced, 'a'), bar(m.received, 'b'), bar(m.expenses, 'c'))];
+      return h('tr', null, h('td', { class: 'nowrap' }, label), ...numbers);
+    };
     tableHost.replaceChildren(h('div', { class: 'dt-scroll' }, h('table', { class: 'dt fin-report' },
-      h('thead', null, h('tr', null, head.map((x, i) => h('th', { class: i === 0 || x === '' ? '' : 'right' }, x)))),
-      h('tbody', null, months.map((m) => (narrow
-        ? h('tr', null, h('td', { class: 'nowrap' }, monthLabel(m.ym)), h('td', { class: 'right' }, fmt.money(m.invoiced), sub('รับ ' + fmt.money(m.received))), h('td', { class: 'right' }, fmt.money(m.expenses), sub(h('span', { class: signClass(m.net) }, 'สุทธิ ' + fmt.money(m.net)))))
-        : h('tr', null, h('td', { class: 'nowrap' }, monthLabel(m.ym)), h('td', { class: 'right' }, fmt.money(m.invoiced)), h('td', { class: 'right' }, fmt.money(m.received)),
-          h('td', { class: 'right' }, fmt.money(m.expenses)), h('td', { class: 'right ' + signClass(m.net) }, fmt.money(m.net)),
-          h('td', { class: 'fin-mini-cell', 'aria-hidden': 'true' }, bar(m.invoiced, 'a'), bar(m.received, 'b'), bar(m.expenses, 'c')))))),
-      h('tfoot', null, narrow
-        ? h('tr', null, h('td', null, 'รวมทั้งปี'), h('td', { class: 'right' }, fmt.money(t.invoiced), sub('รับ ' + fmt.money(t.received))), h('td', { class: 'right' }, fmt.money(t.expenses), sub('สุทธิ ' + fmt.money(t.net))))
-        : h('tr', null, h('td', null, 'รวมทั้งปี'), tfootCell(fmt.money(t.invoiced)), tfootCell(fmt.money(t.received)), tfootCell(fmt.money(t.expenses)), tfootCell(fmt.money(t.net), signClass(t.net)),
-          h('td', { class: 'fin-legend' }, h('span', { class: 'a' }, 'วางบิล'), h('span', { class: 'b' }, 'รับชำระ'), h('span', { class: 'c' }, 'ค่าใช้จ่าย')))))));
+      h('thead', null, h('tr', null, head.map(x => h('th', null, x)))),
+      h('tbody', null, months.map(m => reportRow(m, monthLabel(m.ym)))),
+      h('tfoot', null, reportRow(t, 'รวมทั้งปี', true)))));
   }
   csvBtn.addEventListener('click', () => {
     if (!months.length) return;
     const t = totals();
     downloadCsv(`สรุปรายเดือน-${year + 543}.csv`, [
-      ['เดือน', 'วางบิล (ก่อน VAT)', 'รับชำระ (รวมภาษีถูกหัก ณ ที่จ่าย)', 'ภาษีถูกหัก ณ ที่จ่าย', 'ค่าใช้จ่าย (ก่อน VAT)', 'รับ − จ่าย'],
-      ...months.map((m) => [monthLabel(m.ym), m.invoiced, m.received, m.wht, m.expenses, m.net]),
-      ['รวมทั้งปี', t.invoiced, t.received, t.wht, t.expenses, t.net],
+      ['เดือน', 'วางบิล (ก่อน VAT)', 'รับชำระ (รวมภาษีถูกหัก ณ ที่จ่าย)', 'ภาษีถูกหัก ณ ที่จ่าย', 'ค่าใช้จ่าย (ก่อน VAT)', 'ส่วนต่างยอดตัดชำระกับค่าใช้จ่ายก่อน VAT', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ'],
+      ...months.map((m) => [monthLabel(m.ym), m.invoiced, m.received, m.wht, m.expenses, round2(m.received - m.expenses), m.cashIn, m.cashOut, m.net]),
+      ['รวมทั้งปี', t.invoiced, t.received, t.wht, t.expenses, round2(t.received - t.expenses), t.cashIn, t.cashOut, t.net],
     ]);
     toast('ส่งออกไฟล์ CSV แล้ว');
   });

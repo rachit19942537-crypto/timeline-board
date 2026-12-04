@@ -9,6 +9,7 @@ import {
   h,
   can,
   fmt,
+  round2,
   dbError,
   loadingBox,
   saveDocument,
@@ -303,7 +304,34 @@ async function transition(ctx, o, to) {
   await ctx.refresh();
 }
 async function trash(ctx, o, remove) {
-  if (remove && !(await confirmBox('ย้าย ' + o.doc_no + ' ไปถังขยะ? กู้คืนได้ภายหลัง', { okText: 'ย้ายไปถังขยะ', danger: true }))) return;
+  if (remove) {
+    let message = `ย้าย ${o.doc_no} ไปถังขยะ? กู้คืนได้ภายหลัง`;
+    if (o.status === 'received') {
+      const order = await run(sb.from(PO)
+        .select('project_id,subtotal,shipping,exchange_rate,project:erp_projects(code,name)')
+        .eq('id', o.id).single());
+      if (order.project_id) {
+        const [projectTotal, shipments] = await Promise.all([
+          run(sb.from('erp_project_summary').select('po_cost').eq('project_id', order.project_id).single()),
+          all(() => sb.from('erp_shipments').select('id,freight_cost,duty_cost,other_cost')
+            .eq('po_id', o.id).neq('status', 'cancelled').order('id')),
+        ]);
+        const fees = shipments.reduce((sum, s) => sum + Math.round(100 * s.freight_cost)
+          + Math.round(100 * s.duty_cost) + Math.round(100 * s.other_cost), 0) / 100;
+        const costKnown = [order.subtotal, order.shipping, order.exchange_rate].every(v => v != null);
+        const cost = (Number(order.subtotal) + Number(order.shipping)) * Number(order.exchange_rate);
+        // The profit report rounds the project's aggregate PO cost, not each PO separately.
+        const remaining = Number((Number(projectTotal.po_cost) - cost).toFixed(8));
+        const difference = costKnown ? round2(projectTotal.po_cost) - round2(remaining) : 0;
+        const project = [order.project?.code, order.project?.name].filter(Boolean).join(' · ') || order.project_id;
+        message += `\n\nโครงการ ${project}\nต้นทุนในรายงานกำไรจะลดลง ${fmt.money(round2(difference + fees))} บาท จนกว่าจะกู้คืน`;
+        if (!costKnown) message += '\nยอดนี้รวมเฉพาะค่าขนส่งนำเข้า เนื่องจากข้อมูลต้นทุนใบสั่งซื้อไม่ครบ';
+      } else {
+        message += '\nใบนี้ไม่ได้ผูกโครงการ ต้นทุนในรายงานกำไรโครงการจะไม่เปลี่ยน';
+      }
+    }
+    if (!(await confirmBox(message, { okText: 'ย้ายไปถังขยะ', danger: true }))) return;
+  }
   await run(
     sb.rpc('erp_set_document_trash', {
       p_kind: 'po',
@@ -981,11 +1009,12 @@ function editor(ctx, original, vendors, projects) {
     const imported=type==='import';
     currency.value=imported?importCurrency:'THB';
     fx.value=imported?importRate:'1';
-    currency.disabled=fx.disabled=!imported;
+    currency.disabled=!imported;
+    fx.disabled=!imported || currency.value.toUpperCase()==='THB';
     for (const node of [currencyField, rateField, importLinks]) node.hidden = !imported;
     if (imported) projectDetails.open = true;
     for(const radio of typeButtons.querySelectorAll('input')) radio.checked=radio.value===type;
-    totals();
+    drawItems();
   }
   for(const [key,label] of Object.entries(typeNames)){
     typeButtons.append(h('label',{class:'chip'},h('input',{type:'radio',name:'purchase_type',value:key,
@@ -994,13 +1023,14 @@ function editor(ctx, original, vendors, projects) {
   pick.onchange = () => {
     supplierId = pick.value;
     const v = active.find((x) => x.id === supplierId);
-    if (v && !manualType) {
-      const inferred=supplierType(v.country);
-      if(inferred==='import' && v.currency && !importCurrency){
-        importCurrency=v.currency.toUpperCase();
-        importRate=importCurrency==='THB'?'1':'';
+    if (v) {
+      const type = manualType ? purchaseType : supplierType(v.country);
+      const preferred = v.currency?.trim().toUpperCase();
+      if (type === 'import' && preferred && preferred !== importCurrency) {
+        importCurrency = preferred;
+        importRate = preferred === 'THB' ? '1' : '';
       }
-      selectType(inferred);
+      selectType(type);
     }
     if (v) for (const [key, k] of Object.entries(vendorKeys)) fields[key].value = v[k] || '';
   };
@@ -1158,9 +1188,13 @@ function editor(ctx, original, vendors, projects) {
   };
   discount.oninput = shipping.oninput = totals;
   currency.oninput = () => {
-    if (currency.value.toUpperCase() === 'THB') fx.value = 1;
-    else if (importCurrency==='THB') fx.value='';
-    importCurrency=currency.value.toUpperCase();
+    const code = currency.value.trim().toUpperCase();
+    if (code !== importCurrency) {
+      importCurrency = code;
+      importRate = code === 'THB' ? '1' : '';
+      fx.value = importRate;
+    }
+    fx.disabled = code === 'THB';
     drawItems();
   };
   function collect(status) {
@@ -1337,7 +1371,6 @@ function editor(ctx, original, vendors, projects) {
   );
   selectType(purchaseType);
   redrawVat();
-  drawItems();
   return form;
 }
 
