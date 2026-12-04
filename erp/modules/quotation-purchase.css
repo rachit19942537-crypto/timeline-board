@@ -30,7 +30,7 @@
 }
 .qpo-head h2,
 .qpo-dialog h2 {
-  font-size: 1.12rem;
+  font-size: var(--fs-xl, 18px);
   margin: 0;
 }
 .qpo-pad {
@@ -90,7 +90,7 @@
   background: var(--qpo-soft);
 }
 .qpo-metrics strong {
-  font-size: 1.25rem;
+  font-size: var(--fs-xl, 18px);
 }
 .qpo-tablewrap {
   padding: 0.5rem;
@@ -99,7 +99,7 @@
 .qpo-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.88rem;
+  font-size: var(--fs-md, 14px);
 }
 .qpo-table td,
 .qpo-table th {
@@ -110,7 +110,7 @@
 }
 .qpo-table th {
   color: var(--muted);
-  font-size: 0.81rem;
+  font-size: var(--fs-sm, 13px);
 }
 .qpo-table td:last-child .qpo-group {
   max-width: 24rem;
@@ -127,7 +127,7 @@
   min-width: 0;
 }
 .qpo-field > span {
-  font-size: 0.85rem;
+  font-size: var(--fs-md, 14px);
   color: var(--muted);
 }
 .qpo-field.wide {
@@ -166,7 +166,7 @@
 }
 .qpo-radio {
   padding: 0.3rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-md, 14px);
 }
 .qpo input[type='radio'] {
   accent-color: var(--qpo-action);
@@ -265,7 +265,7 @@
   .qpo-table td:before {
     content: attr(data-label);
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: var(--fs-sm, 13px);
   }
   .qpo-table td .qpo-group {
     justify-self: start;

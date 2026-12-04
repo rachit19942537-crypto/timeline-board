@@ -1,4 +1,4 @@
-import { heading } from './module-layout.js';
+import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
 import * as printing from '../quotation-print.js';
@@ -399,6 +399,7 @@ function quoteList(ctx, rows, mode) {
         })
       : null,
   );
+  filters.classList.add('filter-bar');
   draw();
   return box('qw-content',
     heading(TITLES[mode], drafts ? 'เลือกฉบับร่างเพื่อกลับไปทำต่อ' : 'ค้นหาเอกสาร เปิดดูตัวอย่าง และติดตามสถานะ',
@@ -608,11 +609,12 @@ function dashboard(ctx, quotes, requests, legacy) {
     heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
     box(
-      'qw-metrics',
+      'kpi-grid qw-metrics',
       ...metrics.map(([label, value, page]) =>
-        h('a', { href: url(page) }, h('span', null, label), h('strong', null, value)),
+        h('a', { class: 'kpi', href: url(page) }, h('span', { class: 'kpi-label' }, label), h('strong', { class: 'kpi-value' }, value)),
       ),
     ),
+    chartSlot(() => import('./charts-quotation.js'), ctx),
     box(
       'qw-pair',
       panel(
@@ -1517,7 +1519,7 @@ async function editor(ctx) {
     ),
     errors,
     box(
-      'qw-savebar',
+      'action-bar qw-savebar',
       btn('บันทึกร่าง', () => submit(true)),
       h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'ดูตัวอย่างใบเสนอราคา'),
     ),

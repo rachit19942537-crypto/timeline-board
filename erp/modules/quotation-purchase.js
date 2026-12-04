@@ -1,4 +1,4 @@
-import { heading, manageLink } from './module-layout.js';
+import { heading, manageLink, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
   sb,
@@ -321,7 +321,7 @@ function actions(ctx, o) {
   }
   return group(
     write && ['draft', 'issued', 'ordered'].includes(o.status) ? go('create', 'แก้ไข', o.id, true) : null,
-    button('PDF', () => savedPreview(ctx, o.id)),
+    button('พิมพ์', () => savedPreview(ctx, o.id)),
     write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
     write && !['received', 'cancelled'].includes(o.status)
       ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
@@ -419,8 +419,9 @@ function dashboard(ctx, rows) {
   return col(
     heading(pages.dashboard, 'ติดตามยอดสั่งซื้อและเอกสารที่รอรับสินค้า',
       go('receive', 'ดูรายการรอรับของ'), can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
-    h('div', { class: 'qpo-metrics' },
-      metrics.map(([l, v, p]) => h('a', { class: 'card stat', href: '#/' + route(p) }, hint(l), h('strong', null, v)))),
+    h('div', { class: 'kpi-grid qpo-metrics' },
+      metrics.map(([l, v, p]) => h('a', { class: 'kpi', href: '#/' + route(p) }, h('span', { class: 'kpi-label' }, l), h('strong', { class: 'kpi-value' }, v)))),
+    chartSlot(() => import('./charts-purchase.js'), ctx),
     panel(
       'ใบสั่งซื้อล่าสุด',
       go('list', 'ดูทั้งหมด'),
@@ -1237,7 +1238,7 @@ function editor(ctx, original, vendors, projects) {
             class: 'qpo-extra',
             open: !!original?.project_id || (original?.currency && original.currency !== 'THB'),
           },
-          h('summary', null, 'โครงการและสกุลเงินใน ERP'),
+          h('summary', null, 'โครงการและสกุลเงิน'),
           h(
             'div',
             { class: 'qpo-grid' },
@@ -1252,7 +1253,7 @@ function editor(ctx, original, vendors, projects) {
     error,
     h(
       'div',
-      { class: 'qpo-savebar' },
+      { class: 'action-bar qpo-savebar' },
       h(
         'button',
         { type: 'submit', class: 'btn qpo-btn primary' },

@@ -945,7 +945,7 @@ function mountLibrary(root, ctx) {
   const host = h('div', { class: 'ql-stack' });
   root.replaceChildren(host);
   function paneButton(id, label) {
-    return h('button', { type: 'button', class: 'btn small', 'aria-selected': tab === id ? 'true' : 'false', onclick: () => { tab = id; draw(lastRows); } }, label);
+    return h('button', { type: 'button', class: 'tab btn small', 'aria-selected': tab === id ? 'true' : 'false', onclick: () => { tab = id; draw(lastRows); } }, label);
   }
   let lastRows = { customers: [], products: [] };
   function formValue(form, name) {
@@ -1042,15 +1042,38 @@ function mountLibrary(root, ctx) {
     const customerTrash = rows.customers.filter((row) => row.deleted_at);
     const productTrash = rows.products.filter((row) => row.deleted_at);
     const customerPane = h('div', { class: 'ql-stack', hidden: tab !== 'customers' },
-      h('section', { class: 'card' }, h('h2', null, editing && tab === 'customers' ? 'แก้ไขข้อมูลลูกค้า' : 'ข้อมูลลูกค้า'), h('p', { class: 'ql-note' }, 'บันทึกครั้งเดียว แล้วเลือกใช้ในใบเสนอราคาได้'), editor('customers', tab === 'customers' ? editing : null)),
+      write() ? h('details', { class: 'card ql-register-form', open: Boolean(editing && tab === 'customers') },
+        h('summary', null, editing && tab === 'customers' ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า'),
+        editor('customers', tab === 'customers' ? editing : null)) : null,
       h('section', { class: 'card' }, h('h2', null, 'รายชื่อลูกค้า'), h('p', { class: 'ql-note' }, 'รายการที่ลบไปอยู่ด้านล่าง กู้คืนได้'),
         table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'โทรศัพท์', 'จัดการ'], customers.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, row.phone || '—'), h('td', null, actions('erp_customers', row, false)))), 'ยังไม่มีข้อมูลลูกค้า')),
       h('section', { class: 'card' }, h('h2', null, 'ลูกค้าที่ลบ'), table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'วันที่ลบ', 'จัดการ'], customerTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_customers', row, true)))), 'ไม่มีลูกค้าในถังขยะ')));
     const productPane = h('div', { class: 'ql-stack', hidden: tab !== 'products' },
-      h('section', { class: 'card' }, h('h2', null, editing && tab === 'products' ? 'แก้ไขสินค้า' : 'ข้อมูลสินค้าและบริการ'), editor('products', tab === 'products' ? editing : null)),
+      write() ? h('details', { class: 'card ql-register-form', open: Boolean(editing && tab === 'products') },
+        h('summary', null, editing && tab === 'products' ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'),
+        editor('products', tab === 'products' ? editing : null)) : null,
       h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
       h('section', { class: 'card' }, h('h2', null, 'สินค้าที่ลบ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'วันที่ลบ', 'จัดการ'], productTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_products', row, true)))), 'ไม่มีสินค้าในถังขยะ')));
-    host.replaceChildren(heading('ลูกค้าและสินค้า', 'เลือกข้อมูลจากทะเบียนมาใช้ในใบเสนอราคา', tab === 'customers' ? manageLink('sales/customers', 'จัดการทะเบียนลูกค้า') : manageLink('sales/products', 'จัดการทะเบียนสินค้า')), h('div', { class: 'ql-tabs' }, paneButton('customers', 'ลูกค้า'), paneButton('products', 'สินค้า')), customerPane, productPane);
+    const search = h('input', { type: 'search', class: 'input grow', placeholder: 'ค้นหาชื่อหรือข้อมูลในทะเบียน', 'aria-label': 'ค้นหาในทะเบียน' });
+    const count = h('span', { class: 'count muted', role: 'status' });
+    const pane = tab === 'customers' ? customerPane : productPane;
+    const list = pane.querySelector('section table');
+    function filter() {
+      const term = search.value.trim().toLocaleLowerCase('th');
+      let visible = 0;
+      for (const row of list?.tBodies[0]?.rows || []) {
+        row.hidden = !Array.from(row.cells).slice(0, -1).some((cell) => cell.textContent.toLocaleLowerCase('th').includes(term));
+        if (!row.hidden) visible++;
+      }
+      count.textContent = term && !visible ? 'ไม่พบรายการที่ตรงกับคำค้น' : visible + ' รายการ';
+    }
+    search.addEventListener('input', filter);
+    filter();
+    host.replaceChildren(heading('ลูกค้าและสินค้า', 'เลือกข้อมูลจากทะเบียนมาใช้ในใบเสนอราคา',
+      tab === 'customers' ? manageLink('sales/customers', 'จัดการทะเบียนลูกค้า') : manageLink('sales/products', 'จัดการทะเบียนสินค้า')),
+      h('div', { class: 'tabs ql-tabs' }, paneButton('customers', 'ลูกค้า'), paneButton('products', 'สินค้า')),
+      h('div', { class: 'filter-bar ql-row' }, search, count), customerPane, productPane);
+    if (editing) pane.querySelector('details input')?.focus();
   }
   async function load() {
     const mine = ++token;

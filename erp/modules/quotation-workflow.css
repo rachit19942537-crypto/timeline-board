@@ -15,7 +15,7 @@
   margin: 0;
 }
 .qw h2 {
-  font-size: 1.13rem;
+  font-size: var(--fs-xl, 18px);
   line-height: 1.5;
 }
 .qw-content,
@@ -80,7 +80,7 @@
 }
 .qw .qw-note {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm, 13px);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -109,11 +109,11 @@
   color: inherit;
 }
 .qw-metrics span {
-  font-size: 0.85rem;
+  font-size: var(--fs-md, 14px);
   color: var(--muted);
 }
 .qw-metrics strong {
-  font-size: 1.25rem;
+  font-size: var(--fs-xl, 18px);
 }
 .qw-pair,
 .qw-fields {
@@ -126,7 +126,7 @@
 .qw-field {
   display: grid;
   gap: 0.25rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-md, 14px);
   min-width: 0;
 }
 .qw-field.wide {
@@ -158,7 +158,7 @@
 }
 .qw-issuer > span {
   color: var(--qw-blue);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm, 13px);
 }
 .qw-chip,
 .qw-status {
@@ -168,7 +168,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.15rem 0.55rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs, 12px);
   font-weight: 650;
   width: fit-content;
 }
@@ -201,12 +201,12 @@
   padding: 0.6rem 0.65rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
-  font-size: 0.86rem;
+  font-size: var(--fs-md, 14px);
   overflow-wrap: anywhere;
 }
 .qw-table th {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs, 12px);
 }
 .qw-pager {
   justify-content: center;
@@ -301,7 +301,7 @@
   .qw-table td::before {
     content: attr(data-label);
     color: var(--muted);
-    font-size: 0.76rem;
+    font-size: var(--fs-xs, 12px);
   }
   .qw-line {
     grid-template-columns: 1fr 1fr;

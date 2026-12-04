@@ -11,9 +11,24 @@ function mountCost(view) {
     const frame = document.createElement('iframe');
     frame.src = 'cost.html#' + view;
     frame.title = view === 'history' ? 'ประวัติต้นทุนนำเข้า' : 'คิดต้นทุนนำเข้า';
-    frame.style.cssText = 'flex:1;border:0;width:100%;height:100%;min-height:0;background:#f6f8fc';
+    frame.style.cssText = 'flex:1;border:0;width:100%;height:100%;min-height:0;background:var(--bg-0)';
+    // The standalone calculator can also be opened without the ERP shell.
+    const syncTheme = () => {
+      const root = frame.contentDocument?.documentElement;
+      if (!root) return;
+      root.dataset.erpTheme = document.documentElement.dataset.theme;
+      const colors = getComputedStyle(document.documentElement);
+      for (const token of ['bg-0','bg-1','bg-2','text','muted','border','primary','row-hover','radius','font']) {
+        root.style.setProperty('--erp-' + token, colors.getPropertyValue('--' + token));
+      }
+    };
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    frame.addEventListener('load', syncTheme);
     el.append(frame);
     return () => {
+      observer.disconnect();
+      frame.removeEventListener('load', syncTheme);
       if (prev == null) page.removeAttribute('style');
       else page.setAttribute('style', prev);
     };
@@ -27,6 +42,6 @@ export default {
   order: 36,
   pages: [
     { id: 'calc', title: 'คิดต้นทุน', mount: mountCost('calc') },
-    { id: 'history', title: 'ประวัติข้อมูลเก่า', mount: mountCost('history') },
+    { id: 'history', title: 'ประวัติต้นทุนนำเข้า', mount: mountCost('history') },
   ],
 };

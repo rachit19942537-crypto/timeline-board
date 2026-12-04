@@ -87,7 +87,7 @@
 
 .erp-sales .sales-form-section h2 {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: var(--fs-base, 15px);
   font-weight: 700;
 }
 
@@ -172,7 +172,7 @@
 .erp-sales .sales-invalid,
 .erp-sales .items .sales-invalid {
   border-color: var(--rose);
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+  box-shadow: 0 0 0 3px var(--danger-soft, var(--panel-strong));
 }
 
 .erp-sales .sales-draft-note {
@@ -236,7 +236,7 @@
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: 13px; font-weight: 400; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm, 13px); font-weight: 400; }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }
@@ -279,7 +279,7 @@
     position: sticky;
     bottom: 0;
     z-index: 2;
-    background: var(--modal-bg);
+    background: var(--bg-1);
     border-top: 1px solid var(--border);
     padding: 8px 0 max(8px, env(safe-area-inset-bottom));
   }

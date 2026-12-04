@@ -435,6 +435,20 @@
     th,thead th,td.hl,th.hl,.kpi,.legend .sw,tr.net td,tr.head-sub td,tr.total td,.chart-box,.cmpbox{-webkit-print-color-adjust:exact; print-color-adjust:exact}
     .wrap{max-width:100%; padding:0}
   }
+
+  /* Adopt the ERP palette in its iframe; paper output keeps its form design. */
+  @media screen {
+    :root[data-erp-theme] { --bg1:var(--erp-bg-0); --bg2:var(--erp-bg-0); --card:var(--erp-bg-1);
+      --ink:var(--erp-text); --muted:var(--erp-muted); --line:var(--erp-border);
+      --line2:var(--erp-bg-2); --brand:var(--erp-primary); --r:var(--erp-radius); }
+    [data-erp-theme] body, [data-erp-theme] :is(h1,h2,h3,input,button,select,textarea) { font-family:var(--erp-font); }
+    [data-erp-theme] .wrap { padding:clamp(.75rem,2vw,1.75rem); }
+    [data-erp-theme] .card { box-shadow:none; }
+    [data-erp-theme] header.top { border-radius:var(--r); }
+    [data-erp-theme] :is(input,button,select,textarea,a):focus-visible { outline:2px solid var(--erp-primary); outline-offset:2px; }
+    [data-erp-theme="dark"] :is(.nav,.f input,.f select,.histbar input,.modal-box) { background:var(--card); color:var(--ink); }
+    [data-erp-theme="dark"] :is(th,fieldset legend) { background:var(--line2); color:var(--ink); }
+  }
 </style>
 </head>
 <body>

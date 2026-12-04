@@ -735,7 +735,7 @@ async function renderQuotationEditor(root, ctx, original, lines, duplicate = fal
     amounts,
     note,
     notice,
-    h('div', { class: 'sales-form-actions' }, button('กลับ', () => leave(back)), submit),
+    h('div', { class: 'action-bar sales-form-actions' }, button('กลับ', () => leave(back)), submit),
   );
   // novalidate: every check below answers in Thai and points at the field, instead of the browser's own bubble.
   const form = h('form', { class: 'sales-editor', novalidate: true, autocomplete: 'off' }, controls);

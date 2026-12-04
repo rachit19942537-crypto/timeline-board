@@ -1,3 +1,4 @@
+import { chartSlot, labelResponsiveTables } from './module-layout.js';
 // Finance module: invoices, receipts & receivables, expenses, profit report. Owner: Claude 1.
 // Money rules (ERP-DEV.md): invoices are saved only through erp_save_document (totals come from the database),
 // receipts are plain rows (a database trigger keeps invoice.paid_amount / status), this module keeps the
@@ -306,6 +307,7 @@ function page(fn) {
           h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { el.replaceChildren(); start(); } }, 'ลองใหม่'))));
       });
     };
+    scope.off.push(labelResponsiveTables(el));
     start();
     return () => { scope.alive = false; for (const f of scope.off.splice(0)) { try { f(); } catch { /* ignore */ } } };
   };
@@ -337,8 +339,8 @@ function statCard({ label, value, detail, tone, onClick, active }) {
     : h('div', { class: 'card stat fin-stat' }, kids);
 }
 function tabBar(items, active, onPick) {
-  return h('div', { class: 'fin-tabs', role: 'tablist' }, items.map(([id, label]) =>
-    h('button', { class: 'fin-tab' + (id === active ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': id === active ? 'true' : 'false', onclick: () => { if (id !== active) onPick(id); } }, label)));
+  return h('div', { class: 'tabs fin-tabs', role: 'tablist' }, items.map(([id, label]) =>
+    h('button', { class: 'tab fin-tab' + (id === active ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': id === active ? 'true' : 'false', onclick: () => { if (id !== active) onPick(id); } }, label)));
 }
 const sub = (...kids) => h('div', { class: 'fin-sub' }, kids);
 const moneyCell = (v, cls) => h('span', { class: cls || '' }, fmt.money(v));
@@ -930,7 +932,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     wht: field('ลูกค้าหักภาษี ณ ที่จ่าย', f.wht, { help: 'คิดจากยอดก่อน VAT' }),
     note: field('หมายเหตุ', f.note, { full: true }),
   };
-  if (customers.length === 0) wrap.customer.append(h('div', { class: 'help' }, 'ยังไม่มีลูกค้าในระบบ — เพิ่มได้ที่เมนู ขาย › ลูกค้า'));
+  if (customers.length === 0) wrap.customer.append(h('div', { class: 'help' }, 'ยังไม่มีลูกค้าในระบบ — เพิ่มลูกค้าที่ทะเบียนลูกค้า'));
 
   const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const showError = (msg) => { errBox.textContent = msg || ''; errBox.hidden = !msg; if (msg) errBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
@@ -1115,7 +1117,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
         h('button', { class: 'btn small', type: 'button', onclick: pullQuotation }, '📄 ดึงรายการจากใบเสนอราคา')),
       itemsHost),
     h('div', { class: 'card stack' }, errBox, totalsEl,
-      h('div', { class: 'fin-actions' }, cancelBtn, saveBtn)));
+      h('div', { class: 'action-bar fin-actions' }, cancelBtn, saveBtn)));
   drawQuote();
   drawTotals();
   if (f.project.value) loadMilestones(init.milestone_id);
@@ -1142,6 +1144,7 @@ async function receiptsPage(el, ctx, scope) {
     subtitle: 'ลูกหนี้ค้างชำระตามอายุหนี้ และประวัติการรับเงิน',
     actions: w ? [{ label: 'บันทึกรับชำระ', icon: '＋', primary: true, onClick: pickAndReceive }] : [],
   });
+  if (tab === 'open') el.append(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' }));
   el.append(tabBar([['open', 'ลูกหนี้ค้างชำระ'], ['history', 'ประวัติรับชำระ']], tab, (t) => ctx.navigate(t === 'history' ? 'finance/receipts/history' : 'finance/receipts')));
   const body = h('div', { class: 'stack' });
   el.append(body);
@@ -1518,6 +1521,7 @@ async function expensesPage(el, ctx, scope) {
 async function profitPage(el, ctx, scope) {
   const tab = ctx.params[0] === 'monthly' ? 'monthly' : 'projects';
   pageHeader(el, { title: 'รายงานกำไร', subtitle: 'กำไรขั้นต้นรายโครงการ และสรุปรายเดือน' });
+  el.append(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'profit' }));
   el.append(tabBar([['projects', 'กำไรรายโครงการ'], ['monthly', 'สรุปรายเดือน']], tab, (t) => ctx.navigate(t === 'monthly' ? 'finance/profit/monthly' : 'finance/profit')));
   const body = h('div', { class: 'stack' });
   el.append(body);
