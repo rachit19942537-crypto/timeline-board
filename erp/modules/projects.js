@@ -22,7 +22,7 @@ const MAX_MONEY = 999999999999.99; // numeric(14,2)
 const PROJECT_STATUS = {
   planning: ['วางแผน', 'gray'],
   active: ['กำลังดำเนินการ', 'blue'],
-  on_hold: ['พักชั่วคราว', 'amber'],
+  on_hold: ['พักไว้', 'amber'],
   done: ['เสร็จสิ้น', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
@@ -728,7 +728,7 @@ function mountProjectDetail(el, ctx, projectId) {
             h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'ลิงก์นี้ไม่ถูกต้อง'),
-            h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
+            h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, icon('back'), 'กลับรายการโครงการ'),
           ),
         ),
       );
@@ -810,7 +810,7 @@ function mountProjectDetail(el, ctx, projectId) {
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายละเอียดโครงการได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('div', { class: 'row', style: 'justify-content:center; margin-top:12px' },
-              h('button', { class: 'btn', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการ'),
+              h('button', { class: 'btn', onclick: () => ctx.navigate('projects/list') }, icon('back'), 'กลับรายการโครงการ'),
               h('button', { class: 'btn primary', onclick: load }, 'ลองใหม่'),
             ),
           ),
@@ -828,7 +828,7 @@ function mountProjectDetail(el, ctx, projectId) {
             h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'โครงการนี้อาจถูกลบหรือรหัสไม่ถูกต้อง'),
-            h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
+            h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, icon('back'), 'กลับรายการโครงการ'),
           ),
         ),
       );
@@ -845,7 +845,7 @@ function mountProjectDetail(el, ctx, projectId) {
   const headHost = h('div');
 
   const actions = [
-    { label: '← กลับรายการ', onClick: () => ctx.navigate('projects/list') },
+    { label: 'กลับรายการโครงการ', icon: 'back', onClick: () => ctx.navigate('projects/list') },
   ];
   if (can('write')) {
     actions.push({
@@ -931,8 +931,8 @@ function mountProjectDetail(el, ctx, projectId) {
       statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
       statBox('รับเงินแล้ว', fmt.money(cashReceived), `ยอดตัดชำระ (รวมภาษีหัก ณ ที่จ่าย) ${fmt.money(settled)}`),
       statBox('ต้นทุนสั่งซื้อ', fmt.money(poCost), 'ยอดใบสั่งซื้อที่สั่งแล้ว'),
-      statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง/ภาษี/อื่นๆ'),
-      statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายไม่ผูก PO'),
+      statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง ภาษี และอื่น ๆ'),
+      statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายที่ไม่ผูกใบสั่งซื้อ'),
       statBox('ต้นทุนรวม', fmt.money(totalCost), 'ค่าสั่งซื้อ ค่านำเข้า และค่าใช้จ่าย'),
       statBox(
         'กำไรโครงการ (ประมาณการ)',
@@ -989,7 +989,7 @@ function mountProjectDetail(el, ctx, projectId) {
             class: 'btn primary small',
             onclick: () => openMilestoneForm({ project, milestone: null, nextSeq, onSaved: reload }),
           },
-          '＋ เพิ่มงวดงาน',
+          icon('plus'), 'เพิ่มงวดงาน',
         )
       : null,
   );
@@ -1034,7 +1034,7 @@ function mountProjectDetail(el, ctx, projectId) {
               disabled: idx <= 0,
               onclick: stopClick(() => swapMilestoneSeq(milestones, idx, -1, reload)),
             },
-            '↑',
+            icon('sort-up'),
           ),
           h(
             'button',
@@ -1044,7 +1044,7 @@ function mountProjectDetail(el, ctx, projectId) {
               disabled: idx === milestones.length - 1,
               onclick: stopClick(() => swapMilestoneSeq(milestones, idx, 1, reload)),
             },
-            '↓',
+            icon('sort-down'),
           ),
         );
       },
@@ -1184,7 +1184,7 @@ function mountProjectDetail(el, ctx, projectId) {
     poCard.appendChild(poHost);
     dataTable(poHost, {
       columns: [
-        { key: 'doc_no', label: 'เลขที่ PO', format: (v, row) => h('span', { class: 'mono' }, issuerBadge(row.company_id), ' ', v) },
+        { key: 'doc_no', label: 'เลขที่ใบสั่งซื้อ', format: (v, row) => h('span', { class: 'mono', style: 'white-space:nowrap' }, issuerBadge(row.company_id), ' ', v) },
         { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
         { key: 'supplier_id', label: 'ผู้ขาย', format: (v) => supMap.get(v) || '—' },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, PO_STATUS) },

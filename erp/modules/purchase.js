@@ -1,6 +1,6 @@
 import { manageLink } from './module-layout.js';
 import {
-  sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
+  icon, sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
 } from '../core.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
@@ -195,7 +195,7 @@ function section(container, title) {
 
 function toolsBar(root, backPath, buttons) {
   root.append(h('div', { class: 'purchase-actions' },
-    link(backPath, '← กลับไปยังรายการ', 'btn ghost'), buttons,
+    link(backPath, [icon('back'), 'กลับรายการ'], 'btn ghost'), buttons,
   ));
 }
 

@@ -1,6 +1,7 @@
 import { heading, manageLink, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
+  icon,
   sb,
   h,
   can,
@@ -274,7 +275,7 @@ async function savedPreview(ctx, id) {
   await preview(ctx, issuer(ctx, o.company_id), { ...o, form_data: formInfo(o) }, o.items, false);
 }
 async function transition(ctx, o, to) {
-  if (to === 'cancelled' && !(await confirmBox('ยกเลิกใบสั่งซื้อ ' + o.doc_no + ' ใช่หรือไม่?'))) return;
+  if (to === 'cancelled' && !(await confirmBox('ยกเลิกใบสั่งซื้อ ' + o.doc_no + ' ใช่หรือไม่?', { okText: 'ยกเลิกใบสั่งซื้อ', cancelText: 'ไม่ยกเลิก', danger: true }))) return;
   one(
     await run(
       sb
@@ -291,7 +292,7 @@ async function transition(ctx, o, to) {
   await ctx.refresh();
 }
 async function trash(ctx, o, remove) {
-  if (remove && !(await confirmBox('ย้าย ' + o.doc_no + ' ไปถังขยะ? กู้คืนได้ภายหลัง', { danger: true }))) return;
+  if (remove && !(await confirmBox('ย้าย ' + o.doc_no + ' ไปถังขยะ? กู้คืนได้ภายหลัง', { okText: 'ย้ายไปถังขยะ', danger: true }))) return;
   await run(
     sb.rpc('erp_set_document_trash', {
       p_kind: 'po',
@@ -445,7 +446,7 @@ function dashboard(ctx, rows) {
 async function vendorTrash(ctx, v, remove) {
   if (
     remove &&
-    !(await confirmBox('ย้ายผู้ขาย ' + v.name + ' ไปถังขยะ? ใบสั่งซื้อเดิมยังอยู่ครบ', { danger: true }))
+    !(await confirmBox('ย้ายผู้ขาย ' + v.name + ' ไปถังขยะ? ใบสั่งซื้อเดิมยังอยู่ครบ', { okText: 'ย้ายไปถังขยะ', danger: true }))
   )
     return;
   one(
@@ -1142,7 +1143,7 @@ function editor(ctx, original, vendors, projects) {
         (original.subtotal == null ||
           original.vat_amount == null ||
           original.items.some((i) => i.qty == null || i.unit_price == null)) &&
-        !(await confirmBox('ตัวเลขในต้นฉบับไม่ครบ เมื่อบันทึกจะคำนวณใหม่จากรายการที่แสดง ต้องการบันทึกหรือไม่?'))
+        !(await confirmBox('ตัวเลขในต้นฉบับไม่ครบ เมื่อบันทึกจะคำนวณใหม่จากรายการที่แสดง ต้องการบันทึกหรือไม่?', { okText: 'บันทึก' }))
       )
         return;
       const save = async () => {
@@ -1214,7 +1215,7 @@ function editor(ctx, original, vendors, projects) {
     ),
     panel(
       'รายการที่สั่งซื้อ',
-      button('+ เพิ่มรายการ', () => {
+      button([icon('plus'), 'เพิ่มรายการ'], () => {
         if (rows.length >= 300) throw Error('รองรับไม่เกิน 300 รายการ');
         rows.push(blank());
         mark();
@@ -1257,7 +1258,7 @@ function editor(ctx, original, vendors, projects) {
       h(
         'button',
         { type: 'submit', class: 'btn qpo-btn primary' },
-        original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
+        original?.status === 'ordered' ? 'ตรวจเอกสารแล้วบันทึกการแก้ไข' : 'ตรวจเอกสารแล้วออกใบสั่งซื้อ',
       ),
       original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
       original && can('delete') ? button('ย้ายไปถังขยะ', () => trash(ctx, original, true), 'danger') : null,

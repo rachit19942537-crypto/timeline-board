@@ -1,6 +1,6 @@
 import { heading, manageLink } from './module-layout.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
-import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
 import { renderQuotationPreview } from '../quotation-print.js';
 
 const sheet = new URL('./quotation-library.css', import.meta.url).href;
@@ -562,7 +562,7 @@ async function extractUpload(file, companies) {
 const dialogs = new Set();
 function openDialog(title, body, foot) {
   const el = h('dialog', { class: 'ql-dialog', 'aria-label': title },
-    h('header', null, h('h3', null, title), h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'ปิด', onclick: () => el.close() }, '✕')),
+    h('header', null, h('h3', null, title), h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'ปิด', onclick: () => el.close() }, icon('close'))),
     h('div', { class: 'ql-dialog-body' }, body),
     foot ? h('footer', null, foot) : null);
   document.body.append(el);
