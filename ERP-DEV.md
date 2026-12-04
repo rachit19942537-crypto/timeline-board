@@ -21,6 +21,7 @@ erp/core.js                Supabase client, session, permissions, UI kit  ← th
 erp/core.css               shared styles (dark theme, same CSS variables as Timeline)
 erp/app.js                 boot, login, sidebar, hash router
 erp/modules/registry.js    list of modules (Manager edits)
+erp/modules/home.js        dashboard (Manager)
 erp/modules/admin.js       users + company settings (reference module — copy its patterns)
 erp/modules/projects.js    projects + milestones            → Gemini 1
 erp/modules/sales.js       customers, products, quotations  → ChatGPT 1
@@ -78,6 +79,17 @@ statusBadge(status, map) // map: { draft: ['ร่าง', 'gray'], ... } colors
 dbError(error)           // turn a Supabase error into a Thai message (use in catch blocks, then toast(..., 'err'))
 round2(n)
 ```
+More in core.js (read the file; `admin.js` uses most of it):
+- `saveDocument(kind, { id, header, items, expectedUpdatedAt })` wraps `erp_save_document`, returns its data or throws the Supabase error.
+- `esc(s)`, `loadingBox(el, text)`, `emptyBox(el, { icon, title, text })`, `ROLE_LABEL`, `fmt.dateTime(d)`, `company.clear()`.
+- `openForm` field options: `validate(value, values)` (return a Thai message to refuse), `nullable`, `max`, `maxlength`, `disabled`; extra type `pin`. Empty text returns `''` unless `nullable: true` (then `null`): use `nullable` for optional unique columns (`code`, `sku`), or the second empty value fails as a duplicate. Esc on a changed form asks before discarding.
+- `dataTable`: `rows: null` shows a loading state; dotted keys such as `customer.name`; click a header to sort.
+- `itemsEditor`: option `priceKey` (`'cost'` for purchase orders), `setItems(items)`; Enter moves to the next line.
+- A page may define `visible()` to hide itself from the sidebar.
+- Page ids are fixed (the dashboard links to them): projects `list`, `milestones`; sales `quotations`, `customers`, `products`; purchase `orders`, `shipments`, `suppliers`; finance `invoices`, `receipts`, `expenses`, `profit`.
+
+A write refused by row-level security returns **no error and zero rows**. After every `update` / `delete` add `.select()` and check that a row came back; if none, tell the user it was not saved.
+
 Always check `error` on every Supabase call; on failure show `toast(dbError(error), 'err')` and keep the user's input. Never fail silently.
 
 ## Data rules
