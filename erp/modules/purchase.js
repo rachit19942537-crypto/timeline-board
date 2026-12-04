@@ -61,13 +61,13 @@ const SUPPLIER_FIELDS = [
   { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true },
   { key: 'active', label: 'เปิดใช้งาน', type: 'checkbox' },
 ];
-const ITEM_COLUMNS = [
+const itemColumns = currency => [
   { key: 'line_no', label: 'ลำดับ', align: 'right' },
   { key: 'description', label: 'รายการ' },
   { key: 'qty', label: 'จำนวน', align: 'right', format: value => value == null ? 'ไม่มีข้อมูล' : fmt.num(value, 3) },
   { key: 'unit', label: 'หน่วย', format: display },
-  { key: 'unit_price', label: 'ราคาต่อหน่วย', align: 'right', format: value => value == null ? 'ไม่มีข้อมูล' : fmt.money(value) },
-  { key: 'amount', label: 'จำนวนเงิน', align: 'right', format: value => value == null ? 'ไม่มีข้อมูล' : fmt.money(value) },
+  { key: 'unit_price', label: amountLabel('ราคาต่อหน่วย', currency), align: 'right', format: value => money(value, '') },
+  { key: 'amount', label: amountLabel('จำนวนเงิน', currency), align: 'right', format: value => money(value, '') },
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_MONEY = 999999999999.99;
@@ -99,7 +99,16 @@ function currencyCode(value) {
 }
 
 function money(value, currency = 'THB') {
-  return value == null || !Number.isFinite(Number(value)) ? 'ไม่มีข้อมูล' : `${fmt.money(value)} ${currency}`;
+  if (value == null || !Number.isFinite(Number(value))) return 'ไม่มีข้อมูล';
+  return fmt.money(value) + (currency ? ` ${currency}` : '');
+}
+
+function amountLabel(label, currency = 'THB') {
+  return `${label} (${currency === 'THB' ? 'บาท' : currency})`;
+}
+
+function orderAmount(label, value, currency) {
+  return [amountLabel(label, currency), money(value, '')];
 }
 
 function orderNumber(row) {
@@ -443,13 +452,13 @@ function landedCost(row, shipments) {
   const active = shipments.filter(s => s.status !== 'cancelled');
   const charges = SHIPMENT_COSTS.map(key => sumKnown(active.map(s => s[key])));
   return [
-    ['ยอดสินค้าก่อนภาษี (บาท)', money(converted([row.subtotal], row.exchange_rate))],
-    ['ค่าจัดส่งในใบสั่งซื้อ (บาท)', money(converted([row.shipping], row.exchange_rate))],
-    ['ต้นทุนตามใบสั่งซื้อ (บาท)', money(base)],
-    ['ค่าขนส่งจากรายการขนส่งนำเข้า (บาท)', money(charges[0])],
-    ['อากรนำเข้า (บาท)', money(charges[1])],
-    ['ค่าใช้จ่ายอื่น (บาท)', money(charges[2])],
-    ['ต้นทุนนำเข้ารวม', h('strong', {}, money(sumKnown([base, ...charges])))],
+    orderAmount('ยอดสินค้าก่อนภาษี', converted([row.subtotal], row.exchange_rate)),
+    orderAmount('ค่าจัดส่งในใบสั่งซื้อ', converted([row.shipping], row.exchange_rate)),
+    orderAmount('ต้นทุนตามใบสั่งซื้อ', base),
+    orderAmount('ค่าขนส่งจากรายการขนส่งนำเข้า', charges[0]),
+    orderAmount('อากรนำเข้า', charges[1]),
+    orderAmount('ค่าใช้จ่ายอื่น', charges[2]),
+    [amountLabel('ต้นทุนนำเข้ารวม'), h('strong', {}, money(sumKnown([base, ...charges]), ''))],
   ];
 }
 
@@ -509,15 +518,16 @@ async function orderDetail(root, ctx, id, refresh) {
     h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
   else section(overview,'ต้นทุนตามใบสั่งซื้อ').append(details(landedCost(row,[]).slice(0,3)));
   const items = section(root, 'รายการสั่งซื้อ');
-  dataTable(tableContainer(items, ITEM_COLUMNS), { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
+  const columns = itemColumns(row.currency);
+  dataTable(tableContainer(items, columns), { columns, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
   items.append(details([
-    ['มูลค่ารายการ', money(row.goods_amount, row.currency)],
-    ['ส่วนลด', money(row.discount, row.currency)],
-    ['ยอดก่อนภาษี', money(row.subtotal, row.currency)],
-    ['ภาษีมูลค่าเพิ่ม', money(row.vat_amount, row.currency)],
-    ['ค่าจัดส่งในใบสั่งซื้อ', money(row.shipping, row.currency)],
-    ['ยอดรวม', money(row.total, row.currency)],
-    ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate))],
+    orderAmount('มูลค่ารายการ', row.goods_amount, row.currency),
+    orderAmount('ส่วนลด', row.discount, row.currency),
+    orderAmount('ยอดก่อนภาษี', row.subtotal, row.currency),
+    orderAmount('ภาษีมูลค่าเพิ่ม', row.vat_amount, row.currency),
+    orderAmount('ค่าจัดส่งในใบสั่งซื้อ', row.shipping, row.currency),
+    orderAmount('ยอดรวม', row.total, row.currency),
+    ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate), '')],
   ]));
   if(row.purchase_type!=='import')return;
   const related = section(root, 'การขนส่งนำเข้า');
