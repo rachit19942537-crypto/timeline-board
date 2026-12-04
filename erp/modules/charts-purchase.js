@@ -35,10 +35,15 @@ export async function render(host, ctx = {}) {
         const names = new Map(data.map((r) => [key(r), r.party || r.supplier?.name || 'ไม่ระบุ']));
         const keys=byName(data,key,poBaht).slice(0,5).map(([k])=>k);
         if(!keys.length)return null;
-        return {type:'stacked',unit:'บาท',labels:keys.map(k=>names.get(k)),series:Object.entries(typeNames).map(([type,name])=>{
-          const totals=new Map(byName(data.filter(r=>r.purchase_type===type),key,poBaht));
-          return {name,pattern:type==='import'?'stripe':undefined,values:keys.map(k=>totals.get(k)||0)};
-        })};
+        // A ranking reads best as plain rows with the full vendor name; the kind of purchase is said in words under the amount.
+        const totals = new Map(byName(data, key, poBaht));
+        const kinds = new Map();
+        for (const r of data) if (poBaht(r) != null) (kinds.get(key(r)) || kinds.set(key(r), new Set()).get(key(r))).add(r.purchase_type);
+        return {
+          type: 'horizontal', unit: 'บาท', labels: keys.map((k) => names.get(k)),
+          series: [{ name: 'มูลค่าใบสั่งซื้อ', values: keys.map((k) => totals.get(k) || 0) }],
+          notes: keys.map((k) => { const set = kinds.get(k) || new Set(); return set.size > 1 ? 'ในประเทศและนำเข้า' : typeNames[[...set][0]] || ''; }),
+        };
       },
     ]);
   if (include('waiting'))

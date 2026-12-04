@@ -643,7 +643,10 @@ async function invoiceList(el, ctx, scope) {
     actions: can('write') ? [{ label: 'สร้างใบแจ้งหนี้', icon: 'plus', primary: true, onClick: () => ctx.navigate('finance/invoices/new') }] : [],
   });
   const body = h('div', { class: 'stack' });
-  el.append(body, chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'invoiced' }));
+  // the chart sits under the list: it is shown once the list has its height, so it never jumps down
+  const charts = chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'invoiced' });
+  charts.hidden = true;
+  el.append(body, charts);
   loadingBox(body);
 
   const raw = scope.live(await run(sb.from('erp_invoices')
@@ -708,6 +711,7 @@ async function invoiceList(el, ctx, scope) {
   }
 
   body.replaceChildren(statsEl, tableHost);
+  charts.hidden = false;
   drawStats();
   drawTable(mqNarrow.matches);
   scope.onNarrowChange(drawTable);
@@ -1186,7 +1190,7 @@ async function receiptsPage(el, ctx, scope) {
     actions: w ? [{ label: 'บันทึกรับชำระ', icon: 'plus', primary: true, onClick: pickAndReceive }] : [],
   });
   const agingHost = h('div');
-  function drawAgingChart() { agingHost.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' })); }
+  function drawAgingChart() { agingHost.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' }, { reserve: 'one' })); }
   if (tab === 'open') { el.append(agingHost); drawAgingChart(); }
   el.append(tabBar([['open', 'ลูกหนี้ค้างชำระ'], ['history', 'ประวัติรับชำระ']], tab, (t) => ctx.navigate(t === 'history' ? 'finance/receipts/history' : 'finance/receipts')));
   const body = h('div', { class: 'stack' });
@@ -1382,7 +1386,7 @@ async function expensesPage(el, ctx, scope) {
     actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: 'plus', primary: true, onClick: () => edit(null) }] : [],
   });
   const body = h('div', { class: 'stack' });
-  const expenseChart = h('div');
+  const expenseChart = h('div', { hidden: true }); // shown after the first rows are in (see the invoice list)
   function drawExpenseChart() { expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
   el.append(body, expenseChart);
   drawExpenseChart();
@@ -1566,7 +1570,7 @@ async function expensesPage(el, ctx, scope) {
   body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, monthSel, catSel, paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   drawTable();
   scope.onNarrowChange(drawTable);
-  await load();
+  try { await load(); } finally { expenseChart.hidden = false; }
 }
 
 /* ============================================================ profit report */

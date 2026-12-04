@@ -42,6 +42,7 @@
   background: var(--btn-primary-bg, var(--primary));
 }
 .ql-media { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 600px) { .ql-media input[type=file] { min-height: 44px; } .ql-media input[type=file]::file-selector-button { min-height: 44px; } }
 .ql-media img { width: 120px; height: 64px; object-fit: contain; background: repeating-conic-gradient(var(--bg-2) 0% 25%, var(--on-primary, white) 0% 50%) 50% / 16px 16px; border: 1px solid var(--border); border-radius: 8px; }
 .ql-dialog {
   width: min(1040px, calc(100vw - 20px)); max-height: min(920px, calc(100vh - 20px));

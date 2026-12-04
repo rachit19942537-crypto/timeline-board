@@ -700,7 +700,7 @@ function mountLegacy(root) {
   let companies = [];
   let archives = [];
   const legacyBody = h('div');
-  const archiveBody = h('div'), yearBox=h('div');
+  const archiveBody = h('div'), yearBox=h('div', { style: 'min-height:85px' }); // the year control arrives with the rows: keep its place
   const count = h('p', { class: 'ql-note' }, 'กำลังโหลดข้อมูลเดิม…');
   const pageLabel = h('span');
   const result = h('small', { class: 'ql-note' }, 'แสดงเอกสารทั้งหมด');
