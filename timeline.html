@@ -4,6 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Timeline Board — กระดานเวลา</title>
+<script>
+  // Inside the ERP shell (iframe) the shell already shows the page name, the theme switch and the user.
+  try { if (window.parent !== window) document.documentElement.classList.add('embedded'); } catch (e) {}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -117,6 +121,11 @@
     -webkit-backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--border);
   }
+  /* inside the ERP shell: a plain tool row under the shell's top bar */
+  html.embedded .app { grid-template-rows: 56px 1fr; }
+  html.embedded header.topbar { background: var(--embedded-bar, #121a2b); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html.embedded[data-theme="light"] header.topbar { background: #ffffff; }
+  html.embedded .brand .logo, html.embedded .brand h1, html.embedded #btnTheme { display: none; }
   .brand { display:flex; align-items:center; gap:12px; }
   .logo {
     width:30px; height:30px; border-radius:8px;

@@ -39,7 +39,7 @@
 .purchase-section h2,
 .purchase-editor h3 {
   margin: 0 0 12px;
-  font-size: 16px;
+  font-size: var(--fs-lg, 16px);
 }
 
 .purchase-kv {
@@ -58,7 +58,7 @@
 
 .purchase-note {
   margin: 12px 0 0;
-  font-size: 13px;
+  font-size: var(--fs-sm, 13px);
 }
 
 .purchase-filter {
@@ -171,7 +171,7 @@
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: 13px; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm, 13px); }
     & td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td:nth-child(1) { --heading: var(--heading-1); }
