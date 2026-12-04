@@ -14,7 +14,7 @@ const MIN_YEAR = '2000';
 const MAX_YEAR = '2100';
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const QUOTE_STATUS = {
-  draft: ['ร่าง', 'gray'],
+  draft: ['ฉบับร่าง', 'gray'],
   ready: ['พร้อมส่ง', 'blue'],
   sent: ['ส่งแล้ว', 'blue'],
   sent_line: ['ส่งลูกค้าแล้ว', 'green'],

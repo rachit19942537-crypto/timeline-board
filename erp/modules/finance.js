@@ -10,7 +10,7 @@ import {
 
 /* ============================================================ constants */
 const INV_STATUS = {
-  draft: ['ร่าง', 'gray'], issued: ['ออกแล้ว', 'blue'], partial: ['ชำระบางส่วน', 'amber'],
+  draft: ['ฉบับร่าง', 'gray'], issued: ['ออกแล้ว', 'blue'], partial: ['ชำระบางส่วน', 'amber'],
   paid: ['ชำระครบ', 'green'], void: ['ยกเลิก', 'red'],
 };
 const MS_STATUS = {
@@ -654,7 +654,7 @@ async function invoiceList(el, ctx, scope) {
   let filter = 'all', companyFilter = '';
 
   const FILTERS = [
-    ['all', 'ทุกสถานะ'], ['open', 'ค้างชำระ (ออกแล้ว + ชำระบางส่วน)'], ['overdue', 'เกินกำหนดชำระ'], ['draft', 'ร่าง'],
+    ['all', 'ทุกสถานะ'], ['open', 'ค้างชำระ (ออกแล้ว + ชำระบางส่วน)'], ['overdue', 'เกินกำหนดชำระ'], ['draft', 'ฉบับร่าง'],
     ['issued', 'ออกแล้ว'], ['partial', 'ชำระบางส่วน'], ['paid', 'ชำระครบ'], ['void', 'ยกเลิก'],
   ];
   const pick = (r) => (companyFilter === '' || String(r.company_id) === companyFilter)
@@ -673,7 +673,7 @@ async function invoiceList(el, ctx, scope) {
     statsEl.replaceChildren(
       statCard({ label: 'ค้างรับทั้งหมด', value: fmt.money(sumBy(open, (r) => r.outstanding)), detail: `${open.length} ใบ`, onClick: () => setFilter('open'), active: filter === 'open' }),
       statCard({ label: 'เกินกำหนดชำระ', value: fmt.money(sumBy(overdue, (r) => r.outstanding)), detail: `${overdue.length} ใบ`, tone: overdue.length ? 'neg' : '', onClick: () => setFilter('overdue'), active: filter === 'overdue' }),
-      statCard({ label: 'ร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
+      statCard({ label: 'ฉบับร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
       statCard({ label: `ออกใบแจ้งหนี้ ${monthLabel(month)}`, value: fmt.money(sumBy(thisMonth, (r) => r.total)), detail: `${thisMonth.length} ใบ (รวม VAT)` }));
   }
   filterSel.addEventListener('change', () => { filter = filterSel.value; drawStats(); table.update(rows.filter(pick)); });
@@ -745,7 +745,7 @@ async function invoiceDetail(el, ctx, scope, id) {
     const overdueDays = isOpen && outstanding > 0 && inv.due_date && inv.due_date < today ? dayDiff(today, inv.due_date) : 0;
     const w = can('write');
 
-    const actions = [{ label: '← รายการ', onClick: () => ctx.navigate('finance/invoices') }];
+    const actions = [{ label: 'กลับรายการ', icon: 'back', onClick: () => ctx.navigate('finance/invoices') }];
     if (w && inv.status === 'draft') {
       actions.push({ label: 'แก้ไข', icon: 'edit', onClick: () => ctx.navigate(`finance/invoices/${inv.id}/edit`) });
       actions.push({ label: 'ออกใบแจ้งหนี้', icon: 'check', primary: true, onClick: issue });
@@ -858,7 +858,7 @@ async function invoiceDetail(el, ctx, scope, id) {
               can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${rc.doc_no}`, onclick: async () => { if (await deleteReceipt(rc, inv.doc_no, inv.milestone_id)) reload(); } }, icon('trash')) : null))));
       }
       payCard.append(h('h3', { style: 'margin-top:16px' }, `ใบรับชำระ (${receipts.length})`), list);
-      if (w && isOpen) payCard.append(h('button', { class: 'btn primary', type: 'button', style: 'margin-top:10px;width:100%', onclick: async () => { if (await receiptForm(inv.id)) reload(); } }, '＋ รับชำระเงิน'));
+      if (w && isOpen) payCard.append(h('button', { class: 'btn primary', type: 'button', style: 'margin-top:10px;width:100%', onclick: async () => { if (await receiptForm(inv.id)) reload(); } }, icon('plus'), 'รับชำระเงิน'));
       side.append(payCard);
     }
     holder.append(h('div', { class: 'fin-detail' }, docCard, side));
@@ -874,7 +874,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   pageHeader(el, {
     title: isNew ? 'สร้างใบแจ้งหนี้' : 'แก้ไขใบแจ้งหนี้',
     subtitle: isNew ? 'บันทึกเป็นร่างก่อน เลขที่เอกสารจะออกให้เมื่อบันทึก' : '',
-    actions: [{ label: '← กลับ', onClick: back }],
+    actions: [{ label: 'กลับ', icon: 'back', onClick: back }],
   });
   const body = h('div', { class: 'stack' });
   el.append(body);
@@ -994,7 +994,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     issuerField.textContent = issuerCode(invoiceIssuer());
     quoteChip.replaceChildren(st.quotationId
       ? h('span', { class: 'badge blue' }, 'อ้างอิง ' + (st.quotationNo || 'ใบเสนอราคา'),
-        h('button', { class: 'fin-x', type: 'button', title: 'เลิกอ้างอิงใบเสนอราคา', 'aria-label': 'เลิกอ้างอิงใบเสนอราคา', onclick: () => { st.quotationId = null; st.quotationNo = null; st.quotationIssuer = null; markDirty(); drawQuote(); } }, '✕'))
+        h('button', { class: 'fin-x', type: 'button', title: 'เลิกอ้างอิงใบเสนอราคา', 'aria-label': 'เลิกอ้างอิงใบเสนอราคา', onclick: () => { st.quotationId = null; st.quotationNo = null; st.quotationIssuer = null; markDirty(); drawQuote(); } }, icon('close')))
       : '');
   }
   async function pullQuotation(ev) {
@@ -1409,7 +1409,12 @@ async function expensesPage(el, ctx, scope) {
     && (!paidFilter || (paidFilter === 'paid') === !!r.paid)
     && (!q || [r.doc_no, r.company_code, r.description, r.category, r.project_name, r.supplier_name, r.po_no, r.note].some((s) => String(s || '').toLowerCase().includes(q))));
 
-  function drawSummary(list) {
+  // pending = first paint before the rows arrive: the same three cards, so the tools and the table below do not jump.
+  function drawSummary(list, pending = false) {
+    if (pending) {
+      sumEl.replaceChildren(...['ค่าใช้จ่ายตามตัวกรอง', 'VAT ซื้อ', 'ค้างจ่าย'].map((label) => statCard({ label, value: '…', detail: 'กำลังโหลด…' })));
+      return;
+    }
     const unpaid = list.filter((r) => !r.paid);
     sumEl.replaceChildren(
       statCard({ label: month ? `ค่าใช้จ่าย ${monthLabel(month)}` : 'ค่าใช้จ่ายตามตัวกรอง', value: fmt.money(sumBy(list, (r) => r.amount)), detail: `${list.length} รายการ (ก่อน VAT)` }),
@@ -1544,7 +1549,7 @@ async function expensesPage(el, ctx, scope) {
     const list = filtered();
     if (!list.length) { toast('ไม่มีรายการให้ส่งออก', 'info'); return; }
     downloadCsv(`ค่าใช้จ่าย-${month || fmt.today()}.csv`, [
-      ['วันที่', 'เลขที่', 'หมวด', 'รายละเอียด', 'โครงการ', 'ผู้ขาย', 'PO', 'จำนวนเงินก่อน VAT', 'VAT', 'รวม', 'จ่ายแล้ว', 'วันที่จ่าย', 'หมายเหตุ'],
+      ['วันที่', 'เลขที่', 'หมวด', 'รายละเอียด', 'โครงการ', 'ผู้ขาย', 'ใบสั่งซื้อ', 'จำนวนเงินก่อน VAT', 'VAT', 'รวม', 'จ่ายแล้ว', 'วันที่จ่าย', 'หมายเหตุ'],
       ...list.map((r) => [r.doc_date, r.doc_no || '', r.category, r.description, r.project_name, r.supplier_name, r.po_no, r.amount, r.vat_amount, r.gross, r.paid ? 'จ่ายแล้ว' : 'ค้างจ่าย', r.paid_date || '', r.note || '']),
       ['รวม', '', '', '', '', '', '', sumBy(list, (r) => r.amount), sumBy(list, (r) => r.vat_amount), sumBy(list, (r) => r.gross), '', '', ''],
     ]);
@@ -1557,6 +1562,7 @@ async function expensesPage(el, ctx, scope) {
   companySel.addEventListener('change', () => { companyFilter = companySel.value; apply(); });
   searchBox.addEventListener('input', () => { q = searchBox.value.trim().toLowerCase(); apply(); });
 
+  drawSummary([], true);
   body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, monthSel, catSel, paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   drawTable();
   scope.onNarrowChange(drawTable);
@@ -1619,7 +1625,7 @@ async function profitPage(el, ctx, scope) {
         : ['โครงการ', 'สถานะ', 'มูลค่าสัญญา', 'วางบิลแล้ว (ก่อน VAT)', cashLabel, 'ต้นทุน', 'กำไร', '% กำไร'];
       const cashDetail = (value) => sub('รับจริง ' + fmt.money(value));
       const costParts = (r) => {
-        const parts = [['PO', r.po_cost], ['นำเข้า', r.import_cost], ['อื่น ๆ', r.expense_cost]].filter(([, v]) => v);
+        const parts = [['สั่งซื้อ', r.po_cost], ['นำเข้า', r.import_cost], ['อื่น ๆ', r.expense_cost]].filter(([, v]) => v);
         return parts.length ? h('div', { class: 'fin-sub fin-wrap' }, parts.map(([k, v], i) => [i ? ' · ' : '', h('span', { class: 'nowrap' }, `${k} ${fmt.money(v)}`)])) : null;
       };
       const thead = h('thead', null, h('tr', null, head.map((t2, i) => h('th', { class: i === 0 || (!narrow && i === 1) ? '' : 'right' }, t2))));

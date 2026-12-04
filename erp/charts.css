@@ -75,6 +75,18 @@ erp-chart-graphic {
   height: 0.65em;
   border-radius: 50%;
 }
+:root {
+  --chart-cyan: #0891b2;
+}
+:root[data-theme='dark'] {
+  --chart-cyan: #22d3ee;
+}
+/* a card without data keeps its title but not the full chart height */
+.chart-card.chart-card-empty > .chart-box {
+  min-height: 0;
+  height: auto;
+  padding: var(--sp-5) var(--sp-3);
+}
 .chart-state {
   margin: auto;
   color: var(--muted);
@@ -130,8 +142,46 @@ erp-chart-graphic {
 .charts-cost-section {
   margin-top: var(--sp-5);
 }
-.charts-cost-section > h3 {
-  margin: 0 0 var(--sp-3);
+.charts-cost-section > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: fit-content;
+  min-height: 44px;
+  margin: 0 0 var(--sp-2);
+  padding: 0 var(--sp-2) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold, 600);
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-sm);
+}
+.charts-cost-section > summary::-webkit-details-marker {
+  display: none;
+}
+.charts-cost-section > summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+  margin: 0 4px 0 2px;
+}
+.charts-cost-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+.charts-cost-section > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.charts-cost-section:not([open]) > summary::after {
+  content: 'แสดงกราฟ';
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--muted);
 }
 
 @media print {

@@ -159,6 +159,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   flag: '<path d="M5 21V4M5 4.5h11l-1.8 3.8L16 12H5"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5"/>',
@@ -703,7 +704,7 @@ export function itemsEditor(el, { items = [], onChange, products, readOnly = fal
 
   const list = h('div');
   const sumEl = h('span', { class: 'sum' });
-  const addBtn = readOnly ? null : h('button', { class: 'btn small', type: 'button', onclick: () => { addRow(); focusRow(rows.length - 1); } }, '+ เพิ่มรายการ');
+  const addBtn = readOnly ? null : h('button', { class: 'btn small', type: 'button', onclick: () => { addRow(); focusRow(rows.length - 1); } }, icon('plus'), 'เพิ่มรายการ');
   const head = h('div', { class: 'items-head' },
     hasProducts ? h('div', null, 'สินค้า/บริการ') : null, h('div', null, 'รายละเอียด'),
     h('div', { class: 'right' }, 'จำนวน'), h('div', null, 'หน่วย'), h('div', { class: 'right' }, 'ราคา/หน่วย'), h('div', { class: 'right' }, 'จำนวนเงิน'), h('div'));
