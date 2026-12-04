@@ -1,17 +1,17 @@
 .qp,
 .qp-dialog {
-  --qp-bg: var(--surface, #fff);
-  --qp-action: #286859;
-  --qp-soft: #e6f4ed;
-  --qp-ink: #1a5949;
+  --qp-bg: var(--bg-1, #fff);
+  --qp-action: #1b2b8a;
+  --qp-soft: #ecf0ff;
+  --qp-ink: #27397e;
   --qp-rule: var(--border, #d7e1de);
   color: var(--text);
   min-width: 0;
 }
 [data-theme='dark'] :is(.qp, .qp-dialog) {
-  --qp-action: #33836e;
-  --qp-soft: #16382f;
-  --qp-ink: #a0dfca;
+  --qp-action: #384ba4;
+  --qp-soft: #202e55;
+  --qp-ink: #bdcaff;
 }
 .qp *,
 .qp-dialog * {

@@ -235,7 +235,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
     close = () => dialog.close();
   const confirm = onIssue
     ? button(
-        'ออกใบสั่งซื้อ',
+        document.status === 'ordered' ? 'บันทึกการแก้ไข' : 'ออกใบสั่งซื้อ',
         async () => {
           try {
             await onIssue();
@@ -314,7 +314,7 @@ function actions(ctx, o) {
     if (last && ['ordered', 'partial'].includes(last.from)) next[0] = last.from;
   }
   return group(
-    write && ['draft', 'issued'].includes(o.status) ? go('create', 'แก้ไข', o.id, true) : null,
+    write && ['draft', 'issued', 'ordered'].includes(o.status) ? go('create', 'แก้ไข', o.id, true) : null,
     button('PDF', () => savedPreview(ctx, o.id)),
     write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
     write && !['received', 'cancelled'].includes(o.status)
@@ -687,7 +687,7 @@ function settingsPage(ctx) {
           if (
             c.po_prefix !== patch.po_prefix ||
             c.po_separator !== patch.po_separator ||
-            JSON.stringify(c.po_settings) !== JSON.stringify(po)
+            ['orderedBy', 'payment', 'place', 'terms'].some((key) => defaults(c)[key] !== po[key])
           ) {
             const saved = one(
               await run(
@@ -1138,7 +1138,7 @@ function editor(ctx, original, vendors, projects) {
     if (saving || !form.reportValidity()) return;
     error.textContent = '';
     try {
-      const p = collect(draft ? 'draft' : 'issued');
+      const p = collect(original?.status === 'ordered' ? 'ordered' : draft ? 'draft' : 'issued');
       if (
         original &&
         (original.subtotal == null ||
@@ -1255,8 +1255,12 @@ function editor(ctx, original, vendors, projects) {
     h(
       'div',
       { class: 'qp-savebar' },
-      h('button', { type: 'submit', class: 'qp-btn primary' }, 'ตรวจเอกสาร → ออกใบสั่งซื้อ'),
-      button('บันทึกฉบับร่าง', () => submit(true)),
+      h(
+        'button',
+        { type: 'submit', class: 'qp-btn primary' },
+        original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
+      ),
+      original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
       original && can('delete') ? button('ย้ายไปถังขยะ', () => trash(ctx, original, true), 'danger') : null,
     ),
   );
@@ -1286,7 +1290,7 @@ async function mount(root, routeCtx, page) {
         ]);
         if (rev !== revision || !root.isConnected) return;
         ctx.counters = counters;
-        if (doc && !['draft', 'issued'].includes(doc.status)) {
+        if (doc && !['draft', 'issued', 'ordered'].includes(doc.status)) {
           result = panel(
             doc.doc_no,
             status(doc),
