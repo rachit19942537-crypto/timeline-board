@@ -16,6 +16,8 @@ import {
   round2,
 } from '../core.js';
 
+const MAX_MONEY = 999999999999.99; // numeric(14,2)
+
 const PROJECT_STATUS = {
   planning: ['วางแผน', 'gray'],
   active: ['กำลังดำเนินการ', 'blue'],
@@ -34,8 +36,8 @@ const MILESTONE_STATUS = {
 const QUOTATION_STATUS = {
   draft: ['ร่าง', 'gray'],
   sent: ['ส่งแล้ว', 'blue'],
-  won: ['อนุมัติ/ชนะ', 'green'],
-  lost: ['ไม่ผ่าน', 'red'],
+  won: ['ได้รับงาน', 'green'],
+  lost: ['ไม่ได้งาน', 'amber'],
   cancelled: ['ยกเลิก', 'red'],
 };
 
@@ -82,10 +84,39 @@ function cleanVal(v) {
 }
 
 function assertValidDate(d, label) {
-  if (!d) return;
-  if (!/^(19|20)\d{2}-\d{2}-\d{2}$/.test(d)) {
-    throw new Error(`รูปแบบ${label}ไม่ถูกต้อง (ปี ค.ศ. 4 หลัก)`);
+  const msg = dateProblem(d, label);
+  if (msg) throw new Error(msg);
+}
+
+// Date boxes accept years such as 2569 (Buddhist era) or 20266 (a slipped key): refuse them with a clear message.
+function dateProblem(d, label) {
+  if (!d) return '';
+  return /^(19|20)\d{2}-\d{2}-\d{2}$/.test(d) ? '' : `${label}ไม่ถูกต้อง กรุณาตรวจปี (ใช้ปี ค.ศ. เช่น ${fmt.today().slice(0, 4)})`;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function newId() {
+  return crypto.randomUUID();
+}
+
+/**
+ * Insert a row whose id was chosen by the browser when the form opened. If an earlier try did reach the database but
+ * its answer was lost (bad connection), the retry hits the primary key: that means "already saved", not an error,
+ * so saving again never creates a second copy.
+ */
+async function insertOnce(table, row) {
+  const { data, error } = await sb.from(table).insert(row).select('id').maybeSingle();
+  if (!error) {
+    if (!data) throw new Error('ยังไม่ได้บันทึก: คุณอาจไม่มีสิทธิ์เพิ่มข้อมูลนี้');
+    return data;
   }
+  if (error.code === '23505' && /_pkey/.test(`${error.message} ${error.details}`)) {
+    const found = await sb.from(table).select('id').eq('id', row.id).maybeSingle();
+    if (found.error) throw found.error;
+    if (found.data) return found.data;
+  }
+  throw error;
 }
 
 function diffDays(fromYmd, toYmd) {
@@ -133,6 +164,10 @@ async function openProjectForm(project, onSaved) {
     .filter((u) => u.active !== false || u.id === project?.manager_id)
     .map((u) => ({ value: u.id, label: u.name }));
 
+  // kept for the whole dialog, so a second press of "save" after a network error cannot create a second project
+  const draftId = newId();
+  let draftCode = null;
+
   await openForm({
     title: isEdit ? `แก้ไขโครงการ ${project.code}` : 'เพิ่มโครงการใหม่',
     submitText: isEdit ? 'บันทึกการแก้ไข' : 'สร้างโครงการ',
@@ -153,7 +188,7 @@ async function openProjectForm(project, onSaved) {
         options: customerOpts,
       },
       { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(PROJECT_STATUS) },
-      { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, step: '0.01' },
+      { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, max: MAX_MONEY, step: '0.01', help: 'ไม่รวมภาษีมูลค่าเพิ่ม' },
       {
         key: 'manager_id',
         label: 'ผู้จัดการโครงการ',
@@ -161,8 +196,14 @@ async function openProjectForm(project, onSaved) {
         placeholder: '— ไม่ระบุผู้จัดการโครงการ —',
         options: userOpts,
       },
-      { key: 'start_date', label: 'วันที่เริ่มต้น', type: 'date' },
-      { key: 'end_date', label: 'วันที่สิ้นสุด', type: 'date' },
+      { key: 'start_date', label: 'วันที่เริ่มต้น', type: 'date', validate: (v) => dateProblem(v, 'วันที่เริ่มต้น') },
+      {
+        key: 'end_date',
+        label: 'วันที่สิ้นสุด',
+        type: 'date',
+        validate: (v, all) =>
+          dateProblem(v, 'วันที่สิ้นสุด') || (v && all.start_date && v < all.start_date ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : ''),
+      },
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true, placeholder: 'รายละเอียดเพิ่มเติม...' },
     ],
     values: {
@@ -203,35 +244,21 @@ async function openProjectForm(project, onSaved) {
         note: String(values.note || '').trim(),
       };
 
+      // Errors are thrown: openForm shows them inside the dialog and keeps everything that was typed.
       if (isEdit) {
         const { data, error } = await sb.from('erp_projects').update(payload).eq('id', project.id).select('id').maybeSingle();
-        if (error) {
-          toast(dbError(error), 'err');
-          throw error;
-        }
-        if (!data) {
-          const err = new Error('บันทึกไม่สำเร็จ: ไม่พบโครงการหรือคุณไม่มีสิทธิ์แก้ไข');
-          toast(err.message, 'err');
-          throw err;
-        }
+        if (error) throw error;
+        if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้ (อาจถูกลบไปแล้ว) หรือคุณไม่มีสิทธิ์แก้ไข');
         lookup.clear('projects');
         toast('บันทึกข้อมูลโครงการแล้ว', 'ok');
         await onSaved(project.id);
       } else {
-        // Generate PJ document number only when actually saving a new project
-        const code = await nextDocNo('PJ');
-        const { data, error } = await sb
-          .from('erp_projects')
-          .insert({ ...payload, code })
-          .select('id')
-          .single();
-        if (error) {
-          toast(dbError(error), 'err');
-          throw error;
-        }
+        // The PJ number is issued on the first real save and reused when the user has to press save again.
+        if (!draftCode) draftCode = await nextDocNo('PJ');
+        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode });
         lookup.clear('projects');
-        toast(`สร้างโครงการ ${code} แล้ว`, 'ok');
-        await onSaved(data?.id);
+        toast(`สร้างโครงการ ${draftCode} แล้ว`, 'ok');
+        await onSaved(saved.id);
       }
     },
   });
@@ -240,7 +267,10 @@ async function openProjectForm(project, onSaved) {
 async function deleteProject(project, onDeleted) {
   if (!can('delete')) return;
   const ok = await confirmBox(
-    `ยืนยันลบโครงการ ${project.code} (${project.name})?\nงวดงานทั้งหมดของโครงการนี้จะถูกลบด้วย หากไม่ต้องการใช้งานแนะนำให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน`,
+    `ยืนยันลบโครงการ ${project.code} (${project.name})?
+
+งวดงานทั้งหมดของโครงการนี้จะถูกลบด้วย
+หากเพียงไม่ใช้งานแล้ว แนะนำให้แก้ไขสถานะเป็น "ยกเลิก" แทนการลบ`,
     { okText: 'ลบโครงการ', danger: true },
   );
   if (!ok) return;
@@ -319,7 +349,8 @@ function mountProjectsList(el, ctx) {
     actions: can('write')
       ? [
           {
-            label: '+ เพิ่มโครงการ',
+            label: 'เพิ่มโครงการ',
+            icon: '＋',
             primary: true,
             onClick: () =>
               openProjectForm(null, async (newId) => {
@@ -355,11 +386,10 @@ function mountProjectsList(el, ctx) {
     {
       key: 'code',
       label: 'รหัส',
-      width: '125px',
-      format: (v) => h('span', { class: 'pj-code-link' }, v),
+      format: (v) => h('span', { class: 'pj-code-link nowrap' }, v),
     },
-    { key: 'name', label: 'ชื่อโครงการ' },
-    { key: '_customerName', label: 'ลูกค้า' },
+    { key: 'name', label: 'ชื่อโครงการ', format: (v) => h('span', { class: 'pj-long' }, v) },
+    { key: '_customerName', label: 'ลูกค้า', format: (v) => h('span', { class: 'pj-long' }, v) },
     {
       key: 'status',
       label: 'สถานะ',
@@ -418,9 +448,11 @@ function mountProjectsList(el, ctx) {
     search: ['code', 'name', '_customerName', '_managerName', 'note'],
     pageSize: 25,
     onRow: (row) => ctx.navigate(`projects/list/${row.id}`),
-    empty: statusFilter
+    empty: enriched.length
       ? 'ไม่พบโครงการในสถานะที่เลือก'
-      : 'ยังไม่มีโครงการ กด "+ เพิ่มโครงการ" เพื่อเริ่มต้น',
+      : can('write')
+        ? 'ยังไม่มีโครงการ กด "เพิ่มโครงการ" เพื่อเริ่มต้น'
+        : 'ยังไม่มีโครงการ',
   });
 
   function applyFilter() {
@@ -441,26 +473,50 @@ function mountProjectsList(el, ctx) {
 async function openMilestoneForm({ project, milestone, nextSeq, onSaved }) {
   const isEdit = Boolean(milestone);
   const contractVal = Number(project.contract_value || 0);
-  let amountManuallyEdited = false;
+  const draftId = newId(); // see insertOnce: pressing save again after a network error must not add a second milestone
 
   await openForm({
     title: isEdit ? `แก้ไขงวดงานที่ ${milestone.seq}` : 'เพิ่มงวดงานใหม่',
     submitText: isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มงวดงาน',
     fields: [
-      { key: 'seq', label: 'ลำดับงวด', type: 'number', required: true, min: 1, step: '1' },
+      {
+        key: 'seq',
+        label: 'ลำดับงวด',
+        type: 'number',
+        required: true,
+        min: 1,
+        max: 9999,
+        step: '1',
+        validate: (v) => (Number.isInteger(v) ? '' : 'ลำดับงวดต้องเป็นจำนวนเต็ม เช่น 1, 2, 3'),
+      },
       { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(MILESTONE_STATUS) },
       { key: 'title', label: 'รายละเอียดงวดงาน', type: 'text', required: true, full: true, placeholder: 'เช่น งวดที่ 1 ส่งมอบอุปกรณ์...' },
-      { key: 'due_date', label: 'กำหนดส่งมอบ', type: 'date' },
-      { key: 'delivered_date', label: 'วันที่ส่งมอบจริง', type: 'date' },
+      { key: 'due_date', label: 'กำหนดส่งมอบ', type: 'date', validate: (v) => dateProblem(v, 'กำหนดส่งมอบ') },
+      {
+        key: 'delivered_date',
+        label: 'วันที่ส่งมอบจริง',
+        type: 'date',
+        help: 'เว้นว่างได้ถ้ายังไม่ส่งมอบ',
+        validate: (v) => dateProblem(v, 'วันที่ส่งมอบจริง'),
+      },
       {
         key: 'percent',
         label: 'สัดส่วน (%)',
         type: 'number',
         min: 0,
+        max: 999.99,
         step: '0.01',
-        help: contractVal > 0 ? `คำนวณยอดเงินอัตโนมัติจากสัญญา ${fmt.money(contractVal)} บาท` : undefined,
+        help: contractVal > 0 ? `แก้ช่องนี้แล้วจำนวนเงินจะคิดให้จากมูลค่าสัญญา ${fmt.money(contractVal)} บาท` : undefined,
       },
-      { key: 'amount', label: 'จำนวนเงิน (บาท)', type: 'money', min: 0, step: '0.01' },
+      {
+        key: 'amount',
+        label: 'จำนวนเงิน (บาท)',
+        type: 'money',
+        min: 0,
+        max: MAX_MONEY,
+        step: '0.01',
+        help: contractVal > 0 ? 'แก้ช่องนี้แล้วสัดส่วน (%) จะคิดให้' : undefined,
+      },
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true },
     ],
     values: {
@@ -474,15 +530,15 @@ async function openMilestoneForm({ project, milestone, nextSeq, onSaved }) {
       note: milestone?.note || '',
     },
     extra: (_bodyEl, api) => {
+      // Percent and amount follow each other: whichever one the user edits last drives the other.
       api.onChange((key, vals) => {
-        if (key === 'percent' && contractVal > 0 && !amountManuallyEdited) {
+        if (key === 'percent' && contractVal > 0) {
           if (vals.percent != null && vals.percent >= 0) {
             api.setValue('amount', round2((contractVal * vals.percent) / 100).toFixed(2));
           }
         } else if (key === 'amount') {
-          amountManuallyEdited = true;
           if (contractVal > 0 && vals.amount != null && vals.amount >= 0) {
-            api.setValue('percent', round2((vals.amount / contractVal) * 100).toFixed(2));
+            api.setValue('percent', Math.min(999.99, round2((vals.amount / contractVal) * 100)).toFixed(2));
           }
         } else if (key === 'status' && vals.status === 'delivered' && !vals.delivered_date) {
           api.setValue('delivered_date', fmt.today());
@@ -493,8 +549,8 @@ async function openMilestoneForm({ project, milestone, nextSeq, onSaved }) {
       const title = String(values.title || '').trim();
       if (!title) throw new Error('กรุณาระบุรายละเอียดงวดงาน');
 
-      const seq = Number.parseInt(values.seq, 10);
-      if (!Number.isFinite(seq) || seq < 1) throw new Error('ลำดับงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
+      const seq = Number(values.seq);
+      if (!Number.isInteger(seq) || seq < 1) throw new Error('ลำดับงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
 
       const percent = round2(Number(values.percent || 0));
       if (Number.isNaN(percent) || percent < 0 || percent > 999.99) {
@@ -527,22 +583,18 @@ async function openMilestoneForm({ project, milestone, nextSeq, onSaved }) {
         note: String(values.note || '').trim(),
       };
 
+      // Errors are thrown: openForm shows them inside the dialog and keeps everything that was typed.
       if (isEdit) {
         const { data, error } = await sb.from('erp_milestones').update(payload).eq('id', milestone.id).select('id').maybeSingle();
-        if (error) {
-          toast(dbError(error), 'err');
-          throw error;
-        }
-        if (!data) {
-          const err = new Error('บันทึกไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์แก้ไข');
-          toast(err.message, 'err');
-          throw err;
-        }
+        if (error) throw error;
+        if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบงวดงานนี้ (อาจถูกลบไปแล้ว) หรือคุณไม่มีสิทธิ์แก้ไข');
         toast('บันทึกงวดงานแล้ว', 'ok');
       } else {
-        const { error } = await sb.from('erp_milestones').insert(payload);
-        if (error) {
-          toast(dbError(error), 'err');
+        try {
+          await insertOnce('erp_milestones', { ...payload, id: draftId });
+        } catch (error) {
+          // the project was deleted while this dialog was open
+          if (error?.code === '23503') throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้แล้ว (อาจถูกลบไป) กรุณากลับไปที่รายการโครงการ');
           throw error;
         }
         toast('เพิ่มงวดงานแล้ว', 'ok');
@@ -587,8 +639,8 @@ async function markMilestoneDelivered(milestone, projectName, onDone) {
   if (!can('write')) return;
   const today = fmt.today();
   const ok = await confirmBox(
-    `ยืนยันบันทึก "ส่งมอบแล้ว" สำหรับงวดที่ ${milestone.seq}: ${milestone.title}${projectName ? ` (${projectName})` : ''}\nวันที่ส่งมอบ: ${fmt.date(today)}`,
-    { okText: 'ส่งมอบแล้ว' },
+    `บันทึกว่าส่งมอบงวดที่ ${milestone.seq} แล้ว ใช่หรือไม่\n${milestone.title}${projectName ? `\nโครงการ: ${projectName}` : ''}\nวันที่ส่งมอบ: ${fmt.date(today)} (วันนี้ แก้ได้ภายหลังที่ปุ่มแก้ไข)`,
+    { okText: 'ส่งมอบแล้ว', cancelText: 'ยังไม่ส่งมอบ' },
   );
   if (!ok) return;
 
@@ -596,6 +648,7 @@ async function markMilestoneDelivered(milestone, projectName, onDone) {
     .from('erp_milestones')
     .update({ status: 'delivered', delivered_date: today })
     .eq('id', milestone.id)
+    .eq('status', 'pending') // someone may have delivered or invoiced it meanwhile: never step a status back
     .select('id')
     .maybeSingle();
   if (error) {
@@ -603,7 +656,8 @@ async function markMilestoneDelivered(milestone, projectName, onDone) {
     return;
   }
   if (!data) {
-    toast('บันทึกไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์แก้ไข', 'err');
+    toast('ยังไม่ได้บันทึก: งวดงานนี้ถูกเปลี่ยนสถานะหรือลบไปแล้ว หรือคุณไม่มีสิทธิ์แก้ไข', 'err');
+    await onDone();
     return;
   }
   toast('บันทึกส่งมอบงวดงานแล้ว', 'ok');
@@ -636,6 +690,20 @@ function mountProjectDetail(el, ctx, projectId) {
 
   async function load() {
     el.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลดข้อมูลโครงการ...'));
+    if (!UUID_RE.test(projectId)) {
+      // a mistyped or cut-off link: say "not found" instead of showing a database format error
+      el.replaceChildren(
+        h('div', { class: 'stack' },
+          h('div', { class: 'card empty' },
+            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
+            h('p', { class: 'muted' }, 'ลิงก์นี้ไม่ถูกต้อง'),
+            h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
+          ),
+        ),
+      );
+      return;
+    }
 
     let project = null;
     let summary = null;
@@ -793,14 +861,14 @@ function mountProjectDetail(el, ctx, projectId) {
         null,
         quotation
           ? h('span', { class: 'row' },
-              h('span', { class: 'mono' }, quotation.doc_no),
+              h('a', { class: 'mono', href: `#/sales/quotations/${quotation.id}`, title: 'เปิดใบเสนอราคานี้' }, quotation.doc_no),
               statusBadge(quotation.status, QUOTATION_STATUS),
               h('span', { class: 'muted' }, `${fmt.money(quotation.total)} บาท`),
             )
           : '—',
       ),
       h('dt', null, 'หมายเหตุ'),
-      h('dd', null, project.note ? project.note : '—'),
+      h('dd', { class: 'pj-pre' }, project.note ? project.note : '—'),
     ),
   );
 
@@ -884,7 +952,7 @@ function mountProjectDetail(el, ctx, projectId) {
             class: 'btn primary small',
             onclick: () => openMilestoneForm({ project, milestone: null, nextSeq, onSaved: reload }),
           },
-          '+ เพิ่มงวดงาน',
+          '＋ เพิ่มงวดงาน',
         )
       : null,
   );

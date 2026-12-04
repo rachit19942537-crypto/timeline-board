@@ -115,6 +115,33 @@
   white-space: nowrap;
 }
 
+/* delete inside a table row: quiet red outline instead of a solid red block on every line */
+.pj-row-actions .btn.danger {
+  background: transparent;
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.pj-row-actions .btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+}
+
+:root[data-theme="light"] .pj-row-actions .btn.danger {
+  color: #b91c1c;
+}
+
+/* long names wrap inside their cell instead of widening the table */
+.pj-long {
+  display: block;
+  min-width: 10em;
+  max-width: 40em;
+  overflow-wrap: anywhere;
+}
+
+.pj-pre {
+  white-space: pre-line;
+}
+
 .pj-seq-cell {
   display: inline-flex;
   align-items: center;

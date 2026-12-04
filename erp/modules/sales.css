@@ -3,7 +3,26 @@
 }
 
 .erp-sales .sales-load-error p {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
+}
+
+.erp-sales .sales-load-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.erp-sales .sales-load-actions a.btn:hover {
+  text-decoration: none;
+}
+
+/* long names, titles and descriptions wrap inside their cell instead of widening the table */
+.erp-sales .sales-long {
+  display: block;
+  min-width: 11em;
+  max-width: 46em;
+  overflow-wrap: anywhere;
 }
 
 .erp-sales .sales-list-filter {
@@ -60,7 +79,8 @@
 
 .erp-sales .sales-form-section h2 {
   margin: 0 0 12px;
-  font-size: 1rem;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .erp-sales .sales-field-grid {
@@ -75,11 +95,6 @@
   min-width: 0;
   gap: 5px;
   margin: 0;
-}
-
-.erp-sales .sales-field-grid .field > span {
-  color: var(--muted);
-  font-size: 0.88rem;
 }
 
 .erp-sales .sales-field-grid input,
@@ -144,6 +159,25 @@
   border-radius: 8px;
   padding: 10px 12px;
   margin: 0;
+}
+
+.erp-sales .sales-invalid,
+.erp-sales .items .sales-invalid {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+}
+
+.erp-sales .sales-draft-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
 }
 
 .erp-sales .sales-form-actions {
