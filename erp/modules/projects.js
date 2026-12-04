@@ -15,6 +15,7 @@ import {
   dbError,
   round2,
 } from '../core.js';
+import { projectCashReceipts } from './finance.js';
 
 const MAX_MONEY = 999999999999.99; // numeric(14,2)
 
@@ -707,6 +708,7 @@ function mountProjectDetail(el, ctx, projectId) {
 
     let project = null;
     let summary = null;
+    let cashReceived = 0;
     let milestones = [];
     let quotation = null;
     let purchaseOrders = [];
@@ -716,7 +718,7 @@ function mountProjectDetail(el, ctx, projectId) {
     let suppliers = [];
 
     try {
-      const [projRes, sumRes, msRes, poRes, invRes, custList, userList, supList] = await Promise.all([
+      const [projRes, sumRes, msRes, poRes, invRes, custList, userList, supList, cashByProject] = await Promise.all([
         sb.from('erp_projects').select('*').eq('id', projectId).maybeSingle(),
         sb.from('erp_project_summary').select('*').eq('project_id', projectId).maybeSingle(),
         sb
@@ -741,6 +743,7 @@ function mountProjectDetail(el, ctx, projectId) {
         lookup('customers'),
         lookup('users'),
         lookup('suppliers'),
+        projectCashReceipts(projectId),
       ]);
 
       if (projRes.error) throw projRes.error;
@@ -751,6 +754,7 @@ function mountProjectDetail(el, ctx, projectId) {
 
       project = projRes.data;
       summary = sumRes.data;
+      cashReceived = cashByProject.get(projectId) ?? 0;
       milestones = msRes.data || [];
       purchaseOrders = poRes.data || [];
       invoices = invRes.data || [];
@@ -875,13 +879,13 @@ function mountProjectDetail(el, ctx, projectId) {
   // 2. Money summary from erp_project_summary
   const contractVal = Number(summary?.contract_value ?? project.contract_value ?? 0);
   const invoiced = Number(summary?.invoiced ?? 0);
-  const received = Number(summary?.received ?? 0);
+  const settled = Number(summary?.received ?? 0);
   const poCost = Number(summary?.po_cost ?? 0);
   const importCost = Number(summary?.import_cost ?? 0);
   const expenseCost = Number(summary?.expense_cost ?? 0);
   const totalCost = round2(poCost + importCost + expenseCost);
   const profit = round2(contractVal - totalCost);
-  const cashProfit = round2(received - totalCost);
+  const cashProfit = round2(cashReceived - totalCost);
 
   const moneyCard = h(
     'div',
@@ -892,7 +896,7 @@ function mountProjectDetail(el, ctx, projectId) {
       { class: 'pj-stats' },
       statBox('มูลค่าสัญญา', fmt.money(contractVal), 'ไม่รวม VAT (ตามสัญญา)'),
       statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
-      statBox('รับเงินแล้ว', fmt.money(received), 'ยอดชำระสะสม'),
+      statBox('รับเงินแล้ว', fmt.money(cashReceived), `ยอดตัดชำระ (รวมภาษีหัก ณ ที่จ่าย) ${fmt.money(settled)}`),
       statBox('ต้นทุนสั่งซื้อ (PO)', fmt.money(poCost), 'ยอด PO ที่สั่งแล้ว'),
       statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง/ภาษี/อื่นๆ'),
       statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายไม่ผูก PO'),
@@ -1172,7 +1176,7 @@ function mountProjectDetail(el, ctx, projectId) {
         { key: 'due_date', label: 'ครบกำหนด', format: (v) => (v ? fmt.date(v) : '—') },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, INVOICE_STATUS) },
         { key: 'total', label: 'ยอดสุทธิ', align: 'right', format: (v) => fmt.money(v) },
-        { key: 'paid_amount', label: 'รับชำระแล้ว', align: 'right', format: (v) => fmt.money(v) },
+        { key: 'paid_amount', label: 'ยอดตัดชำระ', align: 'right', format: (v) => fmt.money(v) },
       ],
       rows: invoices,
       pageSize: 20,
