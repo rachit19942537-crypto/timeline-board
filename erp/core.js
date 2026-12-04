@@ -353,9 +353,14 @@ export function formDraft(kind, key) {
   // Another tab may flush a timer or pagehide after explicit sign-out.
   // Invalidate its old writer across tabs, even if the same account signs in again.
   const epochKey = 'erp-form-session';
-  let epoch;
-  try { epoch = localStorage.getItem(epochKey); } catch {}
-  const active = () => owner && _user?.id === owner && epoch === localStorage.getItem(epochKey);
+  const generationKey = id + ':generation';
+  let epoch, generation;
+  try {
+    epoch = localStorage.getItem(epochKey);
+    generation = localStorage.getItem(generationKey);
+  } catch {}
+  const active = () => owner && _user?.id === owner && epoch === localStorage.getItem(epochKey)
+    && generation === localStorage.getItem(generationKey);
   return {
     read(version = null) {
       try {
@@ -370,7 +375,14 @@ export function formDraft(kind, key) {
       if (!owner) return;
       try { if (active()) localStorage.setItem(id, JSON.stringify({ user: owner, at: Date.now(), version, state })); } catch { /* storage full or blocked */ }
     },
-    drop() { try { if (active()) localStorage.removeItem(id); } catch { /* storage blocked */ } },
+    drop() {
+      try {
+        if (!active()) return;
+        // A stale open form must not recreate a copy after another tab saved or discarded it.
+        localStorage.setItem(generationKey, crypto.randomUUID());
+        localStorage.removeItem(id);
+      } catch { /* storage blocked */ }
+    },
   };
 }
 /** Sign-out: nothing typed stays behind on this computer. */
@@ -544,7 +556,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
           const v = c.key ? getPath(row, c.key) : undefined;
           let out = c.format ? c.format(v, row) : v;
           if (out == null || out === '') out = h('span', { class: 'dim' }, '—');
-          return h('td', { class: c.align === 'right' ? 'right' : c.align === 'center' ? 'center' : '' }, out);
+          return h('td', { class: c.align === 'right' ? 'right' : c.align === 'center' ? 'center' : '', 'data-label': c.label || '' }, out);
         }));
         if (onRow) {
           tr.addEventListener('click', (ev) => { if (!ev.target.closest('button, a, input, select, label')) onRow(row); });

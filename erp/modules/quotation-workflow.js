@@ -402,7 +402,7 @@ function quoteList(ctx, rows, mode) {
       draw();
     }),
     !drafts
-      ? picker('กรองสถานะ', [['', 'ทุกสถานะ'], ...Object.entries(STATUS)], (e) => {
+      ? picker('กรองสถานะ', [['', ctx.overview ? 'ทุกสถานะที่เสนอราคาแล้ว' : 'ทุกสถานะ'], ...Object.entries(STATUS).filter(([key]) => !ctx.overview || !['draft', 'cancelled'].includes(key))], (e) => {
           status = e.target.value;
           draw();
         })
@@ -758,7 +758,7 @@ async function trashPage(ctx) {
   ]) {
     const out = box('qw-results');
     paged(out, ['รายการ', 'วันที่ลบ', 'จัดการ'], rows, 'ไม่มีรายการในถังขยะ', (r) => [
-      table === QT ? strip(chip(ctx, r.company_id), r.doc_no, nameOf(r)) : r.name,
+      table === QT ? strip(chip(ctx, r.company_id), h('b', null, r.doc_no), h('span', null, nameOf(r))) : r.name,
       fmt.dateTime(r.deleted_at),
       can('delete')
         ? strip(
@@ -803,7 +803,9 @@ async function mountPage(root, route, page) {
         let list;
         if (ctx.overview) {
           const { from, to } = ctx.overview;
-          const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)') };
+          // Old imports can have a printed date label that differs from doc_date.
+          const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)')
+            .or(`and(doc_date.gte.${from},doc_date.lt.${to}),date_label.not.is.null`) };
           list = (await allQuotes(false, eligible)).filter(row => {
             const date = documentDate(row);
             return date && date >= from && date < to;
@@ -981,6 +983,7 @@ async function editor(ctx) {
   };
   let dirty = false,
     saving = false,
+    discardOnLeave = false,
     base = [...selected][0],
     explicitMode = '',
     dragged = -1;
@@ -1008,6 +1011,7 @@ async function editor(ctx) {
     });
     asking = false;
     if (!ok) return;
+    discardOnLeave = true;
     dirty = false;
     location.href = a.href;
   };
@@ -1022,14 +1026,16 @@ async function editor(ctx) {
       cancelText: 'กรอกต่อ',
       danger: true,
     });
-    if (ok) dirty = false;
+    if (ok) { discardOnLeave = true; dirty = false; }
     return ok;
   });
   // Local draft: typed input survives a reload or an expired login on this computer (this user only; cleared on save).
-  const draft = formDraft('quotation', [type || 'new', id || ''].join(':')),
-    draftVersion = original
-      ? JSON.stringify([...docs.values()].map(doc => [doc.id, doc.updated_at]).sort(([a], [b]) => a.localeCompare(b)))
-      : null;
+  const draft = formDraft('quotation', [type || 'new', id || ''].join(':'));
+  let draftVersion = original?.updated_at || null;
+  if (docs.size > 1) {
+    const versions = [...docs.values()].map(doc => [doc.id, doc.updated_at]);
+    draftVersion = JSON.stringify(versions.sort(([a], [b]) => a.localeCompare(b)));
+  }
   let draftTimer = 0;
   const keepDraft = () => {
     if (dirty && !saving)
@@ -1044,7 +1050,7 @@ async function editor(ctx) {
     document.removeEventListener('click', leave, true);
     window.removeEventListener('pagehide', keepDraft);
     clearTimeout(draftTimer);
-    if (!dirty) draft.drop(); // saved, or the user agreed to leave without saving
+    if (discardOnLeave && !dirty) draft.drop();
   };
   const changed = () => {
     dirty = true;

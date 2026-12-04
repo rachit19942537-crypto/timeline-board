@@ -227,7 +227,7 @@ export function mountExec(el, { today, groupVisible }) {
       cards.push(card({
         q: 'ลูกค้าค้างจ่ายเท่าไร และค้างนานแค่ไหน',
         how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-        list: ['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts'], more: null,
+        list: ['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts/outstanding'], more: null,
         emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
         load: async () => {
           const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
@@ -240,7 +240,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.purchase) cards.push(card({
       q: 'ใบสั่งซื้อที่ยังรอของมีกี่ใบ',
       how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: ['ดูรายการรอรับของ', 'quotation-purchase/receive/year/all'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
+      list: ['ดูรายการรอรับของ', 'quotation-purchase/receive/waiting/year/all'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
       emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
       load: async () => {
         const story = X.poStory(await src.orders(), today);

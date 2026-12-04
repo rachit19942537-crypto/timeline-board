@@ -14,7 +14,10 @@ export function overviewPeriod(params = []) {
 }
 export function periodChip(range, base, condition) {
   const last = new Date(Date.parse(range.to) - 86400000).toISOString().slice(0, 10);
+  return overviewChip(fmt.date(range.from) + ' – ' + fmt.date(last) + ' · ' + condition, base);
+}
+export function overviewChip(text, base) {
   return h('div', { class: 'filter-bar' },
-    h('span', { class: 'chip' }, fmt.date(range.from) + ' – ' + fmt.date(last) + ' · ' + condition),
+    h('span', { class: 'chip' }, text),
     h('a', { class: 'btn small subtle', href: '#/' + base }, 'ล้างตัวกรองจากภาพรวม'));
 }
