@@ -1,19 +1,21 @@
 // Import saved import-cost jobs from the old tool's LIST and LOAD files.
 // Run from a directory with pg@8 installed. Data and credentials are never logged.
 //
-//   node cost_history_import.mjs FOLDER [--dry-run]
+//   node cost_history_import.mjs FOLDER [--dry-run | --sql-out FILE]
 //
 // FOLDER/list.json is the old LIST body: {ok:true, list:[...]}.
 // FOLDER/records/<id>.json is each old LOAD body: {ok:true, record:{...}}.
 // A real run reads ERP_IMPORT_DATABASE_URL (Postgres connection string) and
 // inserts into public.erp_cost_reports. The old id is stored as state.legacy_id.
 // A later run skips a row whose legacy id is already stored. --dry-run prints
-// counts only and does not connect.
+// counts only and does not connect. --sql-out writes one re-runnable SQL file
+// and does not connect; the file is the only place row values are written.
 //
 // This project does not grant erp_cost_reports to service_role, so the insert
 // runs as the owner named by the connection string, inside one transaction.
 
-import { readFile, readdir, realpath } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve, relative, sep } from 'node:path';
 
@@ -149,13 +151,65 @@ const insertSql = `insert into public.erp_cost_reports
   (company, job_name, customer, cost_date, fiscal_year, product, qty, rate, sales, total_cost, net, quote_url, state, created_at, updated_at)
   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb, coalesce($14::timestamptz, now()), coalesce($14::timestamptz, now()))`;
 
+function usage() {
+  fail('Usage: node cost_history_import.mjs FOLDER [--dry-run | --sql-out FILE]');
+}
+
+function parseArgs(argv) {
+  const [folder, ...args] = argv;
+  if (!folder) usage();
+  let dry = false;
+  let sqlOut = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--dry-run') dry = true;
+    else if (args[i] === '--sql-out') {
+      const file = args[++i];
+      if (!file || file.startsWith('--')) usage();
+      sqlOut = file;
+    } else usage();
+  }
+  if (dry && sqlOut) usage();
+  return { folder, dry, sqlOut };
+}
+
+function dollarQuote(value) {
+  const body = String(value);
+  let tag;
+  do { tag = 'q' + randomBytes(9).toString('hex'); }
+  while (body.includes('$' + tag + '$'));
+  return '$' + tag + '$' + body + '$' + tag + '$';
+}
+
+function sqlText(value) {
+  return value == null ? 'null' : dollarQuote(value);
+}
+
+function sqlNum(value) {
+  if (value == null) return 'null';
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) fail('Invalid numeric field');
+  return value;
+}
+
+function sqlTime(value) {
+  return value == null ? 'now()' : 'timestamptz ' + dollarQuote(value);
+}
+
+function sqlScript(rows) {
+  const statements = rows.map(row => `insert into public.erp_cost_reports
+  (company, job_name, customer, cost_date, fiscal_year, product, qty, rate, sales, total_cost, net, quote_url, state, created_by, created_at, updated_at)
+select ${sqlText(row.company)}, ${sqlText(row.job_name)}, ${sqlText(row.customer)}, ${sqlText(row.cost_date)}, ${sqlText(row.fiscal_year)}, ${sqlText(row.product)}, ${sqlNum(row.qty)}, ${sqlNum(row.rate)}, ${sqlNum(row.sales)}, ${sqlNum(row.total_cost)}, ${sqlNum(row.net)}, ${sqlText(row.quote_url)}, ${dollarQuote(JSON.stringify(row.state))}::jsonb, null, ${sqlTime(row.at)}, ${sqlTime(row.at)}
+where not exists (
+  select 1 from public.erp_cost_reports
+  where state->>'legacy_id' = ${dollarQuote(row.legacy_id)}
+);`);
+  return 'begin;\nselect pg_advisory_xact_lock(76221, 8);\n' + statements.join('\n') + '\ncommit;\n';
+}
+
 async function run() {
-  const [folder, ...args] = process.argv.slice(2);
-  if (!folder || args.some(arg => arg !== '--dry-run')) fail('Usage: node cost_history_import.mjs FOLDER [--dry-run]');
-  const dry = args.includes('--dry-run');
+  const { folder, dry, sqlOut } = parseArgs(process.argv.slice(2));
   const planned = await plan(folder);
   const report = {
-    mode: dry ? 'dry-run' : 'committed',
+    mode: dry ? 'dry-run' : sqlOut ? 'sql-out' : 'committed',
     listed: planned.listed,
     planned: planned.planned,
     invalid: planned.invalid,
@@ -166,6 +220,13 @@ async function run() {
   };
   if (dry) { console.log(JSON.stringify(report)); return; }
   if (planned.invalid || planned.missing_record) fail('Snapshot is incomplete');
+  if (sqlOut) {
+    try { await writeFile(sqlOut, sqlScript(planned.rows)); }
+    catch { fail('Cannot write the SQL file'); }
+    report.inserted = planned.rows.length;
+    console.log(JSON.stringify(report));
+    return;
+  }
   const connectionString = process.env.ERP_IMPORT_DATABASE_URL;
   if (!connectionString) fail('Set ERP_IMPORT_DATABASE_URL to a PostgreSQL connection string');
   let pg;
