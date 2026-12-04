@@ -1,6 +1,6 @@
 import { can, confirmBox, fmt, h, pageHeader, round2, toast } from '../core.js';
 
-const TITLE = 'จำลองค่าขนส่งนำเข้า';
+const TITLE = 'จำลองค่าขนส่ง';
 const DISCLAIMER = 'ประมาณการคร่าว ๆ ไม่ใช่ราคาจริงจากผู้ขนส่ง';
 const STORAGE_KEY = 'erp-shiprates';
 const VAT_RATE = 0.07;

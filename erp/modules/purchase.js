@@ -1,3 +1,4 @@
+import { manageLink } from './module-layout.js';
 import {
   sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
@@ -364,6 +365,7 @@ async function suppliersPage(root, ctx, refresh) {
   root.replaceChildren();
   pageHeader(root, {
     title: 'ผู้ขาย',
+    subtitle: 'จัดการข้อมูลติดต่อ ประเทศ และสกุลเงินที่ใช้สั่งซื้อ',
     actions: can('write') ? [
       { label: 'เพิ่มผู้ขาย', primary: true, onClick: runAction(() => supplierForm(null, saved => ctx.navigate(`purchase/suppliers/${saved.id}`))) },
     ] : [],
@@ -499,7 +501,7 @@ async function orderDetail(root, ctx, id, refresh) {
     ['ยอดรวม', money(row.total, row.currency)],
     ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate))],
   ]));
-  const related = section(root, 'การขนส่ง/นำเข้า');
+  const related = section(root, 'การขนส่งนำเข้า');
   if (can('write') && !row.deleted_at && row.status !== 'cancelled') {
     related.append(h('div', { class: 'purchase-actions' },
       action('เพิ่มรายการขนส่ง', () => shipmentForm(null, row, saved => ctx.navigate(`purchase/shipments/${saved.id}`)), 'primary'),
@@ -523,13 +525,15 @@ async function ordersPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'ใบสั่งซื้อ',
+    title: 'ต้นทุนตามใบสั่งซื้อ',
+    subtitle: 'เลือกใบสั่งซื้อเพื่อดูเที่ยวขนส่งและต้นทุนจริง',
     actions: can('write') ? [{
       label: 'สร้างใบสั่งซื้อ',
       primary: true,
       onClick: () => ctx.navigate('quotation-purchase/create'),
     }] : [],
   });
+  root.append(manageLink('quotation-purchase/list', 'จัดการใบสั่งซื้อทั้งหมด'));
   const rows = raw.map(row => ({
     ...row, poNo: orderNumber(row), supplierName: vendorName(row), projectName: row.project ? identity(row.project) : '',
   }));
@@ -617,7 +621,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
   const row = await byId(TABLE.shipments, id, SHIPMENT_SELECT);
   if (!root.isConnected) return;
   root.replaceChildren();
-  pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'การขนส่ง/นำเข้า' });
+  pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'การขนส่งนำเข้า' });
   toolsBar(root, 'shipments', [
     can('write') && row.status !== 'cancelled' && action('แก้ไขรายการขนส่ง', () => shipmentForm(row, null, refresh)),
     ...statusActions(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh),
@@ -653,7 +657,8 @@ async function shipmentsPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'การขนส่ง/นำเข้า',
+    title: 'การขนส่งนำเข้า',
+    subtitle: 'ติดตามกำหนดรับสินค้าและค่าใช้จ่ายของแต่ละเที่ยว',
     actions: can('write') ? [{
       label: 'เพิ่มรายการขนส่ง',
       primary: true,
@@ -671,13 +676,13 @@ async function shipmentsPage(root, ctx, refresh) {
 
 export default {
   id: 'purchase',
-  title: 'จัดซื้อ/นำเข้า',
-  icon: '🚢',
+  title: 'จัดซื้อและนำเข้า',
+  icon: 'truck',
   order: 30,
   pages: [
     { id: 'orders', title: 'ใบสั่งซื้อ', mount: mount(ordersPage) },
-    { id: 'shipments', title: 'การขนส่ง/นำเข้า', mount: mount(shipmentsPage) },
-    { id: 'simulate', title: 'จำลองค่าขนส่งนำเข้า', mount: mountPurchaseSimulator },
+    { id: 'shipments', title: 'การขนส่งนำเข้า', mount: mount(shipmentsPage) },
+    { id: 'simulate', title: 'จำลองค่าขนส่ง', mount: mountPurchaseSimulator },
     { id: 'suppliers', title: 'ผู้ขาย', mount: mount(suppliersPage) },
   ],
 };
