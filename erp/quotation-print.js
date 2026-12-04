@@ -16,7 +16,7 @@ const asset = (name) => new URL(name, ASSETS).href;
 
 const PAPER_WIDTH = 760;                      // the old app lays every sheet out at 760 CSS px
 const TEMPLATES = { SEI: 'sei', BDS: 'bds', SH: 'sh', SWE: 'swe' };
-const QUOTE_FONT = { SEI: 'QTN Cordia New', BDS: 'QTN Browallia New', SH: 'QTN Angsana Embedded', SWE: 'QTN Angsana Embedded' };
+const QUOTE_FONTS = { SEI: ['QTN Cordia New', 'QTN Angsana Embedded'], BDS: ['QTN Browallia New'], SH: ['QTN Angsana Embedded'], SWE: ['QTN Angsana Embedded'] };
 // Old defaults for the stamp and signature boxes, in percent of the sheet (used when the company row has none).
 const DEFAULT_POSITIONS = {
   SEI: { stamp: { x: 52.5, y: 72.2, w: 37.5, h: 20 }, signature: { x: 56, y: 75.8, w: 40, h: 12.4 } },
@@ -111,40 +111,45 @@ export function thaiAmountText(value, currency) {
 
 // ---------------------------------------------------------------- stylesheet and fonts
 let sheetPromise = null;
+const fontFaces = new Map();   // family -> FontFace objects registered on the page
 // One constructed stylesheet shared by every shadow root, so the old rules never touch the ERP page.
+// Browsers ignore @font-face inside a shadow root, so those rules are taken out and registered on the page itself.
 function styleSheet() {
   sheetPromise ||= fetch(CSS_URL).then((r) => {
     if (!r.ok) throw new Error('โหลดรูปแบบเอกสารไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     return r.text();
   }).then((css) => {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css.replace(/@font-face\s*\{[^}]*\}/g, ''));   // fonts are registered on the page below
+    const first = !fontFaces.size;
+    sheet.replaceSync(css.replace(/@font-face\s*\{([^}]*)\}/g, (_, body) => { if (first) registerFace(body); return ''; }));
     return sheet;
   }).catch((e) => { sheetPromise = null; throw e; });
   return sheetPromise;
 }
 
-let fontsRegistered = false;
-// @font-face inside a shadow root is ignored by browsers, so the same faces are registered on the page itself.
-function registerFonts() {
-  if (fontsRegistered) return;
-  fontsRegistered = true;
-  const file = (name) => `url("${asset(name)}") format("truetype")`;
-  const faces = [
-    ['QTN Cordia New', `${file('cordia-new-regular.ttf')}, local("Cordia New"), local("CordiaNew")`, '400'],
-    ['QTN Angsana Embedded', file('angsana-new-regular.ttf'), '400'],
-    ['QTN Angsana New', 'local("Angsana New"), local("AngsanaNew")', '400'],
-    ['QTN Angsana New', 'local("Angsana New Bold"), local("AngsanaNew-Bold")', '700'],
-    ['QTN Browallia New', `${file('browallia-new-regular.ttf')}, local("Browallia New"), local("BrowalliaNew")`, '400'],
-  ];
-  for (const [family, src, weight] of faces) {
-    try { document.fonts.add(new FontFace(family, src, { weight, style: 'normal', display: 'block' })); } catch (_) { /* a missing font falls back */ }
-  }
+const FACE_OPTIONS = { 'unicode-range': 'unicodeRange', 'size-adjust': 'sizeAdjust', 'ascent-override': 'ascentOverride', 'descent-override': 'descentOverride', 'line-gap-override': 'lineGapOverride' };
+// One @font-face rule of the stylesheet -> the same face on the page. The fonts of the old forms come from the
+// computer (local()); the bundled free font is their fallback, scaled in the stylesheet to the same widths.
+function registerFace(body) {
+  const rule = {};
+  for (const part of body.split(';')) { const i = part.indexOf(':'); if (i > 0) rule[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }
+  const family = text(rule['font-family']).replace(/^["']|["']$/g, '');
+  const src = text(rule.src).replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (_, path) => `url("${new URL(path, CSS_URL).href}")`);
+  if (!family || !src) return;
+  const options = { weight: rule['font-weight'] || '400', style: 'normal', display: 'block' };
+  for (const [name, key] of Object.entries(FACE_OPTIONS)) if (rule[name]) options[key] = rule[name];
+  try {
+    const face = new FontFace(family, src, options);
+    document.fonts.add(face);
+    fontFaces.set(family, [...(fontFaces.get(family) || []), face]);
+  } catch (_) { /* a face that this browser cannot take is skipped: the stack falls back */ }
 }
+// Loads the form's font before rows are measured. When the computer does not have it, the scaled free fallback is
+// loaded instead. A font that cannot load never blocks the preview: the stack ends in Tahoma.
 async function loadFont(family) {
-  registerFonts();
-  // A font that cannot load must not block the preview: the stack falls back to Sarabun / Tahoma.
-  await Promise.all([document.fonts.load(`18px "${family}"`), document.fonts.load(`700 18px "${family}"`)]).catch(() => {});
+  const load = (name) => Promise.all((fontFaces.get(name) || []).map((face) => face.load().catch(() => null)));
+  await load(family);
+  if (!(fontFaces.get(family) || []).some((face) => face.status === 'loaded')) await load(`${family} Fallback`);
 }
 
 // An off-screen shadow root with the same stylesheet: rows are measured here, so a hidden tab can still be laid out.
@@ -668,7 +673,7 @@ async function render(host, payload, build) {
     const sheet = await styleSheet();
     root.adoptedStyleSheets = [sheet];
     const code = text(payload?.company?.code).trim().toUpperCase();
-    if (build === buildQuotation && QUOTE_FONT[code]) await loadFont(QUOTE_FONT[code]);   // the PO forms use system fonts
+    if (build === buildQuotation) await Promise.all((QUOTE_FONTS[code] || []).map(loadFont));   // the PO forms use system fonts
     if (!current()) return null;
     measure = openMeasure(sheet);
     const result = build(payload, measure);
