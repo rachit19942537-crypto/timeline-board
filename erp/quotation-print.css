@@ -51,6 +51,155 @@ td b {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- fonts ----------
+   The three Microsoft fonts of the old forms are NOT shipped (no licence to redistribute): each is taken from the
+   computer (Windows has them). Where one is missing, Sarabun (SIL Open Font License, quotation-assets/Sarabun-OFL.txt)
+   stands in, scaled per script so that widths and baselines stay close to the original and text keeps to its boxes.
+   quotation-print.js reads these rules and registers the same faces on the page (a shadow root ignores @font-face). */
+@font-face {
+  font-family: "QTN Cordia New";
+  src: local("Cordia New"), local("CordiaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "QTN Cordia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0000-001F, U+0041-0DFF, U+0E80-10FFFF;
+  size-adjust: 68%;
+  ascent-override: 132.06%;
+  descent-override: 71.76%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Cordia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0E00-0E7F;
+  size-adjust: 68%;
+  ascent-override: 132.06%;
+  descent-override: 71.76%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Cordia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0020-0040;
+  size-adjust: 66.5%;
+  ascent-override: 135.04%;
+  descent-override: 73.38%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Angsana Embedded";
+  src: local("Angsana New"), local("AngsanaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "QTN Angsana Embedded Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0000-001F, U+0041-0DFF, U+0E80-10FFFF;
+  size-adjust: 63.5%;
+  ascent-override: 148.19%;
+  descent-override: 64.57%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Angsana Embedded Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0E00-0E7F;
+  size-adjust: 67%;
+  ascent-override: 140.45%;
+  descent-override: 61.19%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Angsana Embedded Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0020-0040;
+  size-adjust: 60.5%;
+  ascent-override: 155.54%;
+  descent-override: 67.77%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Browallia New";
+  src: local("Browallia New"), local("BrowalliaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "QTN Browallia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0000-001F, U+0041-0DFF, U+0E80-10FFFF;
+  size-adjust: 69%;
+  ascent-override: 125.22%;
+  descent-override: 55.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Browallia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0E00-0E7F;
+  size-adjust: 69.5%;
+  ascent-override: 124.32%;
+  descent-override: 55.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Browallia New Fallback";
+  src: url("quotation-assets/Sarabun-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0020-0040;
+  size-adjust: 67%;
+  ascent-override: 128.96%;
+  descent-override: 57.46%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "QTN Angsana New";
+  src: local("Angsana New"), local("AngsanaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "QTN Angsana New";
+  src: local("Angsana New Bold"), local("AngsanaNew-Bold");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* ---------- from the old app: styles.css ---------- */
 .paper {
   width: 760px;
@@ -684,56 +833,15 @@ td b {
   font-size: 10px;
   z-index: 4;
 }
-@font-face {
-  font-family: "QTN Cordia New";
-  src:
-    url("quotation-assets/cordia-new-regular.ttf") format("truetype"),
-    local("Cordia New"),
-    local("CordiaNew");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-}
-@font-face {
-  font-family: "QTN Angsana Embedded";
-  src: url("quotation-assets/angsana-new-regular.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-}
-@font-face {
-  font-family: "QTN Angsana New";
-  src: local("Angsana New"), local("AngsanaNew");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: "QTN Angsana New";
-  src: local("Angsana New Bold"), local("AngsanaNew-Bold");
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: "QTN Browallia New";
-  src:
-    url("quotation-assets/browallia-new-regular.ttf") format("truetype"),
-    local("Browallia New"),
-    local("BrowalliaNew");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-}
 .pdf-sheet.pdf-sei {
-  --quote-font: "QTN Cordia New", "Cordia New", "CordiaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+  --quote-font: "QTN Cordia New", "Cordia New", "CordiaNew", "QTN Cordia New Fallback", Sarabun, Thonburi, Tahoma, sans-serif;
 }
 .pdf-sheet.pdf-swe,
 .pdf-sheet.pdf-sh {
-  --quote-font: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", "AngsanaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+  --quote-font: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", "AngsanaNew", "QTN Angsana Embedded Fallback", Sarabun, Thonburi, Tahoma, sans-serif;
 }
 .pdf-sheet.pdf-bds {
-  --quote-font: "QTN Browallia New", "Browallia New", "BrowalliaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+  --quote-font: "QTN Browallia New", "Browallia New", "BrowalliaNew", "QTN Browallia New Fallback", Sarabun, Thonburi, Tahoma, sans-serif;
 }
 .pdf-sheet .pdf-fill,
 .pdf-sheet .pdf-fill *,
@@ -1811,7 +1919,7 @@ td b {
   position: absolute;
   left: 3.4px;
   white-space: nowrap;
-  font-family: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", serif;
+  font-family: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", "QTN Angsana Embedded Fallback", serif;
   font-size: 15.7px;
   line-height: 1;
   color: #333399;
