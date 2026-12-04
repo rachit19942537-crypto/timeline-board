@@ -2276,14 +2276,14 @@ $('#calNext').onclick = () => {
 $('#calToday').onclick = () => { STATE.calMonth = new Date(); render(); };
 
 /* theme toggle */
-const THEME_KEY = 'tb-theme';
+const THEME_KEY = 'erp-theme';
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
   $('#iconMoon').style.display = theme === 'light' ? 'none' : 'block';
   $('#iconSun').style.display  = theme === 'light' ? 'block' : 'none';
 }
-applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+applyTheme(localStorage.getItem(THEME_KEY) || 'light');
 $('#btnTheme').onclick = () => {
   const now = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   applyTheme(now);
