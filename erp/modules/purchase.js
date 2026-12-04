@@ -2,6 +2,7 @@ import {
   sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm, itemsEditor,
   lookup, nextDocNo, saveDocument, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox,
 } from '../core.js';
+import { mountPurchaseSimulator } from './purchase-sim.js';
 
 const TABLE = {
   suppliers: 'erp_suppliers',
@@ -956,6 +957,7 @@ export default {
   pages: [
     { id: 'orders', title: 'ใบสั่งซื้อ', mount: mount(ordersPage) },
     { id: 'shipments', title: 'การขนส่ง/นำเข้า', mount: mount(shipmentsPage) },
+    { id: 'simulate', title: 'จำลองค่าขนส่งนำเข้า', mount: mountPurchaseSimulator },
     { id: 'suppliers', title: 'ผู้ขาย', mount: mount(suppliersPage) },
   ],
 };
