@@ -352,3 +352,68 @@ Source: `erp/core.css` (the only shared stylesheet). One look for the whole app:
 - 600 px and below: one column (`.form-grid`, `.grid-2`, `.grid-3`), KPI cards two per row, page padding 14 px, dialogs become bottom sheets, header actions fill the row.
 - A page never scrolls sideways. Wide tables scroll inside `.dt-scroll` / `.table-wrap`.
 - Reserve the height of things that load later (`.kpi-value`, `.chart-box`, `.skeleton`) so the page does not jump.
+
+**Icons.** `icon(name, cls?)` from core.js returns an inline SVG (`.icon`, `.icon.sm`, `.icon.lg`; it takes the text colour). Names: `home calendar quote cart folder money calculator database settings help menu close sun moon chevron chevron-down logout key alert lock compass offline truck clock inbox chart check plus flag users arrow search trash edit info print download upload eye copy refresh filter sort-up sort-down dot`. `pageHeader` actions and `emptyBox` take an icon name in `icon`. Do not use emoji as icons; add a path to `ICONS` in core.js when a new one is needed.
+
+### Navigation (`erp/nav.js`)
+
+The menu is defined once, in `erp/nav.js`. `erp/app.js` draws it; a module's `title`, `icon` and `order` no longer place anything in the sidebar, and `page.title` is only the fallback name of a page that nav.js does not list. To add, move or rename a menu entry, edit `MENU` in nav.js and nothing else.
+
+- `NAV_GROUPS = [{ key, label }]`: the ten main groups in display order. Keys are stored per user (`erp_users.menu_groups`) and **never change once released**: `home`, `timeline`, `quotation`, `purchase`, `projects`, `finance`, `cost`, `master`, `settings`, `help`. Labels may change.
+- `MENU[key] = [{ route, label, need? }]`: `route` is `module/page`; `need` is a `can()` permission (`write`, `delete`, `admin`). An entry shows when the role allows it, the module offers the page (`page.visible()`), and the group is visible for the user. A group with one entry is a single link.
+- `OFF_MENU`: pages that left the menu. They still open by URL and from links inside pages; each names its group and the menu entry to highlight (`under`).
+- A route that is listed nowhere (a page added to a module later) gets its group from the module id (`MODULE_GROUP`) and is appended to that group in the sidebar automatically, so a new page is never unreachable. List it in `MENU` to give it a proper place and label.
+- Helpers: `groupVisible(key)`, `routeAllowed(route)`, `routeInfo(route)` → `{ group, groupLabel, label, under, inMenu, need }`, `buildMenu(hasPage)`, `knownRoutes()`, `PIN_ROUTE`.
+
+| Menu group (key) | Entries → route |
+|---|---|
+| ภาพรวม (`home`) | `home/dashboard` |
+| Timeline งาน (`timeline`) | `timeline/board` |
+| ใบเสนอราคา (`quotation`) | ภาพรวมใบเสนอราคา `quotation/dashboard` · คำขอใบเสนอราคา `quotation/requests` · สร้างใบเสนอราคา `quotation/create` (write) · ฉบับร่าง `quotation/drafts` · ใบเสนอราคาทั้งหมด `quotation/quotes` · ข้อมูลเก่า `quotation/legacy` · ถังขยะ `quotation/trash` |
+| จัดซื้อและนำเข้า (`purchase`) | ภาพรวมจัดซื้อ `quotation-purchase/dashboard` · สร้างใบสั่งซื้อ `quotation-purchase/create` (write) · ใบสั่งซื้อทั้งหมด `quotation-purchase/list` · รอรับของ `quotation-purchase/receive` · การขนส่งนำเข้า `purchase/shipments` · จำลองค่าขนส่ง `purchase/simulate` · ถังขยะ `quotation-purchase/trash` |
+| โครงการ (`projects`) | รายการโครงการ `projects/list` · งวดงานและส่งมอบ `projects/milestones` |
+| การเงิน (`finance`) | ใบแจ้งหนี้ `finance/invoices` · รับชำระเงิน `finance/receipts` · ค่าใช้จ่าย `finance/expenses` · รายงานกำไร `finance/profit` |
+| คิดต้นทุนนำเข้า (`cost`) | `cost/calc` |
+| ข้อมูลหลัก (`master`) | ลูกค้า `sales/customers` · สินค้าและบริการ `sales/products` · ผู้ขาย `purchase/suppliers` · บริษัท `quotation/company` |
+| ตั้งค่า (`settings`) | ผู้ใช้ระบบ `admin/users` · ตั้งค่าใบสั่งซื้อ `quotation-purchase/settings` · สำรองข้อมูล `admin/backup` (admin) |
+| คู่มือ (`help`) | `help/guide` |
+
+Left the menu, still routable (group, highlighted entry): `sales/quotations` (quotation, ใบเสนอราคาทั้งหมด) · `purchase/orders` (purchase, ใบสั่งซื้อทั้งหมด) · `quotation/library` (master, ลูกค้า) · `quotation-purchase/vendors` (master, ผู้ขาย) · `admin/company` (master, บริษัท) · `cost/history` (cost, คิดต้นทุนนำเข้า; the cost page has its own history tab) · `admin/pin` (no group: opened from the user menu, always allowed).
+
+Where two screens edit the same table, the menu shows the richer one: customers and products → `sales/customers`, `sales/products` (code, tax id, contact, e-mail, note, active; cost and supplier for products); suppliers → `purchase/suppliers` (code, country, currency, note, active); company → `quotation/company` (the four issuing companies with signer, stamp and VAT mode). The other screen of each pair should link to the menu one.
+
+**Per-user menu visibility.** `erp_users.menu_groups text[]` (migration 0009): `NULL` = every menu the role allows; otherwise the list of allowed group keys. core.js reads it with the user's row (`user().menu_groups`; a database without the column gives `null`, no error). A group shows when the role allows it AND (`menu_groups` is null OR contains the key). Role `admin` ignores the setting and can never be locked out. `home`, `help` and "change PIN" always show. Opening a route of a hidden group by URL shows the "ไม่มีสิทธิ์เปิดหน้านี้" page; the home page neither draws nor queries the blocks of a hidden group (`groupVisible(key)`). A change by the admin reaches another user at that user's next page load. **This is menu and screen visibility, not data security: row-level security stays as it is and still decides what a user can read or write.**
+
+**Shell.** Sidebar (brand, groups; the open page's group is open and marked; open groups are remembered in `localStorage['erp-nav-open']`), top bar (menu button at 960 px and below, "group › page", theme switch, user button with a menu: change PIN, sign out), drawer on small screens (Esc or a tap outside closes it), "skip to content" link for keyboards. `timeline.html` inside the shell hides its own logo, title and theme switch (`html.embedded`).
+
+**Home.** `erp/modules/home.js` draws KPI cards, then calls `render(host, ctx)` of `erp/modules/charts-home.js` in the container `.home-charts` (`ctx = { navigate, params: [], today, range: { from, to }, groupVisible, groups }`; `groups` = the visible ones of quotation, purchase, projects, finance; a function returned by `render` is called when the page closes). While that file is missing or throws, a quiet empty state stands in. Then the follow-up lists and this month's money.
+
+### Glossary (words the interface uses)
+
+| Thai on screen | Meaning | Do not write |
+|---|---|---|
+| ภาพรวม | overview page of the app or of one area | แดชบอร์ด, Dashboard |
+| ใบเสนอราคา | quotation (all four issuing companies) | ใบเสนอราคา 4 บริษัท |
+| ใบสั่งซื้อ | purchase order (all four companies) | ใบสั่งซื้อ 4 บริษัท, PO in labels |
+| คำขอใบเสนอราคา | a customer's request waiting for a quotation | request |
+| ฉบับร่าง | a document not issued yet | ร่าง alone as a menu name, draft |
+| ถังขยะ | soft-deleted documents that can be restored | ลบถาวร for this place |
+| ข้อมูลเก่า | quotations brought over from the old system (read only) | นำเข้าข้อมูลเก่า as a menu name, legacy |
+| จัดซื้อและนำเข้า | purchasing and import | จัดซื้อ/นำเข้า |
+| รอรับของ | purchase orders whose goods have not all arrived | ค้างรับ |
+| การขนส่งนำเข้า | import shipments | การขนส่ง/นำเข้า |
+| งวดงาน | a project milestone (delivery and billing step) | milestone |
+| ใบแจ้งหนี้ / รับชำระเงิน / ค่าใช้จ่าย | invoice / receipt of payment / expense | |
+| ลูกหนี้เกินกำหนดชำระ | invoices past their due date, amount still unpaid | ค้างชำระ for the overdue part only |
+| ข้อมูลหลัก | registers: ลูกค้า, สินค้าและบริการ, ผู้ขาย, บริษัท | ทะเบียน…, master data |
+| ผู้ขาย | supplier / vendor | ซัพพลายเออร์, ทะเบียนผู้ขาย |
+| บริษัท | the issuing companies and their document settings | ข้อมูลบริษัท, ตั้งค่าบริษัท |
+| ผู้ใช้ระบบ | user accounts | users |
+| สิทธิ์ (ผู้ดูแลระบบ, ผู้จัดการ, พนักงาน, ดูอย่างเดียว) | role | role |
+| เปลี่ยน PIN | change one's own PIN (user menu) | เปลี่ยน PIN ของฉัน |
+| คู่มือ | help | Help |
+| บันทึก / ยกเลิก / ลบ / แก้ไข / ดูทั้งหมด / ลองใหม่ | standard button words | ตกลง for saving, Submit |
+| ไม่มีสิทธิ์เปิดหน้านี้ | the page exists but this account may not open it | |
+| ไม่พบหน้านี้ | the address matches no page | 404 |
+
+Wording rules: short labels without symbols (`/`, `+`, `›`) or English where a Thai word exists (Timeline, PIN and document numbers stay); a label names the thing, not how it is built; no emoji; amounts end with the unit (บาท, ใบ, รายการ); messages say what happened and what to do next.
