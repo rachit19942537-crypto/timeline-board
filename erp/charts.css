@@ -17,13 +17,45 @@
 }
 .chart-card > .chart-box {
   position: relative;
-  min-height: 260px;
-  height: 300px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding: var(--sp-3);
+  min-height: 300px;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
   box-sizing: border-box;
   justify-content: flex-start;
+}
+/* the conclusion in words, computed from the chart's numbers */
+.chart-say {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  print-color-adjust: exact;
+}
+.chart-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.chart-plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: auto 0;
+  container-type: inline-size;
+}
+.chart-plot text.chart-value {
+  fill: var(--muted);
+  font-weight: 600;
+}
+.chart-plot text.chart-value-top {
+  fill: var(--text);
 }
 erp-chart-graphic,
 .chart-plot {

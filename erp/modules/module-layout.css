@@ -30,6 +30,9 @@
 
 .module-charts:empty { display: none; }
 .doc-year .field { margin: 0; }
+/* the chip repeats the chosen year for paper, where a select prints poorly; on screen the select already says it */
+.doc-year .chip { display: none; }
+@media print { .doc-year .chip { display: inline-flex; } .doc-year .field { display: none; } }
 .doc-year select, .purchase-filter select { min-height: var(--control-h-lg); }
 @media (max-width: 800px) {
   .fin-page .dt-scroll table.dt td[colspan] { display: block; }

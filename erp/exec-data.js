@@ -10,6 +10,7 @@ const nf0 = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const one = (n) => nf1.format(n).replace(/\.0$/, ''); // one decimal, without a trailing .0
 export const count = (n) => nf0.format(n);
+export const decimal = one;
 export const satang = (v) => Math.round((Number(v) || 0) * 100);
 const sp = (s) => (/\d$/.test(s) ? s + ' ' : s); // 'ปี 2568' + ' ' before the next Thai word, 'เดือนนี้' as it is
 
