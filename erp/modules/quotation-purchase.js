@@ -340,7 +340,7 @@ function listPage(ctx, rows, receive) {
     ['received', 'รับของแล้ว'],
     ['cancelled', 'ยกเลิก'],
   ];
-  const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน' }),
+  const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
     co = select('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])]),
     results = h('div'),
     count = hint('');
@@ -541,7 +541,7 @@ function vendorPage(ctx, vendors, docs) {
       form.inert = false;
     }
   };
-  const search = input('vendorSearch', 'search', '', { placeholder: 'ค้นหาผู้ขาย' }),
+  const search = input('vendorSearch', 'search', '', { placeholder: 'ค้นหาผู้ขาย', 'aria-label': 'ค้นหาผู้ขาย' }),
     list = h('div');
   const counts = new Map();
   for (const d of docs) counts.set(d.supplier_id, (counts.get(d.supplier_id) || 0) + 1);
@@ -1266,7 +1266,7 @@ function editor(ctx, original, vendors, projects) {
       h(
         'button',
         { type: 'submit', class: 'btn qpo-btn primary' },
-        original?.status === 'ordered' ? 'ตรวจเอกสารแล้วบันทึกการแก้ไข' : 'ตรวจเอกสารแล้วออกใบสั่งซื้อ',
+        original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
       ),
       original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
       original && can('delete') ? button('ย้ายไปถังขยะ', () => trash(ctx, original, true), 'danger') : null,

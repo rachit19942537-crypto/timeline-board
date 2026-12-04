@@ -209,7 +209,7 @@ function tableContainer(root, columns) {
 function listing(root, { columns, rows, search, filter, empty, onRow }) {
   let filterControl;
   if (filter) {
-    filterControl = h('select', { 'aria-label': 'กรองตามสถานะ' },
+    filterControl = h('select', { class: 'input', style: 'width:auto', 'aria-label': 'กรองตามสถานะ' },
       h('option', { value: '' }, 'ทุกสถานะ'),
       Object.entries(filter).map(([value, [label]]) => h('option', { value }, label)),
     );

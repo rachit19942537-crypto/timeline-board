@@ -560,6 +560,11 @@ table.dt .center, table.table .center { text-align: center; }
 
 /* ============================================================ 15. touch targets and print */
 @media (max-width: 800px) {
+  /* every button and field is a 44px touch target; 16px type in fields keeps iOS from zooming the page on focus */
+  .btn, .input, .page input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), .page select, .modal input:not([type=checkbox]):not([type=radio]):not([type=file]), .modal select { min-height: 44px; }
+  .input, .page input:not([type=checkbox]):not([type=radio]):not([type=file]), .page select, .page textarea, .modal input:not([type=checkbox]):not([type=radio]):not([type=file]), .modal select, .modal textarea, .login-card input { font-size: 16px; }
+  .btn { min-width: 44px; }
+  .card-head a.note, a.qpo-inline { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
   .btn.small { min-height: 44px; padding: 0 12px; }
   .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .items-row .c-del .icon-btn { width: auto; min-width: 44px; min-height: 44px; }
