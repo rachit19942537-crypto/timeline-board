@@ -1,5 +1,5 @@
--- PROPOSED by Claude 1 (finance module). NOT APPLIED — Manager reviews and applies. Not run against any database by me.
--- The finance module works without this file; each part closes a gap that the browser alone cannot close.
+-- ERP Survey — finance rules in the database. Proposed by Claude 1 (finance module), reviewed and applied by Manager on 2026-12-04.
+-- Each part closes a gap that the browser alone cannot close.
 -- Builds on 0004 (erp_save_document + receipts trigger). Additive: no column or table is changed or dropped.
 
 -- ---------------------------------------------------------------- 1. invoice status rules in the database
