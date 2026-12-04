@@ -295,3 +295,60 @@ The shell keeps one `page.frame` iframe and does not change its address after Ti
 The quotation AI button still posts `action: "extract"` to the existing Apps Script web app. The OpenAI key stays in that script (`OPENAI_API_KEY`), not in this page. Attaching a file posts `action: "uploadFile"` to the same URL. History list, load, save and delete do not call it.
 
 `supabase/import/cost_history_import.mjs` copies an old snapshot into `erp_cost_reports`. The folder holds `list.json` (the old list response) and `records/<id>.json` (each old load response). It reads `ERP_IMPORT_DATABASE_URL`, stores the old id in `state.legacy_id`, and skips an id that is already stored. `--dry-run` prints counts only.
+
+## Design system
+
+Source: `erp/core.css` (the only shared stylesheet). One look for the whole app: calm, flat, business. White surfaces on a light grey page, one blue for actions, colour only where it carries meaning (status, money that is late). No gradients, no glass, no emoji as icons. Light is the default theme; dark is `:root[data-theme="dark"]` (`index.html` always sets `data-theme` to `light` or `dark`).
+
+**Rules for module CSS**
+- Use the tokens below; do not write raw hex colours, raw font sizes or new shadows. A colour that must differ between themes needs a token, not a `[data-theme]` override in the module.
+- Every variable and class name that existed before the refresh still works (`--panel`, `--panel-strong`, `--border`, `--muted`, `--accent`, `--modal-bg`, `.card`, `.stat`, `.grid`, `.badge`, `.dt…`, `.modal…`, `.field`, `.items…`, `.totals`, …). `--accent`, `--modal-bg`, `--header-bg`, `--sidebar-bg`, `--aurora*` are now flat colours and exist only for old code: do not use them in new code.
+- Prefix module classes (`qw-`, `qpo-`, `fin-`, …). Never restyle a shared class globally from a module file.
+- Text sizes: nothing under 12 px; body text 14 to 15 px. Thai needs line-height 1.5 or more for running text.
+- Every interactive element keeps the shared focus ring (`:focus-visible`); do not remove outlines. Touch targets are at least 44 px high under 800 px width.
+- Contrast: text tokens are AA (4.5:1) on the surfaces listed with them. Coloured text goes on its `-soft` background or on a surface, never on another colour.
+
+**Tokens**
+
+| Group | Tokens | Use |
+|---|---|---|
+| Surfaces | `--bg-0` page, `--bg-1` surface (cards, sidebar, dialogs), `--bg-2` sunken (table head, segmented control), `--panel` card, `--panel-strong` hover / raised part, `--row-hover`, `--input-bg`, `--backdrop` | aliases `--surface`, `--surface-2`, `--surface-hover` |
+| Lines | `--border`, `--border-strong` (inputs, buttons) | 1 px only |
+| Text | `--text`, `--muted` (labels, secondary), `--dim` (hints, placeholders) | all AA on `--bg-0`, `--bg-1`, `--bg-2` |
+| Brand | `--primary` (links, active marks), `--primary-strong`, `--primary-soft` + `--primary-text` (tinted background + its text), `--btn-primary-bg`, `--btn-primary-hover`, `--on-primary` | one primary button per view |
+| States | `--success`, `--warning`, `--danger`, `--info` each with `-soft` (background) and `-text` (text on that background); `--violet-soft/-text`, `--neutral-soft/-text`; `--danger-hover` | old names `--emerald`, `--amber`, `--rose`, `--purple` are text-safe colours of the same hues |
+| Focus | `--focus`, `--focus-ring` | inputs use the ring, everything else the outline |
+| Type | `--font`, `--mono`; sizes `--fs-xs` 12, `--fs-sm` 13, `--fs-md` 14, `--fs-base` 15, `--fs-lg` 16, `--fs-xl` 18, `--fs-2xl` 22, `--fs-3xl` 28; `--lh` 1.6, `--lh-tight` 1.3; weights `--fw-normal/medium/semibold/bold` | page title `--fs-2xl`, section title `--fs-lg`, card title `--fs-base`, table and form text `--fs-md`, hints `--fs-sm` |
+| Space | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 20, `--sp-6` 24, `--sp-8` 32, `--sp-10` 40, `--sp-12` 48 | gaps and padding on the 4 px grid |
+| Shape | `--radius-sm` 6, `--radius-md` 8 (controls), `--radius` 10 (cards), `--radius-lg` 14 (dialogs), `--radius-full`; `--control-h` 38, `--control-h-sm` 32, `--control-h-lg` 44 | |
+| Elevation | `--shadow-xs` (cards, buttons), `--shadow-sm` (hover), `--shadow-md` (`--shadow`), `--shadow-lg` (dialogs, menus, toasts) | |
+| Layout | `--sidebar-w` 256, `--topbar-h` 56, `--page-max` 1280, `--page-pad` 28 / 20 / 14 | |
+
+**Components** (class → what it is)
+
+| Area | Classes |
+|---|---|
+| Buttons | `.btn` (default, outlined), `.btn.primary`, `.btn.danger`, `.btn.ghost` (no border), `.btn.subtle` (tinted), sizes `.small` `.large`, `.block`; `.btn-group`; `.icon-btn` (square, icon only, needs `aria-label`) |
+| Inputs | `.input` on `input`, `select`, `textarea` (also `.input.small`); inside `.field` no class is needed. `.field` = label + control + `.help` / `.err`; `.field.full`, `.field.check`, `.field.invalid`, `.req`; `.form-grid` (2 columns, 1 on phones); `.form-section` (titled block inside a long form); `.form-error` (`.info` for a neutral note); `.action-bar` (sticky save row of a full-page form) |
+| Page header | `.page-head` > `.titles` (`h2`, `.subtitle`) + `.actions` — use `pageHeader()` from core.js |
+| Section header | `.section-head` > `h3`, `.note`, `.actions` |
+| Filter bar | `.filter-bar`: search input (`.input.grow`), selects, then `.count` on the right. Sits directly above its table or list |
+| Cards | `.card` (padded), `.card.pad-0` with `.card-head` (`h3`, `.note`) + `.card-body`, `.card.flat` |
+| Numbers | `.kpi-grid` > `.kpi` (`.kpi-label` with `.kpi-ico`, `.kpi-value` (+ `small` unit), `.kpi-hint`; states `.ok` `.warn` `.danger`); older `.grid` > `.card.stat` (`.k` `.v` `.d`) still works |
+| Charts | `.card.chart-card` > `.card-head` + `.chart-box` (min-height 260 px; the chart fills it) |
+| Lists | `.list` > `.list-row` (`.l` with `.a` main / `.b` secondary, `.r` right side, `.late`) |
+| Tables | `dataTable()` output (`.dt-tools`, `.dt-scroll`, `table.dt`, `.dt-pager`); hand-made tables: `.table-wrap` > `table.table` (same look); cells `.right` `.center` |
+| Status | `.badge` + `gray blue green amber red purple` (`statusBadge()`), optional `.dot`; `.chip` (filter pill, `.active`) |
+| Tabs | `.tabs` > `.tab` (`.active` or `aria-selected="true"`): views of one page. `.seg` > buttons: a small switch between two or three modes |
+| Dialogs | `openForm()` / `confirmBox()` output: `.modal-backdrop` > `.modal` (`.wide`, `.narrow`) > `.modal-head`, `.modal-body`, `.modal-foot` (`.left`). A sheet from the bottom under 600 px |
+| Messages | `toast()`; `.alert` + `info ok warn err` (inline); `.empty` (`.big` icon, `.t` title, text; `.small`); `.loading`; `.skeleton`; `.spinner` |
+| Popover menu | `.menu-wrap` > trigger + `.menu` > `.menu-item` (`.danger`), `.menu-sep`, `.menu-head` |
+| Utilities | `.muted` `.dim` `.right` `.center` `.nowrap` `.truncate` `.num` `.mono` `.row` `.spacer` `.stack` `.sr-only` `.divider` `.text-ok` `.text-warn` `.text-err` `.grid-2` `.grid-3` `.kv` `.totals` `.icon` |
+
+**Page pattern.** `pageHeader` (title = the menu label, one line of subtitle at most, primary action on the right) → optional KPI row → `.filter-bar` → table or cards. Full-page forms: sections in cards, `.action-bar` at the bottom with the primary button last. Dialog forms: `openForm`.
+
+**Responsive rules** (check 1440, 768, 390)
+- Above 960 px: fixed sidebar + top bar. At 960 px and below the sidebar is a drawer opened from the top bar.
+- 600 px and below: one column (`.form-grid`, `.grid-2`, `.grid-3`), KPI cards two per row, page padding 14 px, dialogs become bottom sheets, header actions fill the row.
+- A page never scrolls sideways. Wide tables scroll inside `.dt-scroll` / `.table-wrap`.
+- Reserve the height of things that load later (`.kpi-value`, `.chart-box`, `.skeleton`) so the page does not jump.
