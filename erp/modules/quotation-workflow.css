@@ -25,6 +25,8 @@
 .qw-inside,
 .qw-preview {
   display: grid;
+  /* the column may be narrower than the A4 sheet: the preview then scales the paper and its toolbar stays in view */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   min-width: 0;
 }

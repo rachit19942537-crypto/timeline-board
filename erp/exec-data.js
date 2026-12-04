@@ -38,10 +38,8 @@ export function makePeriod(kind, today, pickYear) {
   const year = kind === 'lastyear' ? y - 1 : kind === 'pick' && Number.isInteger(pickYear) && pickYear <= y ? pickYear : y;
   if (year === y) {
     return {
-      kind, year, short: 'ปีนี้', lead: 'ปีนี้', label: `ปีนี้ (${be(y)})`,
-      // every document dated in this year, as the year lists show it (a document dated later this year counts);
-      // the year before is cut at the same day so the comparison stays fair
-      from: ymd(y, 1, 1), to: ymd(y + 1, 1, 1), prevFrom: ymd(y - 1, 1, 1), prevTo: ymd(y - 1, m, d + 1), prevPhrase: 'ช่วงเดียวกันของปีก่อน',
+      kind, year, short: 'ปีนี้', lead: 'ปีนี้', label: `ปีนี้ (${be(y)} ถึงวันนี้)`,
+      from: ymd(y, 1, 1), to: ymd(y, m, d + 1), prevFrom: ymd(y - 1, 1, 1), prevTo: ymd(y - 1, m, d + 1), prevPhrase: 'ช่วงเดียวกันของปีก่อน',
     };
   }
   return {

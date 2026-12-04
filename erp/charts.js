@@ -119,6 +119,15 @@ function worded(value, unit) {
   if (unit === '%') return decimal(value) + '%';
   return count(value) + (unit ? ' ' + unit : '');
 }
+const same = (a, b) => Math.round(a * 100) === Math.round(b * 100);
+const listed = (names) => (names.length < 3 ? names.join(' และ ') : names.slice(0, -1).join(', ') + ' และ ' + names.at(-1));
+/** 'มากที่สุดคือ A (5 ใบ)'. When several labels share that value no winner is named: they are said to be equal. */
+function extreme(word, live, value, labels, unit) {
+  const at = live.filter(([v]) => same(v, value)).map(([, i]) => labels[i]), text = worded(value, unit);
+  if (at.length === 1) return `${word}คือ ${at[0]} (${text})`;
+  if (at.length === live.length) return `ทุกรายการเท่ากัน (รายการละ ${text})`;
+  return `${word}เท่ากัน ${at.length} รายการ${at.length <= 3 ? ': ' + listed(at) : ''} (รายการละ ${text})`;
+}
 /** The conclusion under the title, from the numbers of the chart (spec.say replaces it). */
 export function summary(spec) {
   if (spec.say) return spec.say;
@@ -127,14 +136,58 @@ export function summary(spec) {
   const live = totals.map((v, i) => [v, i]).filter(([, i]) => series.some((s) => numeric(s.values[i])));
   if (!live.length) return '';
   const top = live.reduce((a, b) => (b[0] > a[0] ? b : a)), low = live.reduce((a, b) => (b[0] < a[0] ? b : a));
-  if (unit === '%')
-    return live.length > 1 && top[1] !== low[1]
-      ? `สูงสุดคือ ${labels[top[1]]} (${worded(top[0], unit)}) · ต่ำสุดคือ ${labels[low[1]]} (${worded(low[0], unit)})`
-      : `${labels[top[1]]} ${worded(top[0], unit)}`;
-  if (type === 'grouped' && series.length > 1) return series.map((s) => `${s.name} รวม ${worded(sum(s.values), unit)}`).join(' · ');
+  if (unit === '%') {
+    if (live.length < 2) return `${labels[top[1]]} ${worded(top[0], unit)}`;
+    if (same(top[0], low[0])) return `ทุกรายการเท่ากัน (รายการละ ${worded(top[0], unit)})`;
+    return extreme('สูงสุด', live, top[0], labels, unit) + ' · ' + extreme('ต่ำสุด', live, low[0], labels, unit);
+  }
+  // a series already called “…รวม” is not followed by a second “รวม”
+  if (type === 'grouped' && series.length > 1)
+    return series.map((s) => `${s.name}${s.name.includes('รวม') ? '' : ' รวม'} ${worded(sum(s.values), unit)}`).join(' · ');
   let text = `รวม ${worded(sum(totals), unit)}`;
-  if (live.filter(([v]) => v !== 0).length > 1 && top[0] > 0) text += ` · มากที่สุดคือ ${labels[top[1]]} (${worded(top[0], unit)})`;
+  if (live.filter(([v]) => v !== 0).length > 1 && top[0] > 0) text += ' · ' + extreme('มากที่สุด', live, top[0], labels, unit);
   return text;
+}
+/** Marks a bar row whose full value is shown by barTips(). */
+export function exactRow(row, text) {
+  row.dataset.exact = text;
+  row.tabIndex = 0;
+  row.setAttribute('aria-label', text);
+  return row;
+}
+/** Rows marked by exactRow() show their full value on hover, on tap and on keyboard focus (Esc hides it). */
+export function barTips(wrap) {
+  const tip = element('div', null, 'chart-tip');
+  tip.hidden = true;
+  tip.setAttribute('aria-hidden', 'true');
+  wrap.classList.add('chart-tips');
+  wrap.append(tip);
+  const hide = () => {
+    tip.hidden = true;
+  };
+  const show = (row) => {
+    if (!row || !wrap.contains(row)) return;
+    tip.textContent = row.dataset.exact;
+    tip.hidden = false;
+    const b = row.getBoundingClientRect(), p = wrap.getBoundingClientRect();
+    const above = b.top - p.top - tip.offsetHeight - 4;
+    tip.style.left = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (above >= 0 ? above : b.bottom - p.top + 4) + 'px';
+  };
+  const at = (ev) => show(ev.target.closest?.('[data-exact]'));
+  wrap.addEventListener('focusin', at);
+  wrap.addEventListener('pointerover', at);
+  wrap.addEventListener('click', at);
+  wrap.addEventListener('focusout', hide);
+  wrap.addEventListener('pointerleave', () => {
+    const focused = wrap.querySelector('[data-exact]:focus');
+    if (focused) show(focused);
+    else hide();
+  });
+  wrap.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') hide();
+  });
+  return wrap;
 }
 /** One series as plain bars: name, bar, value. A 'donut' spec becomes bars too, with each part's share. */
 function plainBars(spec) {
@@ -143,7 +196,8 @@ function plainBars(spec) {
   const max = Math.max(...keep.map((i) => Math.abs(values[i])), 0) || 1, total = sum(keep.map((i) => values[i]));
   const scale = unit === 'บาท' ? chartUnit(max) : null;
   const text = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : worded(v, unit));
-  const top = keep.reduce((a, i) => (a < 0 || values[i] > values[a] ? i : a), -1);
+  const lead = keep.reduce((a, i) => (a < 0 || values[i] > values[a] ? i : a), -1);
+  const top = keep.filter((i) => same(values[i], values[lead])).length === 1 ? lead : -1; // a tie has no leader
   const wrap = element('div', null, 'chart-plain');
   if (scale) wrap.append(element('div', 'หน่วย: ' + scale.label, 'exec-unit'));
   const list = element('div', null, 'hbars');
@@ -160,9 +214,12 @@ function plainBars(spec) {
     if (parts && total > 0) val.append(element('small', count(Math.round((v / total) * 100)) + '%'));
     else if (spec.notes?.[i]) val.append(element('small', spec.notes[i]));
     row.append(element('span', labels[i], 'hbar-name'), track, val);
+    // the bar shows a rounded amount: the full one (with satang) opens from the row
+    if (scale) exactRow(row, labels[i] + ' · ' + format(v, unit) + ' ' + unit);
     list.append(row);
   }
   wrap.append(list);
+  if (scale) barTips(wrap);
   return wrap;
 }
 function chartPicture(host, spec, width) {
@@ -204,6 +261,7 @@ function chartPicture(host, spec, width) {
     };
     node.addEventListener('focus', show);
     node.addEventListener('pointerenter', show);
+    node.addEventListener('click', show);
     const hide = () => {
       tip.hidden = true;
     };

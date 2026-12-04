@@ -1,6 +1,6 @@
 import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear, quoted} from '../chart-data.js';
-import { heading, chartSlot, loadFailed } from './module-layout.js';
+import { heading, chartSlot, loadFailed, savingNote } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
 import * as printing from '../quotation-print.js';
@@ -572,8 +572,8 @@ function dashboard(ctx, quotes, requests, legacy) {
   const issued = quotes.filter(quoted);
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
-    ['ใบเสนอราคา (ไม่นับฉบับร่าง)', issued.length + ' ใบ', 'quotes'],
-    ['ฉบับร่าง', quotes.filter((q) => q.status === 'draft').length + ' ใบ', 'drafts'],
+    ['ใบเสนอราคา (ไม่นับฉบับร่าง)', issued.length.toLocaleString('en-US') + ' ใบ', 'quotes'],
+    ['ฉบับร่าง', quotes.filter((q) => q.status === 'draft').length.toLocaleString('en-US') + ' ใบ', 'drafts'],
     [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
@@ -1440,6 +1440,7 @@ async function editor(ctx) {
     if (saving) return;
     saving = true;
     form.inert = true;
+    savingNote(form, true);
     try {
       // Resolve the free-text customer once so the saved quote can feed projects and invoices.
       // The master and documents have separate RPCs: keep the selected master id on any retry.
@@ -1465,6 +1466,7 @@ async function editor(ctx) {
     } finally {
       saving = false;
       form.inert = false;
+      savingNote(form, false);
     }
   }
   async function submit(isDraft) {

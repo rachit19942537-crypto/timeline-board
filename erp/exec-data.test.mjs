@@ -8,7 +8,7 @@ const P = (k, y) => X.makePeriod(k, TODAY, y);
 
 // periods
 eq('month period', [P('month').from, P('month').to, P('month').prevFrom, P('month').prevTo], ['2026-12-01', '2027-01-01', '2026-11-01', '2026-12-01']);
-eq('year period', [P('year').from, P('year').to, P('year').prevFrom, P('year').prevTo], ['2026-01-01', '2027-01-01', '2025-01-01', '2025-12-06']);
+eq('year period', [P('year').from, P('year').to, P('year').prevFrom, P('year').prevTo], ['2026-01-01', '2026-12-06', '2025-01-01', '2025-12-06']);
 eq('lastyear period', [P('lastyear').from, P('lastyear').to, P('lastyear').prevFrom, P('lastyear').prevTo, P('lastyear').label], ['2025-01-01', '2026-01-01', '2024-01-01', '2025-01-01', 'ปี 2568']);
 eq('pick 2024', [P('pick', 2024).from, P('pick', 2024).to, P('pick', 2024).prevPhrase], ['2024-01-01', '2025-01-01', 'ปี 2566']);
 eq('january month', [X.makePeriod('month', '2027-01-10').prevFrom, X.makePeriod('month', '2027-01-10').prevTo], ['2026-12-01', '2027-01-01']);

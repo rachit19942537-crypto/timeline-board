@@ -35,9 +35,15 @@ export async function render(host, ctx = {}) {
         const data = await rows(),
           groups = [['draft'], ['ready'], ['sent', 'sent_line']];
         const values = groups.map((keys) => data.filter((r) => keys.includes(r.status)).length);
-        return values.some(Boolean)
-          ? one('horizontal', 'ใบ', 'จำนวนใบเสนอราคา', ['ฉบับร่าง', 'เสร็จเรียบร้อย', 'ส่งลูกค้าแล้ว'], values)
-          : null;
+        if (!values.some(Boolean)) return null;
+        const spec = one('horizontal', 'ใบ', 'จำนวนใบเสนอราคา', ['ฉบับร่าง', 'เสร็จเรียบร้อย', 'ส่งลูกค้าแล้ว'], values);
+        // the total covers these three steps only: say so, and name the documents that already left them
+        const done = [['won', 'ได้รับงาน'], ['lost', 'ไม่ได้งาน'], ['cancelled', 'ยกเลิก']]
+          .map(([key, name]) => [name, data.filter((r) => r.status === key).length]).filter(([, n]) => n);
+        const rest = data.length - values.reduce((a, b) => a + b, 0);
+        spec.say = 'ทั้ง 3 ขั้นตอนนี้' + summary(spec) +
+          (rest ? ` · อีก ${rest.toLocaleString('en-US')} ใบจบขั้นตอนแล้ว ไม่อยู่ในกราฟ` + (done.length ? ` (${done.map(([name, n]) => name + ' ' + n).join(' · ')})` : '') : '');
+        return spec;
       },
     ]);
   if (include('requests'))
