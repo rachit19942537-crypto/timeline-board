@@ -24,7 +24,7 @@ function sources(today) {
       (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'))).map((r) => ({ d: documentDate(r), v: num(r.total) }))),
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     receipts: once('receipts', async () => (await env.rows('erp_receipts', 'doc_date,amount')).map((r) => ({ d: r.doc_date, v: num(r.amount) }))),
-    expenses: once('expenses', async () => (await env.rows('erp_expenses', 'doc_date,amount,vat_amount')).map((r) => ({ d: r.doc_date, v: (X.satang(r.amount) + X.satang(r.vat_amount)) / 100 }))),
+    expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount', q => q.eq('paid', true).not('paid_date', 'is', null)))),
     orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
       (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
     jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
@@ -194,7 +194,7 @@ export function mountExec(el, { today, groupVisible }) {
       kpis.push(
         kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period),
         kpi({ label: 'รับเงินแล้ว', ico: 'check', to: 'finance/receipts/history', unit: 'รายการ', hint: 'เงินที่ได้รับจริง', load: async (p) => pair(await src.receipts(), p) }, period),
-        kpi({ label: 'จ่ายค่าใช้จ่าย', ico: 'cart', to: 'finance/expenses', unit: 'รายการ', hint: 'ที่บันทึกในเมนูค่าใช้จ่าย รวม VAT', load: async (p) => pair(await src.expenses(), p, 'expense') }, period));
+        kpi({ label: 'จ่ายค่าใช้จ่าย', ico: 'cart', to: 'finance/expenses', unit: 'รายการ', hint: 'จ่ายเงินจริงตามวันที่จ่าย รวม VAT', load: async (p) => pair(await src.expenses(), p, 'expense') }, period));
     }
     kpiHost.replaceChildren(...kpis);
     kpiHost.hidden = !kpis.length;
@@ -214,7 +214,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.finance) {
       cards.push(card({
         q: 'เงินเข้าและเงินออกเป็นอย่างไร',
-        how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่บันทึกในเมนูค่าใช้จ่าย ไม่รวมยอดใบสั่งซื้อ',
+        how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
         list: ['ดูประวัติรับชำระทั้งหมด (ทุกช่วงเวลา)', 'finance/receipts/history'], more: ['ดูรายงานกำไร', 'finance/profit'],
         emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
         load: async (p) => {
@@ -225,12 +225,12 @@ export function mountExec(el, { today, groupVisible }) {
       }, period));
       cards.push(card({
         q: 'ลูกค้าค้างจ่ายเท่าไร และค้างนานแค่ไหน',
-        how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ (ใบที่ไม่ระบุวันครบกำหนดนับจากวันที่ออกใบแจ้งหนี้) แท่งล่างคือค้างนานกว่า ควรติดตามก่อน ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
+        how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
         list: ['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts'], more: null,
         emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
         load: async () => {
           const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
-            .map((r) => ({ due: r.due_date || r.doc_date || null, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
+            .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
           const unit = X.chartUnit(Math.max(...story.values, 0));
           return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
         },

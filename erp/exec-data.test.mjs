@@ -27,9 +27,9 @@ eq('normal quote lastyear note', s.note, 'มียอดเฉพาะเด�
 const invN = [{ due: '2026-12-20', out: 1000000 }, { due: '2026-11-20', out: 500000 }, { due: '2026-08-01', out: 1200000 }, { due: null, out: 300 }, { due: '2026-01-01', out: 0 }];
 let a = X.agingStory(invN, TODAY);
 eq('normal aging say', a.say, 'ลูกค้าค้างจ่ายรวม 2.7 ล้านบาท จาก 4 ใบ · ค้างเกิน 90 วัน 1 ใบ รวม 1.2 ล้านบาท — ควรติดตาม');
-eq('normal aging values', [a.values, a.counts, a.hi, a.tone, a.total], [[1000300, 500000, 0, 0, 1200000], [2, 1, 0, 0, 1], 4, 'danger', 2700300]);
+eq('normal aging values', [a.values, a.counts, a.hi, a.tone, a.total], [[1000000, 500000, 0, 0, 1200000, 300], [1, 1, 0, 0, 1, 1], 4, 'danger', 2700300]);
 a = X.agingStory([{ due: '2026-12-05', out: 1 }, { due: '2026-12-04', out: 2 }, { due: '2026-11-05', out: 4 }, { due: '2026-11-04', out: 8 }, { due: '2026-09-06', out: 16 }, { due: '2026-09-05', out: 32 }], TODAY);
-eq('aging boundaries', a.values, [1, 6, 8, 16, 32]);
+eq('aging boundaries', a.values, [1, 6, 8, 16, 32, 0]);
 let c = X.cashStory([{ d: '2026-12-02', v: 1070000 }], [{ d: '2026-12-03', v: 800000 }, { d: '2026-11-15', v: 400000 }], [{ d: '2026-12-04', v: 250000 }], P('month'));
 eq('normal cash say', c.say, 'เดือนนี้รับเงินแล้ว 800,000 บาท จ่ายค่าใช้จ่าย 250,000 บาท · เงินเข้ามากกว่าเงินออก 550,000 บาท');
 eq('normal cash cmp', [c.cmpRec.text, c.cmpRec.word, c.cmpExp.text, c.cmpExp.word, c.cmpInv.text, c.values], ['เพิ่มขึ้น 100% จากเดือนก่อน', 'ดีขึ้น', 'เดือนก่อนไม่มีรายจ่าย', 'เริ่มมีรายจ่าย', 'เดือนก่อนไม่มียอด', [1070000, 800000, 250000]]);
@@ -95,5 +95,25 @@ q = X.quoteStory(mid, P('month'), TODAY);
 eq('db normal month', [q.say, q.note], ['เดือนนี้เสนอราคาไป 286,310 บาท จาก 8 ใบ · ลดลง 36% จากเดือนก่อน', '']);
 q = X.quoteStory(mid, P('year'), TODAY);
 eq('db normal year', q.say, 'ปีนี้เสนอราคาไป 1.9 ล้านบาท จาก 10 ใบ · เพิ่มขึ้นเป็น 3.2 เท่าของช่วงเดียวกันของปีก่อน · เดือนที่มากที่สุดคือ ก.ย. (1.2 ล้านบาท)');
+// Acceptance: cash dates may be in another month or year from the expense document.
+const booked = [
+  { doc_date: '2026-12-01', amount: 200, vat_amount: 14, paid: false },
+  { doc_date: '2026-12-04', amount: 123.45, vat_amount: 0, paid: false },
+  { doc_date: '2026-11-28', amount: 100, vat_amount: 7, paid: true, paid_date: '2026-12-04' },
+];
+const receiptRows = [{ doc_date: '2026-12-02', amount: 27258.13, wht_amount: 774.03 }];
+const dec = X.monthlyFinance(2026, [{ doc_date: '2026-12-04', subtotal: 29041.08 }], receiptRows, booked, booked)[11];
+eq('December accounting and cash are separate', dec, { ym: '2026-12', invoiced: 29041.08, received: 28032.16,
+  wht: 774.03, expenses: 323.45, cashIn: 27258.13, cashOut: 107, net: 27151.13 });
+eq('paid by payment date; no guessed date', X.paidExpenseRows([...booked, { paid: true, amount: 999 }]), [{ d: '2026-12-04', v: 107 }]);
+eq('executive December net cash', X.cashStory([], [{ d: '2026-12-02', v: 27258.13 }], X.paidExpenseRows(booked), P('month')).diff, 27151.13);
+eq('prior-year bill paid in January', X.monthlyFinance(2027, [], [], [], [{ doc_date: '2026-12-31', paid: true,
+  paid_date: '2027-01-01', amount: 10, vat_amount: 0.7 }])[0].net, -10.7);
+const future = [{d:'2026-01-01',v:128.40},{d:'2026-11-15',v:428},{d:TODAY,v:36566.63},{d:'2026-12-31',v:1000}];
+const ytd = X.quoteStory(future, P('year'), TODAY);
+eq('YTD excludes future December entries from bars, counts and sentence',
+  [ytd.cur.baht, ytd.values[11], ytd.counts[11], ytd.say.includes('37,567')], [37123.03,36566.63,1,false]);
+eq('whole month still includes month-end', X.quoteStory(future, P('month'), TODAY).cur.baht, 37566.63);
+eq('undated debt is separate', X.agingStory([{due:null,out:2140}],TODAY).lateN,0);
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
