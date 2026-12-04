@@ -1,3 +1,4 @@
+import { manageLink } from './module-layout.js';
 import {
   sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   itemsEditor, lookup, nextDocNo, company, printDoc, fmt, statusBadge, dbError, esc, round2,
@@ -367,6 +368,7 @@ async function renderMaster(root, ctx, config) {
       subtitle: config.title,
       actions: [
         backAction(ctx, config.page),
+        config === CUSTOMER && record.active && can('write') && { label: 'ใช้ทำใบเสนอราคา', onClick: () => ctx.navigate('quotation/create/customer/' + record.id) },
         can('write') && { label: 'แก้ไข', primary: true, onClick: guardedAction(() => editMaster(config, record, availableSuppliers, refresh)) },
         can('delete') && {
           label: `ลบ${config.label}`, danger: true,
@@ -387,14 +389,15 @@ async function renderMaster(root, ctx, config) {
 
   const fields = config === CUSTOMER ? CUSTOMER_FIELDS : 'id,sku,name,description,unit,cost,price,supplier_id,active,supplier:erp_suppliers(name)';
   const [records, suppliers] = await Promise.all([
-    query(sb.from(config.table).select(fields).order('created_at', { ascending: false }).limit(LIST_LIMIT)),
+    query(sb.from(config.table).select(fields).is('deleted_at', null).order('created_at', { ascending: false }).limit(LIST_LIMIT)),
     supplierPromise,
   ]);
   if (!root.isConnected) return;
   root.replaceChildren();
   const refresh = () => loadPage(root, () => renderMaster(root, ctx, config));
   pageHeader(root, {
-    title: config.title,
+    title: config === CUSTOMER ? 'ทะเบียนลูกค้า' : 'ทะเบียนสินค้าและบริการ',
+    subtitle: config === CUSTOMER ? 'ค้นหาและแก้ไขข้อมูลติดต่อสำหรับออกเอกสาร' : 'จัดการรหัสสินค้า หน่วย ต้นทุน และราคาขาย',
     actions: can('write') ? [{
       label: `เพิ่ม${config.label}`, icon: '＋', primary: true,
       onClick: guardedAction(() => editMaster(config, null, suppliers, refresh)),
@@ -442,9 +445,11 @@ async function renderQuotationList(root, ctx) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'ใบเสนอราคา',
-    actions: can('write') ? [{ label: 'สร้างใบเสนอราคา', icon: '＋', primary: true, onClick: () => ctx.navigate(`${QUOTATIONS}/new`) }] : [],
+    title: 'ติดตามใบเสนอราคา',
+    subtitle: 'ติดตามผลการขายและสร้างโครงการจากใบเสนอราคาที่ได้รับงาน',
+    actions: can('write') ? [{ label: 'สร้างใบเสนอราคา', icon: '＋', primary: true, onClick: () => ctx.navigate('quotation/create') }] : [],
   });
+  root.append(manageLink('quotation/quotes', 'จัดการใบเสนอราคาทั้งหมด'));
   const options = [{ value: '', label: 'ทุกสถานะ' }, ...Object.entries(QUOTE_STATUS).map(([value, [label]]) => ({ value, label }))];
   const filter = selectInput('กรองสถานะใบเสนอราคา', options, { class: 'input' });
   const company = selectInput('กรองบริษัทผู้ออกใบเสนอราคา', [
@@ -647,7 +652,7 @@ let parkedDraft = null;
 async function renderQuotationEditor(root, ctx, original, lines, duplicate = false) {
   if (!can('write')) throw new FormError('บัญชีนี้เปิดดูใบเสนอราคาได้อย่างเดียว');
   if (original && !duplicate && readOnlyQuote(original)) {
-    throw new FormError('ใบนี้เปิดแก้ไขในหน้าใบเสนอราคา 4 บริษัท');
+    throw new FormError('ใบนี้เปิดแก้ไขในหน้าใบเสนอราคา');
   }
   if (original && !duplicate && !editableQuote(original)) {
     throw new FormError('แก้ไขได้เฉพาะใบเสนอราคาร่างหรือส่งแล้ว หากต้องปรับฉบับอื่นให้ทำสำเนา');
@@ -951,7 +956,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
       { label: 'พิมพ์ใบเสนอราคา', onClick: guardedAction(() => printQuotation(quote, lines)) },
       ...(can('write') ? [
         readOnlyQuote(quote) && {
-          label: 'เปิดในตัวแก้ไข 4 บริษัท',
+          label: 'แก้ไขใบเสนอราคา',
           primary: true,
           onClick: () => ctx.navigate(`quotation/create/edit/${quote.id}`),
         },
@@ -979,7 +984,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
         `${existingProject.code} · ${existingProject.name}`)) : null,
     ),
     readOnlyQuote(quote) ? h('p', { class: 'muted' }, workspaceQuote(quote)
-      ? 'ใบนี้จัดทำในหน้าใบเสนอราคา 4 บริษัท จึงเปิดดูอย่างเดียวที่นี่'
+      ? 'ใบนี้จัดทำในหน้าใบเสนอราคา จึงเปิดดูอย่างเดียวที่นี่'
       : 'ใบนี้ไม่มียอดก่อนภาษีหรือภาษีแยกไว้ จึงเปิดดูอย่างเดียวที่นี่ ยอดที่ใช้คือยอดสุทธิ') : null,
   );
   const itemSection = h('section', { class: 'card sales-form-section' }, h('h2', {}, 'รายการสินค้า/บริการ'));

@@ -361,7 +361,7 @@ function mountProjectsList(el, ctx) {
 
   pageHeader(headHost, {
     title: 'รายการโครงการ',
-    subtitle: 'บริหารจัดการโครงการ สัญญา และผู้รับผิดชอบ',
+    subtitle: 'ติดตามสัญญา กำหนดส่งมอบ และผู้รับผิดชอบแต่ละโครงการ',
     actions: can('write')
       ? [
           {

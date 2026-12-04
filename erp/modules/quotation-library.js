@@ -1,3 +1,4 @@
+import { heading, manageLink } from './module-layout.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
 import { renderQuotationPreview } from '../quotation-print.js';
@@ -62,7 +63,8 @@ function input(attrs) {
 }
 function table(headers, rows, empty) {
   if (!rows.length) return h('div', { class: 'ql-empty' }, empty);
-  return h('div', { class: 'ql-wrap' }, h('table', { class: 'ql-table' },
+  rows.forEach((row) => Array.from(row.cells).forEach((cell, i) => { cell.dataset.label = headers[i] || ''; }));
+  return h('div', { class: 'ql-wrap' }, h('table', { class: 'dt ql-table' },
     h('thead', null, h('tr', null, headers.map((name) => h('th', { scope: 'col' }, name)))),
     h('tbody', null, rows)));
 }
@@ -739,7 +741,7 @@ function mountLegacy(root) {
       h('td', null, row.company || 'ไม่ระบุ'),
       h('td', null, row.customer || 'ไม่ระบุ'),
       h('td', { class: 'ql-num' }, legacyAmount(row.total)),
-      h('td', null, repeated > 1 ? h('span', { class: 'ql-dup' }, `เลขที่เดียวกัน ${repeated} แถว · ยังไม่รวมข้อมูล`) : 'ดูอย่างเดียว'))), view.rows.length ? 'ไม่พบข้อมูลที่ตรงกับการค้นหา' : 'ไม่มีข้อมูลในชีตเดิม'));
+      h('td', null, repeated > 1 ? h('span', { class: 'ql-dup' }, `เลขที่เดียวกัน ${repeated} แถว · ยังไม่รวมข้อมูล`) : 'ดูอย่างเดียว'))), view.rows.length ? 'ไม่พบข้อมูลที่ตรงกับการค้นหา' : 'ยังไม่มีประวัติที่นำเข้า'));
     root.querySelector('[data-prev]')?.toggleAttribute('disabled', projected.page <= 1);
     root.querySelector('[data-next]')?.toggleAttribute('disabled', projected.page >= projected.pages);
   }
@@ -901,16 +903,17 @@ function mountLegacy(root) {
   const prev = h('button', { type: 'button', class: 'btn ghost small', 'data-prev': '1', onclick: () => { view.page -= 1; drawLegacy(); } }, 'หน้าก่อน');
   const next = h('button', { type: 'button', class: 'btn ghost small', 'data-next': '1', onclick: () => { view.page += 1; drawLegacy(); } }, 'หน้าถัดไป');
   root.replaceChildren(h('div', { class: 'ql-stack' },
+    heading('นำเข้าใบเสนอราคาเดิม', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'),
     h('section', { class: 'card ql-card' },
-      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ข้อมูลจากชีตเดิม — ดูอย่างเดียว'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดระบบใหม่'))),
+      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ประวัติใบเสนอราคาที่นำเข้า'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดใบเสนอราคาปัจจุบัน'))),
       h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick)),
       count, legacyBody, h('div', { class: 'ql-pager' }, prev, pageLabel, next),
-      h('p', { class: 'ql-note' }, 'ข้อมูลจากชีตเดิมมีเฉพาะเลขที่ บริษัท ลูกค้า ยอดสุทธิ และรหัสเดิม จึงดูอย่างเดียว ไม่สร้างใบเสนอราคาจากแถวเหล่านี้')),
+      h('p', { class: 'ql-note' }, 'ประวัติที่นำเข้ามีเฉพาะเลขที่ บริษัท ลูกค้า ยอดสุทธิ และรหัสเดิม จึงดูอย่างเดียว ไม่สร้างใบเสนอราคาจากแถวเหล่านี้')),
     write() ? h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'นำเข้าใบเสนอราคาเก่า'), h('p', { class: 'ql-note' }, 'เก็บไฟล์ต้นฉบับจริง พร้อมอ่านตาราง Excel และข้อความ PDF ในเบราว์เซอร์'))),
       drop, h('div', { class: 'ql-row' }, h('small', { class: 'ql-note' }, 'ระบบตรวจบริษัทจากชื่อไฟล์ และไม่นำเข้าไฟล์หรือเลขที่ซ้ำ'), importButton), queueHost) : h('p', { class: 'ql-note' }, 'บัญชีนี้ดูรายการได้อย่างเดียว'),
     h('section', { class: 'card ql-card' },
-      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ฐานข้อมูลเอกสารเก่า'), h('p', { class: 'ql-note' }, 'เปิดต้นฉบับแสดงไฟล์ที่เก็บไว้ · แก้ไขข้อมูลแก้หัวเอกสารที่อ่านได้ · ทำใบใหม่เปิดหน้าสร้างใบเสนอราคา · ' + AI_NOTE)), h('div', null, archiveSearch, h('div', null, result))),
+      h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'เอกสารที่นำเข้า'), h('p', { class: 'ql-note' }, 'เปิดต้นฉบับแสดงไฟล์ที่เก็บไว้ · แก้ไขข้อมูลแก้หัวเอกสารที่อ่านได้ · ทำใบใหม่เปิดหน้าสร้างใบเสนอราคา · ' + AI_NOTE)), h('div', null, archiveSearch, h('div', null, result))),
       archiveBody)));
   drawQueue();
   (async () => {
@@ -1008,7 +1011,7 @@ function mountLibrary(root, ctx) {
       customer ? field('โทรศัพท์', input({ name: 'phone', value: editing?.phone || '' })) : field('ราคาหลัก', input({ name: 'price', type: 'number', min: '0', step: '0.01', value: editing ? String(editing.price ?? 0) : '' })),
       customer ? field('ที่อยู่', h('textarea', { name: 'address', rows: '2' }, editing?.address || ''), true) : null,
       h('div', { class: 'ql-actions wide' },
-        editing ? h('button', { type: 'button', class: 'btn', onclick: () => draw(lastRows, null) }, 'ยกเลิกแก้ไข') : null,
+        editing ? h('button', { type: 'button', class: 'btn', onclick: () => draw(lastRows, null) }, 'ยกเลิก') : null,
         h('button', { type: 'submit', class: 'btn primary' }, editing ? 'บันทึกการแก้ไข' : (customer ? 'บันทึกลูกค้า' : 'บันทึกสินค้า'))));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1028,7 +1031,7 @@ function mountLibrary(root, ctx) {
     if (!write()) return '—';
     if (trashed) return h('div', { class: 'ql-actions' }, button('กู้คืน', () => restore(table, row), 'btn small'), manage() ? button('ลบถาวร', () => purge(table, row), 'btn ghost small danger') : null);
     return h('div', { class: 'ql-actions' },
-      table === 'erp_customers' ? button('ใช้ทำใบเสนอราคา', () => { ctx.navigate('quotation/create'); toast('เปิดหน้าสร้างใบเสนอราคาแล้ว เลือกลูกค้านี้จากรายการที่บันทึกไว้', 'info'); }, 'btn primary small') : null,
+      table === 'erp_customers' && row.active ? button('ใช้ทำใบเสนอราคา', () => { ctx.navigate('quotation/create/customer/' + encodeURIComponent(row.id)); }, 'btn primary small') : null,
       button('แก้ไข', () => draw(lastRows, row), 'btn ghost small'),
       button('ลบ', () => soft(table, row), 'btn ghost small danger'));
   }
@@ -1041,13 +1044,13 @@ function mountLibrary(root, ctx) {
     const customerPane = h('div', { class: 'ql-stack', hidden: tab !== 'customers' },
       h('section', { class: 'card' }, h('h2', null, editing && tab === 'customers' ? 'แก้ไขข้อมูลลูกค้า' : 'ข้อมูลลูกค้า'), h('p', { class: 'ql-note' }, 'บันทึกครั้งเดียว แล้วเลือกใช้ในใบเสนอราคาได้'), editor('customers', tab === 'customers' ? editing : null)),
       h('section', { class: 'card' }, h('h2', null, 'รายชื่อลูกค้า'), h('p', { class: 'ql-note' }, 'รายการที่ลบไปอยู่ด้านล่าง กู้คืนได้'),
-        table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขภาษี', 'โทรศัพท์', 'จัดการ'], customers.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, row.phone || '—'), h('td', null, actions('erp_customers', row, false)))), 'ยังไม่มีข้อมูลลูกค้า')),
-      h('section', { class: 'card' }, h('h2', null, 'ลูกค้าที่ลบ'), table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขภาษี', 'วันที่ลบ', 'จัดการ'], customerTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_customers', row, true)))), 'ไม่มีลูกค้าในถังขยะ')));
+        table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'โทรศัพท์', 'จัดการ'], customers.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, row.phone || '—'), h('td', null, actions('erp_customers', row, false)))), 'ยังไม่มีข้อมูลลูกค้า')),
+      h('section', { class: 'card' }, h('h2', null, 'ลูกค้าที่ลบ'), table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'วันที่ลบ', 'จัดการ'], customerTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_customers', row, true)))), 'ไม่มีลูกค้าในถังขยะ')));
     const productPane = h('div', { class: 'ql-stack', hidden: tab !== 'products' },
       h('section', { class: 'card' }, h('h2', null, editing && tab === 'products' ? 'แก้ไขสินค้า' : 'ข้อมูลสินค้าและบริการ'), editor('products', tab === 'products' ? editing : null)),
       h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
       h('section', { class: 'card' }, h('h2', null, 'สินค้าที่ลบ'), table(['สินค้า/บริการ', 'หน่วย', 'ราคาหลัก', 'วันที่ลบ', 'จัดการ'], productTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_products', row, true)))), 'ไม่มีสินค้าในถังขยะ')));
-    host.replaceChildren(h('div', { class: 'ql-tabs' }, paneButton('customers', 'ลูกค้า'), paneButton('products', 'สินค้า')), customerPane, productPane);
+    host.replaceChildren(heading('ลูกค้าและสินค้า', 'เลือกข้อมูลจากทะเบียนมาใช้ในใบเสนอราคา', tab === 'customers' ? manageLink('sales/customers', 'จัดการทะเบียนลูกค้า') : manageLink('sales/products', 'จัดการทะเบียนสินค้า')), h('div', { class: 'ql-tabs' }, paneButton('customers', 'ลูกค้า'), paneButton('products', 'สินค้า')), customerPane, productPane);
   }
   async function load() {
     const mine = ++token;
@@ -1105,7 +1108,8 @@ function mountCompany(root) {
   const urls = [];
   const host = h('div', { class: 'ql-stack' });
   root.replaceChildren(h('div', { class: 'ql-stack' },
-    h('section', { class: 'card' }, h('h2', null, 'แก้ไขข้อมูลบริษัท'), h('p', { class: 'ql-note' }, 'เก็บไฟล์ลายเซ็นและตราประทับ พร้อมกำหนดตำแหน่งบนแบบฟอร์มของแต่ละบริษัทได้'), h('p', { class: 'ql-note' }, 'รองรับเฉพาะไฟล์ PNG และแนะนำให้ใช้พื้นหลังโปร่งใส'), manage() ? null : h('p', { class: 'ql-warn' }, 'แก้ไขข้อมูลบริษัทได้เฉพาะผู้ดูแลระบบและผู้จัดการ')),
+    heading('ตั้งค่าบริษัท', 'กำหนดข้อมูลผู้ออกเอกสาร ลายเซ็น และตราประทับของแต่ละบริษัท'),
+    h('section', { class: 'card' }, h('p', { class: 'ql-note' }, 'รองรับเฉพาะไฟล์ PNG และแนะนำให้ใช้พื้นหลังโปร่งใส'), manage() ? null : h('p', { class: 'ql-warn' }, 'แก้ไขข้อมูลบริษัทได้เฉพาะผู้ดูแลระบบและผู้จัดการ')),
     host));
   function remember(id, kind, file) {
     const current = pending.get(id) || {};
@@ -1346,7 +1350,7 @@ function mountCompany(root) {
 
 export function libraryPages() {
   return [
-    { id: 'legacy', title: 'นำเข้าข้อมูลเก่า', mount: mountLegacy },
+    { id: 'legacy', title: 'นำเข้าใบเสนอราคาเดิม', mount: mountLegacy },
     { id: 'library', title: 'ลูกค้าและสินค้า', mount: mountLibrary },
     { id: 'company', title: 'ตั้งค่าบริษัท', mount: mountCompany },
   ];

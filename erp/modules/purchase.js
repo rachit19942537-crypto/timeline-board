@@ -1,3 +1,4 @@
+import { manageLink } from './module-layout.js';
 import {
   sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
@@ -363,7 +364,8 @@ async function suppliersPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'ผู้ขาย',
+    title: 'ทะเบียนผู้ขาย',
+    subtitle: 'จัดการข้อมูลติดต่อ ประเทศ และสกุลเงินที่ใช้สั่งซื้อ',
     actions: can('write') ? [
       { label: 'เพิ่มผู้ขาย', primary: true, onClick: runAction(() => supplierForm(null, saved => ctx.navigate(`purchase/suppliers/${saved.id}`))) },
     ] : [],
@@ -523,13 +525,15 @@ async function ordersPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'ใบสั่งซื้อ',
+    title: 'ต้นทุนตามใบสั่งซื้อ',
+    subtitle: 'เลือกใบสั่งซื้อเพื่อดูเที่ยวขนส่งและต้นทุนจริง',
     actions: can('write') ? [{
       label: 'สร้างใบสั่งซื้อ',
       primary: true,
       onClick: () => ctx.navigate('quotation-purchase/create'),
     }] : [],
   });
+  root.append(manageLink('quotation-purchase/list', 'จัดการใบสั่งซื้อทั้งหมด'));
   const rows = raw.map(row => ({
     ...row, poNo: orderNumber(row), supplierName: vendorName(row), projectName: row.project ? identity(row.project) : '',
   }));
@@ -653,7 +657,8 @@ async function shipmentsPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'การขนส่ง/นำเข้า',
+    title: 'การขนส่งและนำเข้า',
+    subtitle: 'ติดตามกำหนดรับสินค้าและค่าใช้จ่ายของแต่ละเที่ยว',
     actions: can('write') ? [{
       label: 'เพิ่มรายการขนส่ง',
       primary: true,

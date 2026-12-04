@@ -1,3 +1,4 @@
+import { heading, manageLink } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
   sb,
@@ -5,6 +6,7 @@ import {
   can,
   fmt,
   dbError,
+  loadingBox,
   saveDocument,
   confirmBox,
   toast,
@@ -48,7 +50,7 @@ const vendorKeys = {
 const vendorLabels = {
   name: 'ชื่อผู้ขาย',
   address: 'ที่อยู่',
-  tax_id: 'เลขผู้เสียภาษี',
+  tax_id: 'เลขประจำตัวผู้เสียภาษี',
   contact_name: 'ผู้ติดต่อ',
   phone: 'โทรศัพท์',
   email: 'อีเมล',
@@ -56,17 +58,17 @@ const vendorLabels = {
 const group = (...kids) => h('div', { class: 'qpo-group' }, ...kids);
 const col = (...kids) => h('div', { class: 'qpo-stack' }, ...kids);
 const field = (label, control, wide = false) =>
-  h('label', { class: 'qpo-field' + (wide ? ' wide' : '') }, h('span', null, label), control);
+  h('label', { class: 'field qpo-field' + (wide ? ' wide' : '') }, h('span', null, label), control);
 const hint = (s) => h('small', { class: 'qpo-hint' }, s);
 const route = (page, id) => BASE + '/' + page + (id ? '/' + encodeURIComponent(id) : '');
 const go = (page, label, id, primary = false) =>
-  h('a', { class: 'qpo-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
+  h('a', { class: 'btn qpo-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
 const input = (name, type = 'text', value = '', props = {}) =>
-  h('input', { name, type, value: value ?? '', ...props });
+  h('input', { class: 'input', name, type, value: value ?? '', ...props });
 function select(name, options, value = '') {
   const el = h(
     'select',
-    { name, 'aria-label': name },
+    { class: 'input', name, 'aria-label': name },
     options.map(([key, label]) => h('option', { value: key }, label)),
   );
   el.value = value;
@@ -75,7 +77,7 @@ function select(name, options, value = '') {
 function panel(title, tools, ...body) {
   return h(
     'section',
-    { class: 'qpo-panel' },
+    { class: 'card qpo-panel' },
     h('header', { class: 'qpo-head' }, h('h2', null, title), tools),
     ...body,
   );
@@ -105,7 +107,7 @@ async function all(make) {
   }
 }
 function button(label, action, style = '') {
-  const el = h('button', { type: 'button', class: 'qpo-btn ' + style }, label);
+  const el = h('button', { type: 'button', class: 'btn qpo-btn ' + style }, label);
   el.addEventListener('click', async (e) => {
     if (el.disabled) return;
     el.disabled = true;
@@ -122,7 +124,7 @@ function button(label, action, style = '') {
 const money = (v, c = 'THB') => (v == null ? '—' : fmt.money(v) + (c === 'THB' ? '' : ' ' + c));
 const date = (v) => (v ? fmt.date(v) : '—');
 const status = (o) =>
-  h('span', { class: 'qpo-badge', dataset: { status: o.status } }, statusText[o.status] || o.status);
+  h('span', { class: 'badge ' + ({ draft: 'gray', issued: 'blue', sent: 'amber', ordered: 'blue', partial: 'amber', received: 'green' }[o.status] || 'gray'), dataset: { status: o.status } }, statusText[o.status] || o.status);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
 const vendorName = (o) => o.form_data?.vendorName || o.supplier?.name || '—';
 const job = (o) => (o.items || []).find((i) => i.description?.trim())?.description.split(/\r?\n/)[0] || '';
@@ -183,7 +185,7 @@ function table(headers, rows, render, empty) {
       rows.length
         ? h(
             'table',
-            { class: 'qpo-table' },
+            { class: 'dt qpo-table' },
             h(
               'thead',
               null,
@@ -252,7 +254,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
     h('header', { class: 'qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
     body,
     err,
-    pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดหน้าพรีวิว', close), confirm)),
+    pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close), confirm)),
   );
   if (confirm) confirm.disabled = true;
   ctx.root.append(dialog);
@@ -374,7 +376,7 @@ function listPage(ctx, rows, receive) {
     [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(filters[i][0] === filter)));
     results.replaceChildren(
       table(
-        ['เลขที่ PO', 'บริษัท', 'ผู้ขาย / งาน', 'อ้างอิง', 'วันที่', 'กำหนดส่ง', 'ยอดรวม', 'สถานะ', 'จัดการ'],
+        ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'อ้างอิง', 'วันที่', 'กำหนดส่ง', 'ยอดรวม', 'สถานะ', 'จัดการ'],
         visible,
         (o) => [
           h('b', null, o.doc_no),
@@ -394,12 +396,11 @@ function listPage(ctx, rows, receive) {
   search.oninput = draw;
   co.onchange = draw;
   draw();
-  return panel(
-    receive ? 'ใบสั่งซื้อที่รอรับของ' : pages.list,
-    can('write') ? go('create', '+ สร้างใบสั่งซื้อ', null, true) : null,
-    receive ? null : pad(group(search, co, count), tabs),
-    results,
-  );
+  return col(
+    heading(receive ? pages.receive : pages.list, receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
+      can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
+    h('section', { class: 'card qpo-panel' }, receive ? null : pad(group(search, co, count), tabs), results));
+
 }
 function dashboard(ctx, rows) {
   const open = rows.filter((o) => waiting.includes(o.status)),
@@ -416,23 +417,15 @@ function dashboard(ctx, rows) {
     ],
   ];
   return col(
-    panel(
-      pages.dashboard,
-      group(
-        go('receive', 'ดูรายการรอรับของ'),
-        can('write') ? go('create', '+ สร้างใบสั่งซื้อ', null, true) : null,
-      ),
-      h(
-        'div',
-        { class: 'qpo-metrics' },
-        metrics.map(([l, v, p]) => h('a', { href: '#/' + route(p) }, hint(l), h('strong', null, v))),
-      ),
-    ),
+    heading(pages.dashboard, 'ติดตามยอดสั่งซื้อและเอกสารที่รอรับสินค้า',
+      go('receive', 'ดูรายการรอรับของ'), can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
+    h('div', { class: 'qpo-metrics' },
+      metrics.map(([l, v, p]) => h('a', { class: 'card stat', href: '#/' + route(p) }, hint(l), h('strong', null, v)))),
     panel(
       'ใบสั่งซื้อล่าสุด',
       go('list', 'ดูทั้งหมด'),
       table(
-        ['เลขที่ PO', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่', 'ยอดรวม', 'สถานะ'],
+        ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่', 'ยอดรวม', 'สถานะ'],
         rows.slice(0, 8),
         (o) => [
           button(o.doc_no, () => savedPreview(ctx, o.id)),
@@ -512,7 +505,7 @@ function vendorPage(ctx, vendors, docs) {
       Object.entries(vendorLabels).map(([k, l]) => field(l, fields[k], ['name', 'address'].includes(k))),
     ),
     group(
-      h('button', { type: 'submit', class: 'qpo-btn primary' }, 'บันทึกผู้ขาย'),
+      h('button', { type: 'submit', class: 'btn qpo-btn primary' }, 'บันทึกผู้ขาย'),
       button('ล้างฟอร์ม', () => populate(null)),
     ),
     feedback,
@@ -554,7 +547,7 @@ function vendorPage(ctx, vendors, docs) {
     const term = search.value.trim().toLowerCase();
     list.replaceChildren(
       table(
-        ['ผู้ขาย', 'ที่อยู่', 'เลขภาษี', 'ผู้ติดต่อ', 'จำนวน PO', 'จัดการ'],
+        ['ผู้ขาย', 'ที่อยู่', 'เลขภาษี', 'ผู้ติดต่อ', 'จำนวนใบสั่งซื้อ', 'จัดการ'],
         vendors.filter((v) =>
           Object.keys(vendorLabels).some((k) =>
             String(v[k] || '')
@@ -580,7 +573,7 @@ function vendorPage(ctx, vendors, docs) {
   search.oninput = draw;
   draw();
   return col(
-    write ? h('section', { class: 'qpo-panel' }, h('header', { class: 'qpo-head' }, heading), pad(form)) : null,
+    write ? h('section', { class: 'card qpo-panel' }, h('header', { class: 'qpo-head' }, heading), pad(form)) : null,
     panel('รายชื่อผู้ขาย', search, list),
   );
 }
@@ -590,7 +583,7 @@ function trashPage(ctx, docs, vendors) {
       'ใบสั่งซื้อที่ลบ',
       hint('กู้คืนได้ตลอด'),
       table(
-        ['เลขที่ PO', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่ลบ', 'จัดการ'],
+        ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่ลบ', 'จัดการ'],
         docs,
         (o) => [
           o.doc_no,
@@ -667,7 +660,7 @@ function settingsPage(ctx) {
               return field(labels[k], f, ['payment', 'place', 'terms'].includes(k));
             }),
           ),
-          editable ? h('button', { type: 'submit', class: 'qpo-btn primary' }, 'บันทึกการตั้งค่า ' + c.code) : null,
+          editable ? h('button', { type: 'submit', class: 'btn qpo-btn primary' }, 'บันทึกการตั้งค่า ' + c.code) : null,
           error,
         );
       form.onsubmit = async (e) => {
@@ -724,7 +717,7 @@ function settingsPage(ctx) {
 const textFields = {
   vendorName: 'ชื่อผู้ขาย',
   vendorAddress: 'ที่อยู่ผู้ขาย',
-  vendorTax: 'เลขผู้เสียภาษีผู้ขาย',
+  vendorTax: 'เลขประจำตัวผู้เสียภาษีผู้ขาย',
   vendorPhone: 'โทรศัพท์ผู้ขาย',
   vendorContact: 'ชื่อผู้ติดต่อ',
   date: 'วันที่สั่งซื้อ',
@@ -1193,10 +1186,11 @@ function editor(ctx, original, vendors, projects) {
       ),
     );
   form.append(
-    panel(original ? 'แก้ไข ' + original.doc_no : pages.create, numberLabel, pad(coPick)),
+    heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
+    panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick)),
     panel(
-      'ผู้ขาย (Supplier) และเงื่อนไข',
-      button('บันทึกผู้ขายที่พิมพ์อยู่', async () => {
+      'ผู้ขายและเงื่อนไข',
+      button('บันทึกผู้ขายลงทะเบียน', async () => {
         await remember();
         toast('บันทึกผู้ขายแล้ว');
       }),
@@ -1261,7 +1255,7 @@ function editor(ctx, original, vendors, projects) {
       { class: 'qpo-savebar' },
       h(
         'button',
-        { type: 'submit', class: 'qpo-btn primary' },
+        { type: 'submit', class: 'btn qpo-btn primary' },
         original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
       ),
       original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
@@ -1281,7 +1275,8 @@ async function mount(root, routeCtx, page) {
     ctx.cleanup?.();
     ctx.cleanup = null;
     const rev = ++revision;
-    root.replaceChildren(h('p', { class: 'qpo-hint' }, 'กำลังโหลด…'));
+    root.replaceChildren();
+    loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       let result;
@@ -1322,6 +1317,9 @@ async function mount(root, routeCtx, page) {
       }
       if (rev === revision && root.isConnected) {
         root.replaceChildren(result);
+        if (page === 'vendors') root.prepend(heading(pages.vendors, 'บันทึกผู้ขายเพื่อเลือกใช้ในใบสั่งซื้อ', manageLink('purchase/suppliers', 'จัดการทะเบียนผู้ขาย')));
+        if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท'));
+        if (page === 'trash') root.prepend(heading(pages.trash, 'ตรวจและกู้คืนใบสั่งซื้อหรือผู้ขายที่ลบ'));
         if (page === 'list' && ctx.params[0]) await savedPreview(ctx, ctx.params[0]);
       }
     } catch (e) {
@@ -1339,7 +1337,7 @@ async function mount(root, routeCtx, page) {
 }
 export default {
   id: BASE,
-  title: 'ใบสั่งซื้อ 4 บริษัท',
+  title: 'ใบสั่งซื้อ',
   icon: '🛒',
   order: 29,
   pages: Object.entries(pages).map(([id, title]) => ({
