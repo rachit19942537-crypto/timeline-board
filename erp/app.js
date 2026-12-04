@@ -3,7 +3,7 @@ import { sb, user, h, toast, confirmBox, authCall, session, ROLE_LABEL, dbError 
 import MODULE_IDS from './modules/registry.js';
 
 const app = document.getElementById('app');
-const THEME_KEY = 'tb-theme';
+const THEME_KEY = 'erp-theme';
 const LAST_NAME_KEY = 'erp-last-name';
 const APP_NAME = 'ERP Survey';
 const PIN_RE = /^[0-9]{4,8}$/;
