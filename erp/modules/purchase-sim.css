@@ -1,0 +1,85 @@
+.ship-sim-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 16px;
+  align-items: start;
+}
+.ship-sim-form { display: grid; gap: 16px; }
+.ship-sim-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ship-sim .field .help { color: var(--muted); }
+.ship-sim .field input:disabled, .ship-sim .field select:disabled { opacity: .65; }
+.ship-sim-term, .ship-sim-context, .ship-sim-basis, .ship-sim-notes { margin: 0; font-size: 13px; }
+.ship-sim-term { margin-top: -6px; }
+.ship-sim-context { margin-top: -6px; }
+.ship-sim-basis, .ship-sim-notes { margin-top: 10px; }
+.ship-sim-cartons, .ship-sim-rate {
+  min-inline-size: 0; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.ship-sim-cartons legend, .ship-sim-rate legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.ship-sim .ship-sim-form > button { justify-self: start; }
+.ship-sim-empty { margin: 0; }
+.ship-sim-metrics {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0;
+}
+.ship-sim-metrics > div { padding: 9px 12px; background: var(--panel-strong); border-radius: 9px; }
+.ship-sim-metrics dt { font-size: 12px; color: var(--muted); }
+.ship-sim-metrics dd {
+  margin: 3px 0 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.ship-sim-metrics > div:first-child dd { color: var(--primary); font-size: 20px; }
+.ship-sim-breakdown { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ship-sim-breakdown th, .ship-sim-breakdown td { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ship-sim-breakdown tbody th { text-align: left; font-weight: 500; }
+.ship-sim-breakdown thead th { text-align: left; color: var(--muted); }
+.ship-sim-breakdown thead th:last-child, .ship-sim-breakdown td { text-align: right; padding-left: 8px; }
+.ship-sim-breakdown td { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ship-sim-low {
+  border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; margin-top: 14px;
+}
+.ship-sim h4 { margin: 0; font-size: 14px; }
+.ship-sim-low p { margin: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.ship-sim-comparisons:not(:empty), .ship-sim-output-actions, .ship-sim-rate-panel { margin-top: 16px; }
+.ship-sim-compare-grid, .ship-sim-rate-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.ship-sim-choice { min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.ship-sim-choice.active { border-color: var(--primary); background: var(--row-hover); }
+.ship-sim-choice p { margin: 2px 0 8px; }
+.ship-sim-choice dl, .ship-sim-low dl {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 10px; margin: 0;
+}
+.ship-sim-choice dt, .ship-sim-low dt { color: var(--muted); font-size: 12.5px; }
+.ship-sim-choice dd, .ship-sim-low dd {
+  text-align: right; font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere;
+}
+.ship-sim-choice .btn { margin-top: 10px; }
+.ship-sim-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ship-sim-rate-panel summary { cursor: pointer; font-size: 15px; font-weight: 700; }
+.ship-sim-rate-panel form, .ship-sim-rate { display: grid; gap: 10px; }
+.ship-sim-rate-panel form > .field { max-width: 320px; }
+.ship-sim textarea { margin-top: 10px; }
+
+@media (max-width: 850px) {
+  .ship-sim-workspace, .ship-sim-compare-grid, .ship-sim-rate-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 450px) {
+  .ship-sim .card { padding: 14px; }
+  .ship-sim-form > .ship-sim-fields { grid-template-columns: minmax(0, 1fr); }
+  .ship-sim .btn, .ship-sim .field input, .ship-sim .field select { min-height: 44px; }
+  .ship-sim-metrics > div { padding: 8px; }
+}
+@media print {
+  body:has(.ship-sim) {
+    --text: #111; --muted: #444; --primary: #102650; --panel: #fff; --panel-strong: #fff;
+    --border: #d3d9e2; --border-strong: #aeb8c8;
+    height: auto; overflow: visible; background: #fff; color: #111;
+  }
+  body:has(.ship-sim) :is(.bg, .sidebar, .topbar, .scrim, .toasts),
+  .ship-sim :is(.ship-sim-form, .ship-sim-actions, .ship-sim-rate-panel, textarea, button) { display: none !important; }
+  body:has(.ship-sim) :is(#app, .shell, .main, main.page) {
+    display: block; height: auto; min-height: 0; overflow: visible; padding: 0;
+  }
+  .ship-sim-workspace { display: block; }
+  .ship-sim-compare-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ship-sim-compare, .ship-sim-low, .ship-sim-breakdown tr { break-inside: avoid; }
+}
