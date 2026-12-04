@@ -1,0 +1,2833 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<script>if(window.top===window.self)location.replace('./#/cost/calc');</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบคิดต้นทุนสินค้านำเข้า & รายงานกำไร</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#e8edf4; --bg2:#f6f8fc;
+    --card:#ffffff; --ink:#1e293b; --muted:#64748b;
+    --line:#e7ebf1; --line2:#f0f3f8;
+    --brand:#0d3b66; --brand2:#1763a6; --brand3:#2b86d9;
+    --accent:#0ea5a5;
+    --gold:#eaa92a; --goldbg:#fff6e1; --goldln:#f1d28a;
+    --good:#16a34a; --goodbg:#e9f9ef;
+    --bad:#dc2626; --badbg:#fdecec;
+    --shadow:0 8px 24px rgba(15,40,80,.07), 0 1px 3px rgba(15,40,80,.05);
+    --shadowSm:0 2px 8px rgba(15,40,80,.05);
+    --r:16px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; font-family:"Sarabun","Trebuchet MS",Tahoma,"Leelawadee UI",sans-serif;
+    background:linear-gradient(160deg,var(--bg1),var(--bg2) 55%); background-attachment:fixed;
+    color:var(--ink); font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{margin:0; font-family:"Prompt","Sarabun",sans-serif}
+  .wrap{max-width:1800px; margin:0 auto; padding:20px;}   /* กว้างเต็มจอใหญ่ ตารางไม่โดนตัด */
+
+  /* ---------- Header ---------- */
+  header.top{
+    position:relative; overflow:hidden; color:#fff; border-radius:22px; margin-bottom:18px;
+    padding:24px 28px; background:linear-gradient(120deg,#0c365f 0%,#1763a6 55%,#2b86d9 100%);
+    box-shadow:0 12px 30px rgba(13,59,102,.28);
+    display:flex; justify-content:space-between; align-items:flex-end; gap:18px; flex-wrap:wrap;
+  }
+  header.top::before{content:""; position:absolute; right:-60px; top:-80px; width:260px; height:260px;
+    background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%); border-radius:50%}
+  header.top::after{content:""; position:absolute; left:-40px; bottom:-90px; width:200px; height:200px;
+    background:radial-gradient(circle,rgba(14,165,165,.25),transparent 70%); border-radius:50%}
+  header.top .head-l{position:relative; z-index:1}
+  .topbtns{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:11px; position:relative; z-index:2}
+  .backhub{display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border-radius:20px;
+    background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.32); color:#fff;
+    font-size:12px; font-weight:600; font-family:inherit; text-decoration:none; cursor:pointer;
+    box-shadow:none; transition:.15s}
+  .backhub:hover{background:rgba(255,255,255,.3); border-color:rgba(255,255,255,.55); transform:none}
+  .backhub.hl-help{background:rgba(255,255,255,.26); border-color:rgba(255,255,255,.5)}
+  .backhub.hl-help:hover{background:rgba(255,255,255,.4)}
+  body.exporting .topbtns{display:none !important}
+  @media print{ .topbtns{display:none !important} }
+
+  .brand{display:flex; align-items:center; gap:9px; font-size:12.5px; font-weight:600; letter-spacing:.3px; opacity:.95; margin-bottom:8px}
+  .brand .logo{width:26px; height:26px; border-radius:8px; background:rgba(255,255,255,.2);
+    display:grid; place-items:center; font-family:"Prompt"; font-weight:700; font-size:13px; backdrop-filter:blur(4px)}
+  header.top h1{font-size:23px; font-weight:700; line-height:1.25}
+  header.top .sub{opacity:.88; font-size:13px; margin-top:5px; font-weight:400}
+  /* ให้แถวหัวงานได้เต็มความกว้างเป็นแถวของตัวเอง ใต้ชื่อระบบ — ช่องใหญ่ ๆ จะได้อยู่บรรทัดเดียวกันครบ */
+  .jobline{position:relative; z-index:1; display:flex; gap:10px 9px; flex-wrap:wrap; align-items:flex-start;
+    flex:1 1 100%; width:100%; margin-top:4px}
+  .jf{display:flex; flex-direction:column; gap:3px}
+  .jf .cap{font-size:11.5px; color:rgba(255,255,255,.75); padding-left:3px; line-height:1.35; letter-spacing:.1px}
+  /* ทุกช่องในหัวงานใช้ขนาดเดียวกันหมด อ่านแล้วสบายตา ไม่มีช่องไหนเล็กกว่าเพื่อน */
+  .jobline input,.jobline select{
+    border:1px solid rgba(255,255,255,.25); border-radius:10px; padding:10px 14px; font-size:19px;
+    font-weight:600; letter-spacing:.2px;
+    background:rgba(255,255,255,.14); color:#fff; outline:none; min-width:132px; font-family:inherit;
+    transition:.15s;
+  }
+  .jobline input:focus,.jobline select:focus{background:rgba(255,255,255,.26); border-color:rgba(255,255,255,.65)}
+  .jobline input::placeholder{color:rgba(255,255,255,.62); font-weight:500; font-size:16px}
+  .jobline select option{color:#1e293b; font-size:15px}
+
+  /* ชื่องาน / ลูกค้า / ปีงบ — ขนาดเท่าช่องอื่น แต่เน้นพื้นหลังให้สะดุดตา */
+  .jf.big input{background:rgba(255,255,255,.22); border-color:rgba(255,255,255,.45)}
+  .jf.big input:focus{background:rgba(255,255,255,.3); border-color:rgba(255,255,255,.75)}
+  .jf.big.f-job{flex:1 1 320px; min-width:0}
+  .jf.big.f-job input{min-width:0; width:100%}
+  .jf.big.f-cust input{min-width:255px}
+  .jf.big.f-fy input{min-width:0; width:150px; text-align:center}
+  .jf.f-date input{min-width:158px}
+
+  /* ---------- จอมือถือ: หัวเว็บต้องอ่านง่าย ไม่โดนกรอบตัด ---------- */
+  @media(max-width:760px){
+    header.top{padding:18px 16px}
+    /* คำไทยยาว ๆ ตัดคำไม่ได้ ดันหัวเรื่องกว้างเกินกรอบ แล้วโดน overflow:hidden ตัดท้ายทิ้ง */
+    header.top h1{font-size:22px; line-height:1.3; overflow-wrap:anywhere}
+    header.top .sub{font-size:12.5px; margin-top:4px}
+    .brand{font-size:12.5px; margin-bottom:7px}
+    .jobline{gap:12px 8px; margin-top:6px}
+    .jobline input,.jobline select{font-size:19px; padding:10px 13px; min-width:120px}
+    .jf.big.f-job,.jf.big.f-cust{flex:1 1 100%}
+    .jf.big.f-job input,.jf.big.f-cust input{min-width:0; width:100%}
+    .jf.big.f-fy input{width:132px}
+    .jf.f-date input{min-width:146px}
+  }
+
+  /* ---------- Nav menu ---------- */
+  .nav{display:flex; gap:6px; background:#fff; border:1px solid var(--line); border-radius:15px; padding:6px; margin-bottom:18px; box-shadow:var(--shadowSm); width:fit-content; max-width:100%; flex-wrap:wrap}
+  .nav button{background:transparent; color:var(--muted); padding:10px 20px; border-radius:11px; font-weight:600; font-size:14px; box-shadow:none}
+  .nav button:hover{background:#f1f5fa; transform:none}
+  .nav button.active{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff; box-shadow:0 4px 12px rgba(13,59,102,.22)}
+  .histbar{display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center}
+  .histbar input{flex:1; min-width:200px; border:1px solid var(--line); border-radius:10px; padding:10px 13px; font-size:13px; background:#fcfdfe; outline:none}
+  .histbar input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14)}
+
+  /* ---------- Layout ---------- */
+  /* minmax(0,1fr) + min-width:0 กันตารางกว้างๆ ดันคอลัมน์รายงานให้ล้นจอ (ตารางจะเลื่อนในกรอบตัวเองแทน) */
+  .grid{display:grid; grid-template-columns:340px minmax(0,1fr); gap:18px; align-items:start}
+  #report, .grid > .sidebar{min-width:0}
+  @media(max-width:920px){.grid{grid-template-columns:1fr}}
+  .sidebar{position:sticky; top:18px; align-self:start}
+  @media(max-width:920px){.sidebar{position:static}}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:18px 20px; margin-bottom:18px; box-shadow:var(--shadow)}
+  #report .card{transition:box-shadow .2s, transform .2s}
+  #report .card:hover{box-shadow:0 14px 34px rgba(15,40,80,.1)}
+  .card h2{font-size:15.5px; color:var(--brand); margin-bottom:14px; display:flex; align-items:center; gap:10px; font-weight:600}
+  .card h2 .dot{width:5px; height:18px; border-radius:6px; background:linear-gradient(var(--accent),var(--brand2)); flex:none}
+  .card h2 .scn{font-weight:400;color:var(--muted);font-size:12px}
+
+  /* ---------- Sidebar inputs ---------- */
+  fieldset{border:none; padding:0; margin:0 0 16px}
+  fieldset:last-of-type{margin-bottom:8px}
+  fieldset legend{font-size:11.5px; font-weight:700; color:var(--brand2); letter-spacing:.3px; margin-bottom:9px;
+    padding:4px 11px; background:var(--line2); border-radius:20px; display:inline-block; cursor:pointer; user-select:none}
+  fieldset legend:hover{background:#e1e8f0}
+  fieldset legend::after{content:'▾'; margin-left:7px; font-size:9px; display:inline-block; transition:transform .2s}
+  fieldset.collapsed legend{margin-bottom:0}
+  fieldset.collapsed legend::after{transform:rotate(-90deg)}
+  fieldset.collapsed .f{display:none}
+  fieldset.collapsed .fsbody{display:none}
+  .f{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px}
+  .f label{font-size:13px; color:#3f4a5a; flex:1}
+  .f input{
+    width:118px; text-align:right; border:1px solid var(--line); border-radius:9px;
+    padding:7px 10px; font-size:13px; font-variant-numeric:tabular-nums; outline:none;
+    background:#fcfdfe; transition:.15s;
+  }
+  .f input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14); background:#fff}
+  .f .unit{font-size:11px; color:var(--muted); width:32px; text-align:left; flex:none}
+  /* หมวดย่อยของค่าใช้จ่ายดำเนินการ — เพิ่ม/ลบเองได้ */
+  .f.opx{gap:6px; margin-bottom:6px}
+  .f.opx input.opxname{flex:1; width:auto; min-width:0; text-align:left; font-size:12.5px; padding:6px 9px}
+  .f.opx input.opxamt{width:96px; padding:6px 9px}
+  .f.opx .unit{width:26px}
+  .f.opx .mini.del{padding:5px 8px; font-size:12px; line-height:1; flex:none}
+  .opxadd{display:flex; align-items:center; gap:8px; margin:-2px 0 10px}
+  .opxadd .hintxt{font-size:11px; color:var(--muted); line-height:1.35}
+  .opxsum{font-size:11.5px; color:var(--brand2); font-weight:600; margin:-4px 0 9px}
+
+  .btns{display:flex; gap:9px; margin-top:10px; flex-wrap:wrap}
+  button{border:none; border-radius:11px; padding:11px 15px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; transition:.15s}
+  .bp{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff; flex:1; box-shadow:0 4px 12px rgba(13,59,102,.25)}
+  .bp:hover{filter:brightness(1.08); transform:translateY(-1px)}
+  .bg{background:linear-gradient(135deg,#0f8f6b,#16a34a) !important; box-shadow:0 4px 12px rgba(22,163,74,.25)}
+  .bs{background:#eef2f7; color:var(--brand)}
+  .bs:hover{background:#e3e9f1}
+  button:disabled{opacity:.6; cursor:default; transform:none}
+
+  /* ---------- โหมดจัดหน้าเดียว (ใช้ตอน Export PDF 1 หน้า) ---------- */
+  /* ปล่อยให้กว้างตามเนื้อหาจริง ไม่ถูกจอบีบ — จำนวนคอลัมน์ตั้งจาก JS */
+  body.onepage .wrap{max-width:none; width:fit-content; margin:0; padding:10px}
+  body.onepage .grid{display:block}
+  body.onepage #report{display:block}
+  /* ตัวหนังสือใหญ่ขึ้น + บีบช่องว่างลง → หน้าเตี้ยลง ย่อน้อยลง ตัวอ่านง่ายขึ้นจริง */
+  body.onepage #report .card{margin-bottom:0; padding:13px 14px; break-inside:avoid}
+  body.onepage #report .card h2{font-size:16px; margin-bottom:7px}
+  body.onepage .kpi{padding:12px 14px}
+  body.onepage .kpi .v{font-size:23px}
+  body.onepage .kpi .t{font-size:12.5px}
+  body.onepage .kpi .p{font-size:12px}
+  body.onepage .cards-row{gap:10px}
+  body.onepage .legend{font-size:13px; gap:3px 10px; margin-top:7px}
+  body.onepage .chart-box{padding:10px 8px}
+  body.onepage .chart-box h3{font-size:13.5px; margin-bottom:5px}
+  body.onepage .charts{gap:10px}
+  body.onepage .cmpbox .v{font-size:19px}
+  body.onepage .cmp{gap:9px}
+  body.onepage #exportHead{gap:6px 18px}
+  /* ↓ 2 บรรทัดนี้คือตัวที่ทำให้ภาพขาด — ตารางกว้างเกินกรอบถูกตัด และ sticky เรนเดอร์เพี้ยน */
+  body.onepage .scroll{overflow:visible}
+  body.onepage th.lbl, body.onepage td.lbl{position:static}
+  body.onepage .sidebar{display:none}
+  body.onepage table{font-size:17px}
+  body.onepage th, body.onepage td{padding:3px 6px}
+  body.onepage .note{margin-top:5px; font-size:11.5px; line-height:1.4}
+
+  /* ---------- ฟังก์ชันเสริมที่ต้องกดเปิดเอง ---------- */
+  #oldPriceCard{display:none}
+  body.showold #oldPriceCard{display:block}
+  #oldManualBox{display:flex; flex-wrap:wrap; gap:9px 16px; align-items:center;
+    background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line);
+    border-radius:12px; padding:11px 14px; margin-bottom:14px}
+  #oldManualBox label{display:flex; align-items:center; gap:7px; font-size:12.5px; color:#3f4a5a}
+  #oldManualBox input{width:96px; border:1px solid var(--line); border-radius:9px; padding:7px 10px;
+    font-size:13px; text-align:right; background:#fff; font-family:inherit; outline:none}
+  #oldManualBox input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14)}
+  #oldManualBox span{font-size:11px; color:var(--muted)}
+  body.showold #addOldBar{display:none}
+  #addOldBar{margin-bottom:18px}
+  #addOldBar button{width:100%; background:transparent; color:var(--brand2); border:2px dashed #c9d6e6;
+    border-radius:var(--r); padding:15px; font-size:13px; font-weight:600; box-shadow:none}
+  #addOldBar button:hover{background:#f4f8fd; border-color:var(--brand3); transform:none}
+  #addOldBar .sub{display:block; font-weight:400; font-size:11.5px; color:var(--muted); margin-top:3px}
+  .cardx{margin-left:auto; background:var(--line2); color:var(--muted); padding:4px 11px;
+    border-radius:8px; font-size:11.5px; font-weight:600; box-shadow:none}
+  .cardx:hover{background:var(--badbg); color:var(--bad); transform:none}
+  body.exporting #addOldBar, body.exporting .cardx{display:none !important}
+  @media print{ #addOldBar, .cardx{display:none !important} }
+
+  /* ---------- พับ/กางฟอร์มกรอกข้อมูล ---------- */
+  body.nopanel .sidebar{display:none}
+  body.nopanel .grid{grid-template-columns:1fr}
+  #fabPanel{display:none; position:fixed; left:18px; bottom:18px; z-index:60;
+    background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff; padding:12px 18px;
+    border-radius:30px; font-size:13px; font-weight:600; box-shadow:0 8px 22px rgba(13,59,102,.35)}
+  #fabPanel:hover{filter:brightness(1.1)}
+  body.nopanel #fabPanel{display:block}
+  body.exporting #fabPanel, body.exporting .sidebar{display:none !important}
+  @media print{ #fabPanel{display:none !important} }
+
+  /* ---------- คู่มือการใช้งาน ---------- */
+  .modal{display:none; position:fixed; inset:0; background:rgba(10,25,45,.55); z-index:99;
+    align-items:flex-start; justify-content:center; padding:24px 16px; overflow-y:auto; backdrop-filter:blur(2px)}
+  .modal .sheet{background:#fff; border-radius:18px; max-width:760px; width:100%; box-shadow:0 20px 60px rgba(10,25,45,.3);
+    padding:26px 28px 30px; position:relative; margin:auto}
+  .modal h2{font-size:19px; color:var(--brand); margin-bottom:4px; font-family:"Prompt"}
+  .modal .lead{font-size:12.5px; color:var(--muted); margin-bottom:18px}
+  .modal h3{font-size:14px; color:var(--brand2); margin:20px 0 9px; padding-bottom:6px; border-bottom:2px solid var(--line2)}
+  .modal p,.modal li{font-size:13px; line-height:1.75; color:#3f4a5a}
+  .modal ol,.modal ul{margin:0 0 4px 20px}
+  .modal li{margin-bottom:5px}
+  .modal code{background:var(--line2); padding:1px 6px; border-radius:5px; font-size:12px; font-family:inherit; color:var(--brand)}
+  .modal .x{position:absolute; top:14px; right:16px; background:var(--line2); color:var(--muted);
+    width:32px; height:32px; border-radius:50%; padding:0; font-size:16px; line-height:1}
+  .modal .x:hover{background:var(--badbg); color:var(--bad)}
+  .steps{counter-reset:st; margin:0}
+  .steps .s{position:relative; padding:11px 14px 11px 46px; background:linear-gradient(180deg,#fbfcfe,#f4f7fb);
+    border:1px solid var(--line); border-radius:12px; margin-bottom:9px}
+  .steps .s::before{counter-increment:st; content:counter(st); position:absolute; left:13px; top:11px;
+    width:22px; height:22px; border-radius:50%; background:linear-gradient(135deg,var(--brand),var(--brand2));
+    color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center}
+  .steps .s b{color:var(--brand); font-size:13.5px}
+  .steps .s div{font-size:12.5px; color:#54606f; margin-top:2px; line-height:1.65}
+  .gtbl{width:100%; margin:6px 0 2px; font-size:12.5px}
+  .gtbl td{padding:6px 9px; border-bottom:1px solid var(--line2); text-align:left; white-space:normal; vertical-align:top}
+  .gtbl td:first-child{font-weight:600; color:var(--brand); width:34%}
+  .warn{background:var(--goldbg); border:1px solid var(--goldln); border-radius:11px; padding:10px 13px;
+    font-size:12.5px; color:#6b4d05; line-height:1.7; margin-top:10px}
+  @media(max-width:560px){ .modal .sheet{padding:22px 18px 26px} .gtbl td:first-child{width:42%} }
+
+  /* ---------- โหมดง่าย / โหมดเต็ม ---------- */
+  .modebar{display:flex; gap:5px; background:var(--line2); padding:4px; border-radius:13px; margin-bottom:14px}
+  .modebar button{flex:1; padding:9px 6px; font-size:12.5px; border-radius:10px; background:transparent; color:var(--muted); box-shadow:none}
+  .modebar button:hover{background:#e6ecf4; transform:none}
+  .modebar button.on{background:#fff; color:var(--brand); box-shadow:var(--shadowSm)}
+  .simple-only{display:none}
+  body.simple .adv{display:none !important}
+  body.simple .simple-only{display:flex}
+  body.simple .simple-only.blk{display:block}
+  .stdnote{background:var(--goodbg); border:1px solid #cdeedb; border-radius:11px; padding:9px 12px;
+    font-size:11.5px; color:#166534; line-height:1.65; margin:2px 0 14px}
+  .stdnote b{font-weight:700}
+  .hint{display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; margin-left:5px;
+    border-radius:50%; background:var(--line2); color:var(--brand2); font-size:10px; font-weight:700;
+    cursor:help; vertical-align:middle; font-style:normal}
+  .hint:hover{background:var(--brand2); color:#fff}
+
+  .iq{width:80px; border:1px solid var(--line); border-radius:7px; padding:4px 7px; text-align:right;
+    font:inherit; font-variant-numeric:tabular-nums; background:#fffdf3; outline:none}
+  .iq:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14); background:#fff}
+  body.exporting .iq{border-color:transparent; background:transparent; padding:0; width:auto}
+  @media print{ .iq{border:none; background:transparent; padding:0} }
+
+  /* ---------- ใบเสนอราคา / แหล่งซื้อ ---------- */
+  .srctabs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+  .srctabs .st{display:flex; align-items:center; gap:5px; padding:6px 10px; border-radius:9px; background:#eef2f7;
+    color:var(--brand); font-size:11.5px; font-weight:600; cursor:pointer; border:1px solid transparent; max-width:100%; transition:.15s}
+  .srctabs .st:hover{background:#e1e8f0}
+  .srctabs .st.active{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
+  .srctabs .st .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:110px}
+  .srctabs .st .rm{display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px;
+    border-radius:5px; font-size:14px; line-height:1; opacity:.5; margin-left:1px; flex:none}
+  .srctabs .st .rm:hover{opacity:1; background:var(--badbg); color:var(--bad)}
+  .srctabs .st.active .rm:hover{background:rgba(255,255,255,.28); color:#fff}
+  .srctabs .add{background:var(--goodbg); color:var(--good)}
+  .srctabs .add:hover{background:#d6f2e1}
+  .tylabel{font-size:12px; color:#3f4a5a; font-weight:600; margin:2px 0 6px}
+  .tybtns{display:flex; gap:6px; margin-bottom:10px}
+  .tybtns button{flex:1; padding:8px 6px; font-size:12px; border-radius:9px; background:#eef2f7; color:var(--brand); box-shadow:none}
+  .tybtns button.on{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
+  .badge{display:inline-block; padding:2px 9px; border-radius:20px; font-size:10.5px; font-weight:700; white-space:nowrap}
+  .badge.imp{background:#e7f0fb; color:var(--brand2)}
+  .badge.loc{background:var(--goodbg); color:var(--good)}
+  .srcbox{background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line); border-radius:11px;
+    padding:9px 11px; font-size:11.5px; color:var(--muted); line-height:1.6; margin:2px 0 10px}
+  .srcbox b{color:var(--brand); font-size:13px; font-variant-numeric:tabular-nums}
+
+  /* ---------- Tables ---------- */
+  .scroll{overflow-x:auto; border:1px solid var(--line); border-radius:13px; box-shadow:var(--shadowSm)}
+  table{width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; font-size:13px}
+  th,td{padding:8px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line2)}
+  thead th{font-size:12px; color:#eaf2fb; background:linear-gradient(180deg,#15436f,#0d3b66); font-weight:600; line-height:1.3; border-bottom:none}
+  thead th:first-child{border-top-left-radius:12px} thead th:last-child{border-top-right-radius:12px}
+  td.lbl,th.lbl{text-align:left; font-weight:500}
+  th.lbl,td.lbl{position:sticky; left:0; z-index:2}
+  thead th.lbl{background:#0d3b66; color:#fff}
+  td.lbl{background:#fff; color:#37485e; box-shadow:1px 0 0 var(--line2)}
+  tbody tr:nth-child(even) td{background:#fafbfd}
+  tbody tr:nth-child(even) td.lbl{background:#fafbfd}
+  tbody tr:last-child td{border-bottom:none}
+  tr.head-sub td{background:#eaf1f8 !important; font-weight:700; color:var(--brand)}
+  tr.total td{font-weight:700; border-top:2px solid #d4deea; background:#f3f7fb !important}
+  tr.net td{font-weight:700; color:var(--good); background:var(--goodbg) !important}
+  td.pct{color:var(--muted); font-size:11px; width:40px; padding-left:2px}
+  td.hl, th.hl{background:var(--goldbg) !important}
+  th.hl{background:linear-gradient(180deg,#f0b740,#eaa92a) !important; color:#4a3500 !important}
+  td.hl{box-shadow:inset 0 0 0 1px var(--goldln)}
+  tr.net td.hl, tr.total td.hl, tr.head-sub td.hl,
+  tbody tr:nth-child(even) td.hl{background:var(--goldbg) !important}
+  .neg{color:var(--bad)}
+
+  /* ตารางประวัติ: ให้ชื่องาน/สินค้าตัดบรรทัดได้ จะได้เห็นครบในจอเดียว ไม่ต้องเลื่อนซ้ายขวา */
+  #tblHist{min-width:0}
+  #tblHist td.lbl, #tblHist th.lbl{white-space:normal}
+  #tblHist td.lbl:nth-child(1){white-space:nowrap}
+  #tblHist td.lbl:nth-child(5){min-width:220px}
+  #tblHist td.lbl:nth-child(6){min-width:180px}
+  #tblHist td:nth-child(5), #tblHist td:nth-child(6){line-height:1.45}
+
+  /* ---------- KPI ---------- */
+  /* auto-fit = เหลือการ์ดกี่ใบก็เรียงเต็มแถว ไม่ทิ้งช่องว่างของใบที่ซ่อนไว้ */
+  .cards-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:13px}
+  @media(max-width:1100px){.cards-row{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+  @media(max-width:560px){.cards-row{grid-template-columns:1fr}}
+  .k4{background:linear-gradient(135deg,#5b2a86,#9b51c0)}
+  .kpi.k4{display:none}                 /* การ์ดราคาขาย/ชุด — ซ่อนไว้ก่อน กดปุ่มเปิดได้ */
+  body.showset .kpi.k4{display:block}
+  .kpi{position:relative; overflow:hidden; border-radius:15px; padding:16px 17px; color:#fff;
+    box-shadow:0 6px 16px rgba(15,40,80,.16); border:5px solid transparent}
+  /* กรอบแดงเน้น 3 ตัวเลขหลัก (ยอดขาย · ต้นทุนรวม · กำไรสุทธิ) — ติดไปในไฟล์ export ด้วย
+     ใช้เส้นขาวบางคั่นระหว่างพื้นการ์ดกับกรอบแดง เพื่อให้กรอบเด้งออกจากพื้นสีเข้ม */
+  .kpi.k1, .kpi.k2, .kpi.k3{border-color:#ff0033; outline:2px solid #fff; outline-offset:-7px}
+  .kpi .ic{position:absolute; right:13px; top:11px; font-size:26px; opacity:.32; line-height:1}
+  .kpi .t{font-size:12px; opacity:.92; font-weight:500}
+  .kpi .v{font-size:22px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; font-family:"Prompt"}
+  .kpi .p{font-size:11.5px; opacity:.9; margin-top:2px}
+  .k1{background:linear-gradient(135deg,#0d3b66,#2b86d9)}
+  .k2{background:linear-gradient(135deg,#8a5a00,#d29a2a)}
+  .k3{background:linear-gradient(135deg,#0f7a4a,#22b06a)}
+
+  /* ---------- Selector pill ---------- */
+  .selrate{display:flex; align-items:center; gap:10px; margin-bottom:13px; font-size:12.5px; color:var(--muted); flex-wrap:wrap}
+  .selrate select{padding:8px 30px 8px 12px; border:1px solid var(--line); border-radius:10px; font-family:inherit; font-size:13px;
+    color:var(--ink); background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231763a6' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 10px center;
+    -webkit-appearance:none; appearance:none; cursor:pointer; font-weight:600}
+  .selrate select:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14)}
+
+  /* ---------- Charts ---------- */
+  .charts{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start}
+  @media(max-width:760px){.charts{grid-template-columns:1fr}}
+  .chart-box{text-align:center; background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line); border-radius:14px; padding:14px 12px}
+  .chart-box h3{font-size:12.5px; color:var(--brand); margin-bottom:8px; font-weight:600}
+  canvas{max-width:100%}
+  .legend{display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:4px 12px;
+    font-size:12px; margin-top:10px; text-align:left; align-content:start}
+  .legend .li{display:flex; align-items:center; gap:6px; justify-content:space-between; padding:3px 6px; border-radius:7px}
+  .legend .li:nth-child(odd){background:rgba(13,59,102,.04)}
+  .legend .li.head{grid-column:1/-1; background:rgba(192,138,30,.12)}   /* แถวยอดรวม กินเต็มความกว้างเสมอ */
+  .legend .sw{width:11px;height:11px;border-radius:3px; display:inline-block; flex:none}
+  .legend .nm{flex:1; display:flex; align-items:center; gap:7px}
+  .legend b{font-variant-numeric:tabular-nums}
+
+  .note{font-size:11.5px; color:var(--muted); margin-top:10px; line-height:1.55}
+
+  /* ---------- Comparison boxes ---------- */
+  .cmp{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:15px}
+  @media(max-width:560px){.cmp{grid-template-columns:1fr}}
+  .cmpbox{border:1px solid var(--line); border-radius:13px; padding:13px 15px; background:linear-gradient(180deg,#fbfcfe,#f5f8fc); position:relative}
+  .cmpbox .t{font-size:11px; color:var(--muted); font-weight:500}
+  .cmpbox .v{font-size:19px; font-weight:700; color:var(--brand); margin-top:3px; font-variant-numeric:tabular-nums; font-family:"Prompt"}
+  .cmpbox .s{font-size:11px; color:var(--muted); margin-top:3px}
+  .cmpbox.up{background:linear-gradient(180deg,#fff5f5,#fdecec); border-color:#f3c4c4} .cmpbox.up .v{color:var(--bad)}
+  .cmpbox.down{background:linear-gradient(180deg,#f1fbf5,#e9f9ef); border-color:#bfe9cf} .cmpbox.down .v{color:var(--good)}
+
+  /* ---------- Database / history ---------- */
+  .mini{padding:5px 11px; font-size:11.5px; border-radius:8px; background:#eef2f7; color:var(--brand); box-shadow:none}
+  .mini:hover{background:#e1e8f0; transform:none}
+  .mini.del{background:var(--badbg); color:var(--bad)} .mini.del:hover{background:#f8dcdc}
+  .mini.active{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
+  .dbsetup{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center}
+  .dbsetup input{flex:1; min-width:230px; border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-size:13px; background:#fcfdfe; outline:none}
+  .dbsetup input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14)}
+  #dbStatus.on{color:var(--good)} #dbStatus.off{color:var(--bad)}
+
+  /* ---------- โหมด Export รูปภาพ: เหลือเฉพาะข้อมูลงาน ---------- */
+  #exportHead{display:none}
+  body.exporting .no-print{display:none !important}
+  body.exporting .grid{grid-template-columns:1fr}
+  body.exporting .jobline{display:none}
+  body.exporting header.top .head-l{display:none}   /* ไม่เอาโลโก้/ชื่อระบบในไฟล์ที่ export */
+  /* ไม่เอาการ์ด "รายการสินค้าในใบเสนอราคา" ไปในไฟล์ที่ export (ตารางต้นทุนแยกตามใบยังแสดงครบ) */
+  body.exporting #orderItemsCard{display:none !important}
+  body.exporting.noJobName header.top .head-l{display:block}   /* ยกเว้นตอนไม่มีชื่องาน/ลูกค้าเลย */
+  body.exporting footer{display:none}
+  body.exporting #exportHead{display:flex; flex-wrap:wrap; gap:7px 20px; position:relative; z-index:1}
+  /* หัวงานตอน export: ทุกช่องขนาดเดียวกันหมด เหมือนหัวบนเว็บ */
+  #exportHead .eh{font-size:19px; color:#fff; display:flex; align-items:baseline; gap:6px}
+  #exportHead .eh b{font-weight:700; letter-spacing:.2px}
+  #exportHead .eh span{font-size:13px; font-weight:400; opacity:.7; margin-right:0}
+
+  footer{text-align:center; color:var(--muted); font-size:11.5px; padding:6px 0 18px}
+
+  /* ---------- Print ---------- */
+  @media print{
+    body{background:#fff; font-size:11px}
+    .no-print{display:none !important}
+    .grid{grid-template-columns:1fr; gap:8px}
+    .sidebar{display:none}
+    .jobline{display:none}
+    header.top .head-l{display:none}
+    #orderItemsCard{display:none !important}
+    body.noJobName header.top .head-l{display:block}
+    #exportHead{display:flex !important; flex-wrap:wrap; gap:5px 18px}
+    #exportHead .eh{font-size:15px}
+    #exportHead .eh span{font-size:11px}
+    .card{box-shadow:none; break-inside:avoid; border-color:#ccc; margin-bottom:10px}
+    header.top{box-shadow:none; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+    th,thead th,td.hl,th.hl,.kpi,.legend .sw,tr.net td,tr.head-sub td,tr.total td,.chart-box,.cmpbox{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+    .wrap{max-width:100%; padding:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="head-l">
+      <div class="topbtns no-print">
+        <a href="#/home" class="backhub" onclick="return goHub(event)" title="กลับไปหน้าเมนูหลัก">← เมนูหลัก</a>
+        <button type="button" class="backhub hl-help" onclick="openGuide()" title="เปิดคู่มือการใช้งาน">📖 วิธีการใช้งาน</button>
+        <button type="button" class="backhub" id="btnLang" onclick="toggleLang()" title="สลับภาษา ไทย / English">🇬🇧 EN</button>
+      </div>
+      <div class="brand"><span class="logo">SE</span> สำรวจวิศว อินเตอร์เทค · Survey Engineer</div>
+      <h1>ระบบคิดต้นทุนสินค้านำเข้า &amp; รายงานวิเคราะห์กำไร</h1>
+      <div class="sub">Import Cost &amp; Profit Analysis — คำนวณ CGS · P&amp;L · กำไรสุทธิ ตามเรทเงิน &amp; ราคาขาย</div>
+    </div>
+    <div class="jobline">
+      <div class="jf">
+        <select id="company">
+          <option value="" disabled selected>บริษัทที่ได้งาน…</option>
+          <option value="SEI">SEI</option>
+          <option value="BDS">BDS</option>
+          <option value="PC">PC</option>
+          <option value="SH">SH</option>
+          <option value="SWE">SWE</option>
+        </select>
+        <span class="cap">บริษัทในเครือที่ใช้ยื่นงานนี้</span>
+      </div>
+      <div class="jf big f-job">
+        <input id="jobname" placeholder="ชื่องาน">
+        <span class="cap">ชื่อโครงการ / งานที่เสนอราคา</span>
+      </div>
+      <div class="jf big f-cust">
+        <input id="customer" placeholder="ลูกค้า / หน่วยงาน">
+        <span class="cap">หน่วยงานหรือบริษัทผู้ว่าจ้าง</span>
+      </div>
+      <div class="jf f-date">
+        <input id="jobdate" placeholder="วันที่ (เว้นว่าง = วันนี้)" title="เว้นว่างไว้ ระบบจะใส่วันที่วันนี้ให้เอง" onblur="stampToday()">
+        <span class="cap">วันที่คิดต้นทุน · เว้นว่าง = วันนี้</span>
+      </div>
+      <div class="jf big f-fy">
+        <input id="fiscalYear" placeholder="ปีงบ" title="ปีงบประมาณ (พ.ศ.) — เว้นว่างไว้ ระบบจะใส่ปีงบปัจจุบันให้เอง" onblur="stampFiscal()">
+        <span class="cap">ปีงบ พ.ศ. · เว้นว่าง = ปีงบปัจจุบัน</span>
+      </div>
+    </div>
+    <div id="exportHead"></div>
+  </header>
+
+  <nav class="nav no-print">
+    <button id="tabCalc" class="active" onclick="showView('calc')">🧮 คิดต้นทุน</button>
+    <button id="tabHist" onclick="showView('hist')">🗂️ ประวัติข้อมูลเก่า</button>
+    <button id="tabGuide" onclick="openGuide()">📖 คู่มือการใช้งาน</button>
+    <button id="btnPanel" onclick="togglePanel()">◀ ซ่อนฟอร์มกรอก</button>
+  </nav>
+  <button id="fabPanel" class="no-print" onclick="togglePanel()">📝 เปิดฟอร์มกรอก</button>
+
+  <div id="view-calc">
+  <div class="grid">
+    <!-- ====== INPUT PANEL ====== -->
+    <div class="card no-print sidebar">
+      <h2><span class="dot"></span>ข้อมูลนำเข้า (Input)</h2>
+
+      <div class="modebar">
+        <button id="mSimple" onclick="setMode('simple')">🙂 โหมดง่าย</button>
+        <button id="mFull" onclick="setMode('full')">⚙️ โหมดเต็ม</button>
+      </div>
+      <button class="bs adv" id="btnFold" onclick="toggleAllSections()" style="width:100%;margin-bottom:14px">⊟ ย่อ / ขยายทุกกลุ่ม</button>
+
+      <fieldset>
+        <legend>📋 ข้อมูลงาน</legend>
+        <div class="f"><label>ชื่อสินค้า / รายละเอียดงาน</label><input id="pname" type="text" placeholder="เช่น Estwing Rock Pick" style="width:150px;text-align:left"></div>
+        <div class="f"><label>จำนวนชุดที่ขาย<i class="hint" title="ปกติไม่ต้องกรอก — ระบบใช้จำนวนของรายการหลัก (ใบที่ติด ⭐) ให้เอง · กรอกเฉพาะเมื่อจำนวนชุดไม่เท่าจำนวนของหลัก">i</i><br><span style="font-size:11px;color:var(--muted)">เว้นว่าง = จำนวนของหลัก ⭐</span></label><input id="setQty" type="number" step="1" placeholder="อัตโนมัติ"><span class="unit">ชุด</span></div>
+      </fieldset>
+
+      <fieldset id="fsSrc">
+        <legend>🧾 ใบเสนอราคา / แหล่งซื้อ</legend>
+        <div class="fsbody">
+          <input type="file" id="qFile" accept="image/*,application/pdf" style="display:none" onchange="extractQuote(this)">
+          <input type="file" id="qAttachFile" style="display:none" onchange="attachQuote(this)">
+          <div class="srctabs" id="srcTabs"></div>
+          <div id="srcEditor"></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="adv">
+        <legend>🏢 ค่าใช้จ่ายคงที่ + ดำเนินการ</legend>
+        <div class="f"><label>Fixcost (% ยอดขาย)<i class="hint" title="ค่าใช้จ่ายคงที่ของบริษัท คิดเป็น % ของยอดขายรวม VAT (ไม่ใช่ยอดคงที่)">i</i></label><input id="fixcostPct" type="number" step="0.1" value="10"><span class="unit">%</span></div>
+        <div class="f"><label>คชจ.หน้างาน + สอน</label><input id="otherOp" type="number" value="1000"><span class="unit">บาท</span></div>
+        <div id="opExtraBox"></div>
+        <div class="opxadd f">
+          <button type="button" class="mini" onclick="addOpExtra()">＋ เพิ่มหมวดย่อย</button>
+          <span class="hintxt">เช่น ค่าเดินทาง · ค่าแรงติดตั้ง · ค่าเช่าเครื่องมือ — รวมเข้า Fixcost + Operating</span>
+        </div>
+        <div class="opxsum" id="opExtraSum"></div>
+
+        <div class="f" style="margin-top:10px"><label style="font-weight:600;color:var(--brand2)">🏦 ค่าธรรมเนียม LG (หนังสือค้ำประกัน)<i class="hint" title="ค่าธรรมเนียมธนาคารสำหรับออกหนังสือค้ำประกัน · ค่าธรรมเนียมต่อเดือน = ยอดขาย × วงเงิน% × อัตราธนาคาร%/ปี ÷ 12">i</i></label></div>
+        <div class="f"><label>วงเงิน LG (% ยอดขาย)</label><input id="lgPct" type="number" step="0.1" value="5"><span class="unit">%</span></div>
+        <div class="f"><label>อัตราธนาคาร (ต่อปี)</label><input id="lgFeePct" type="number" step="0.01" value="2"><span class="unit">%</span></div>
+        <div class="f"><label>LG ยื่นซอง — จำนวนเดือน</label><input id="lgBidMonths" type="number" step="1" value="3"><span class="unit">เดือน</span></div>
+        <div class="f"><label>LG ยื่นซอง — จำนวนบริษัท</label><input id="lgBidCompanies" type="number" step="1" value="1"><span class="unit">บริษัท</span></div>
+        <div class="f"><label>LG สัญญา — เดือนรับประกัน</label><input id="lgContractMonths" type="number" step="1" value="0"><span class="unit">เดือน</span></div>
+        <div id="lgNote" class="srcbox" style="margin:2px 0 10px"></div>
+        <div class="f"><label>ค่าธรรมเนียมโอนเงิน</label><input id="transfer" type="number" value="1500"><span class="unit">บาท</span></div>
+        <div class="f"><label>ดอกเบี้ย (Interest)</label><input id="interest" type="number" value="0"><span class="unit">บาท</span></div>
+        <div class="f"><label>ต้นทุนแฝง<i class="hint" title="% ของยอดขาย · ลงบัญชีไม่ได้ จึงไม่ถูกหักภาษี แต่ถูกหักออกจากกำไรสุทธิที่เหลือจริง">i</i></label><input id="hiddenPct" type="number" step="0.1" value="0"><span class="unit">%</span></div>
+        <div class="f"><label>เงินปันผล<br><span style="font-size:11px;color:var(--muted)">% ของต้นทุนแฝง</span><i class="hint" title="คิดเป็น % ของยอดต้นทุนแฝง — ไม่ใช่ % ของยอดขาย · หักท้ายสุดหลังคิดภาษีแล้ว คู่กับต้นทุนแฝง (ไม่ช่วยลดภาษี) ตรงกับ Excel · ถ้าต้นทุนแฝง = 0 เงินปันผลจะเป็น 0 ด้วย">i</i></label><input id="dividendPct" type="number" step="0.1" value="10"><span class="unit">%</span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>💰 ราคาขาย / ภาษี</legend>
+        <div class="f simple-only"><label>อยากได้กำไรกี่ %<i class="hint" title="บวกจากต้นทุนรวม เช่น 100% = ขาย 2 เท่าของต้นทุน · ระบบจะคิดภาษีและค่าใช้จ่ายให้อัตโนมัติ">i</i></label><input id="simpleMk" type="number" step="1" value="100" oninput="applySimpleMk()"><span class="unit">%</span></div>
+        <div class="f adv"><label>บวกกำไรจากต้นทุน (%)<br><span style="font-size:11px;color:var(--muted)">ลำดับขั้น คั่นด้วย ,</span></label><input id="markups" type="text" value="20,40,60,80,100,120" style="width:130px;text-align:left"></div>
+        <div class="f adv"><label>VAT ขาย</label><input id="salesVatPct" type="number" step="0.1" value="7"><span class="unit">%</span></div>
+        <div class="f adv"><label>ภาษีนิติบุคคล</label><input id="taxPct" type="number" step="0.1" value="20"><span class="unit">%</span></div>
+        <div class="f adv"><label>หัก ณ ที่จ่าย<i class="hint" title="ภาษีที่ลูกค้า (ราชการ/บริษัท) หักไว้ตอนจ่ายเงิน คิดจากยอดขายก่อน VAT">i</i></label><input id="whtPct" type="number" step="0.1" value="1"><span class="unit">%</span></div>
+      </fieldset>
+
+      <div class="stdnote simple-only blk" id="stdNote"></div>
+
+      <fieldset>
+        <legend>💱 อัตราแลกเปลี่ยน</legend>
+        <div class="f"><label>เรทอ้างอิง (บาท/1<span id="rateCur">USD</span>)</label><input id="rate" type="number" step="0.01" value="34.00"><span class="unit">บาท</span></div>
+        <div class="f adv"><label>ช่วงก้าว (step)<i class="hint" title="ใช้ไล่ตารางว่าถ้าเรทขยับทีละเท่านี้ ต้นทุนจะเปลี่ยนแค่ไหน">i</i></label><input id="rateStep" type="number" step="0.01" value="0.50"><span class="unit">บาท</span></div>
+      </fieldset>
+
+      <div class="btns">
+        <button class="bp bg" id="btnPdf1" onclick="exportOnePagePng()" style="flex:1 1 100%">🖼️ Export รูปภาพ — จัดพอดี 1 หน้า</button>
+        <button class="bs" id="btnImg" onclick="exportImage()">🖼️ รูปภาพ แนวยาว</button>
+        <button class="bs" onclick="window.print()">🖨️ พิมพ์ PDF</button>
+        <button class="bs" onclick="resetDefaults()">รีเซ็ต</button>
+      </div>
+    </div>
+
+    <!-- ====== REPORT ====== -->
+    <div id="report">
+      <!-- Order items (multi-item quotation) -->
+      <div class="card" id="orderItemsCard" style="display:none">
+        <h2><span class="dot"></span>รายการสินค้าในใบเสนอราคา <span class="scn" id="orderItemsCount"></span></h2>
+        <div class="scroll"><table id="tblOrderItems"></table></div>
+        <div class="note"><b>แก้จำนวนในตารางได้เลย</b> — มูลค่าสินค้ารวมของใบนั้นและต้นทุนทั้งหมดจะคำนวณใหม่ทันที (ใส่ 0 = ไม่ใช้รายการนั้น) · รายการที่ AI อ่านได้จากแต่ละใบ · คอลัมน์ <b>เรท</b> และ <b>รวมเป็นเงินไทย</b> คิดจากเรทที่เลือกอยู่ในการ์ด "ต้นทุนตามอัตราแลกเปลี่ยน" — เปลี่ยนเรทแล้วยอดบาทจะขยับตามทันที · ใบในประเทศเป็นบาทอยู่แล้วจึงไม่มีเรท · แก้ตัวเลขได้ที่ฟอร์ม "ใบเสนอราคา / แหล่งซื้อ" ด้านซ้าย</div>
+      </div>
+
+      <!-- Database / History -->
+      <div class="card no-print" id="dbCard">
+        <h2><span class="dot"></span>ฐานข้อมูลประวัติ <span class="scn" id="dbStatus"></span></h2>
+        <div class="btns" style="margin-top:0;flex-wrap:wrap">
+          <button class="bp" id="btnSave" onclick="saveRecord()">💾 บันทึกงานใหม่</button>
+          <button class="bs" id="btnNew" onclick="newRecord()" style="display:none">🆕 งานใหม่</button>
+          <button class="bs" onclick="showView('hist')">🗂️ ดูประวัติ</button>
+        </div>
+        <div class="note" id="saveNote">บันทึกงานปัจจุบันลงฐานข้อมูลของระบบ · ดู/เรียกคืนย้อนหลังได้ที่เมนู "ประวัติข้อมูลเก่า"</div>
+      </div>
+
+      <!-- KPI -->
+      <div class="card" id="kpiCard">
+        <h2><span class="dot"></span>สรุปผล <span class="scn" id="kpiTitle"></span></h2>
+        <div class="selrate no-print">
+          <span>เลือกราคาขายสำหรับสรุป · กราฟ · ไฮไลต์ในตาราง:</span>
+          <select id="activeSale" onchange="recompute()"></select>
+          <button type="button" class="mini" id="btnSetCard" onclick="toggleSetCard()"
+            title="แสดง/ซ่อนการ์ดราคาขายต่อชุด (รวม VAT)">🏷️ ราคา/ชุด</button>
+        </div>
+        <div class="cards-row">
+          <div class="kpi k1"><span class="ic">💰</span><div class="t">SALES (รวม VAT)</div><div class="v" id="kSales">-</div><div class="p">100%</div></div>
+          <div class="kpi k2"><span class="ic">📦</span><div class="t">ต้นทุนรวม + ต้นทุนแฝง + ปันผล</div><div class="v" id="kCost">-</div><div class="p" id="kCostP">-</div></div>
+          <div class="kpi k3"><span class="ic">📈</span><div class="t">กำไรสุทธิ (Net Income)</div><div class="v" id="kNet">-</div><div class="p" id="kNetP">-</div></div>
+          <div class="kpi k4"><span class="ic">🏷️</span><div class="t">ราคาขาย / ชุด (รวม VAT)</div><div class="v" id="kSet">-</div><div class="p" id="kSetP">-</div></div>
+        </div>
+      </div>
+
+      <!-- Cost by source (หลายใบเสนอราคาต่อ 1 งาน) -->
+      <div class="card" id="srcCostCard">
+        <h2><span class="dot"></span>ต้นทุนแยกตามใบเสนอราคา <span class="scn" id="srcCostScn"></span></h2>
+        <div class="scroll"><table id="tblSources"></table></div>
+        <div class="note" id="srcCostNote"></div>
+      </div>
+
+      <!-- P&L by markup -->
+      <div class="card">
+        <h2><span class="dot"></span>วิเคราะห์กำไร–ขาดทุน ตามระดับราคาขาย (P&amp;L Sensitivity)</h2>
+        <div class="scroll"><table id="tblPnl"></table></div>
+        <div class="note" id="pnlNote"></div>
+      </div>
+
+      <!-- Old price comparison (ฟังก์ชันเสริม — กดเปิดเอง) -->
+      <div id="addOldBar" class="no-print">
+        <button onclick="toggleOldPrice()">＋ เพิ่มการเทียบราคาเก่า &amp; แนวโน้มราคาขาย
+          <span class="sub">ดูว่าราคาที่จะเสนอ ต่างจากราคาที่เคยขาย/เคยเสนอไว้กี่ %</span></button>
+      </div>
+      <div class="card" id="oldPriceCard">
+        <h2><span class="dot"></span>เทียบราคาเก่า &amp; แนวโน้มราคาขาย
+          <button class="cardx no-print" onclick="toggleOldPrice()">✕ เอาออก</button></h2>
+        <div class="selrate no-print" style="gap:6px">
+          <button class="mini active" id="omManual" onclick="setOldMode('manual')">✏️ กำหนดเอง</button>
+          <button class="mini" id="omHist" onclick="setOldMode('history')">🗂️ ดึงจากประวัติ</button>
+          <input id="oldHistSearch" oninput="recompute()" placeholder="🔍 ค้นหางานเก่า" style="display:none;flex:1;min-width:130px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px;background:#fcfdfe">
+          <select id="oldHistSel" onchange="recompute()" style="display:none;padding:7px 10px;border:1px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px"></select>
+        </div>
+        <div id="oldManualBox" class="no-print">
+          <label>ราคาขายเก่า /หน่วย<input id="oldPrice" type="number" placeholder="0"><span>บาท</span></label>
+          <label>เพิ่มปีละ<input id="oldEscPct" type="number" step="0.1" value="5"><span>%</span></label>
+          <label>วิธีคิด<select id="oldCompound" onchange="recompute()" style="width:auto;text-align:left;padding:7px 9px" title="ทบต้น = ปีถัดไปคิดจากราคาปีก่อน (×1.06 ทุกปี) · ไม่ทบ = บวก % ของราคาปีแรกไปเรื่อยๆ">
+            <option value="1">ทบต้นทุกปี</option><option value="0">ไม่ทบ (คิดจากราคาปีแรก)</option></select></label>
+          <label>ปีเริ่ม (พ.ศ. 2 หลัก)<input id="oldYear" type="number" value="64"><span>ปี</span></label>
+          <label>ย้อนหลัง<input id="oldYearsBack" type="number" min="0" value="0" title="แสดงปีก่อนหน้าปีเริ่มกี่ปี — ราคาจะถอยกลับด้วยอัตราเดียวกัน"><span>ปี</span></label>
+          <label>ไปข้างหน้า<input id="oldYears" type="number" value="7"><span>ปี</span></label>
+        </div>
+        <div id="oldCompare" class="cmp"></div>
+        <div class="scroll"><table id="tblOld"></table></div>
+        <div class="note" id="oldNote"></div>
+      </div>
+
+      <!-- Charts -->
+      <div class="card" id="chartsCard">
+        <h2><span class="dot"></span>กราฟวิเคราะห์ <span class="scn" id="chartScn"></span></h2>
+        <div class="charts">
+          <div class="chart-box">
+            <h3>สัดส่วนของยอดขาย (Cost &amp; Profit Breakdown)</h3>
+            <canvas id="pie" width="280" height="280"></canvas>
+            <div class="legend" id="pieLegend"></div>
+          </div>
+          <div class="chart-box">
+            <h3>Sales · ต้นทุนรวม (แยกชั้น) · กำไรสุทธิ</h3>
+            <canvas id="bar" width="320" height="300"></canvas>
+            <div class="legend" id="barLegend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CGS by exchange rate -->
+      <div class="card" id="cgsRateCard">
+        <h2><span class="dot"></span>ต้นทุนตามอัตราแลกเปลี่ยน (CGS by Exchange Rate)</h2>
+        <div class="selrate no-print">
+          <span>เลือกเรทสำหรับคำนวณ P&amp;L / กราฟ:</span>
+          <select id="activeRate" onchange="recompute()"></select>
+        </div>
+        <div class="scroll"><table id="tblCgs"></table></div>
+        <div class="note" id="cgsNote">* แถวบน = ต้นทุนนำเข้าแยกตามเรท · แถวล่าง = P&amp;L เมื่อ<b>ราคาขายคงที่</b> (ราคาที่เลือก) แต่เรทเปลี่ยน → เห็นว่าถ้าเงินบาทอ่อน/แข็งหลังเสนอราคาไปแล้ว กำไรจะขยับเท่าไร · คอลัมน์ไฮไลต์ = เรทที่เลือกใช้</div>
+      </div>
+    </div>
+  </div>
+  </div><!-- /view-calc -->
+
+  <!-- ====== HISTORY VIEW ====== -->
+  <div id="view-history" style="display:none">
+    <div class="card">
+      <h2><span class="dot"></span>ประวัติข้อมูลเก่า <span class="scn" id="dbStatus2"></span></h2>
+      <div class="histbar no-print">
+        <input id="histSearch" placeholder="🔍 ค้นหา บริษัท / งาน / สินค้า" oninput="renderHistory()">
+        <button class="bs" onclick="loadHistory()">🔄 รีเฟรช</button>
+        <button class="bp" onclick="showView('calc')">← กลับไปคิดต้นทุน</button>
+      </div>
+      <div class="scroll"><table id="tblHist"></table></div>
+      <div class="note" id="histNote">กำลังเชื่อมต่อฐานข้อมูลของระบบ…</div>
+    </div>
+  </div>
+
+  <!-- ====== คู่มือการใช้งาน ====== -->
+  <div class="modal no-print" id="guide" onclick="closeGuide(event)">
+    <div class="sheet">
+      <button class="x" id="guideX" onclick="closeGuide(event)">✕</button>
+      <h2>📖 คู่มือการใช้งาน</h2>
+      <div class="lead">ระบบคิดต้นทุนสินค้า &amp; รายงานวิเคราะห์กำไร — สำรวจวิศว อินเตอร์เทค</div>
+
+      <h3>ใช้ยังไง — 5 ขั้นตอน</h3>
+      <div class="steps">
+        <div class="s"><b>กรอกหัวงาน</b><div>แถบสีน้ำเงินด้านบนสุด: เลือกบริษัทที่ได้งาน · ชื่องาน · ลูกค้า · วันที่<br><b>ช่องวันที่ไม่ต้องกรอกก็ได้</b> — ระบบใส่วันที่วันนี้ให้อัตโนมัติ (แก้ทับได้ถ้าต้องการวันอื่น)</div></div>
+        <div class="s"><b>ใส่ใบเสนอราคาที่ได้จากผู้ขาย</b><div>ในกลุ่ม <code>🧾 ใบเสนอราคา / แหล่งซื้อ</code> เลือกว่าใบนี้เป็น <b>🌏 นำเข้า</b> หรือ <b>🇹🇭 ในประเทศ</b> แล้วกรอก จำนวน · ราคา/หน่วย · ค่าขนส่ง · ค่าออกของ<br>มีใบจากหลายเจ้า? กด <b>+ เพิ่มใบเสนอราคา</b> แล้วเลือกประเภทของใบนั้น เพิ่มได้ไม่จำกัด ทุกใบจะถูกรวมเป็นต้นทุนของงานเดียวกัน<br>ใส่ผิดใบ? กด <b>×</b> ที่ชิปของใบนั้นเพื่อเอาออก (หรือปุ่ม 🗑 ท้ายฟอร์ม)</div></div>
+        <div class="s"><b>ใส่เรทเงิน แล้วบอกว่าอยากได้กำไรกี่ %</b><div>ระบบจะคำนวณราคาขาย ภาษี และกำไรสุทธิให้ทันที ไม่ต้องกดปุ่มคำนวณ</div></div>
+        <div class="s"><b>ดูผลที่การ์ดฝั่งขวา</b><div><b>สรุปผล</b> = ยอดขาย/ต้นทุน/กำไร · <b>ต้นทุนแยกตามใบ</b> = แต่ละใบกินต้นทุนเท่าไร · <b>P&amp;L</b> = เทียบหลายระดับกำไร · <b>กราฟ</b> = สัดส่วนเงิน</div></div>
+        <div class="s"><b>บันทึกและส่งออก</b><div>กด <b>💾 บันทึกงานใหม่</b> เก็บลงฐานข้อมูลของระบบ (เรียกกลับมาแก้ได้ที่เมนู 🗂️ ประวัติข้อมูลเก่า) · กด <b>🖼️ Export รูปภาพ — จัดพอดี 1 หน้า</b> (ได้ไฟล์ PNG จัดหลายคอลัมน์ สัดส่วนพอดีกระดาษ A4 แผ่นเดียว) · <b>🖼️ รูปภาพ แนวยาว</b> (คอลัมน์เดียว ตัวใหญ่ อ่านในมือถือง่าย) · <b>🖨️ พิมพ์ PDF</b> (สั่งพิมพ์ตรง ได้หลายแผ่น)</div></div>
+      </div>
+
+      <h3>โหมดง่าย vs โหมดเต็ม</h3>
+      <p><b>🙂 โหมดง่าย</b> (ค่าเริ่มต้น) — โชว์เฉพาะช่องที่ต้องกรอกจริง ที่เหลือใช้ค่ามาตรฐานของบริษัท (อากร 10% · VAT 7% · Fixcost 10% · ภาษี 20% · หัก ณ ที่จ่าย 1%) เหมาะกับงานทั่วไป<br>
+      <b>⚙️ โหมดเต็ม</b> — เปิดทุกช่องให้แก้เอง ทั้งอัตราภาษี ค่าใช้จ่ายคงที่ ต้นทุนแฝง และการเทียบราคาเก่า ใช้เมื่องานมีเงื่อนไขพิเศษ</p>
+
+      <h3>นำเข้า ต่างกับ ในประเทศ ยังไง</h3>
+      <table class="gtbl"><tbody>
+        <tr><td>🌏 นำเข้า</td><td>ราคาเป็นสกุลต่างประเทศ ต้องคูณเรทเงิน · มี<b>อากรขาเข้า</b> · มี VAT นำเข้า · มีค่าออกของ/พิธีการ · <b>ผันตามอัตราแลกเปลี่ยน</b></td></tr>
+        <tr><td>🇹🇭 ในประเทศ</td><td>ราคาเป็นเงินบาทอยู่แล้ว · <b>ไม่มีอากร</b> · มี VAT ซื้อ 7% · <b>ไม่ผันตามเรท</b> เรทขึ้นลงยังไงต้นทุนส่วนนี้ก็เท่าเดิม</td></tr>
+      </tbody></table>
+      <div class="warn">⚠️ งานเดียวใส่ได้ทั้งสองแบบพร้อมกัน เช่น เครื่องมือสั่งจากอเมริกา + ขาตั้งซื้อในไทย — ระบบรวมเป็นต้นทุนก้อนเดียวให้เอง</div>
+
+      <h3>ศัพท์ที่เจอในรายงาน</h3>
+      <table class="gtbl"><tbody>
+        <tr><td>CGS</td><td>ต้นทุนขาย — ค่าสินค้า + ขนส่ง + อากร + VAT ซื้อ + ค่าออกของ ของทุกใบรวมกัน</td></tr>
+        <tr><td>Sales (รวม VAT)</td><td>ราคาที่เสนอลูกค้า = CGS × (1 + กำไร%)</td></tr>
+        <tr><td>Gross Profit</td><td>กำไรขั้นต้น = ยอดขาย − CGS (ยังไม่หักค่าใช้จ่ายบริษัท)</td></tr>
+        <tr><td>Fixcost + Operating</td><td>ค่าใช้จ่ายบริษัท คิดเป็น % ของยอดขาย + ค่าหน้างาน + ค่าธรรมเนียมโอน</td></tr>
+        <tr><td>EBIT</td><td>กำไรจากการดำเนินงาน = Gross Profit − Fixcost</td></tr>
+        <tr><td>ส่วนต่าง VAT ขาย−ซื้อ</td><td>VAT ที่ต้องนำส่งสรรพากรจริง = VAT ขาย − VAT ซื้อ (ทั้งนำเข้าและในประเทศ) − อากร</td></tr>
+        <tr><td>หัก ณ ที่จ่าย</td><td>ภาษีที่ลูกค้าหักไว้ตอนจ่ายเงินให้เรา (ปกติ 1% ของยอดก่อน VAT)</td></tr>
+        <tr><td>ต้นทุนแฝง</td><td>ค่าใช้จ่ายที่ลงบัญชีไม่ได้ จึงไม่ช่วยลดภาษี แต่ถูกหักจากกำไรที่เหลือจริง</td></tr>
+        <tr><td>ค่าธรรมเนียม LG</td><td>ค่าธรรมเนียมธนาคารออกหนังสือค้ำประกัน · <b>ต่อเดือน = ยอดขาย × วงเงิน 5% × อัตราธนาคาร 2%/ปี ÷ 12</b><br>• <b>ยื่นซอง</b> = ค่าต่อเดือน × 3 เดือน × จำนวนบริษัทที่ยื่น<br>• <b>สัญญา</b> = ค่าต่อเดือน × จำนวนเดือนรับประกัน<br>ทั้งสองก้อนนับรวมอยู่ในบรรทัด Fixcost + Operating</td></tr>
+        <tr><td>เงินปันผล</td><td>คิดเป็น <b>% ของยอดต้นทุนแฝง</b> (ตั้งไว้ 10%) ไม่ใช่ % ของยอดขาย · หักท้ายสุด<b>หลังคิดภาษีแล้ว</b> คู่กับต้นทุนแฝง (ไม่ช่วยลดภาษี) · ถ้าไม่ได้กรอกต้นทุนแฝง เงินปันผลจะเป็น 0</td></tr>
+        <tr><td>กำไรสุทธิ</td><td>เงินที่เหลือจริงหลังหักทุกอย่างแล้ว ← ตัวเลขที่ควรดูที่สุด</td></tr>
+      </tbody></table>
+
+      <h3>ทริกที่ช่วยประหยัดเวลา</h3>
+      <ul>
+        <li><b>📤 อัปโหลดใบ Quotation</b> — ถ่ายรูปหรือใช้ไฟล์ PDF ใบเสนอราคา ระบบให้ AI อ่านแล้วกรอกให้อัตโนมัติ <b>ตรวจทานตัวเลขกับเอกสารจริงทุกครั้ง</b></li>
+        <li><b>ตาราง P&amp;L</b> ไล่ให้ดูหลายระดับกำไรพร้อมกัน จะได้รู้ว่าต้องบวกกี่ % ถึงจะไม่ขาดทุน</li>
+        <li><b>ตารางต้นทุนตามอัตราแลกเปลี่ยน</b> ดูว่าถ้าเงินบาทอ่อนค่า ต้นทุนจะบานไปเท่าไร — เผื่อไว้ก่อนเสนอราคา</li>
+        <li><b>📎 แนบไฟล์</b> เก็บใบเสนอราคาไว้กับงาน เปิดดูย้อนหลังได้จากเมนูประวัติ</li>
+        <li>ทุกช่องคำนวณสดทันทีที่พิมพ์ ไม่มีปุ่ม "คำนวณ"</li>
+        <li><b>← เมนูหลัก</b> (มุมซ้ายบน) — กลับไปหน้ารวมระบบของบริษัท · ถ้ายังไม่ได้กดบันทึก ระบบจะเตือนก่อนออกให้</li>
+        <li><b>＋ เพิ่มการเทียบราคาเก่า</b> — ปกติซ่อนไว้เพราะไม่ได้ใช้ทุกงาน กดปุ่มใต้ตาราง P&amp;L เพื่อเปิด แล้วเทียบราคาที่จะเสนอกับราคาที่เคยขาย/เคยเสนอไว้ · กด <b>✕ เอาออก</b> ที่หัวการ์ดเพื่อซ่อนกลับ (ระบบจำไว้ให้)</li>
+        <li><b>◀ ซ่อนฟอร์มกรอก</b> — กรอกเสร็จแล้วกดพับฟอร์มซ้ายเก็บ ให้ตารางกับกราฟกางเต็มจอ อ่านง่ายขึ้นมาก · กดปุ่ม <b>📝 เปิดฟอร์มกรอก</b> มุมล่างซ้ายเพื่อเรียกกลับมา</li>
+      </ul>
+
+      <h3>ข้อควรระวัง</h3>
+      <div class="warn">
+        • ราคาขายที่ระบบคิดให้เป็น <b>ราคารวม VAT แล้ว</b><br>
+        • ถ้าใบเสนอราคามีหลายรายการจนไม่มีราคาต่อหน่วยเดียว ให้เปิด <b>⚙️ โหมดเต็ม</b> แล้วกรอกช่อง <b>มูลค่าสินค้ารวม</b> แทน<br>
+        • กด <b>💾 บันทึก</b> ทุกครั้งก่อนปิดหน้าเว็บ ไม่งั้นข้อมูลที่กรอกจะหาย
+      </div>
+    </div>
+  </div>
+
+  <footer>สร้างโดยระบบคิดต้นทุน · สำรวจวิศว อินเตอร์เทค</footer>
+</div>
+
+<script>
+//============ ปุ่มกลับเมนูหลัก ============
+let dirty=false;                       // มีการแก้ข้อมูลที่ยังไม่ได้บันทึกหรือยัง
+function goHub(e){
+  if(e) e.preventDefault();
+  if(dirty && !confirm('งานนี้ยังไม่ได้บันทึก — ออกจากหน้านี้แล้วข้อมูลที่กรอกจะหาย\n\nกด "ตกลง" เพื่อไปหน้าเมนูหลัก หรือ "ยกเลิก" เพื่ออยู่ต่อแล้วกด 💾 บันทึกก่อน')){
+    return false;
+  }
+  try{
+    if(window.parent && window.parent!==window) window.parent.location.hash='#/home';
+    else location.replace('./#/home');
+  }catch(err){ location.replace('./#/home'); }
+  return false;
+}
+
+//============ วันที่ ============
+// วันที่แบบไทย เช่น 7/9/2569 — ถ้าผู้ใช้ไม่กรอก ระบบเติมวันนี้ให้
+function todayTH(){
+  const d=new Date();
+  return d.getDate()+'/'+(d.getMonth()+1)+'/'+(d.getFullYear()+543);
+}
+function stampToday(){
+  const el=document.getElementById('jobdate');
+  if(el && !el.value.trim()) el.value=todayTH();
+}
+// ปีงบประมาณไทย: เริ่ม 1 ต.ค. — เดือน ต.ค.-ธ.ค. นับเป็นปีงบถัดไป
+function fiscalYearTH(){
+  const d=new Date();
+  return d.getFullYear()+543+(d.getMonth()>=9 ? 1 : 0);
+}
+function stampFiscal(){
+  const el=document.getElementById('fiscalYear');
+  if(el && !el.value.trim()) el.value=fiscalYearTH();
+}
+
+//============ helpers ============
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value) || 0;
+const fmt = (n,dash=false) => {
+  if(dash && Math.abs(n)<0.005) return '-';
+  const v = Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return v;
+};
+const pct = (n,base) => base ? Math.round(n/base*100)+'%' : '0%';
+// ตัวเลขแบบย่อ ใช้กับป้ายในแท่งกราฟที่ชั้นบาง ๆ (1,687,397 -> 1.69 ล.)
+const fmtShort = n => {
+  const v=Math.abs(+n||0);
+  if(v>=1e6) return (n/1e6).toFixed(2)+(typeof LANG!=='undefined'&&LANG==='en'?'M':' ล.');
+  if(v>=1e4) return Math.round(n/1e3)+'K';
+  return Math.round(n).toLocaleString('en-US');
+};
+const esc = v => String(v==null?'':v).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const httpsUrl = u => /^https:\/\//i.test(String(u||'')) ? String(u) : '';
+// สกุลเงินหลักของงาน = สกุลของใบนำเข้าใบแรก (ใช้กับป้ายกำกับ/เรทอ้างอิง)
+const cur = () => { const s=sources.find(x=>x.type==='import'); return (s && s.currency) ? s.currency : 'USD'; };
+
+//============ แหล่งซื้อ / ใบเสนอราคา (1 งาน มีได้หลายใบ ทั้งนำเข้า & ในประเทศ) ============
+// src = {id,name,type:'import'|'local',currency,rate,qty,unitPrice,goodsTotal,ship,quoteTotal,
+//        other,dutyPct,vatPct,items[],quoteUrl,quoteName}
+let sources=[], activeSrc=0, srcSeq=1;
+function newSource(type){
+  const loc = type==='local';
+  return {id:'S'+(srcSeq++), name:'', type: loc?'local':'import',
+    currency: loc?'THB':'USD', rate:'', qty:'', unitPrice:'', goodsTotal:'', ship:'', quoteTotal:'',
+    other:'', dutyPct: loc?0:10, vatPct:7, items:[], quoteUrl:'', quoteName:''};
+}
+function curSrc(){
+  if(!sources.length) sources=[newSource('import')];
+  if(activeSrc<0 || activeSrc>=sources.length) activeSrc=0;
+  return sources[activeSrc];
+}
+const jobRate = () => num('rate');
+// เรทของใบนั้น — เว้นว่าง = ใช้เรทอ้างอิงของงาน · ใบในประเทศเป็นบาทอยู่แล้ว (เรท 1)
+// ใบที่เป็นสกุลหลัก (สกุลของใบนำเข้าใบแรก) ใช้ "เรทอ้างอิงของงาน" เสมอ — มีที่ตั้งค่าเดียว ไม่ค้างเรทเก่าเวลาเปลี่ยนเรท
+// ใบสกุลอื่น (เช่น JPY ในงาน EUR) ใช้เรทที่กรอกในใบนั้น เว้นว่าง = เรทอ้างอิง
+const srcRateOf = s => s.type==='local' ? 1 : ((s.currency||'USD')===cur() || !(+s.rate>0) ? jobRate() : +s.rate);
+const jobQty = () => sources.reduce((a,s)=>a+(+s.qty||0),0);
+// ของหลัก = ใบที่ติดดาว ⭐ (ถ้าไม่มีใบไหนติด ใช้ใบที่ 1) — จำนวนของหลัก = จำนวนชุดที่ขาย
+const mainSrc = () => sources.find(s=>s.main) || sources[0] || {};
+function setMain(i){ sources.forEach((s,j)=>s.main=(j===i)); renderSrcTabs(); renderSrcEditor(); recompute(); }
+
+//============ หมวดย่อยของค่าใช้จ่ายดำเนินการ (เพิ่ม/ลบเองได้ · อยู่ใต้ คชจ.หน้างาน+สอน) ============
+let opExtras=[];                       // [{name, amt}]
+const opExtraTotal = () => opExtras.reduce((a,x)=>a+(parseFloat(x.amt)||0),0);
+function parseOpExtras(v){
+  let arr=v;
+  if(typeof v==='string'){ try{ arr=JSON.parse(v||'[]'); }catch(e){ arr=[]; } }
+  if(!Array.isArray(arr)) return [];
+  return arr.map(x=>({name:String((x&&x.name)||''), amt:(x&&x.amt!=null)?x.amt:''}));
+}
+function renderOpExtras(){
+  const box=$('opExtraBox'); if(!box) return;
+  box.innerHTML = opExtras.map((x,i)=>
+    '<div class="f opx">'+
+      '<input type="text" class="opxname" placeholder="ชื่อหมวดย่อย" value="'+esc(x.name)+'" '+
+        'oninput="setOpExtra('+i+',\'name\',this.value)">'+
+      '<input type="number" class="opxamt" placeholder="0" value="'+esc(x.amt)+'" '+
+        'oninput="setOpExtra('+i+',\'amt\',this.value)">'+
+      '<span class="unit">บาท</span>'+
+      '<button type="button" class="mini del" title="ลบหมวดนี้" onclick="delOpExtra('+i+')">✕</button>'+
+    '</div>').join('');
+  const sum=$('opExtraSum');
+  if(sum) sum.textContent = opExtras.length ? ('รวมหมวดย่อย '+fmt(opExtraTotal())+' บาท ('+opExtras.length+' รายการ)') : '';
+}
+function setOpExtra(i,k,v){ if(!opExtras[i]) return; opExtras[i][k]=v; dirty=true;
+  const sum=$('opExtraSum');
+  if(sum) sum.textContent='รวมหมวดย่อย '+fmt(opExtraTotal())+' บาท ('+opExtras.length+' รายการ)';
+  recompute();                          // ไม่ re-render ทั้งก้อน เคอร์เซอร์จะได้ไม่เด้ง
+}
+function addOpExtra(){
+  opExtras.push({name:'',amt:''}); renderOpExtras();
+  const last=$('opExtraBox').querySelector('.opx:last-child .opxname'); if(last) last.focus();
+  dirty=true; recompute();
+}
+function delOpExtra(i){ opExtras.splice(i,1); renderOpExtras(); dirty=true; recompute(); }
+
+//============ core calculations ============
+// factor = ตัวคูณเรท (ใช้ตอนไล่ตารางความไวต่ออัตราแลกเปลี่ยน) — ใบในประเทศไม่ถูกกระทบ
+function srcCost(s, factor){
+  const rate = s.type==='local' ? 1 : srcRateOf(s)*(factor||1);
+  // มูลค่าสินค้ารวม: ถ้ากรอกช่อง "มูลค่าสินค้ารวม" ใช้ค่านั้น (เคสหลายรายการ) ไม่งั้นใช้ จำนวน×ราคา
+  const goodsFx = (+s.goodsTotal>0) ? +s.goodsTotal : (+s.qty||0)*(+s.unitPrice||0);
+  const goods = goodsFx*rate;
+  const ship  = (+s.ship||0)*rate;
+  const duty  = (goods+ship)*((+s.dutyPct||0)/100);
+  const vat   = (goods+ship+duty)*((+s.vatPct||0)/100);
+  const other = (+s.other||0);                       // บาท (ค่าออกของ / คชจ.อื่นตามใบ)
+  return {goods,ship,duty,vat,other,total:goods+ship+duty+vat+other,rate,goodsFx};
+}
+function cgsAt(rate){
+  const base=jobRate();
+  const factor = base>0 ? rate/base : 1;
+  let goods=0,ship=0,duty=0,impVat=0,customs=0;
+  sources.forEach(s=>{ const c=srcCost(s,factor);
+    goods+=c.goods; ship+=c.ship; duty+=c.duty; impVat+=c.vat; customs+=c.other; });
+  return {goods,ship,duty,impVat,customs,cgs:goods+ship+duty+impVat+customs,rate};
+}
+
+function pnl(rate, salesIncl){
+  const c = cgsAt(rate);
+  const salesVat=num('salesVatPct')/100, taxPct=num('taxPct')/100, whtPct=num('whtPct')/100;
+  const interest=num('interest');
+  // ค่าธรรมเนียม LG: ต่อเดือน = ยอดขาย × วงเงิน% × อัตราธนาคาร%(ต่อปี) ÷ 12
+  const lgMonthly   = salesIncl*(num('lgPct')/100)*(num('lgFeePct')/100)/12;
+  const lgBid       = lgMonthly*num('lgBidMonths')*num('lgBidCompanies');   // ยื่นซอง (× จำนวนบริษัทที่ยื่น)
+  const lgContract  = lgMonthly*num('lgContractMonths');                    // สัญญา (× เดือนรับประกัน)
+  const lgFee       = lgBid + lgContract;
+  const fixPart = salesIncl*(num('fixcostPct')/100);
+  const fixop = fixPart+num('otherOp')+opExtraTotal()+num('transfer')+lgFee;   // + หมวดย่อยที่ผู้ใช้เพิ่มเอง
+  const salesExcl = salesIncl/(1+salesVat);
+  const hidden = salesIncl*(num('hiddenPct')/100);      // ต้นทุนแฝง (% ยอดขาย) — ลงบัญชี/หักภาษีไม่ได้
+  const dividend = hidden*(num('dividendPct')/100);     // เงินปันผล = % ของต้นทุนแฝง — หักท้ายสุดหลังภาษี คู่กับต้นทุนแฝง (ตาม Excel)
+  const gross = salesIncl - c.cgs;
+  const ebit = gross - fixop;
+  const incBefore = ebit - interest;
+  const outputVat = salesIncl - salesExcl;
+  const vatAdj = outputVat - c.impVat - c.duty;     // VAT ขาย − VAT ซื้อ − อากร
+  const ebt = incBefore - vatAdj;
+  const tax = Math.max(0, ebt)*taxPct;       // ขาดทุน = ไม่เสียภาษี (ไม่ใช่ได้ภาษีคืน)
+  const wht = salesExcl*whtPct;
+  const net = ebit - tax - wht;             // กำไรสุทธิตามบัญชี (ก่อนหักต้นทุนแฝง)
+  const netFinal = net - hidden - dividend; // กำไรสุทธิที่แท้จริง (เงินที่เหลือจริง)
+  const costBook = salesIncl - net;         // ต้นทุนรวมทั้งสิ้น แบบ Excel = ยอดขาย − Net Income (ยังไม่รวมแฝง/ปันผล)
+  const totalCost = salesIncl - netFinal;   // ต้นทุนรวมทุกอย่าง รวมต้นทุนแฝง + เงินปันผล (ใช้กับ KPI)
+  return {c,salesIncl,salesExcl,cgs:c.cgs,gross,fixop,fixPart,costBook,lgMonthly,lgBid,lgContract,lgFee,dividend,ebit,interest,incBefore,vatAdj,ebt,tax,wht,net,hidden,netFinal,totalCost,outputVat};
+}
+
+function rateColumns(){
+  const r=num('rate'), s=num('rateStep');
+  return [r, r+s, r+2*s, r+3*s, r+4*s, r+5*s];   // เรทที่ป้อน = คอลัมน์แรก แล้วไล่เพิ่ม
+}
+function markupList(){
+  return $('markups').value.split(',').map(x=>parseFloat(x)).filter(x=>!isNaN(x));
+}
+
+//============ render P&L table ============
+function renderPnl(rate){
+  const baseCgs = cgsAt(rate).cgs;
+  const cols = markupList().map(m=>({label:m+'%', sub:'×'+(1+m/100).toFixed(2)+' ทุน', sales:baseCgs*(1+m/100)}));
+  if(!cols.length) cols.push({label:'100%', sub:'×2.00 ทุน', sales:baseCgs*2});
+  const data = cols.map(col=>({col, p:pnl(rate, col.sales)}));
+
+  const rows = [
+    ['Sales (รวม VAT 7%)', p=>p.salesIncl, p=>p.salesIncl, 'b'],
+    ['Sales หลังหัก VAT',  p=>p.salesExcl, p=>p.salesIncl],
+    ['CGS (ต้นทุนขาย)',     p=>p.cgs,       p=>p.salesIncl],
+    ['Gross Profit',       p=>p.gross,     p=>p.salesIncl, 'sub'],
+    ['Fixcost + Operating',p=>p.fixop,     p=>p.salesIncl],
+    ['Operating Income (EBIT)',p=>p.ebit,  p=>p.salesIncl, 'b'],
+    ['Interest',           p=>p.interest,  p=>p.salesIncl,'',true],
+    ['Income ก่อนหักภาษี',  p=>p.incBefore, p=>p.salesIncl],
+    ['จ่ายส่วนต่าง VAT ขาย−ซื้อ',p=>p.vatAdj,p=>p.salesIncl,'',true],
+    ['Income Before Tax (EBT)',p=>p.ebt,   p=>p.salesIncl, 'b'],
+    ['Tax ('+num('taxPct')+'%)', p=>p.tax, p=>p.salesIncl],
+    ['ภาษีหัก ณ ที่จ่าย ('+num('whtPct')+'%)',p=>p.wht,p=>p.salesIncl],
+    ['Net Income (ก่อนหักต้นทุนแฝง)',p=>p.net, p=>p.salesIncl, 'b'],
+    ['ต้นทุนรวมทั้งสิ้น',    p=>p.costBook,p=>p.salesIncl, 'total'],
+    ['ต้นทุนแฝง',p=>p.hidden, p=>p.salesIncl,'',true],
+    ['เงินปันผล ('+num('dividendPct')+'% ของต้นทุนแฝง)',p=>p.dividend, p=>p.salesIncl,'',true],
+    ['กำไรสุทธิ (หลังหักต้นทุนแฝง)',p=>p.netFinal, p=>p.salesIncl, 'net'],
+  ];
+
+  let h = '<thead><tr><th class="lbl">รายการ \\ บวกกำไร</th>';
+  data.forEach((d)=> h+= '<th colspan="2">+'+d.col.label+'<br><span style="font-weight:400;font-size:10px;opacity:.8">'+d.col.sub+'</span></th>');
+  h+='</tr></thead><tbody>';
+
+  rows.forEach(r=>{
+    const [label,val,baseFn,cls,dash]=r;
+    let trcls = cls==='net'?'net':cls==='total'?'total':cls==='sub'?'head-sub':'';
+    h+='<tr class="'+trcls+'"><td class="lbl">'+label+'</td>';
+    data.forEach((d)=>{
+      const v=val(d.p); const b=baseFn(d.p);
+      h+='<td class="'+(v<0?'neg':'')+'">'+fmt(v,dash)+'</td>'+
+         '<td class="pct">'+pct(v,b)+'</td>';
+    });
+    h+='</tr>';
+  });
+  h+='</tbody>';
+  $('tblPnl').innerHTML=h;
+  $('pnlNote').innerHTML='ราคาขาย (รวม VAT) = ต้นทุน CGS × (1 + กำไร%) · เช่น +100% = ขาย 2 เท่าของต้นทุน · เลือกระดับที่จะใช้จริงได้ที่ช่อง "เลือกราคาขาย" ด้านบน'+
+    '<br><b>คอลัมน์ที่ไฮไลต์สีเหลือง</b> = ระดับบวกกำไรที่เลือกใช้อยู่ (ตรงกับ KPI และกราฟด้านบน)'+
+    '<br><b>ต้นทุนรวมทั้งสิ้น</b> = ยอดขาย − Net Income (ยังไม่รวมต้นทุนแฝงและเงินปันผล) · กำไรสุทธิ = Net Income − ต้นทุนแฝง − เงินปันผล';
+  return data; // [{col,p},...] — for KPI/charts scenario picker
+}
+
+// ไฮไลต์คอลัมน์บวกกำไรที่เลือกอยู่ (แต่ละคอลัมน์กินที่ 2 ช่อง: ตัวเลข + %)
+function highlightPnl(idx){
+  const t=$('tblPnl'); if(!t) return;
+  t.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));
+  if(idx==null || idx<0) return;
+  const ths=t.querySelectorAll('thead th');
+  if(ths[idx+1]) ths[idx+1].classList.add('hl');
+  t.querySelectorAll('tbody tr').forEach(tr=>{
+    [tr.children[1+idx*2], tr.children[2+idx*2]].forEach(td=>{ if(td) td.classList.add('hl'); });
+  });
+}
+
+//============ render CGS-by-rate table ============
+function renderCgs(rates, activeRate, activeMk){
+  const mk=(activeMk||0)/100;
+  // ราคาขายคงที่ = ราคาที่เลือก ณ เรทที่เลือก — เรทเปลี่ยนแค่ต้นทุน ไม่เปลี่ยนราคาที่เสนอลูกค้าไปแล้ว (ตรงกับ Excel)
+  const fixedSales = cgsAt(activeRate).cgs*(1+mk);
+  const rows=[];
+  // cost rows
+  const costRows=[
+    ['ค่าสินค้า (ทุกใบ)', c=>c.goods],
+    ['ค่าขนส่ง', c=>c.ship],
+    ['ภาษีอากรขาเข้า', c=>c.duty],
+    ['VAT ซื้อ (นำเข้า + ในประเทศ)', c=>c.impVat],
+    ['ค่าออกของ / คชจ.อื่นตามใบ', c=>c.customs],
+  ];
+  let h='<thead><tr><th class="lbl">รายการ</th>';
+  rates.forEach(r=> h+='<th class="'+(Math.abs(r-activeRate)<1e-6?'hl':'')+'">'+r.toFixed(2)+'</th>');
+  h+='</tr></thead><tbody>';
+
+  costRows.forEach(([lbl,fn])=>{
+    h+='<tr><td class="lbl">'+lbl+'</td>';
+    rates.forEach(r=>{const c=cgsAt(r); const hl=Math.abs(r-activeRate)<1e-6?' hl':''; h+='<td class="'+hl.trim()+'">'+fmt(fn(c))+'</td>';});
+    h+='</tr>';
+  });
+  // CGS total
+  h+='<tr class="total"><td class="lbl">CGS รวม</td>';
+  rates.forEach(r=>{const hl=Math.abs(r-activeRate)<1e-6?' hl':''; h+='<td class="'+hl.trim()+'">'+fmt(cgsAt(r).cgs)+'</td>';});
+  h+='</tr>';
+
+  // P&L: ราคาขาย = ต้นทุน×(1+กำไร%) ของระดับที่เลือก, เรทเปลี่ยน
+  h+='<tr class="head-sub"><td class="lbl" colspan="'+(rates.length+1)+'">P&amp;L เมื่อราคาขายคงที่ '+fmt(fixedSales)+' (บวกกำไร +'+(activeMk||0)+'% ที่เรท '+activeRate.toFixed(2)+')</td></tr>';
+  const prows=[
+    ['Gross Profit', p=>p.gross,'head-sub'],
+    ['Fixcost + Operating', p=>p.fixop],
+    ['Operating Income (EBIT)', p=>p.ebit,'b'],
+    ['ส่วนต่าง VAT', p=>p.vatAdj],
+    ['Income Before Tax (EBT)', p=>p.ebt],
+    ['Tax', p=>p.tax],
+    ['ภาษีหัก ณ ที่จ่าย', p=>p.wht],
+    ['Net Income (ก่อนหักแฝง)', p=>p.net,'b'],
+    ['ต้นทุนรวมทั้งสิ้น', p=>p.costBook,'total'],
+    ['ต้นทุนแฝง', p=>p.hidden],
+    ['เงินปันผล', p=>p.dividend],
+    ['กำไรสุทธิ (หลังหักแฝง)', p=>p.netFinal,'net'],
+  ];
+  prows.forEach(([lbl,fn,cls])=>{
+    const trcls=cls==='net'?'net':cls==='total'?'total':cls==='head-sub'?'head-sub':'';
+    h+='<tr class="'+trcls+'"><td class="lbl">'+lbl+'</td>';
+    rates.forEach(r=>{const p=pnl(r, fixedSales); const hl=Math.abs(r-activeRate)<1e-6?' hl':''; const v=fn(p); h+='<td class="'+hl.trim()+(v<0?' neg':'')+'">'+fmt(v,true)+'</td>';});
+    h+='</tr>';
+  });
+  h+='</tbody>';
+  $('tblCgs').innerHTML=h;
+}
+
+//============ old price comparison (ฟังก์ชันเสริม) ============
+let oldMode='manual';
+const oldPriceOn = () => document.body.classList.contains('showold');
+function setOldPrice(on){
+  document.body.classList.toggle('showold', !!on);
+  try{ localStorage.setItem('showOldPrice', on?'1':'0'); }catch(e){}
+  if(on && oldMode==='history' && !histCache.length) loadHistory();
+  recompute();
+}
+function toggleOldPrice(){ setOldPrice(!oldPriceOn()); }
+
+//============ การ์ดราคาขาย/ชุด — เปิดปิดเองได้ ระบบจำค่าไว้ให้ ============
+const setCardOn = () => document.body.classList.contains('showset');
+function applySetCard(on){
+  document.body.classList.toggle('showset', !!on);
+  const b=$('btnSetCard');
+  if(b){ b.className = 'mini'+(on?' active':''); b.textContent = (on?'🏷️ ซ่อนราคา/ชุด':'🏷️ ราคา/ชุด'); }
+}
+function toggleSetCard(){
+  const on=!setCardOn();
+  applySetCard(on);
+  try{ localStorage.setItem('showSetCard', on?'1':'0'); }catch(e){}
+}
+function setOldMode(m){
+  oldMode=m;
+  $('omManual').className = (m==='manual')?'mini active':'mini';
+  $('omHist').className   = (m==='history')?'mini active':'mini';
+  $('oldHistSel').style.display = (m==='history')?'':'none';
+  $('oldHistSearch').style.display = (m==='history')?'':'none';
+  $('oldManualBox').style.display = (m==='history')?'none':'flex';
+  if(m==='history' && !histCache.length) loadHistory();
+  recompute();
+}
+function fillOldHistSel(){
+  const sel=$('oldHistSel'); const prev=sel.value;
+  const q=(($('oldHistSearch')&&$('oldHistSearch').value)||'').trim().toLowerCase();
+  let list = q ? histCache.filter(r=>((r.job||'')+' '+(r.product||'')+' '+(r.company||'')+' '+(r.customer||'')).toLowerCase().includes(q)) : histCache.slice();
+  // คงรายการที่เลือกไว้ ไม่ให้หลุดตอนพิมพ์ค้นหา
+  if(prev && !list.some(r=>String(r.id)===prev)){ const c=histCache.find(r=>String(r.id)===prev); if(c) list=[c].concat(list); }
+  sel.innerHTML='<option value="">— เลือกงานเก่า ('+list.length+') —</option>';
+  list.forEach(r=>{ const o=document.createElement('option'); o.value=r.id;
+    let d=''; try{ d=new Date(r.timestamp).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'2-digit'}); }catch(e){}
+    o.textContent=(r.job||r.product||r.id)+(d?(' · '+d):''); sel.appendChild(o); });
+  if(prev) sel.value=prev;
+}
+
+function renderOldPrice(activeP){
+  if(!oldPriceOn()) return;                 // ปิดอยู่ ไม่ต้องคำนวณ
+  const newTotal = activeP ? activeP.salesIncl : 0;
+  if(oldMode==='history'){ renderOldFromHistory(activeP, newTotal); return; }
+
+  const qty=jobQty();
+  const oldPrice=num('oldPrice'), esc=num('oldEscPct'), y0=Math.round(num('oldYear'));
+  // ทบต้น: ปีถัดไปคิดจากราคาปีก่อน (×(1+e) ทุกปี) · ไม่ทบ: บวก % ของราคาปีแรกไปเรื่อยๆ
+  const cmp = $('oldCompound') ? $('oldCompound').value!=='0' : true;
+  const n=Math.max(1,Math.min(20,Math.round(num('oldYears'))));
+  const back=Math.max(0,Math.min(20,Math.round(num('oldYearsBack'))));   // ปีก่อนหน้าปีเริ่ม (ราคาถอยกลับ)
+  const baseSale=newTotal||0;
+  const newUnit=qty? baseSale/qty : 0;
+  $('oldNote').innerHTML='โหมดกำหนดเอง: ราคาเก่าปรับเพิ่มปีละ '+esc+'% '+(cmp?'<b>แบบทบต้น</b> (ปีถัดไปคิดจากราคาปีก่อน)':'<b>แบบไม่ทบ</b> (บวก '+esc+'% ของราคาปีแรกทุกปี)')+' · เทียบกับราคาขายปัจจุบัน (บวกกำไรจากต้นทุน)'+
+    '<br>แต่ละคอลัมน์ = 1 ปี · ตัวเลขเป็น<b>ราคาขายต่อหน่วย</b>ของปีนั้น · คอลัมน์ไฮไลต์ = ปีฐานที่กรอกราคาไว้'+
+    (back>0?' · ปีก่อนปีฐานคือราคาย้อนกลับ (ถอยอัตราเดิมกลับปีละ '+esc+'%)':'');
+
+  // build year columns
+  const years=[],pcts=[],units=[];
+  for(let i=-back;i<n;i++){                       // i ติดลบ = ปีย้อนหลัง (ทบต้นก็คือหารกลับ)
+    years.push(y0+i);
+    const p = cmp ? (Math.pow(1+esc/100,i)-1)*100 : i*esc;
+    pcts.push(p); units.push(Math.max(0, oldPrice*(1+p/100)));
+  }
+
+  const isBase=y=>y===y0;                          // ไฮไลต์คอลัมน์ "ปีเริ่ม" (ราคาที่กรอกเอง)
+  let h='<thead><tr><th class="lbl">ปี (พ.ศ.)</th>';
+  years.forEach(y=> h+='<th class="'+(isBase(y)?'hl':'')+'">'+y+(isBase(y)?'<br><span style="font-weight:400;font-size:10px">ปีฐาน</span>':'')+'</th>');
+  h+='</tr></thead><tbody>';
+  h+='<tr><td class="lbl">เพิ่ม/ลด สะสมจากปีฐาน</td>'+pcts.map((p,i)=>'<td class="'+(isBase(years[i])?'hl':'')+(p<0?' neg':'')+'">'+(p>0?'+':'')+(Math.round(p*100)/100)+'%</td>').join('')+'</tr>';
+  h+='<tr><td class="lbl">ราคาขาย ต่อหน่วย</td>'+units.map((u,i)=>'<td class="'+(isBase(years[i])?'hl':'')+'">'+fmt(u)+'</td>').join('')+'</tr>';
+  h+='</tbody>';
+  $('tblOld').innerHTML=h;
+
+  // comparison boxes
+  const diffUnit=newUnit-oldPrice;
+  const diffPct=oldPrice? diffUnit/oldPrice*100 : 0;
+  const cls=diffUnit>0.005?'up':(diffUnit<-0.005?'down':'');
+  const arrow=diffUnit>0.005?'▲ สูงกว่า':(diffUnit<-0.005?'▼ ถูกกว่า':'= เท่ากัน');
+  $('oldCompare').innerHTML=
+    '<div class="cmpbox"><div class="t">ราคาขายเก่า (ปี '+y0+')</div><div class="v">'+fmt(oldPrice)+'</div>'+
+      '<div class="s">/หน่วย · รวม '+fmt(oldPrice*qty)+'</div></div>'+
+    '<div class="cmpbox"><div class="t">ราคาขายที่เลือก (บวกกำไร)</div><div class="v">'+fmt(newUnit)+'</div>'+
+      '<div class="s">/หน่วย · รวม '+fmt(baseSale)+'</div></div>'+
+    '<div class="cmpbox '+cls+'"><div class="t">ส่วนต่างราคาใหม่ vs เก่า</div>'+
+      '<div class="v">'+(diffPct>=0?'+':'')+(Math.round(diffPct*100)/100).toFixed(2)+'%</div>'+
+      '<div class="s">'+arrow+' '+fmt(Math.abs(diffUnit))+' /หน่วย</div></div>';
+}
+
+const oldRecCache={};          // id -> {loading}|{err}|{sales,cost,net,sets,job}
+function loadOldRecord(id){
+  if(oldRecCache[id]) return;
+  if(!dbReady()) return;
+  oldRecCache[id]={loading:true};
+  sb.from('erp_cost_reports').select('state').eq('id', id).maybeSingle()
+    .then(({data, error})=>{ oldRecCache[id]= (!error && data && data.state) ? calcFromRecord(data.state) : {err:1}; recompute(); })
+    .catch(()=>{ oldRecCache[id]={err:1}; recompute(); });
+}
+// คิด P&L ของงานเก่าด้วยสูตรปัจจุบัน โดยสลับค่าในฟอร์มชั่วคราวแล้วคืนค่าเดิม
+function calcFromRecord(rec){
+  const keep={}; SAVE_KEYS.forEach(k=>{ if($(k)) keep[k]=$(k).value; });
+  const keepSrc=sources, keepAct=activeSrc;
+  try{
+    const inp=rec.inputs||{};
+    SAVE_KEYS.forEach(k=>{ if($(k)) $(k).value = (k in inp) ? inp[k] : (FORM_DEFAULTS[k]!==undefined?FORM_DEFAULTS[k]:''); });
+    sources = (Array.isArray(rec.sources)&&rec.sources.length) ? rec.sources : migrateLegacy(rec);
+    const rate = parseFloat(rec.activeRate)||jobRate();
+    const mk = parseFloat(rec.activeSale)||100;
+    const p = pnl(rate, cgsAt(rate).cgs*(1+mk/100));
+    const ms = sources.find(x=>x.main)||sources[0]||{};
+    const sets = (+inp.setQty>0) ? +inp.setQty : (+ms.qty||0);
+    return {sales:p.salesIncl, cost:p.totalCost, net:p.netFinal, sets:sets, job:rec.jobname||rec.pname||''};
+  }catch(e){ return {err:1}; }
+  finally{ SAVE_KEYS.forEach(k=>{ if($(k)) $(k).value=keep[k]; }); sources=keepSrc; activeSrc=keepAct; }
+}
+
+function renderOldFromHistory(activeP, newTotal){
+  fillOldHistSel();
+  const ms=mainSrc(), manualSets=num('setQty');
+  const sets = manualSets>0 ? manualSets : (+ms.qty||0);        // ต่อชุด (ไม่ใช่ต่อชิ้นรวมทุก part)
+  const newUnit = sets? newTotal/sets : 0;
+  const rec=histCache.find(r=>String(r.id)===String($('oldHistSel').value));
+  $('oldNote').innerHTML='โหมดดึงจากประวัติ: เทียบกับงานเก่าที่บันทึกไว้ · '+
+    '<b>คำนวณงานเก่าใหม่ด้วยสูตรปัจจุบัน</b> (ไม่ใช้ยอดที่ค้างอยู่ในชีต ซึ่งอาจมาจากสูตรเดิม) · ราคาต่อชุดคิดจากจำนวนของใบหลัก ⭐ หรือช่อง "จำนวนชุดที่ขาย"';
+
+  if(!rec){
+    $('tblOld').innerHTML='';
+    $('oldCompare').innerHTML='<div class="cmpbox" style="grid-column:1/-1"><div class="t">เลือกงานเก่ามาเทียบ</div><div class="s">'+
+      (histCache.length? 'เลือกงานจากเมนู "— เลือกงานเก่า —" ด้านบน' : 'ยังไม่มีประวัติที่บันทึก — ไปบันทึกงานในเมนูฐานข้อมูลก่อน')+'</div></div>';
+    return;
+  }
+
+  loadOldRecord(rec.id);
+  const C=oldRecCache[rec.id]||{};
+  if(C.loading||C.err||!('sales' in C)){
+    $('tblOld').innerHTML='';
+    $('oldCompare').innerHTML='<div class="cmpbox" style="grid-column:1/-1"><div class="t">'+esc(rec.job||'งานเก่า')+'</div><div class="s">'+
+      (C.err?'โหลดงานเก่าไม่สำเร็จ — ลองเลือกใหม่อีกครั้ง':'⏳ กำลังโหลดและคำนวณงานเก่าใหม่...')+'</div></div>';
+    return;
+  }
+  const oTotal=C.sales||0, oQty=C.sets||0, oUnit=oQty? oTotal/oQty : 0;
+  const oCost=C.cost||0, oNet=C.net||0;
+  const nCost=(activeP&&activeP.totalCost)||0, nNet=(activeP&&activeP.netFinal)||0;
+  // เทียบ "ราคาต่อชุด" เป็นหลัก (งานคนละขนาดกัน เทียบยอดรวมจะไม่มีความหมาย)
+  const perSet = oUnit>0 && newUnit>0;
+  const diff = perSet ? newUnit-oUnit : newTotal-oTotal;
+  const diffPct = perSet ? (oUnit? diff/oUnit*100 : 0) : (oTotal? diff/oTotal*100 : 0);
+  const cls=diff>0.005?'up':(diff<-0.005?'down':'');
+  const arrow=diff>0.005?'▲ สูงกว่า':(diff<-0.005?'▼ ถูกกว่า':'= เท่ากัน');
+
+  $('oldCompare').innerHTML=
+    '<div class="cmpbox"><div class="t">ราคาเก่า — '+esc(rec.job||rec.product||'งานเก่า')+'</div><div class="v">'+fmt(oUnit)+'</div>'+
+      '<div class="s">'+(oQty?'/ชุด ('+fmt(oQty)+' ชุด)':'(ไม่ได้ระบุจำนวนชุด)')+' · รวม '+fmt(oTotal)+'</div></div>'+
+    '<div class="cmpbox"><div class="t">ราคาขายปัจจุบัน</div><div class="v">'+fmt(newUnit)+'</div>'+
+      '<div class="s">'+(sets?'/ชุด ('+fmt(sets)+' ชุด)':'(ยังไม่ได้ระบุจำนวนชุด)')+' · รวม '+fmt(newTotal)+'</div></div>'+
+    '<div class="cmpbox '+cls+'"><div class="t">ส่วนต่างราคา'+(perSet?'ต่อชุด':'รวม')+' ปัจจุบัน vs เก่า</div>'+
+      '<div class="v">'+(diffPct>=0?'+':'')+(Math.round(diffPct*100)/100).toFixed(2)+'%</div>'+
+      '<div class="s">'+arrow+' '+fmt(Math.abs(diff))+(perSet?' /ชุด':' รวม')+'</div></div>';
+
+  const r3=(lbl,o,nn,net)=>{ const d=nn-o; return '<tr class="'+(net?'net':'')+'"><td class="lbl">'+lbl+'</td><td>'+fmt(o)+'</td><td>'+fmt(nn)+'</td>'+
+    '<td class="'+(d<0?'neg':'')+'">'+(d>=0?'+':'')+fmt(d)+'</td></tr>'; };
+  let h='<thead><tr><th class="lbl">รายการ</th><th>ประวัติเก่า</th><th>ปัจจุบัน</th><th>ส่วนต่าง</th></tr></thead><tbody>';
+  if(perSet) h+=r3('ราคาขาย /ชุด (รวม VAT)', oUnit, newUnit);
+  h+=r3('ราคาขายทั้งงาน (รวม VAT)', oTotal, newTotal);
+  h+=r3('ต้นทุนรวมทั้งสิ้น', oCost, nCost);
+  h+=r3('กำไรสุทธิ', oNet, nNet, true);
+  h+='</tbody>';
+  $('tblOld').innerHTML=h;
+}
+
+//============ charts (pure canvas, offline) ============
+function setupCanvas(cv){
+  const dpr=window.devicePixelRatio||1;
+  // จำขนาดตั้งต้นไว้ครั้งเดียว กันไม่ให้ค่าบานสะสมตอนวาดซ้ำ
+  if(!cv.dataset.w0){ cv.dataset.w0=cv.getAttribute('width'); cv.dataset.h0=cv.getAttribute('height'); }
+  const maxW=parseFloat(cv.dataset.w0), hgt=parseFloat(cv.dataset.h0);
+  const avail=(cv.parentElement&&cv.parentElement.clientWidth)||maxW;
+  const w=Math.max(120,Math.min(maxW*2,avail));   // ขยายได้ถึง 2 เท่าของขนาดตั้งต้น ถ้ากล่องกว้างพอ
+  cv.style.width=w+'px'; cv.style.height=hgt+'px';
+  cv.width=Math.round(w*dpr); cv.height=Math.round(hgt*dpr);
+  const ctx=cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);   // รีเซ็ต transform ทุกครั้ง ไม่ให้ scale ทบกัน
+  return {ctx,w,h:hgt};
+}
+function drawPie(p){
+  const cv=$('pie'); const {ctx,w,h}=setupCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  // เรียงตามลำดับใน P&L: ต้นทุนก้อนใหญ่ก่อน แล้วปิดท้ายด้วยกำไรสุทธิ
+  const segs=[
+    {n:t('CGS (ต้นทุนขาย)'), v:p.cgs, c:'#0f4c81'},
+    {n:t('Fixcost + Operating'), v:p.fixop, c:'#5b8def'},
+    {n:t('Tax + หัก ณ ที่จ่าย'), v:p.tax+p.wht, c:'#e0a526'},
+    {n:t('ต้นทุนแฝง'), v:p.hidden, c:'#9b51c0'},
+    {n:t('เงินปันผล'), v:p.dividend, c:'#0ea5a5'},
+    {n:t('กำไรสุทธิ (หลังหักแฝง)'), v:p.netFinal, c:'#1faa63'},
+  ].filter(s=>s.v>0.005);
+  const tot=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;
+  const cx=w/2, cy=h/2, R=Math.min(w,h)/2-8;
+  let a=-Math.PI/2;
+  segs.forEach(s=>{
+    const ang=Math.max(0,s.v)/tot*2*Math.PI;
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,R,a,a+ang); ctx.closePath();
+    ctx.fillStyle=s.c; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+    if(ang>0.25){
+      const mid=a+ang/2, lr=R*0.62;
+      ctx.fillStyle='#fff'; ctx.font='bold 11px Sarabun,sans-serif'; ctx.textAlign='center';
+      ctx.fillText(Math.round(s.v/tot*100)+'%', cx+Math.cos(mid)*lr, cy+Math.sin(mid)*lr+4);
+    }
+    a+=ang;
+  });
+  // legend
+  let lh=''; segs.forEach(s=>{
+    lh+='<div class="li"><span class="nm"><span class="sw" style="background:'+s.c+'"></span>'+s.n+'</span><b>'+fmt(s.v)+'</b></div>';
+  });
+  $('pieLegend').innerHTML=lh;
+}
+function drawBar(p){
+  const cv=$('bar'); const {ctx,w,h}=setupCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  // ชั้นย่อยของต้นทุนรวม — บวกกันได้เท่า p.totalCost พอดี (= ยอดขาย − กำไรสุทธิ)
+  // ใช้หัวข้อและสีชุดเดียวกับกราฟวงกลม "สัดส่วนของยอดขาย" — อ่านคู่กันแล้วตรงกันทุกช่อง
+  const costParts=[
+    {n:t('CGS (ต้นทุนขาย)'),      v:p.cgs,       c:'#0f4c81'},
+    {n:t('Fixcost + Operating'),  v:p.fixop,     c:'#5b8def'},
+    {n:t('Tax + หัก ณ ที่จ่าย'),   v:p.tax+p.wht, c:'#e0a526'},
+    {n:t('ต้นทุนแฝง'),            v:p.hidden,    c:'#9b51c0'},
+    {n:t('เงินปันผล'),            v:p.dividend,  c:'#0ea5a5'},
+  ].filter(x=>x.v>0.005);
+  const bars=[
+    {n:'SALES', v:p.salesIncl, c:'#1769aa'},
+    {n:t('ต้นทุนรวม'), v:p.totalCost, c:'#c08a1e', parts:costParts},
+    {n:t('กำไรสุทธิ'), v:p.netFinal, c:'#1faa63'},
+  ];
+  const max=Math.max(...bars.map(b=>b.v))*1.18||1;
+  const padB=42, padT=24, padL=8, padR=8;
+  const ch=h-padB-padT, cw=w-padL-padR;
+  const bw=cw/bars.length*0.5, gap=cw/bars.length;
+  bars.forEach((b,i)=>{
+    const bwi = b.parts ? bw*1.4 : bw;          // แท่งต้นทุนกว้างกว่าเพื่อน ชั้นย่อยจะได้อ่านออก
+    const x=padL+gap*i+gap/2-bwi/2;
+    const bh=Math.max(0,b.v)/max*ch;
+    const y=padT+ch-bh;
+    if(b.parts && b.parts.length){
+      let yy=padT+ch;                                  // ไล่ชั้นจากพื้นขึ้นไป ชั้นล่างสุด = ค่าสินค้า
+      b.parts.forEach(sg=>{
+        const sh=Math.max(0,sg.v)/max*ch;
+        yy-=sh;
+        ctx.fillStyle=sg.c; ctx.fillRect(x,yy,bwi,sh);
+        ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1;   // เส้นคั่นให้เห็นรอยต่อชั้น
+        ctx.beginPath(); ctx.moveTo(x,yy+.5); ctx.lineTo(x+bwi,yy+.5); ctx.stroke();
+        if(sh>=13){                                    // ชั้นหนาพอ ใส่ตัวเลขลงไปในแท่งเลย
+          ctx.fillStyle='#fff'; ctx.font='bold 10px Sarabun,sans-serif'; ctx.textAlign='center';
+          ctx.fillText(fmtShort(sg.v), x+bwi/2, yy+sh/2+3.5);
+        }
+      });
+      ctx.strokeStyle='rgba(15,23,42,.22)'; ctx.lineWidth=1;
+      ctx.strokeRect(x+.5, y+.5, bwi-1, Math.max(0,bh-1));
+    } else {
+      ctx.fillStyle=b.c; ctx.fillRect(x,y,bwi,bh);
+    }
+    ctx.fillStyle='#1f2937'; ctx.font='bold 11px Sarabun,sans-serif'; ctx.textAlign='center';
+    ctx.fillText(fmt(b.v), x+bwi/2, y-6);
+    ctx.fillStyle='#374151'; ctx.font='12px Sarabun,sans-serif';
+    ctx.fillText(b.n, x+bwi/2, h-22);
+    const base=bars[0].v||1;
+    ctx.fillStyle='#6b7280'; ctx.font='11px Sarabun,sans-serif';
+    ctx.fillText(Math.round(b.v/base*100)+'%', x+bwi/2, h-7);
+  });
+  // baseline
+  ctx.strokeStyle='#d1d5db'; ctx.beginPath(); ctx.moveTo(padL,padT+ch); ctx.lineTo(w-padR,padT+ch); ctx.stroke();
+  // legend ของชั้นต้นทุน: บอกค่าทุกชั้น รวมชั้นบาง ๆ ที่ใส่ตัวเลขในแท่งไม่ได้
+  const el=$('barLegend'); if(!el) return;
+  // % คิดจาก "ยอดขาย" ให้ตรงกับกราฟวงกลมและบรรทัด % ใต้แท่ง ไม่ใช่ % ของต้นทุนรวม
+  const base=p.salesIncl||1;
+  let lh='<div class="li head"><span class="nm"><b>ต้นทุนรวมแยกชั้น</b> <span style="font-weight:400;opacity:.75">(% ของยอดขาย)</span></span>'+
+         '<b>'+fmt(p.totalCost)+' <span style="color:#6b7280;font-weight:400">('+(p.totalCost/base*100).toFixed(1)+'%)</span></b></div>';
+  costParts.forEach(sg=>{
+    lh+='<div class="li"><span class="nm"><span class="sw" style="background:'+sg.c+'"></span>'+sg.n+'</span>'+
+        '<b>'+fmt(sg.v)+' <span style="color:#6b7280;font-weight:400">('+(sg.v/base*100).toFixed(1)+'%)</span></b></div>';
+  });
+  el.innerHTML=lh;
+}
+
+//============ orchestrate ============
+function fillActiveSaleSelect(cols){
+  const sel=$('activeSale'); const prev=sel.value;
+  sel.innerHTML='';
+  cols.forEach(c=>{const o=document.createElement('option'); o.value=c.col.label;
+    o.textContent='บวกกำไร +'+c.col.label+' → ขาย '+fmt(c.p.salesIncl); sel.appendChild(o);});
+  const def = cols.some(c=>c.col.label==='100%') ? '100%' : cols[0].col.label;
+  sel.value=(prev && cols.some(c=>c.col.label===prev))?prev:def;
+}
+
+function fillActiveRateSelect(rates){
+  const sel=$('activeRate'); const cur=sel.value;
+  sel.innerHTML='';
+  rates.forEach(r=>{const o=document.createElement('option'); o.value=r; o.textContent=r.toFixed(2); sel.appendChild(o);});
+  // default to reference rate
+  const ref=num('rate');
+  if(cur && rates.some(r=>Math.abs(r-parseFloat(cur))<1e-6)) sel.value=cur;
+  else sel.value=ref;
+}
+
+function recompute(){
+  const C=cur();
+  const rc=$('rateCur'); if(rc) rc.textContent=C;
+  const rates=rateColumns();
+  fillActiveRateSelect(rates);
+  const active=parseFloat($('activeRate').value)||num('rate');
+
+  const cols = renderPnl(active);
+  fillActiveSaleSelect(cols);
+
+  // เลือก scenario ราคาขายสำหรับ KPI + กราฟ
+  const sel = cols.find(c=>c.col.label===$('activeSale').value) || cols[0];
+  const baseP = sel.p;
+  const activeMk = parseFloat(sel.col.label)||0;
+
+  highlightPnl(cols.indexOf(sel));
+  renderCgs(rates, active, activeMk);
+  renderSourceTable(active);
+  renderOldPrice(baseP);
+
+  // KPI
+  $('kSales').textContent=fmt(baseP.salesIncl);
+  $('kCost').textContent=fmt(baseP.totalCost);
+  $('kCostP').textContent=pct(baseP.totalCost,baseP.salesIncl)+' ของยอดขาย';
+  $('kNet').textContent=fmt(baseP.netFinal);
+  $('kNetP').textContent=pct(baseP.netFinal,baseP.salesIncl)+' ของยอดขาย'+(baseP.hidden>0.005?' (หักแฝงแล้ว)':'');
+  // จำนวนชุด = ค่าที่กรอกเอง หรือ จำนวนของหลัก ⭐
+  const ms=mainSrc(), manualSets=num('setQty');
+  const sets = manualSets>0 ? manualSets : (+ms.qty||0);
+  $('setQty').placeholder = (+ms.qty>0) ? 'อัตโนมัติ '+(+ms.qty) : 'อัตโนมัติ';
+  if(sets>0){
+    $('kSet').textContent=fmt(baseP.salesIncl/sets);
+    $('kSetP').textContent=(Math.round(sets*100)/100).toLocaleString('en-US')+' ชุด'+
+      (manualSets>0 ? ' (กรอกเอง)' : ' (ตามจำนวน '+(ms.name||'ของหลัก')+')')+
+      ' · ต้นทุน '+fmt(baseP.totalCost/sets)+'/ชุด';
+  } else {
+    $('kSet').textContent='-';
+    $('kSetP').textContent='ใส่จำนวนในใบของหลัก ⭐ ก่อน';
+  }
+  $('kpiTitle').textContent='— '+($('pname').value||'')+' · บวกกำไร +'+sel.col.label+' · เรท '+active.toFixed(2);
+  $('chartScn').textContent='(บวกกำไร +'+sel.col.label+' → ราคาขาย '+fmt(baseP.salesIncl)+')';
+
+  renderSrcNotes(active);
+
+  const lg=$('lgNote');
+  if(lg){
+    lg.innerHTML='ค่าธรรมเนียมต่อเดือน: <b>'+fmt(baseP.lgMonthly)+'</b> บาท<br>'+
+      'ยื่นซอง '+num('lgBidMonths')+' เดือน × '+num('lgBidCompanies')+' บริษัท = <b>'+fmt(baseP.lgBid)+'</b> · '+
+      'สัญญา '+num('lgContractMonths')+' เดือน = <b>'+fmt(baseP.lgContract)+'</b><br>'+
+      'รวม <b>'+fmt(baseP.lgFee)+'</b> บาท (นับรวมอยู่ใน Fixcost + Operating)';
+  }
+  if(document.body.classList.contains('simple')) renderStdNote();
+  lastBaseP=baseP;
+  drawPie(baseP);
+  drawBar(baseP);
+  renderOrderItems(active);
+}
+
+//============ ตารางต้นทุนแยกตามใบเสนอราคา ============
+function renderSourceTable(activeRate){
+  const base=jobRate();
+  const factor = base>0 ? activeRate/base : 1;
+  const tot=cgsAt(activeRate).cgs||1;
+  let h='<thead><tr><th class="lbl">#</th><th class="lbl">ใบเสนอราคา / แหล่งซื้อ</th><th class="lbl">ประเภท</th>'+
+        '<th>เรท</th><th>ค่าสินค้า</th><th>ขนส่ง</th><th>อากร</th><th>VAT ซื้อ</th><th>อื่นๆ</th>'+
+        '<th>รวม (บาท)</th><th>%</th></tr></thead><tbody>';
+  let sg=0,ss=0,sd=0,sv=0,so=0, nImp=0, nLoc=0;
+  sources.forEach((s,i)=>{
+    const c=srcCost(s,factor), loc=s.type==='local';
+    loc? nLoc++ : nImp++;
+    sg+=c.goods; ss+=c.ship; sd+=c.duty; sv+=c.vat; so+=c.other;
+    const badge = loc ? '<span class="badge loc">🇹🇭 ในประเทศ</span>' : '<span class="badge imp">🌏 นำเข้า</span>';
+    h+='<tr class="srcrow"><td class="lbl">'+(i+1)+'</td><td class="lbl">'+esc(s.name||('ใบที่ '+(i+1)))+
+       (httpsUrl(s.quoteUrl)?' <a href="'+esc(httpsUrl(s.quoteUrl))+'" target="_blank" title="ดูไฟล์ใบเสนอราคา" style="text-decoration:none">📎</a>':'')+'</td>'+
+       '<td class="lbl">'+badge+'</td>'+
+       '<td>'+(loc?'—':c.rate.toFixed(2)+' /'+esc(s.currency||'USD'))+'</td>'+
+       '<td>'+fmt(c.goods)+'</td><td>'+fmt(c.ship,true)+'</td><td>'+fmt(c.duty,true)+'</td>'+
+       '<td>'+fmt(c.vat,true)+'</td><td>'+fmt(c.other,true)+'</td>'+
+       '<td style="font-weight:600">'+fmt(c.total)+'</td><td class="pct">'+pct(c.total,tot)+'</td></tr>';
+  });
+  h+='<tr class="total"><td class="lbl" colspan="4">รวมทั้งงาน (CGS)</td><td>'+fmt(sg)+'</td><td>'+fmt(ss,true)+'</td>'+
+     '<td>'+fmt(sd,true)+'</td><td>'+fmt(sv,true)+'</td><td>'+fmt(so,true)+'</td>'+
+     '<td>'+fmt(sg+ss+sd+sv+so)+'</td><td class="pct">100%</td></tr></tbody>';
+  $('tblSources').innerHTML=h;
+  $('srcCostScn').textContent='('+sources.length+' ใบ · นำเข้า '+nImp+' · ในประเทศ '+nLoc+' · รวม '+(Math.round(jobQty()*100)/100).toLocaleString('en-US')+' หน่วย)';
+  $('srcCostNote').textContent='* ต้นทุนทุกใบถูกรวมเป็น CGS ก้อนเดียวของงาน แล้วนำไปคิด P&L ด้านล่าง · VAT ซื้อ (ทั้งนำเข้าและในประเทศ) + อากร ถูกนำไปหักในบรรทัด "ส่วนต่าง VAT ขาย−ซื้อ"'+
+    (nLoc?' · ใบในประเทศเป็นเงินบาท ไม่ผันตามอัตราแลกเปลี่ยน':'');
+}
+
+//============ กล่องสรุปใต้ฟอร์มใบที่กำลังแก้ ============
+function renderSrcNotes(activeRate){
+  const s=curSrc(), imp=s.type==='import';
+  const base=jobRate();
+  const c=srcCost(s, base>0 ? activeRate/base : 1);
+  const C = esc(imp ? (s.currency||'USD') : 'บาท');
+  const nT=$('srcTotalNote');
+  if(nT){
+    const qT=+s.quoteTotal||0;
+    if(qT>0){
+      const comp=((+s.goodsTotal>0)? +s.goodsTotal : (+s.qty||0)*(+s.unitPrice||0))+(+s.ship||0);
+      const d=qT-comp, ok=Math.abs(d)<=Math.max(0.01,comp*0.01);
+      nT.innerHTML=(imp?'≈ <b>'+fmt(qT*c.rate)+'</b> บาท (เรท '+c.rate.toFixed(2)+') · ':'')+
+        'เทียบ จำนวน×ราคา+ขนส่ง = '+fmt(comp)+' '+C+
+        (ok?' <span style="color:var(--good)">✓ ตรงกัน</span>':' <span style="color:var(--bad)">⚠ ต่าง '+fmt(Math.abs(d))+' '+C+'</span>');
+    } else nT.textContent='';
+  }
+  const nC=$('srcSumBox');
+  if(nC){
+    nC.innerHTML='ต้นทุนใบนี้ (บาท): <b>'+fmt(c.total)+'</b><br>'+
+      'สินค้า '+fmt(c.goods)+' · ขนส่ง '+fmt(c.ship)+(imp?' · อากร '+fmt(c.duty):'')+
+      ' · VAT ซื้อ '+fmt(c.vat)+' · อื่นๆ '+fmt(c.other);
+  }
+}
+let lastBaseP=null;
+
+//============ UI: แถบใบเสนอราคา + ฟอร์มของใบที่เลือก ============
+function renderSrcTabs(){
+  const el=$('srcTabs'); if(!el) return;
+  let h='';
+  const many=sources.length>1;
+  sources.forEach((s,i)=>{
+    h+='<div class="st'+(i===activeSrc?' active':'')+'" onclick="selectSrc('+i+')">'+
+       '<span>'+(s.type==='local'?'🇹🇭':'🌏')+'</span>'+
+       (s===mainSrc()?'<span title="ของหลัก — ใช้จำนวนนี้คิดราคาขายต่อชุด">⭐</span>':'')+
+       '<span class="nm">'+esc(s.name||('ใบที่ '+(i+1)))+'</span>'+
+       (many?'<span class="rm" title="เอาใบนี้ออกจากงาน" onclick="event.stopPropagation();delSrcAt('+i+')">×</span>':'')+
+       '</div>';
+  });
+  h+='<div class="st add" onclick="addSrc()" title="เพิ่มใบเสนอราคาอีก 1 ใบเข้างานนี้ แล้วเลือกประเภทในฟอร์มด้านล่าง">+ เพิ่มใบเสนอราคา</div>';
+  el.innerHTML=h;
+}
+
+const FXLIST=['USD','EUR','CNY','JPY','GBP','AUD','SGD','KRW','TWD','HKD','INR','MYR'];
+function renderSrcEditor(){
+  const el=$('srcEditor'); if(!el) return;
+  const s=curSrc(), imp=s.type==='import';
+  const C = esc(imp ? (s.currency||'USD') : 'บาท');
+  const opts=FXLIST.slice(); if(imp && s.currency && opts.indexOf(s.currency)<0) opts.push(s.currency);
+  const F=(k)=>esc(s[k]);
+  let h='';
+  h+='<div class="tylabel">ใบนี้ซื้อจากไหน?</div>';
+  h+='<div class="tybtns">'+
+     '<button class="'+(imp?'on':'')+'" onclick="setSrcType(\'import\')" title="ราคาเป็นสกุลต่างประเทศ มีอากรขาเข้า + ค่าออกของ">🌏 นำเข้า</button>'+
+     '<button class="'+(imp?'':'on')+'" onclick="setSrcType(\'local\')" title="ราคาเป็นเงินบาท ไม่มีอากรขาเข้า">🇹🇭 ในประเทศ</button></div>';
+  h+='<div class="f"><label>ชื่อซัพพลายเออร์ / ใบ</label><input type="text" value="'+F('name')+'" '+
+     'oninput="setSrc(\'name\',this.value)" placeholder="'+(imp?'เช่น Estwing (USA)':'เช่น ร้านวัสดุ ก.')+'" style="width:150px;text-align:left"></div>';
+  h+= (s===mainSrc())
+     ? '<div class="srcbox" style="margin:0 0 10px;padding:7px 11px">⭐ <b style="font-size:12px">ของหลัก</b> — จำนวนในใบนี้ = จำนวนชุดที่ขาย ใช้คิด "ราคาขาย/ชุด"</div>'
+     : '<button class="mini" onclick="setMain('+activeSrc+')" style="width:100%;margin:0 0 10px;padding:8px">⭐ ตั้งใบนี้เป็นของหลัก (ใช้จำนวนคิดราคาต่อชุด)</button>';
+  if(imp){
+    h+='<div class="f"><label>สกุลเงิน</label><select onchange="setSrc(\'currency\',this.value);renderSrcEditor();recompute()" '+
+       'style="width:118px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:13px;background:#fcfdfe;font-family:inherit">'+
+       opts.map(o=>'<option'+(o===(s.currency||'USD')?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select></div>';
+    if((s.currency||'USD')===cur())
+      h+='<div class="f adv"><label>เรท '+esc(cur())+'<br><span style="font-size:11px;color:var(--muted)">= เรทอ้างอิงของงาน (แก้ตรงนี้หรือที่ 💱 ก็ได้)</span></label>'+
+         '<input type="number" step="0.01" value="'+jobRate()+'" oninput="setJobRate(this.value)"><span class="unit">บาท</span></div>';
+    else
+      h+='<div class="f adv"><label>เรทของใบนี้ ('+esc(s.currency)+')<br><span style="font-size:11px;color:var(--muted)">สกุลต่างจากใบหลัก · เว้นว่าง = ใช้เรทอ้างอิง</span></label>'+
+         '<input type="number" step="0.01" value="'+F('rate')+'" oninput="setSrc(\'rate\',this.value)" placeholder="'+jobRate().toFixed(2)+'"><span class="unit">บาท</span></div>';
+  }
+  h+='<div class="f"><label>จำนวน</label><input type="number" value="'+F('qty')+'" oninput="setSrc(\'qty\',this.value)" placeholder="0"><span class="unit">หน่วย</span></div>';
+  h+='<div class="f"><label>ราคา /หน่วย</label><input type="number" step="0.01" value="'+F('unitPrice')+'" oninput="setSrc(\'unitPrice\',this.value)" placeholder="0"><span class="unit">'+C+'</span></div>';
+  h+='<div class="f adv"><label>มูลค่าสินค้ารวม<i class="hint" title="ใช้เมื่อในใบมีหลายรายการ จนไม่มีราคาต่อหน่วยเดียว — ถ้ากรอกช่องนี้ ระบบจะใช้ค่านี้แทน จำนวน×ราคา">i</i><br><span style="font-size:11px;color:var(--muted)">ใส่เมื่อมีหลายรายการ — ใช้แทน จำนวน×ราคา</span></label>'+
+     '<input type="number" step="0.01" value="'+F('goodsTotal')+'" oninput="setSrc(\'goodsTotal\',this.value)" placeholder="0"><span class="unit">'+C+'</span></div>';
+  h+='<div class="f"><label>ค่าขนส่ง'+(imp?'':' (ในประเทศ)')+'</label><input type="number" step="0.01" value="'+F('ship')+'" oninput="setSrc(\'ship\',this.value)" placeholder="0"><span class="unit">'+C+'</span></div>';
+  h+='<div class="f adv"><label>ยอดรวมตามใบ (อ้างอิง)<i class="hint" title="ใส่ไว้เทียบว่ากรอกครบไหม — ไม่ถูกนำไปคิดต้นทุน">i</i></label><input type="number" step="0.01" value="'+F('quoteTotal')+'" oninput="setSrc(\'quoteTotal\',this.value)" placeholder="0"><span class="unit">'+C+'</span></div>';
+  h+='<div id="srcTotalNote" class="adv" style="font-size:11px;color:var(--muted);margin:-4px 0 8px;line-height:1.4"></div>';
+  h+='<div class="f"><label>'+(imp?'ค่าออกของ / พิธีการ':'ค่าใช้จ่ายอื่น (ใบนี้)')+'<i class="hint" title="ค่าชิปปิ้ง พิธีการศุลกากร ค่ายกของ ฯลฯ — เป็นเงินบาท ไม่คูณเรท">i</i></label><input type="number" value="'+F('other')+'" oninput="setSrc(\'other\',this.value)" placeholder="0"><span class="unit">บาท</span></div>';
+  if(imp) h+='<div class="f adv"><label>อากรขาเข้า<i class="hint" title="พิกัดอัตราศุลกากรของสินค้า ปกติ 10% — ดูจากใบขนสินค้า/ชิปปิ้ง">i</i></label><input type="number" step="0.1" value="'+F('dutyPct')+'" oninput="setSrc(\'dutyPct\',this.value)"><span class="unit">%</span></div>';
+  h+='<div class="f adv"><label>VAT '+(imp?'นำเข้า':'ซื้อ')+'<i class="hint" title="VAT ที่จ่ายตอนซื้อ/นำเข้า — นำไปเครดิตหักกับ VAT ขายได้">i</i></label><input type="number" step="0.1" value="'+F('vatPct')+'" oninput="setSrc(\'vatPct\',this.value)"><span class="unit">%</span></div>';
+  h+='<div class="srcbox" id="srcSumBox"></div>';
+  h+='<button class="bp bg" id="btnExtract" onclick="document.getElementById(\'qFile\').click()" style="width:100%;margin-bottom:7px">📤 อัปโหลดใบ Quotation (AI กรอกให้)</button>';
+  h+='<div class="btns" style="margin-top:0">'+
+     '<button class="bs" id="btnAttach" onclick="document.getElementById(\'qAttachFile\').click()">📎 แนบไฟล์</button>'+
+     '<button class="bs" id="btnViewQuote" onclick="viewQuote()">👁️ ดูใบ</button></div>';
+  h+='<div id="quoteName" style="font-size:11px;color:var(--muted);margin:7px 0 4px"></div>';
+  if(sources.length>1) h+='<button class="mini del" onclick="delSrc()" style="width:100%;padding:9px">🗑 เอาใบนี้ออกจากงาน</button>';
+  el.innerHTML=h;
+  updateQuoteUI();
+}
+
+function setJobRate(v){ $('rate').value=v; recompute(); }
+function refreshSrcUI(){ renderSrcTabs(); renderSrcEditor(); recompute(); }
+function setSrc(k,v){ const s=curSrc(); s[k]=v; if(k==='name') renderSrcTabs(); recompute(); }
+function selectSrc(i){ activeSrc=i; refreshSrcUI(); }
+function addSrc(t){ sources.push(newSource(t||'import')); activeSrc=sources.length-1; refreshSrcUI(); }
+function delSrcAt(i){
+  if(sources.length<=1){
+    alert('งานหนึ่งต้องมีอย่างน้อย 1 ใบเสนอราคา\n\nถ้ากรอกผิด แก้ตัวเลขในฟอร์มได้เลย\nหรือกด "รีเซ็ต" เพื่อล้างทั้งงาน');
+    return;
+  }
+  const s=sources[i];
+  if(!confirm('เอา "'+(s.name||('ใบที่ '+(i+1)))+'" ออกจากงานนี้?\nข้อมูลที่กรอกในใบนี้จะหายทั้งหมด')) return;
+  sources.splice(i,1);
+  if(activeSrc>i) activeSrc--;                       // ใบที่เปิดอยู่เลื่อนตำแหน่งขึ้นมา
+  if(activeSrc>=sources.length) activeSrc=sources.length-1;
+  refreshSrcUI();
+}
+function delSrc(){ delSrcAt(activeSrc); }
+function setSrcType(t){
+  const s=curSrc(); if(s.type===t) return;
+  s.type=t;
+  if(t==='local'){ s.currency='THB'; s.rate=''; s.dutyPct=0; }
+  else { if(!s.currency || s.currency==='THB') s.currency='USD'; if(!(+s.dutyPct>0)) s.dutyPct=10; }
+  refreshSrcUI();
+}
+function initSources(){
+  if(!sources.length) sources=[newSource('import')];
+  activeSrc=0; renderSrcTabs(); renderSrcEditor();
+}
+
+//============ โหมดง่าย / โหมดเต็ม ============
+function setMode(m){
+  const simple = m!=='full';
+  document.body.classList.toggle('simple', simple);
+  try{ localStorage.setItem('uiMode', simple?'simple':'full'); }catch(e){}
+  $('mSimple').className = simple?'on':'';
+  $('mFull').className   = simple?'':'on';
+  if(simple){
+    const a=parseFloat($('activeSale').value);
+    if(!isNaN(a)) $('simpleMk').value=a;
+    document.querySelectorAll('.sidebar fieldset').forEach(f=>f.classList.remove('collapsed'));
+  }
+  renderStdNote();
+  recompute();
+}
+// โหมดง่ายซ่อนค่าพวกนี้ไว้ — บอกให้รู้ว่าระบบใช้ค่าอะไรอยู่
+function renderStdNote(){
+  const el=$('stdNote'); if(!el) return;
+  const imp=sources.some(x=>x.type==='import');
+  const duty=[...new Set(sources.filter(x=>x.type==='import').map(x=>+x.dutyPct||0))].join('/');
+  el.innerHTML='ระบบใช้ค่ามาตรฐานให้อยู่: '+
+    (imp?'<b>อากร '+(duty||'10')+'%</b> · ':'')+
+    '<b>VAT 7%</b> · <b>Fixcost '+num('fixcostPct')+'%</b> ของยอดขาย · '+
+    '<b>ภาษี '+num('taxPct')+'%</b> · <b>หัก ณ ที่จ่าย '+num('whtPct')+'%</b>'+
+    '<br><b>ค่าธรรมเนียม LG</b> ยื่นซอง '+num('lgBidMonths')+' เดือน × '+num('lgBidCompanies')+' บริษัท'+
+    (num('lgContractMonths')>0?' · สัญญา '+num('lgContractMonths')+' เดือน':'')+
+    (num('hiddenPct')>0?' · <b>ต้นทุนแฝง '+num('hiddenPct')+'%</b> · <b>เงินปันผล '+num('dividendPct')+'%</b> ของต้นทุนแฝง':'')+
+    '<br>อยากแก้ค่าพวกนี้เอง กด <b>⚙️ โหมดเต็ม</b> ด้านบน';
+}
+// ช่อง "อยากได้กำไรกี่ %" ในโหมดง่าย — เพิ่มค่านั้นเข้าไปในลำดับขั้น แล้วเลือกใช้เป็นค่าหลัก
+function applySimpleMk(){
+  const v=parseFloat($('simpleMk').value);
+  if(isNaN(v)) return;
+  // เอาค่าที่เคยแทรกไว้รอบก่อนออกก่อน (ถ้าไม่ใช่ค่ามาตรฐาน) แล้วค่อยแทรกค่าใหม่ — กันพิมพ์ 9 → 94 → 94.9 แล้วงอกคอลัมน์
+  let list=markupList().filter(x=>!(window.__simpleMkPrev!=null && Math.abs(x-window.__simpleMkPrev)<1e-9 && !window.__simpleMkWasBase));
+  window.__simpleMkWasBase = list.some(x=>Math.abs(x-v)<1e-9);
+  if(!window.__simpleMkWasBase){ list.push(v); list.sort((a,b)=>a-b); }
+  window.__simpleMkPrev = v;
+  $('markups').value=list.join(',');
+  recompute();
+  const sel=$('activeSale'), lbl=v+'%';
+  if([...sel.options].some(o=>o.value===lbl)){ sel.value=lbl; recompute(); }
+}
+
+//============ พับ/กางฟอร์มกรอกข้อมูล (ให้รายงานเต็มจอ) ============
+function setPanel(hidden){
+  document.body.classList.toggle('nopanel', hidden);
+  try{ localStorage.setItem('panelHidden', hidden?'1':'0'); }catch(e){}
+  const b=$('btnPanel');
+  if(b) b.textContent = hidden ? '▶ เปิดฟอร์มกรอก' : '◀ ซ่อนฟอร์มกรอก';
+  // ความกว้างเปลี่ยน — วาดกราฟใหม่ให้พอดีกรอบ
+  setTimeout(()=>{ if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); } },60);
+}
+function togglePanel(){ setPanel(!document.body.classList.contains('nopanel')); }
+
+//============ คู่มือการใช้งาน ============
+function openGuide(){ $('guide').style.display='flex'; document.body.style.overflow='hidden'; }
+function closeGuide(e){
+  if(e && e.target!==$('guide') && e.target.id!=='guideX') return;
+  $('guide').style.display='none'; document.body.style.overflow='';
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('guide') && $('guide').style.display==='flex'){ $('guide').style.display='none'; document.body.style.overflow=''; } });
+
+//============ export: หัวงานแบบข้อความ (ใช้ทั้ง PDF และรูปภาพ) ============
+// ช่องกรอกในหัวเว็บถูกซ่อนตอน export — แทนด้วยข้อความ ไม่ให้กล่อง input ติดไปในไฟล์
+function fillExportHead(){
+  stampToday(); stampFiscal();
+  // ไม่ได้กรอกชื่องานบนหัวเว็บ ใช้ชื่อสินค้า/รายละเอียดงานจากฟอร์มซ้ายแทน หัวจะได้ไม่โล่ง
+  const prod = ($('pname').value||'').trim();
+  const job  = ($('jobname').value||'').trim() || prod;
+  const comp = ($('company').value||'').trim();
+  const cust = ($('customer').value||'').trim();
+  // ธงตัวที่ 3 = ขอตัวใหญ่ (ชื่องาน · ลูกค้า · ปีงบ)
+  const head=[['บริษัท',comp,0],['งาน',job,1],
+              ['ลูกค้า',cust,1],['วันที่',$('jobdate').value,0],['ปีงบ',$('fiscalYear').value,1],
+              ['สินค้า',(prod===job?'':prod),0]].filter(x=>x[1]);
+  // ไม่มีชื่ออะไรให้แสดงเลย — เอาชื่อระบบกลับมาไว้ ดีกว่าปล่อยหัวว่างเปล่า
+  document.body.classList.toggle('noJobName', !(comp||job||cust));
+  const el=$('exportHead'); if(!el) return;
+  const EH_EN={'บริษัท':'Company','งาน':'Job','ลูกค้า':'Customer','วันที่':'Date','ปีงบ':'FY','สินค้า':'Product'};
+  const lab = k => (typeof LANG!=='undefined' && LANG==='en' && EH_EN[k]) ? EH_EN[k] : k;
+  el.innerHTML = head.map(x=>'<div class="eh'+(x[2]?' big':'')+'"><span>'+lab(x[0])+'</span><b>'+esc(x[1])+'</b></div>').join('');
+}
+window.addEventListener('beforeprint', fillExportHead);   // ครอบคลุมทั้งปุ่ม และ Cmd/Ctrl+P
+
+//============ จัดการ์ดลงคอลัมน์แบบ masonry (ใส่การ์ดถัดไปในคอลัมน์ที่เตี้ยสุด) ============
+// ใช้ grid ธรรมดาไม่ได้ เพราะแถวจะถูกบังคับให้สูงเท่ากัน เกิดช่องว่างใหญ่ใต้การ์ดเตี้ย
+let _origKids=null;
+const PIN_LEFT=['kpiCard','oldPriceCard'];   // สรุปผล (หัวซ้าย) + เทียบราคาเก่า — อยู่คอลัมน์ซ้ายตลอด
+const PIN_RIGHT=['chartsCard'];    // กราฟวิเคราะห์ — อยู่หัวคอลัมน์ขวาสุดตลอด
+// แพทเทินคงที่ของ export 2 คอลัมน์ — การ์ดเหล่านี้อยู่ขวา ที่เหลืออยู่ซ้าย เรียงตามลำดับหน้า
+// ล็อกไว้เพื่อให้ทุกงานออกมาหน้าตาเดียวกัน ไม่สลับไปมาตามปริมาณข้อมูลของแต่ละงาน
+const FIXED_RIGHT=['chartsCard','cgsRateCard'];
+// หาการแบ่งการ์ดลงคอลัมน์ที่ทำให้คอลัมน์สูงสุด "เตี้ยที่สุด" (คงลำดับการอ่านในแต่ละคอลัมน์)
+// การ์ดมีไม่กี่ใบ ไล่ครบทุกแบบได้สบาย — greedy ตามลำดับให้ผลไม่สมดุล เกิดที่ว่างใหญ่ท้ายคอลัมน์
+// แบ่งการ์ดลงคอลัมน์โดย "คงลำดับเดิม" — คอลัมน์ซ้ายได้การ์ดต้น ๆ ไล่ลงมา แล้วค่อยขึ้นคอลัมน์ถัดไป
+// (เดิมจัดแบบหาช่องเตี้ยสุด ทำให้ลำดับการ์ดสลับไปมา อ่านไม่ต่อเนื่อง)
+// off0 = ความสูงที่คอลัมน์ซ้ายถูกจองไว้แล้ว (การ์ดที่ปักหมุดไว้ซ้าย) — เผื่อไว้ตอนแบ่ง จะได้ไม่ล้น
+function bestAssign(hs, n, off0){
+  off0 = off0 || 0;
+  const m=hs.length;
+  if(n<=1 || m===0) return new Array(m).fill(0);
+  const fits=lim=>{                      // ลองตัดแบบ greedy ว่าใช้ไม่เกิน n คอลัมน์ไหม
+    let c=0, sum=off0;
+    for(let i=0;i<m;i++){
+      if(sum+hs[i]>lim && sum>0){ c++; sum=0; if(c>=n) return null; }
+      sum+=hs[i];
+    }
+    return true;
+  };
+  let lo=Math.max(off0, Math.max.apply(null,hs)), hi=hs.reduce((a,b)=>a+b,0)+off0, best=hi;
+  while(lo<=hi){ const mid=Math.floor((lo+hi)/2); if(fits(mid)){ best=mid; hi=mid-1; } else lo=mid+1; }
+  const out=new Array(m); let c=0, sum=off0;
+  for(let i=0;i<m;i++){
+    if(sum+hs[i]>best && sum>0 && c<n-1){ c++; sum=0; }
+    out[i]=c; sum+=hs[i];
+  }
+  return out;
+}
+// แบ่งการ์ดแบบ "คอลัมน์ที่สูงสุดต้องเตี้ยที่สุด" โดยยังคงลำดับการอ่านในแต่ละคอลัมน์
+// ไล่ครบทุกแบบได้ เพราะการ์ดมีไม่กี่ใบ · forced[i] = คอลัมน์ที่ถูกปักหมุดไว้ (-1 = อิสระ)
+function balancedAssign(hs, n, forced){
+  const m=hs.length;
+  if(n<=1 || m===0) return new Array(m).fill(0);
+  const cur=new Array(m).fill(0), col=new Array(n).fill(0);
+  let best=null, steps=0;
+  (function rec(i){
+    if(steps++ > 400000) return;                       // กันไว้ ถ้าการ์ดเยอะผิดปกติ
+    let mx=0; for(let c=0;c<n;c++) if(col[c]>mx) mx=col[c];
+    if(best && mx>=best.max) return;                   // ตัดกิ่งที่สูงกว่าคำตอบดีสุดแล้ว
+    if(i===m){ best={max:mx, a:cur.slice()}; return; }
+    for(let c=0;c<n;c++){
+      if(forced[i]>=0 && forced[i]!==c) continue;
+      col[c]+=hs[i]; cur[i]=c; rec(i+1); col[c]-=hs[i];
+    }
+  })(0);
+  return best ? best.a : new Array(m).fill(0);
+}
+const colMax=(hs,a,n)=>{ const c=new Array(n).fill(0); hs.forEach((h,i)=>c[a[i]]+=h); return Math.max.apply(null,c); };
+
+function packColumns(n, colW){
+  const rep=$('report');
+  unpackColumns();
+  _origKids=[...rep.children];
+  const shown=_origKids.filter(el=>getComputedStyle(el).display!=='none');
+  const hidden=_origKids.filter(el=>getComputedStyle(el).display==='none');
+  const bar=document.createElement('div');
+  bar.style.cssText='display:flex; align-items:flex-start; gap:9px';
+  const cols=[];
+  for(let i=0;i<n;i++){
+    const c=document.createElement('div');
+    c.style.cssText='width:'+colW+'px; display:flex; flex-direction:column; gap:9px';
+    bar.appendChild(c); cols.push(c);
+  }
+  rep.textContent='';
+  rep.appendChild(bar);
+  hidden.forEach(h=>rep.appendChild(h));      // เก็บการ์ดที่ซ่อนไว้นอกคอลัมน์ ไม่ให้กินที่
+  // วัดความสูงของการ์ดที่ความกว้างคอลัมน์จริงก่อน แล้วค่อยแบ่ง
+  shown.forEach(c=>cols[0].appendChild(c));
+  const pinned = n>1 ? shown.filter(el=>PIN_LEFT.indexOf(el.id)>=0) : [];
+  const hsAll  = shown.map(c=>c.offsetHeight+9);
+  let assign;
+  if(n<=1){
+    assign=new Array(shown.length).fill(0);
+  }else if(n===2 && shown.some(el=>FIXED_RIGHT.indexOf(el.id)>=0)){
+    assign = shown.map(el=>FIXED_RIGHT.indexOf(el.id)>=0 ? 1 : 0);    // แพทเทินคงที่
+  }else{
+    // ใบแรก (สรุปผล) ขึ้นหัวคอลัมน์ซ้าย · เทียบราคาเก่าอยู่ซ้าย · กราฟวิเคราะห์อยู่ขวาสุด
+    const forced = shown.map((el,i)=>{
+      if(PIN_RIGHT.indexOf(el.id)>=0) return n-1;
+      if(pinned.indexOf(el)>=0) return 0;
+      if(i===0 && !shown.some(x=>x.id==='kpiCard')) return 0;   // ไม่มีการ์ดสรุปผล ใช้ใบแรกขึ้นหัวซ้ายแทน
+      return -1;
+    });
+    const bal = balancedAssign(hsAll, n, forced);     // เกลี่ยให้คอลัมน์สูงพอ ๆ กัน ภายใต้ข้อบังคับข้างบน
+    if(shown.some(el=>PIN_RIGHT.indexOf(el.id)>=0)){
+      assign = bal;              // มีการ์ดปักขวา ตัดเป็นช่วงต่อเนื่องไม่ได้ ใช้แบบเกลี่ยอย่างเดียว
+    }else{
+      // ตัดเป็นช่วงต่อเนื่องตามลำดับหน้า (อ่านไล่ลงมาแล้วขึ้นคอลัมน์ถัดไป)
+      const rest = shown.filter(el=>pinned.indexOf(el)<0);
+      const hsR  = rest.map(c=>c.offsetHeight+9);
+      const ph   = pinned.reduce((a,el)=>a+el.offsetHeight+9, 0);
+      const aR   = bestAssign(hsR, n, ph);
+      const seq  = []; let ri=0;
+      shown.forEach(el=> seq.push(pinned.indexOf(el)>=0 ? 0 : aR[ri++]));
+      // ใช้แบบเกลี่ย เมื่อมันเตี้ยกว่าชัดเจน (เกิน 5%) ไม่งั้นคงลำดับอ่านไว้ก่อน
+      assign = (colMax(hsAll,bal,n) < colMax(hsAll,seq,n)*0.95) ? bal : seq;
+    }
+  }
+  // การ์ดที่ล็อกไว้ขวา ต้องขึ้นหัวคอลัมน์ขวาเสมอ จึงวางก่อนใบอื่น
+  const isPinR = el => n>1 && PIN_RIGHT.indexOf(el.id)>=0;   // คอลัมน์เดียวไม่ต้องสลับ จะได้ไม่ไปแซงหน้าสรุปผล
+  shown.forEach((el,i)=>{ if(isPinR(el)) cols[assign[i]].appendChild(el); });
+  shown.forEach((el,i)=>{ if(!isPinR(el)) cols[assign[i]].appendChild(el); });
+}
+function unpackColumns(){
+  if(!_origKids) return;
+  const rep=$('report');
+  rep.textContent='';
+  _origKids.forEach(el=>rep.appendChild(el));
+  _origKids=null;
+}
+
+//============ Export รูปภาพ จัดพอดี 1 หน้า (PNG) ============
+// วิธี: จัดรายงานเป็น 2 คอลัมน์ (ให้สัดส่วนใกล้เคียงกระดาษ จะได้ย่อน้อยที่สุด)
+// → ถ่ายเป็น PNG รูปเดียว สัดส่วนใกล้เคียง A4 พร้อมพิมพ์/แนบส่งได้เลย
+async function exportOnePagePng(){
+  const btn=$('btnPdf1'), old=btn.textContent;
+  btn.textContent='⏳ กำลังจัดหน้า...'; btn.disabled=true;
+  try{
+    if(!window.html2canvas) await loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+    fillExportHead();
+    window.scrollTo(0,0);
+    document.body.classList.add('exporting','onepage');
+    await new Promise(r=>setTimeout(r,60));
+
+    const el=document.querySelector('.wrap');
+    // 1) หาความกว้างที่ตาราง "ต้องการจริง"
+    //    ตารางตั้ง width:100% ไว้ ถ้าวัดตรงๆ จะได้แค่ความกว้างกรอบ (กว้างเกินจริง → คอลัมน์บวมและแพ็กไม่ลง)
+    //    จึงปลดเป็น width:auto ชั่วคราวเพื่อวัด แล้วคืนค่า
+    const probe=document.createElement('style');
+    probe.textContent='body.onepage #report table{width:auto !important}';
+    document.head.appendChild(probe);
+    await new Promise(r=>setTimeout(r,50));
+    let need=460;
+    document.querySelectorAll('#report .scroll > table').forEach(t=>{
+      need=Math.max(need, Math.ceil(t.getBoundingClientRect().width));
+    });
+    probe.remove();
+    const colW=need+34;                                        // +padding ของการ์ด
+
+    // 2) ลอง 1/2/3 คอลัมน์ × แนวตั้ง/แนวนอน แล้วเลือกอันที่ย่อน้อยที่สุด (ตัวหนังสือใหญ่สุด)
+    const PAGES=[{w:1078,h:749,land:true},{w:749,h:1078,land:false}];  // A4 @96dpi หัก margin 6mm
+    const dimW=()=>Math.max(el.scrollWidth, el.offsetWidth, Math.ceil(el.getBoundingClientRect().width));
+    const dimH=()=>Math.max(el.scrollHeight, el.offsetHeight, Math.ceil(el.getBoundingClientRect().height));
+    let best=null;
+    const nCards=[...document.querySelectorAll('#report > .card')].filter(c=>getComputedStyle(c).display!=='none').length;
+    const TRY = nCards>=3 ? [2] : [1];     // ล็อกแพทเทิน: การ์ดตั้งแต่ 3 ใบขึ้นไปใช้ 2 คอลัมน์เสมอ
+    for(const n of TRY){
+      packColumns(n, colW);
+      if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); }
+      await new Promise(r=>setTimeout(r,50));
+      const W=dimW(), H=dimH();
+      if(!(W>0 && H>0)) continue;                    // วัดไม่ได้ ข้ามไป
+      PAGES.forEach(p=>{
+        const sc=Math.min(p.w/W, p.h/H);
+        if(!best || sc>best.sc) best={n:n, sc:sc, landscape:p.land};
+      });
+    }
+    if(!best) best={n:2, sc:1, landscape:true};      // วัดไม่ได้เลย — ใช้ค่าปลอดภัย
+    packColumns(best.n, colW);
+    if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); }
+    await new Promise(r=>setTimeout(r,200));
+
+    // 3) ถ่ายเต็มขนาดจริง ไม่อิงความกว้างหน้าจอ
+    const fullW=dimW(), fullH=dimH();
+    const opts={backgroundColor:'#f6f8fc', scale:2, useCORS:true, scrollX:0, scrollY:0};
+    if(fullW>0 && fullH>0){                          // ระบุขนาดเต็มเฉพาะตอนวัดได้ ไม่งั้นปล่อยให้ html2canvas วัดเอง
+      opts.width=fullW; opts.height=fullH;
+      opts.windowWidth=fullW+40; opts.windowHeight=fullH+40;
+    }
+    const shot=await html2canvas(el, opts);
+    // วางลงหน้ากระดาษ A4 ขนาดคงที่ (300dpi) ทุกครั้ง — ไฟล์ที่ได้จะสัดส่วนเท่ากันเสมอ
+    // ไม่ใช่เดี๋ยวกว้างเดี๋ยวสูงตามปริมาณข้อมูล แล้วดูเหมือนตัวหนังสือเดี๋ยวเล็กเดี๋ยวใหญ่
+    const PW = best.landscape ? 3508 : 2480, PH = best.landscape ? 2480 : 3508;
+    const canvas=document.createElement('canvas');
+    canvas.width=PW; canvas.height=PH;
+    const g=canvas.getContext('2d');
+    g.fillStyle='#f6f8fc'; g.fillRect(0,0,PW,PH);
+    const fit=Math.min(PW/shot.width, PH/shot.height);
+    const dw=shot.width*fit, dh=shot.height*fit;
+    g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
+    g.drawImage(shot, Math.round((PW-dw)/2), Math.round((PH-dh)/2), Math.round(dw), Math.round(dh));
+    unpackColumns();
+    document.body.classList.remove('exporting','onepage');
+    if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); }
+
+    const a=document.createElement('a');
+    a.download=(($('jobname').value||'รายงานต้นทุน').trim())+' (1 หน้า).png';
+    a.href=canvas.toDataURL('image/png');
+    a.click();
+  }catch(e){
+    alert('จัดหน้าไม่สำเร็จ — ครั้งแรกต้องต่ออินเทอร์เน็ต (โหลดตัวแปลงรูป)\nหรือใช้ปุ่ม "🖼️ รูปภาพ แนวยาว" แทนได้ครับ');
+  }finally{
+    unpackColumns();
+    document.body.classList.remove('exporting','onepage');
+    if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); }
+    btn.textContent=old; btn.disabled=false;
+  }
+}
+
+//============ export PNG image ============
+function loadScript(src){
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+}
+async function exportImage(){
+  const btn=$('btnImg'), old=btn.textContent;
+  btn.textContent='⏳ กำลังสร้างรูป...'; btn.disabled=true;
+  try{
+    if(!window.html2canvas){
+      await loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+    }
+    fillExportHead();
+    document.body.classList.add('exporting');   // ซ่อนฟอร์ม/ปุ่ม/dropdown/การ์ดฐานข้อมูล
+    await new Promise(r=>setTimeout(r,60));     // รอ layout จัดใหม่ก่อนถ่ายภาพ
+    const el=document.querySelector('.wrap');
+    const canvas=await html2canvas(el,{backgroundColor:'#f6f8fc',scale:2,useCORS:true,windowWidth:el.scrollWidth});
+    const a=document.createElement('a');
+    a.download=(($('jobname').value||'cost-report').trim())+'.png';
+    a.href=canvas.toDataURL('image/png');
+    a.click();
+  }catch(e){
+    alert('สร้างรูปภาพไม่ได้ — ต้องต่ออินเทอร์เน็ตในการใช้ครั้งแรก (โหลดตัวแปลงรูป)\nหรือใช้ปุ่ม "Export PDF" แล้วเซฟเป็นรูปแทนได้ครับ');
+  }finally{
+    document.body.classList.remove('exporting');
+    btn.textContent=old; btn.disabled=false;
+  }
+}
+
+//============ database (ERP Supabase session — same project as the shell) ============
+// AI quotation read and file attach still go to the Apps Script web app.
+// The OpenAI key stays there (script property OPENAI_API_KEY). It is not in this page.
+const AI_URL = 'https://script.google.com/macros/s/AKfycbxWmW8WAZlJU8ocT69rdmhSjP0xwK6nR6j87ns1SAz0iRcZKpJcHKA-Ors2lAxuTdFa/exec';
+const SB_URL = 'https://rjgwvkqayxnrrmmcbknk.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqZ3d2a3FheXhucnJtbWNia25rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTQwOTIsImV4cCI6MjExMDkzMDA5Mn0.6x9kECzAY94dVfO_-nbLVN3kUSk-JLx7ojHVVGPSY9c';
+let sb=null, erpUser=null;
+function canWrite(){ return !!(erpUser && (erpUser.role==='admin'||erpUser.role==='manager'||erpUser.role==='staff')); }
+function canDelete(){ return !!(erpUser && (erpUser.role==='admin'||erpUser.role==='manager')); }
+function dbReady(){ return !!(sb && erpUser); }
+function updateDbStatus(){
+  const on=dbReady();
+  ['dbStatus','dbStatus2'].forEach(id=>{
+    const el=$(id); if(!el) return;
+    el.textContent = on ? '· เชื่อมต่อแล้ว ✓' : '· ยังไม่ตั้งค่า';
+    el.className = 'scn '+(on?'on':'off');
+  });
+}
+function numOrNull(v){ const n=Number(v); return Number.isFinite(n)?n:null; }
+function rowToListItem(r){
+  return {
+    id:r.id, timestamp:r.updated_at||r.created_at, fiscalYear:r.fiscal_year||'',
+    company:r.company||'', customer:r.customer||'', job:r.job_name||'', product:r.product||'',
+    qty:r.qty, rate:r.rate, sales:r.sales, totalCost:r.total_cost, net:r.net, quote:r.quote_url||''
+  };
+}
+async function initErp(){
+  if(window.top===window.self) return;
+  try{
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    sb = createClient(SB_URL, SB_KEY);
+    const sess = await sb.auth.getSession();
+    const uid = sess && sess.data && sess.data.session && sess.data.session.user && sess.data.session.user.id;
+    if(uid){
+      const me = await sb.from('erp_users').select('id,role,active').eq('auth_user_id', uid).maybeSingle();
+      if(me && me.data && me.data.active) erpUser={ id:me.data.id, role:me.data.role };
+    }
+  }catch(e){ sb=null; erpUser=null; }
+  updateEditStatus();
+  updateDbStatus();
+  const h=(location.hash||'').replace(/^#/,'');
+  if(h==='history'||h==='hist') showView('hist');
+  else if(dbReady()) loadHistory();
+}
+function showView(v){
+  const calc = v==='calc';
+  $('view-calc').style.display = calc?'':'none';
+  $('view-history').style.display = calc?'none':'';
+  $('tabCalc').classList.toggle('active',calc);
+  $('tabHist').classList.toggle('active',!calc);
+  if(!calc){ loadHistory(); }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+let currentRecordId=null;   // โหมดแก้ไข: id ของงานที่กำลังเปิดอยู่ (null = งานใหม่)
+function updateEditStatus(){
+  const editing=!!currentRecordId;
+  const bs=$('btnSave'), bn=$('btnNew');
+  if(bs){
+    bs.textContent = editing ? '💾 อัปเดตงานนี้' : '💾 บันทึกงานใหม่';
+    bs.style.display = canWrite() ? '' : 'none';
+  }
+  if(bn) bn.style.display = editing ? '' : 'none';
+}
+function newRecord(){ currentRecordId=null; updateEditStatus(); $('saveNote').textContent='🆕 พร้อมบันทึกเป็นงานใหม่'; }
+
+// ค่าตั้งต้นของทุกช่องระดับงาน — ใช้ทั้งตอนรีเซ็ต และตอนเปิดงานเก่าที่ยังไม่มีช่องนั้นเก็บไว้
+const FORM_DEFAULTS={fixcostPct:10,otherOp:1000,transfer:1500,interest:0,hiddenPct:0,dividendPct:10,
+  lgPct:5,lgFeePct:2,lgBidMonths:3,lgBidCompanies:1,lgContractMonths:0,
+  salesVatPct:7,taxPct:20,whtPct:1,rate:34,rateStep:0.5,
+  oldPrice:'',oldEscPct:5,oldCompound:'1',oldYear:64,oldYears:7,oldYearsBack:0,
+  pname:'',setQty:'',markups:'20,40,60,80,100,120'};
+
+// ค่าระดับ "งาน" (ค่าของแต่ละใบเสนอราคาเก็บแยกใน sources)
+const SAVE_KEYS=['fixcostPct','otherOp','transfer','lgPct','lgFeePct','lgBidMonths','lgBidCompanies','lgContractMonths',
+  'interest','hiddenPct','dividendPct','salesVatPct','taxPct','whtPct',
+  'oldPrice','oldEscPct','oldCompound','oldYear','oldYears','oldYearsBack','rate','rateStep','pname','setQty','markups'];
+
+function allItems(){
+  const out=[];
+  sources.forEach((s,i)=>(s.items||[]).forEach(it=>out.push(Object.assign({},it,{src:s.name||('ใบที่ '+(i+1))}))));
+  return out;
+}
+function collectRecord(){
+  stampToday(); stampFiscal();
+  const inputs={}; SAVE_KEYS.forEach(k=>inputs[k]=$(k).value);
+  inputs.opExtras = JSON.stringify(opExtras.filter(x=>String(x.name).trim()||parseFloat(x.amt)));
+  inputs.qty=jobQty();                       // คอลัมน์ "จำนวน" ในชีต = รวมทุกใบ
+  inputs.currency=cur();
+  const b=lastBaseP||{};
+  const withFile=sources.find(x=>x.quoteUrl)||{};
+  return {
+    company:$('company').value, jobname:$('jobname').value, customer:$('customer').value, jobdate:$('jobdate').value,
+    fiscalYear:$('fiscalYear').value, pname:$('pname').value,
+    id: currentRecordId || undefined,
+    inputs, sources, activeSale:$('activeSale').value, activeRate:$('activeRate').value,
+    items:allItems(), quoteUrl:withFile.quoteUrl||'', quoteName:withFile.quoteName||'',
+    summary:{ sales:b.salesIncl||0, totalCost:b.totalCost||0, net:b.netFinal||0 }
+  };
+}
+
+async function saveRecord(){
+  if(!canWrite()){ alert('สิทธิ์นี้ดูได้อย่างเดียว — บันทึกไม่ได้'); return; }
+  if(!dbReady()){ alert('ยังไม่ได้เข้าสู่ระบบ'); return; }
+  // กันบันทึกงานเปล่า (มีแต่ชื่องาน ยังไม่มีราคาสินค้า) ปนในประวัติ
+  if(!(cgsAt(jobRate()).goods>0) &&
+     !confirm('งานนี้ยังไม่มีราคาสินค้าเลย (ต้นทุน = 0)\nบันทึกไว้ก่อนเป็นงานร่างใช่ไหม?')) return;
+  try{
+    $('saveNote').textContent='⏳ กำลังบันทึก...';
+    const rec=collectRecord();
+    const row={
+      company: rec.company || null,
+      job_name: rec.jobname || '',
+      customer: rec.customer || '',
+      cost_date: rec.jobdate || '',
+      fiscal_year: rec.fiscalYear || '',
+      product: rec.pname || '',
+      qty: numOrNull(rec.inputs && rec.inputs.qty),
+      rate: numOrNull(rec.inputs && rec.inputs.rate),
+      sales: numOrNull(rec.summary && rec.summary.sales),
+      total_cost: numOrNull(rec.summary && rec.summary.totalCost),
+      net: numOrNull(rec.summary && rec.summary.net),
+      quote_url: httpsUrl(rec.quoteUrl) || null,
+      state: rec
+    };
+    let res;
+    if(currentRecordId){
+      res = await sb.from('erp_cost_reports').update(row).eq('id', currentRecordId).select('id');
+    }else{
+      res = await sb.from('erp_cost_reports').insert(row).select('id');
+    }
+    const data=res.data, error=res.error;
+    if(error || !data || !data.length){
+      $('saveNote').textContent='บันทึกไม่สำเร็จ: '+((error&&error.message)||'ไม่มีสิทธิ์บันทึก');
+      return;
+    }
+    const updated=!!currentRecordId;
+    currentRecordId=data[0].id; updateEditStatus(); histCache=[]; dirty=false;
+    $('saveNote').textContent=(updated?'✅ อัปเดตงานเดิมแล้ว':'✅ บันทึกงานใหม่แล้ว')+' ('+(data[0].id||'')+') · ดูที่เมนู "ประวัติข้อมูลเก่า"';
+  }catch(e){ $('saveNote').textContent='❌ เชื่อมต่อฐานข้อมูลไม่ได้'; }
+}
+
+let histCache=[];
+async function loadHistory(){
+  updateDbStatus();
+  if(!dbReady()){ $('tblHist').innerHTML=''; $('histNote').textContent='ยังไม่ได้เข้าสู่ระบบ — เปิดหน้านี้จากเมนูของระบบ'; return; }
+  try{
+    $('histNote').textContent='⏳ กำลังโหลดประวัติ...';
+    const res=await sb.from('erp_cost_reports')
+      .select('id,company,job_name,customer,fiscal_year,product,qty,rate,sales,total_cost,net,quote_url,created_at,updated_at')
+      .order('updated_at',{ascending:false}).limit(500);
+    if(res.error){ $('histNote').textContent='โหลดไม่สำเร็จ'; return; }
+    histCache=(res.data||[]).map(rowToListItem);
+    renderHistory();
+    if(oldMode==='history') renderOldPrice(lastBaseP);
+  }catch(e){ $('tblHist').innerHTML=''; $('histNote').textContent='❌ เชื่อมต่อฐานข้อมูลไม่ได้'; }
+}
+
+// แปลงปีงบเป็นตัวเลขไว้เรียงลำดับ รองรับ "2569", "69", "กองทุน 70", ค.ศ.
+function fyNum(v){
+  const m=String(v==null?'':v).match(/\d{2,4}/);
+  if(!m) return -1;
+  let n=+m[0];
+  if(n<100) n+=2500;          // 69 -> 2569
+  else if(n<2500) n+=543;     // 2026 -> 2569
+  return n;
+}
+function renderHistory(){
+  const q=(($('histSearch')&&$('histSearch').value)||'').trim().toLowerCase();
+  let list=histCache;
+  if(q) list=list.filter(r=>((r.company||'')+' '+(r.customer||'')+' '+(r.job||'')+' '+(r.product||'')+' '+(r.fiscalYear||'')).toLowerCase().includes(q));
+  // เรียงปีงบใหม่ -> เก่า ; ปีงบเดียวกันเรียงวันที่บันทึกใหม่ก่อน ; ไม่มีปีงบไปท้ายสุด
+  list=list.slice().sort((a,b)=>{
+    const fa=fyNum(a.fiscalYear), fb=fyNum(b.fiscalYear);
+    if(fa!==fb) return fb-fa;
+    return (Date.parse(b.timestamp)||0)-(Date.parse(a.timestamp)||0);
+  });
+
+  if(!histCache.length){ $('tblHist').innerHTML=''; $('histNote').textContent='ยังไม่มีประวัติที่บันทึก — ไปเมนู "คิดต้นทุน" กรอกข้อมูลแล้วกด "บันทึกงานนี้"'; return; }
+  if(!list.length){ $('tblHist').innerHTML=''; $('histNote').textContent='ไม่พบรายการที่ตรงกับ "'+q+'"'; return; }
+
+  let h='<thead><tr><th class="lbl">วันที่บันทึก</th><th>ปีงบ</th><th class="lbl">บริษัท</th><th class="lbl">ลูกค้า</th><th class="lbl">งาน</th><th class="lbl">สินค้า</th>'+
+        '<th>จำนวน</th><th>เรท</th><th>Sales</th><th>ต้นทุนรวม</th><th>กำไรสุทธิ</th><th></th></tr></thead><tbody>';
+  list.forEach(r=>{
+    let d='';
+    try{ d=new Date(r.timestamp).toLocaleString('th-TH',{day:'2-digit',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ d=r.timestamp||''; }
+    h+='<tr><td class="lbl">'+esc(d)+'</td><td>'+esc(r.fiscalYear||'-')+'</td><td class="lbl">'+esc(r.company||'-')+'</td><td class="lbl">'+esc(r.customer||'-')+'</td><td class="lbl">'+esc(r.job||'-')+'</td>'+
+       '<td class="lbl">'+esc(r.product||'-')+'</td>'+
+       '<td>'+(r.qty==null||r.qty===''?'-':esc(r.qty))+'</td><td>'+(r.rate!=null&&r.rate!==''&&!isNaN(+r.rate)?(+r.rate).toFixed(2):'-')+'</td>'+
+       '<td>'+fmt(+r.sales||0)+'</td><td>'+fmt(+r.totalCost||0)+'</td>'+
+       '<td style="color:var(--good);font-weight:600">'+fmt(+r.net||0)+'</td>'+
+       '<td style="white-space:nowrap">'+
+       (httpsUrl(r.quote)? '<a class="mini" href="'+esc(httpsUrl(r.quote))+'" target="_blank" rel="noopener" style="text-decoration:none" title="ดูใบเสนอราคา">📎</a> ':'')+
+       '<button class="mini" onclick="loadRecord(\''+esc(String(r.id).replace(/[^\w-]/g,''))+'\')">✏️ แก้ไข</button> '+
+       (canDelete()?'<button class="mini del" onclick="deleteRecord(\''+esc(String(r.id).replace(/[^\w-]/g,''))+'\')">ลบ</button>':'')+'</td></tr>';
+  });
+  h+='</tbody>'; $('tblHist').innerHTML=h;
+  $('histNote').textContent='แสดง '+list.length+' / '+histCache.length+' รายการ · เรียงปีงบใหม่→เก่า · ค้นด้วยปีงบได้ เช่น 2569 · กด "แก้ไข" เพื่อเรียกค่ากลับมาคำนวณ';
+}
+
+async function loadRecord(id){
+  if(!dbReady()) return;
+  try{
+    const res=await sb.from('erp_cost_reports').select('state').eq('id', id).maybeSingle();
+    if(res.error||!res.data||!res.data.state){ alert('ไม่พบรายการนี้'); return; }
+    applyRecord(res.data.state);
+    currentRecordId=id; updateEditStatus();
+    $('saveNote').textContent='✏️ กำลังแก้ไข: '+($('jobname').value||id)+' — กด "อัปเดตงานนี้" เพื่อบันทึกทับ หรือ "งานใหม่" เพื่อแยกเป็นงานใหม่';
+  }catch(e){ alert('โหลดรายการไม่ได้'); }
+}
+
+// งานเก่า (บันทึกก่อนมีระบบหลายใบ) — แปลงข้อมูลเดิมเป็นใบนำเข้า 1 ใบ ให้ตัวเลขออกมาเท่าเดิม
+function migrateLegacy(rec){
+  const i=rec.inputs||{};
+  const s=newSource('import');
+  s.name=rec.pname||rec.jobname||'ใบเสนอราคา';
+  s.currency=i.currency||'USD';
+  s.rate='';                                  // ใช้เรทอ้างอิงของงาน (inputs.rate) เหมือนเดิม
+  s.qty=i.qty||''; s.unitPrice=i.usdUnit||''; s.goodsTotal=i.goodsTotal||'';
+  s.ship=i.shipUsd||''; s.quoteTotal=i.quoteTotal||''; s.other=i.customs||'';
+  s.dutyPct=(i.dutyPct===undefined||i.dutyPct==='')?10:i.dutyPct;
+  s.vatPct =(i.impVatPct===undefined||i.impVatPct==='')?7:i.impVatPct;
+  s.items=Array.isArray(rec.items)?rec.items:[];
+  s.quoteUrl=rec.quoteUrl||''; s.quoteName=rec.quoteName||(rec.quoteUrl?'ใบเสนอราคา':'');
+  return [s];
+}
+
+function applyRecord(rec){
+  const inp=rec.inputs||{};
+  // งานที่บันทึกไว้ก่อนมีช่องใหม่ จะไม่มีค่านั้น → คืนค่าเริ่มต้น ไม่ให้ค้างค่าจากงานก่อนหน้า
+  SAVE_KEYS.forEach(k=>{ if(!(k in inp) && (k in FORM_DEFAULTS) && $(k)!=null) $(k).value=FORM_DEFAULTS[k]; });
+  for(const k in inp){ if($(k)!=null) $(k).value=inp[k]; }
+  opExtras = parseOpExtras(inp.opExtras); renderOpExtras();
+  if(rec.company!=null) $('company').value=rec.company;
+  if(rec.jobname!=null) $('jobname').value=rec.jobname;
+  if(rec.customer!=null) $('customer').value=rec.customer;
+  if(rec.jobdate!=null) $('jobdate').value=rec.jobdate;
+  $('fiscalYear').value = rec.fiscalYear || '';
+  sources = (Array.isArray(rec.sources) && rec.sources.length)
+    ? rec.sources.map(x=>Object.assign(newSource(x.type||'import'), x))
+    : migrateLegacy(rec);
+  activeSrc=0; renderSrcTabs(); renderSrcEditor();
+  dirty=false;
+  recompute();
+  if(rec.activeRate){ const s=$('activeRate'); if([...s.options].some(o=>o.value===rec.activeRate)) s.value=rec.activeRate; }
+  if(rec.activeSale){ const s=$('activeSale'); if([...s.options].some(o=>o.value===rec.activeSale)) s.value=rec.activeSale; }
+  const mk=parseFloat($('activeSale').value); if(!isNaN(mk)) $('simpleMk').value=mk;   // ให้ช่องกำไรโหมดง่ายตรงกับงานที่เปิด
+  recompute();
+  showView('calc');
+}
+
+async function deleteRecord(id){
+  if(!canDelete()){ alert('ลบได้เฉพาะผู้ดูแลระบบหรือผู้จัดการ'); return; }
+  if(!dbReady()) return;
+  if(!confirm('ต้องการลบรายการนี้?')) return;
+  try{
+    const res=await sb.from('erp_cost_reports').delete().eq('id', id).select('id');
+    if(res.error||!res.data||!res.data.length){ alert('ลบไม่สำเร็จ'); return; }
+    if(String(currentRecordId)===String(id)){ currentRecordId=null; updateEditStatus(); }
+    delete oldRecCache[id];
+    loadHistory();
+  }catch(e){ alert('ลบไม่สำเร็จ'); }
+}
+
+//============ แนบ/ดู ไฟล์ใบเสนอราคา (Google Drive ผ่าน Apps Script) ============
+function updateQuoteUI(){
+  const s=curSrc(), has=!!s.quoteUrl;
+  const qn=$('quoteName');
+  if(qn){
+    qn.textContent = has ? ('📎 '+(s.quoteName||'ไฟล์ใบเสนอราคา')) : '— ใบนี้ยังไม่ได้แนบไฟล์ —';
+    qn.style.color = has ? 'var(--good)' : 'var(--muted)';
+  }
+  const bv=$('btnViewQuote'); if(bv) bv.disabled=!has;
+}
+async function storeQuote(fileData, mime, name){
+  const url=AI_URL; if(!url) throw new Error('no ai url');
+  const res=await fetch(url,{method:'POST',body:JSON.stringify({action:'uploadFile',mimeType:mime,filename:name,fileData})});
+  const j=await res.json();
+  if(!j.ok) throw new Error(j.error||'upload fail');
+  const s=curSrc(); s.quoteUrl=j.url; s.quoteName=j.name||name;
+  updateQuoteUI(); recompute(); return j.url;
+}
+async function attachQuote(input){
+  const f=input.files[0]; if(!f) return; input.value='';
+  if(!canWrite()){ alert('สิทธิ์นี้ดูได้อย่างเดียว — แนบไฟล์ไม่ได้'); return; }
+  if(!AI_URL){ alert('ยังไม่ได้ตั้งค่าที่เก็บไฟล์'); return; }
+  const btn=$('btnAttach'), old=btn.textContent; btn.textContent='⏳ กำลังแนบ...'; btn.disabled=true;
+  try{
+    const b64=await fileToBase64(f);
+    await storeQuote(b64, f.type||'application/octet-stream', f.name);
+    alert('✅ แนบไฟล์ให้ใบนี้แล้ว: '+(curSrc().quoteName||'')+'\nกด "บันทึกงานนี้" เพื่อเก็บลงประวัติพร้อมไฟล์');
+  }catch(e){ alert('แนบไฟล์ไม่สำเร็จ\nตรวจว่าได้อัปเดต Apps Script (action uploadFile) + อนุญาตสิทธิ์ Google Drive แล้ว'); }
+  finally{ btn.textContent=old; btn.disabled=false; }
+}
+function viewQuote(){
+  const s=curSrc();
+  if(s.quoteUrl) window.open(s.quoteUrl,'_blank');
+  else alert('ใบนี้ยังไม่ได้แนบไฟล์ใบเสนอราคา');
+}
+
+//============ รายการสินค้าในใบ (แยกตามใบเสนอราคา) ============
+// เรทแสดงผล: ทศนิยม 2-4 ตำแหน่ง (สกุลอย่าง JPY เรทน้อยกว่า 1 ต้องเห็นละเอียดกว่า)
+const rateStr = r => Number(Math.round(r*1e4)/1e4).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
+
+// ยอดรวมของรายการ = จำนวน × ราคา/หน่วย (ถ้า AI ให้มาแค่ยอดรวม ก็ใช้ยอดนั้น)
+const itemLine = i => (+i.unitPrice>0) ? (+i.qty||0)*(+i.unitPrice) : (+i.lineTotal||0);
+
+// แก้จำนวนในตารางรายการ → ยอดรวมของใบ (มูลค่าสินค้ารวม / จำนวน / ราคาเฉลี่ย) คำนวณใหม่
+function setItemQty(si, idx, v){
+  const s=sources[si]; if(!s||!s.items||!s.items[idx]) return;
+  const it=s.items[idx];
+  if(!(+it.unitPrice>0) && +it.lineTotal>0 && +it.qty>0) it.unitPrice=(+it.lineTotal)/(+it.qty);  // ถอดราคา/หน่วยก่อนเปลี่ยนจำนวน
+  it.qty = v==='' ? 0 : +v;
+  it.lineTotal = itemLine(it);
+  syncSrcFromItems(s);
+  recompute();                                   // ตารางนี้ไม่ถูกวาดใหม่ระหว่างพิมพ์ (กันเคอร์เซอร์หลุด)
+  const loc=s.type==='local', base=jobRate();
+  const ar=parseFloat($('activeRate').value)||base, rate=loc?1:srcRateOf(s)*(base>0?ar/base:1);
+  const C=loc?'บาท':(s.currency||'USD');
+  const a=$('il_'+si+'_'+idx), b=$('ib_'+si+'_'+idx);
+  if(a) a.innerHTML=fmt(it.lineTotal)+' <span style="color:var(--muted);font-size:10px">'+esc(C)+'</span>';
+  if(b) b.textContent=fmt(it.lineTotal*rate);
+}
+function itemEditDone(si){
+  renderOrderItems(parseFloat($('activeRate').value)||jobRate(), true);
+  if(si===activeSrc) renderSrcEditor();          // ให้ช่อง จำนวน/มูลค่ารวม ในฟอร์มซ้ายตรงกับตาราง
+  renderSrcTabs();
+}
+function syncSrcFromItems(s){
+  const its=s.items||[]; if(!its.length) return;
+  const q=its.reduce((a,i)=>a+(+i.qty||0),0), g=its.reduce((a,i)=>a+itemLine(i),0);
+  s.goodsTotal=Math.round(g*1e6)/1e6;
+  s.qty=q;
+  s.unitPrice = q ? Math.round(g/q*1e6)/1e6 : '';
+}
+
+function renderOrderItems(activeRate, force){
+  const card=$('orderItemsCard'); if(!card) return;
+  const ae=document.activeElement;
+  if(!force && ae && ae.classList && ae.classList.contains('iq') && card.contains(ae)) return;   // กำลังพิมพ์อยู่ ไม่วาดทับ
+  const total=sources.reduce((a,s)=>a+((s.items||[]).length),0);
+  if(!total){ card.style.display='none'; $('tblOrderItems').innerHTML=''; return; }
+  card.style.display='';
+  const base=jobRate(), ar=activeRate||base, factor = base>0 ? ar/base : 1;
+  $('orderItemsCount').textContent='('+total+' รายการ · '+sources.filter(s=>(s.items||[]).length).length+' ใบ)';
+  const unit = c => ' <span style="color:var(--muted);font-size:10px">'+esc(c)+'</span>';
+  let h='<thead><tr><th class="lbl">#</th><th class="lbl">สินค้า</th><th>จำนวน</th>'+
+        '<th>ราคา/หน่วย<br><span style="font-weight:400;font-size:10px;opacity:.8">สกุลตามใบ</span></th>'+
+        '<th>รวม<br><span style="font-weight:400;font-size:10px;opacity:.8">สกุลตามใบ</span></th>'+
+        '<th>เรท<br><span style="font-weight:400;font-size:10px;opacity:.8">บาท/หน่วย</span></th>'+
+        '<th>รวมเป็นเงินไทย<br><span style="font-weight:400;font-size:10px;opacity:.8">บาท</span></th></tr></thead><tbody>';
+  let grand=0;
+  sources.forEach((s,si)=>{
+    const its=s.items||[]; if(!its.length) return;
+    const loc = s.type==='local';
+    const C = loc ? 'บาท' : (s.currency||'USD');
+    const rate = loc ? 1 : srcRateOf(s)*factor;
+    h+='<tr class="head-sub"><td class="lbl" colspan="7">'+(loc?'🇹🇭':'🌏')+' '+esc(s.name||('ใบที่ '+(si+1)))+
+       ' — '+(loc ? 'ราคาเป็นเงินบาทอยู่แล้ว ไม่ต้องแปลง'
+                  : 'สกุล <b>'+esc(C)+'</b> · เรทที่ใช้ <b>'+rateStr(rate)+'</b> บาท / 1 '+esc(C))+'</td></tr>';
+    let sum=0;
+    its.forEach((i,idx)=>{ const lt=itemLine(i); sum+=lt;
+      h+='<tr><td class="lbl">'+(idx+1)+'</td><td class="lbl">'+esc(i.name||'-')+'</td>'+
+         '<td><input class="iq" type="number" min="0" step="any" value="'+esc(+i.qty||0)+'" '+
+           'title="แก้จำนวนได้ — ต้นทุนของใบนี้จะคำนวณใหม่ทันที" '+
+           'oninput="setItemQty('+si+','+idx+',this.value)" onchange="itemEditDone('+si+')"></td>'+
+         '<td>'+fmt(+i.unitPrice||0)+unit(C)+'</td>'+
+         '<td id="il_'+si+'_'+idx+'">'+fmt(lt)+unit(C)+'</td>'+
+         '<td>'+(loc?'—':rateStr(rate))+'</td>'+
+         '<td id="ib_'+si+'_'+idx+'">'+fmt(lt*rate)+'</td></tr>'; });
+    grand+=sum*rate;
+    h+='<tr class="total"><td class="lbl" colspan="4">มูลค่าสินค้ารวมของใบนี้</td>'+
+       '<td>'+fmt(sum)+unit(C)+'</td><td>'+(loc?'—':rateStr(rate))+'</td><td>'+fmt(sum*rate)+'</td></tr>';
+  });
+  h+='<tr class="net"><td class="lbl" colspan="6">รวมค่าสินค้าทุกใบ (ยังไม่รวมค่าขนส่ง · อากร · VAT · ค่าออกของ)</td>'+
+     '<td>'+fmt(grand)+'</td></tr></tbody>';
+  $('tblOrderItems').innerHTML=h;
+}
+
+//============ AI extract quotation (OpenAI via Apps Script) ============
+function fileToBase64(file){
+  return new Promise((res,rej)=>{ const r=new FileReader();
+    r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(file); });
+}
+async function extractQuote(input){
+  const f=input.files[0]; if(!f) return; input.value='';
+  const url=AI_URL;
+  if(!url){ alert('ยังไม่ได้ตั้งค่า AI'); return; }
+  const btn=$('btnExtract'), old=btn.textContent;
+  btn.textContent='🤖 AI กำลังอ่านเอกสาร...'; btn.disabled=true;
+  try{
+    const fileData=await fileToBase64(f);
+    const res=await fetch(url,{method:'POST',body:JSON.stringify(
+      {action:'extract', mimeType:f.type||'image/png', filename:f.name, fileData})});
+    const j=await res.json();
+    if(!j.ok){ alert('อ่านเอกสารไม่สำเร็จ:\n'+(j.error||'')); return; }
+    if(!j.fields){ alert('ฝั่ง Apps Script ยังไม่ได้ติดตั้งโค้ด AI (action: extract)\nดูไฟล์ AppsScript-Extract-OpenAI.gs และตั้งค่า OPENAI_API_KEY ก่อนครับ'); return; }
+    const x=j.fields;
+    const src=curSrc();                                  // ผลลัพธ์ลงที่ "ใบ" ที่กำลังเลือกอยู่
+    const v=x.currency? String(x.currency).toUpperCase().trim() : '';
+    if(v==='THB' || v==='BAHT'){ src.type='local'; src.currency='THB'; src.rate=''; src.dutyPct=0; }
+    else if(v){ src.type='import'; src.currency=v; }
+
+    // หลายรายการในใบเดียว — รวมทั้งใบเป็นต้นทุนก้อนเดียวของใบนี้
+    const items=Array.isArray(x.items)?x.items.filter(i=>i&&(i.name||i.lineTotal||i.qty)):[];
+    src.items=items;
+    const totQty=items.reduce((a,i)=>a+(+i.qty||0),0);
+    const goods=+x.goodsSubtotal||items.reduce((a,i)=>a+(+i.lineTotal||(+i.qty||0)*(+i.unitPrice||0)),0);
+    if(items.length){
+      if(!$('pname').value) $('pname').value = items.length===1 ? (items[0].name||'') : (items.length+' รายการ');
+      if(totQty) src.qty=totQty;
+      if(goods){ src.goodsTotal=Math.round(goods*1e6)/1e6; if(totQty) src.unitPrice=Math.round(goods/totQty*1e6)/1e6; }
+    }
+    if(x.shipping!=null && x.shipping!=='') src.ship=x.shipping;
+    if(+x.grandTotal>0) src.quoteTotal=Math.round((+x.grandTotal)*1e6)/1e6;
+    if(x.supplier){ src.name=x.supplier; if(!$('jobname').value) $('jobname').value=x.supplier; }
+    renderSrcTabs(); renderSrcEditor(); recompute();
+    window._lastExtract=x;
+    // เก็บไฟล์ใบเสนอราคาลง Drive ไปด้วย
+    if(canWrite()){ try{ await storeQuote(fileData, f.type||'image/png', f.name); }catch(_){} }
+    alert('✅ อ่านใบ Quotation แล้ว — โปรดตรวจทาน:\n'+
+      '• ลงในใบ: '+(src.name||('ใบที่ '+(activeSrc+1)))+' ('+(src.type==='local'?'ในประเทศ':'นำเข้า')+')\n'+
+      '• จำนวนรายการ: '+items.length+' รายการ\n'+
+      '• จำนวนรวม: '+fmt(totQty)+' หน่วย\n'+
+      '• มูลค่าสินค้ารวม: '+fmt(goods)+' '+(x.currency||'')+'\n'+
+      '• ค่าขนส่ง: '+fmt(+x.shipping||0)+' '+(x.currency||'')+'\n'+
+      (x.grandTotal?('• ยอดรวมทั้งใบ: '+fmt(+x.grandTotal||0)+' '+(x.currency||'')+'\n'):'')+
+      (src.quoteUrl?'📎 แนบไฟล์เก็บไว้แล้ว\n':'')+
+      '\nดูตารางรายการได้ที่การ์ด "รายการสินค้าในใบเสนอราคา" · เทียบกับเอกสารจริงก่อนใช้งาน');
+  }catch(e){ alert('เชื่อมต่อไม่ได้ — ตรวจ URL / การ Deploy ของ Apps Script'); }
+  finally{ btn.textContent=old; btn.disabled=false; }
+}
+
+function resetDefaults(){
+  // ล้างฟอร์มเป็นข้อมูลเปล่า — คงไว้เฉพาะค่าตั้งมาตรฐานที่ใช้ซ้ำทุกงาน
+  for(const k in FORM_DEFAULTS) $(k).value=FORM_DEFAULTS[k];
+  sources=[newSource('import')]; activeSrc=0;
+  renderSrcTabs(); renderSrcEditor();
+  currentRecordId=null; updateEditStatus(); dirty=false;
+  $('pname').value=''; $('setQty').value='';
+  opExtras=[]; renderOpExtras();
+  $('jobname').value=''; $('customer').value=''; $('company').value='';
+  $('jobdate').value=todayTH(); $('fiscalYear').value=fiscalYearTH();
+  recompute();
+}
+
+// พับ/กางกลุ่มฟอร์ม — คลิกที่หัวข้อกลุ่ม
+document.querySelectorAll('.sidebar fieldset legend').forEach(lg=>{
+  lg.addEventListener('click',()=> lg.parentElement.classList.toggle('collapsed'));
+});
+function toggleAllSections(){
+  const fs=[...document.querySelectorAll('.sidebar fieldset')];
+  const anyOpen=fs.some(f=>!f.classList.contains('collapsed'));
+  fs.forEach(f=>f.classList.toggle('collapsed', anyOpen));
+}
+
+// bind all inputs
+document.querySelectorAll('input').forEach(el=>el.addEventListener('input',recompute));
+document.addEventListener('input', ()=>{ dirty=true; });   // รวมช่องที่สร้างทีหลังด้วย (ฟอร์มใบเสนอราคา)
+document.addEventListener('change', ()=>{ dirty=true; });
+window.addEventListener('resize',()=>{ if(lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); } });
+initSources();
+stampToday(); stampFiscal();
+//============ สองภาษา ไทย / English ============
+/* ===== ชุดคำแปล ไทย -> อังกฤษ ===== */
+const I18N={
+"← เมนูหลัก":"← Main menu",
+"📖 วิธีการใช้งาน":"📖 How to use",
+"สำรวจวิศว อินเตอร์เทค · Survey Engineer":"Survey Engineer Intertech",
+"ระบบคิดต้นทุนสินค้านำเข้า & รายงานวิเคราะห์กำไร":"Import Cost & Profit Analysis System",
+"Import Cost & Profit Analysis — คำนวณ CGS · P&L · กำไรสุทธิ ตามเรทเงิน & ราคาขาย":"Import Cost & Profit Analysis — CGS · P&L · net income by FX rate & selling price",
+"บริษัทที่ได้งาน…":"Awarded company…",
+"บริษัทในเครือที่ใช้ยื่นงานนี้":"Group company submitting this job",
+"ชื่อโครงการ / งานที่เสนอราคา":"Project / job being quoted",
+"หน่วยงานหรือบริษัทผู้ว่าจ้าง":"Client agency or company",
+"วันที่คิดต้นทุน · เว้นว่าง = วันนี้":"Costing date · blank = today",
+"ปีงบ พ.ศ. · เว้นว่าง = ปีงบปัจจุบัน":"Fiscal year (BE) · blank = current",
+"🧮 คิดต้นทุน":"🧮 Costing",
+"🗂️ ประวัติข้อมูลเก่า":"🗂️ Saved jobs",
+"📖 คู่มือการใช้งาน":"📖 User guide",
+"◀ ซ่อนฟอร์มกรอก":"◀ Hide input form",
+"📝 เปิดฟอร์มกรอก":"📝 Show input form",
+"ข้อมูลนำเข้า (Input)":"Input",
+"🙂 โหมดง่าย":"🙂 Simple",
+"⚙️ โหมดเต็ม":"⚙️ Full",
+"⊟ ย่อ / ขยายทุกกลุ่ม":"⊟ Collapse / expand all",
+"📋 ข้อมูลงาน":"📋 Job details",
+"ชื่อสินค้า / รายละเอียดงาน":"Product / job description",
+"จำนวนชุดที่ขาย":"Sets sold",
+"เว้นว่าง = จำนวนของหลัก ⭐":"Blank = qty of main item ⭐",
+"ชุด":"sets",
+"🧾 ใบเสนอราคา / แหล่งซื้อ":"🧾 Quotations / sources",
+"+ เพิ่มใบเสนอราคา":"+ Add quotation",
+"ใบนี้ซื้อจากไหน?":"Where is this bought from?",
+"🌏 นำเข้า":"🌏 Import",
+"🇹🇭 ในประเทศ":"🇹🇭 Local",
+"ชื่อซัพพลายเออร์ / ใบ":"Supplier / quotation name",
+"ของหลัก":"Main item",
+"— จำนวนในใบนี้ = จำนวนชุดที่ขาย ใช้คิด \"ราคาขาย/ชุด\"":"— qty on this quote = sets sold, used for \"price per set\"",
+"สกุลเงิน":"Currency",
+"เรท USD":"USD rate",
+"= เรทอ้างอิงของงาน (แก้ตรงนี้หรือที่ 💱 ก็ได้)":"= job reference rate (edit here or under 💱)",
+"บาท":"THB",
+"จำนวน":"Qty",
+"หน่วย":"units",
+"ราคา /หน่วย":"Unit price",
+"มูลค่าสินค้ารวม":"Total goods value",
+"ใส่เมื่อมีหลายรายการ — ใช้แทน จำนวน×ราคา":"Use when the quote has many lines — replaces qty × price",
+"ค่าขนส่ง":"Freight",
+"ยอดรวมตามใบ (อ้างอิง)":"Quote grand total (reference)",
+"ค่าออกของ / พิธีการ":"Clearance / handling",
+"อากรขาเข้า":"Import duty",
+"VAT นำเข้า":"Import VAT",
+"ต้นทุนใบนี้ (บาท):":"Cost of this quote (THB):",
+"📤 อัปโหลดใบ Quotation (AI กรอกให้)":"📤 Upload quotation (AI fills it in)",
+"📎 แนบไฟล์":"📎 Attach file",
+"👁️ ดูใบ":"👁️ View file",
+"— ใบนี้ยังไม่ได้แนบไฟล์ —":"— no file attached to this quote —",
+"🗑 เอาใบนี้ออกจากงาน":"🗑 Remove this quote from the job",
+"🏢 ค่าใช้จ่ายคงที่ + ดำเนินการ":"🏢 Fixed + operating cost",
+"Fixcost (% ยอดขาย)":"Fixcost (% of sales)",
+"คชจ.หน้างาน + สอน":"On-site + training cost",
+"＋ เพิ่มหมวดย่อย":"＋ Add sub-item",
+"เช่น ค่าเดินทาง · ค่าแรงติดตั้ง · ค่าเช่าเครื่องมือ — รวมเข้า Fixcost + Operating":"e.g. travel · installation labour · tool rental — added into Fixcost + Operating",
+"🏦 ค่าธรรมเนียม LG (หนังสือค้ำประกัน)":"🏦 LG fee (bank guarantee)",
+"วงเงิน LG (% ยอดขาย)":"LG amount (% of sales)",
+"อัตราธนาคาร (ต่อปี)":"Bank rate (per year)",
+"LG ยื่นซอง — จำนวนเดือน":"LG for bidding — months",
+"เดือน":"months",
+"LG ยื่นซอง — จำนวนบริษัท":"LG for bidding — companies",
+"บริษัท":"companies",
+"LG สัญญา — เดือนรับประกัน":"LG for contract — warranty months",
+"ค่าธรรมเนียมต่อเดือน:":"Fee per month:",
+"รวม":"Total",
+"บาท (นับรวมอยู่ใน Fixcost + Operating)":"THB (included in Fixcost + Operating)",
+"ค่าธรรมเนียมโอนเงิน":"Transfer fee",
+"ดอกเบี้ย (Interest)":"Interest",
+"ต้นทุนแฝง":"Hidden cost",
+"เงินปันผล":"Dividend",
+"% ของต้นทุนแฝง":"% of hidden cost",
+"💰 ราคาขาย / ภาษี":"💰 Selling price / tax",
+"อยากได้กำไรกี่ %":"Target markup %",
+"บวกกำไรจากต้นทุน (%)":"Markup on cost (%)",
+"ลำดับขั้น คั่นด้วย ,":"Steps, comma separated",
+"VAT ขาย":"Output VAT",
+"ภาษีนิติบุคคล":"Corporate tax",
+"หัก ณ ที่จ่าย":"Withholding tax",
+"ระบบใช้ค่ามาตรฐานให้อยู่:":"Standard values in use:",
+"ของยอดขาย ·":"of sales ·",
+"ค่าธรรมเนียม LG":"LG fee",
+"อยากแก้ค่าพวกนี้เอง กด":"To change these, click",
+"ด้านบน":"above",
+"💱 อัตราแลกเปลี่ยน":"💱 Exchange rate",
+"ช่วงก้าว (step)":"Step",
+"🖼️ รูปภาพ แนวยาว":"🖼️ Image — tall",
+"🖨️ พิมพ์ PDF":"🖨️ Print PDF",
+"รีเซ็ต":"Reset",
+"รายการสินค้าในใบเสนอราคา":"Items in the quotations",
+"สินค้า":"Item",
+"ราคา/หน่วย":"Unit price",
+"สกุลตามใบ":"quote currency",
+"เรท":"Rate",
+"บาท/หน่วย":"THB/unit",
+"รวมเป็นเงินไทย":"Total in THB",
+"🌏 ผู้ผลิต — สกุล":"🌏 Supplier — currency",
+"· เรทที่ใช้":"· rate used",
+"มูลค่าสินค้ารวมของใบนี้":"Total goods value of this quote",
+"รวมค่าสินค้าทุกใบ (ยังไม่รวมค่าขนส่ง · อากร · VAT · ค่าออกของ)":"Goods value of all quotes (excl. freight · duty · VAT · clearance)",
+"แก้จำนวนในตารางได้เลย":"Edit quantities directly in the table",
+"และ":"and",
+"คิดจากเรทที่เลือกอยู่ในการ์ด \"ต้นทุนตามอัตราแลกเปลี่ยน\" — เปลี่ยนเรทแล้วยอดบาทจะขยับตามทันที · ใบในประเทศเป็นบาทอยู่แล้วจึงไม่มีเรท · แก้ตัวเลขได้ที่ฟอร์ม \"ใบเสนอราคา / แหล่งซื้อ\" ด้านซ้าย":"use the rate selected in the \"CGS by Exchange Rate\" card — change the rate and THB figures move instantly · local quotes are already in THB so they have no rate · edit the numbers in the \"Quotations / sources\" form on the left",
+"ฐานข้อมูลประวัติ":"Saved-job database",
+"ฐานข้อมูลประวัติ (Google Sheet)":"Saved-job database (Google Sheet)",
+"· เชื่อมต่อแล้ว ✓":"· connected ✓",
+"· ยังไม่ตั้งค่า":"· not configured",
+"บันทึก URL":"Save URL",
+"💾 บันทึกงานใหม่":"💾 Save as new job",
+"🆕 งานใหม่":"🆕 New job",
+"🗂️ ดูประวัติ":"🗂️ View saved jobs",
+"บันทึกงานปัจจุบันลงฐานข้อมูลของระบบ · ดู/เรียกคืนย้อนหลังได้ที่เมนู \"ประวัติข้อมูลเก่า\"":"Save the current job in the system database · view/restore it later from the \"Saved jobs\" menu",
+"สรุปผล":"Summary",
+"เลือกราคาขายสำหรับสรุป · กราฟ · ไฮไลต์ในตาราง:":"Selling price used for summary · charts · table highlight:",
+"🏷️ ราคา/ชุด":"🏷️ Price/set",
+"🏷️ ซ่อนราคา/ชุด":"🏷️ Hide price/set",
+"SALES (รวม VAT)":"SALES (incl. VAT)",
+"ต้นทุนรวม + ต้นทุนแฝง + ปันผล":"Total cost + hidden cost + dividend",
+"กำไรสุทธิ (Net Income)":"Net income",
+"ราคาขาย / ชุด (รวม VAT)":"Selling price per set (incl. VAT)",
+"ต้นทุนแยกตามใบเสนอราคา":"Cost by quotation",
+"ใบเสนอราคา / แหล่งซื้อ":"Quotation / source",
+"ประเภท":"Type",
+"ค่าสินค้า":"Goods",
+"ขนส่ง":"Freight",
+"อากร":"Duty",
+"VAT ซื้อ":"Input VAT",
+"อื่นๆ":"Other",
+"รวม (บาท)":"Total (THB)",
+"รวมทั้งงาน (CGS)":"Job total (CGS)",
+"* ต้นทุนทุกใบถูกรวมเป็น CGS ก้อนเดียวของงาน แล้วนำไปคิด P&L ด้านล่าง · VAT ซื้อ (ทั้งนำเข้าและในประเทศ) + อากร ถูกนำไปหักในบรรทัด \"ส่วนต่าง VAT ขาย−ซื้อ\" · ใบในประเทศเป็นเงินบาท ไม่ผันตามอัตราแลกเปลี่ยน":"* All quotes roll up into one CGS for the job, then feed the P&L below · input VAT (import and local) + duty are deducted in the \"Output − input VAT\" line · local quotes are in THB and do not move with the FX rate",
+"วิเคราะห์กำไร–ขาดทุน ตามระดับราคาขาย (P&L Sensitivity)":"Profit & loss by selling price (P&L sensitivity)",
+"รายการ \\ บวกกำไร":"Line \\ markup",
+"Sales หลังหัก VAT":"Sales excl. VAT",
+"CGS (ต้นทุนขาย)":"CGS (cost of goods sold)",
+"Income ก่อนหักภาษี":"Income before tax items",
+"จ่ายส่วนต่าง VAT ขาย−ซื้อ":"Output − input VAT payable",
+"Net Income (ก่อนหักต้นทุนแฝง)":"Net income (before hidden cost)",
+"ต้นทุนรวมทั้งสิ้น":"Total cost",
+"กำไรสุทธิ (หลังหักต้นทุนแฝง)":"Net income (after hidden cost)",
+"คอลัมน์ที่ไฮไลต์สีเหลือง":"The yellow-highlighted column",
+"= ระดับบวกกำไรที่เลือกใช้อยู่ (ตรงกับ KPI และกราฟด้านบน)":"= the markup level in use (matches the KPIs and charts above)",
+"= ยอดขาย − Net Income (ยังไม่รวมต้นทุนแฝงและเงินปันผล) · กำไรสุทธิ = Net Income − ต้นทุนแฝง − เงินปันผล":"= sales − net income (excl. hidden cost and dividend) · net income = net income − hidden cost − dividend",
+"＋ เพิ่มการเทียบราคาเก่า & แนวโน้มราคาขาย":"＋ Add old-price comparison & price trend",
+"ดูว่าราคาที่จะเสนอ ต่างจากราคาที่เคยขาย/เคยเสนอไว้กี่ %":"See how far the new quote differs from what you sold/quoted before",
+"เทียบราคาเก่า & แนวโน้มราคาขาย":"Old price comparison & price trend",
+"✕ เอาออก":"✕ Remove",
+"✏️ กำหนดเอง":"✏️ Enter manually",
+"🗂️ ดึงจากประวัติ":"🗂️ Pull from saved jobs",
+"ราคาขายเก่า /หน่วย":"Old unit price",
+"เพิ่มปีละ":"Increase per year",
+"วิธีคิด":"Method",
+"ทบต้นทุกปี":"Compound yearly",
+"ไม่ทบ (คิดจากราคาปีแรก)":"Simple (from first-year price)",
+"ปี":"years",
+"ย้อนหลัง":"Years back",
+"ไปข้างหน้า":"Years forward",
+"ราคาขายที่เลือก (บวกกำไร)":"Selected selling price (with markup)",
+"ส่วนต่างราคาใหม่ vs เก่า":"New vs old price",
+"ปี (พ.ศ.)":"Year (BE)",
+"ปีฐาน":"base year",
+"เพิ่ม/ลด สะสมจากปีฐาน":"Cumulative change from base year",
+"ราคาขาย ต่อหน่วย":"Unit selling price",
+"แบบทบต้น":"compounded",
+"(ปีถัดไปคิดจากราคาปีก่อน) · เทียบกับราคาขายปัจจุบัน (บวกกำไรจากต้นทุน)":"(each year builds on the previous one) · compared with the current price (markup on cost)",
+"ราคาขายต่อหน่วย":"Unit selling price",
+"ของปีนั้น · คอลัมน์ไฮไลต์ = ปีฐานที่กรอกราคาไว้":"for that year · highlighted column = the base year you entered",
+"กราฟวิเคราะห์":"Analysis charts",
+"สัดส่วนของยอดขาย (Cost & Profit Breakdown)":"Share of sales (cost & profit breakdown)",
+"Tax + หัก ณ ที่จ่าย":"Tax + withholding",
+"กำไรสุทธิ (หลังหักแฝง)":"Net income (after hidden cost)",
+"Sales · ต้นทุนรวม (แยกชั้น) · กำไรสุทธิ":"Sales · total cost (stacked) · net income",
+"ต้นทุนรวมแยกชั้น":"Total cost by layer",
+"(% ของยอดขาย)":"(% of sales)",
+"ต้นทุนตามอัตราแลกเปลี่ยน (CGS by Exchange Rate)":"Cost by exchange rate (CGS by FX rate)",
+"เลือกเรทสำหรับคำนวณ P&L / กราฟ:":"Rate used for the P&L / charts:",
+"รายการ":"Line",
+"ค่าสินค้า (ทุกใบ)":"Goods (all quotes)",
+"ภาษีอากรขาเข้า":"Import duty",
+"VAT ซื้อ (นำเข้า + ในประเทศ)":"Input VAT (import + local)",
+"ค่าออกของ / คชจ.อื่นตามใบ":"Clearance / other costs per quote",
+"CGS รวม":"Total CGS",
+"ส่วนต่าง VAT":"VAT difference",
+"ภาษีหัก ณ ที่จ่าย":"Withholding tax",
+"Net Income (ก่อนหักแฝง)":"Net income (before hidden cost)",
+"* แถวบน = ต้นทุนนำเข้าแยกตามเรท · แถวล่าง = P&L เมื่อ":"* Upper rows = import cost by rate · lower rows = P&L when the",
+"ราคาขายคงที่":"selling price is fixed",
+"(ราคาที่เลือก) แต่เรทเปลี่ยน → เห็นว่าถ้าเงินบาทอ่อน/แข็งหลังเสนอราคาไปแล้ว กำไรจะขยับเท่าไร · คอลัมน์ไฮไลต์ = เรทที่เลือกใช้":"(the price you picked) but the rate moves → shows how profit shifts if the baht weakens or strengthens after you quote · highlighted column = the rate in use",
+"ประวัติข้อมูลเก่า":"Saved jobs",
+"ประวัติข้อมูลเก่า (Google Sheet)":"Saved jobs (Google Sheet)",
+"🔄 รีเฟรช":"🔄 Refresh",
+"← กลับไปคิดต้นทุน":"← Back to costing",
+"วันที่บันทึก":"Saved on",
+"ปีงบ":"FY",
+"ลูกค้า":"Customer",
+"งาน":"Job",
+"ต้นทุนรวม":"Total cost",
+"กำไรสุทธิ":"Net income",
+"✏️ แก้ไข":"✏️ Edit",
+"ลบ":"Delete",
+"ระบบคิดต้นทุนสินค้า & รายงานวิเคราะห์กำไร — สำรวจวิศว อินเตอร์เทค":"Import Cost & Profit Analysis — Survey Engineer Intertech",
+"กรอกหัวงาน":"Fill in the job header",
+"แถบสีน้ำเงินด้านบนสุด: เลือกบริษัทที่ได้งาน · ชื่องาน · ลูกค้า · วันที่":"Blue bar at the top: company · job name · customer · date",
+"ช่องวันที่ไม่ต้องกรอกก็ได้":"The date field is optional",
+"— ระบบใส่วันที่วันนี้ให้อัตโนมัติ (แก้ทับได้ถ้าต้องการวันอื่น)":"— today's date is filled in automatically (type over it for another date)",
+"ใส่ใบเสนอราคาที่ได้จากผู้ขาย":"Enter the supplier quotation",
+"ในกลุ่ม":"in the group",
+"เลือกว่าใบนี้เป็น":"choose whether the quote is",
+"หรือ":"or",
+"แล้วกรอก จำนวน · ราคา/หน่วย · ค่าขนส่ง · ค่าออกของ":"then fill in qty · unit price · freight · clearance",
+"มีใบจากหลายเจ้า? กด":"Several suppliers? Click",
+"แล้วเลือกประเภทของใบนั้น เพิ่มได้ไม่จำกัด ทุกใบจะถูกรวมเป็นต้นทุนของงานเดียวกัน":"and pick its type — add as many as you like, all roll into one job cost",
+"ใส่ผิดใบ? กด":"Wrong quote? Click",
+"ที่ชิปของใบนั้นเพื่อเอาออก (หรือปุ่ม 🗑 ท้ายฟอร์ม)":"on its chip to remove it (or the 🗑 button at the end of the form)",
+"ใส่เรทเงิน แล้วบอกว่าอยากได้กำไรกี่ %":"Enter the FX rate, then the markup you want",
+"ระบบจะคำนวณราคาขาย ภาษี และกำไรสุทธิให้ทันที ไม่ต้องกดปุ่มคำนวณ":"Selling price, tax and net income are calculated instantly — no calculate button",
+"ดูผลที่การ์ดฝั่งขวา":"Read the results on the right",
+"= ยอดขาย/ต้นทุน/กำไร ·":"= sales / cost / profit ·",
+"ต้นทุนแยกตามใบ":"Cost by quotation",
+"= แต่ละใบกินต้นทุนเท่าไร ·":"= how much each quote costs ·",
+"= เทียบหลายระดับกำไร ·":"= compare several markup levels ·",
+"กราฟ":"Charts",
+"= สัดส่วนเงิน":"= where the money goes",
+"บันทึกและส่งออก":"Save and export",
+"กด":"Click",
+"เก็บลงฐานข้อมูลของระบบ (เรียกกลับมาแก้ได้ที่เมนู 🗂️ ประวัติข้อมูลเก่า) · กด":"to store it in the system database (reopen it from 🗂️ Saved jobs) · click",
+"(คอลัมน์เดียว ตัวใหญ่ อ่านในมือถือง่าย) ·":"(single column, large type, easy to read on a phone) ·",
+"(สั่งพิมพ์ตรง ได้หลายแผ่น)":"(prints directly, may span pages)",
+"โหมดง่าย vs โหมดเต็ม":"Simple vs full mode",
+"— เปิดทุกช่องให้แก้เอง ทั้งอัตราภาษี ค่าใช้จ่ายคงที่ ต้นทุนแฝง และการเทียบราคาเก่า ใช้เมื่องานมีเงื่อนไขพิเศษ":"— opens every field: tax rates, fixed cost, hidden cost and old-price comparison. Use it for jobs with special terms",
+"นำเข้า ต่างกับ ในประเทศ ยังไง":"How import differs from local",
+"ราคาเป็นสกุลต่างประเทศ ต้องคูณเรทเงิน · มี":"priced in foreign currency, multiplied by the FX rate · has",
+"· มี VAT นำเข้า · มีค่าออกของ/พิธีการ ·":"· has import VAT · has clearance/handling ·",
+"ผันตามอัตราแลกเปลี่ยน":"moves with the FX rate",
+"ราคาเป็นเงินบาทอยู่แล้ว ·":"already priced in THB ·",
+"ไม่มีอากร":"no duty",
+"ไม่ผันตามเรท":"does not move with the rate",
+"เรทขึ้นลงยังไงต้นทุนส่วนนี้ก็เท่าเดิม":"this part of the cost stays the same whatever the rate does",
+"⚠️ งานเดียวใส่ได้ทั้งสองแบบพร้อมกัน เช่น เครื่องมือสั่งจากอเมริกา + ขาตั้งซื้อในไทย — ระบบรวมเป็นต้นทุนก้อนเดียวให้เอง":"⚠️ One job can mix both, e.g. an instrument from the USA plus a tripod bought locally — they roll into a single cost",
+"ศัพท์ที่เจอในรายงาน":"Terms used in the report",
+"ต้นทุนขาย — ค่าสินค้า + ขนส่ง + อากร + VAT ซื้อ + ค่าออกของ ของทุกใบรวมกัน":"cost of goods sold — goods + freight + duty + input VAT + clearance across all quotes",
+"Sales (รวม VAT)":"Sales (incl. VAT)",
+"กำไรขั้นต้น = ยอดขาย − CGS (ยังไม่หักค่าใช้จ่ายบริษัท)":"gross profit = sales − CGS (before company overhead)",
+"ค่าใช้จ่ายบริษัท คิดเป็น % ของยอดขาย + ค่าหน้างาน + ค่าธรรมเนียมโอน":"company overhead as % of sales + on-site cost + transfer fee",
+"กำไรจากการดำเนินงาน = Gross Profit − Fixcost":"operating profit = gross profit − fixcost",
+"ส่วนต่าง VAT ขาย−ซื้อ":"Output − input VAT",
+"VAT ที่ต้องนำส่งสรรพากรจริง = VAT ขาย − VAT ซื้อ (ทั้งนำเข้าและในประเทศ) − อากร":"VAT actually remitted = output VAT − input VAT (import and local) − duty",
+"ค่าใช้จ่ายที่ลงบัญชีไม่ได้ จึงไม่ช่วยลดภาษี แต่ถูกหักจากกำไรที่เหลือจริง":"costs that cannot be booked, so they do not reduce tax but do reduce the profit you keep",
+"ค่าธรรมเนียมธนาคารออกหนังสือค้ำประกัน ·":"bank fee for issuing the guarantee ·",
+"ยื่นซอง":"Bidding",
+"สัญญา":"Contract",
+"= ค่าต่อเดือน × จำนวนเดือนรับประกัน":"= monthly fee × warranty months",
+"ทั้งสองก้อนนับรวมอยู่ในบรรทัด Fixcost + Operating":"both are included in the Fixcost + Operating line",
+"คิดเป็น":"calculated as",
+"% ของยอดต้นทุนแฝง":"% of the hidden cost",
+"หลังคิดภาษีแล้ว":"after tax",
+"เงินที่เหลือจริงหลังหักทุกอย่างแล้ว ← ตัวเลขที่ควรดูที่สุด":"what is actually left after everything ← the number that matters most",
+"ทริกที่ช่วยประหยัดเวลา":"Time-saving tips",
+"📤 อัปโหลดใบ Quotation":"📤 Upload quotation",
+"— ถ่ายรูปหรือใช้ไฟล์ PDF ใบเสนอราคา ระบบให้ AI อ่านแล้วกรอกให้อัตโนมัติ":"— photograph the quote or use the PDF and AI fills the form for you",
+"ตรวจทานตัวเลขกับเอกสารจริงทุกครั้ง":"always check the figures against the real document",
+"ตาราง P&L":"The P&L table",
+"ไล่ให้ดูหลายระดับกำไรพร้อมกัน จะได้รู้ว่าต้องบวกกี่ % ถึงจะไม่ขาดทุน":"shows several markup levels at once so you can see the break-even markup",
+"ตารางต้นทุนตามอัตราแลกเปลี่ยน":"The FX-rate cost table",
+"ดูว่าถ้าเงินบาทอ่อนค่า ต้นทุนจะบานไปเท่าไร — เผื่อไว้ก่อนเสนอราคา":"shows how far cost swells if the baht weakens — worth checking before you quote",
+"เก็บใบเสนอราคาไว้กับงาน เปิดดูย้อนหลังได้จากเมนูประวัติ":"keeps the quotation with the job so you can reopen it from the saved-jobs menu",
+"ทุกช่องคำนวณสดทันทีที่พิมพ์ ไม่มีปุ่ม \"คำนวณ\"":"every field recalculates as you type — there is no \"calculate\" button",
+"(มุมซ้ายบน) — กลับไปหน้ารวมระบบของบริษัท · ถ้ายังไม่ได้กดบันทึก ระบบจะเตือนก่อนออกให้":"(top left) — back to the company hub · if you have not saved, you will be warned first",
+"＋ เพิ่มการเทียบราคาเก่า":"＋ Add old-price comparison",
+"— ปกติซ่อนไว้เพราะไม่ได้ใช้ทุกงาน กดปุ่มใต้ตาราง P&L เพื่อเปิด แล้วเทียบราคาที่จะเสนอกับราคาที่เคยขาย/เคยเสนอไว้ · กด":"— hidden by default since not every job needs it. Use the button under the P&L table to open it and compare the new quote with what you sold before · click",
+"ที่หัวการ์ดเพื่อซ่อนกลับ (ระบบจำไว้ให้)":"on the card header to hide it again (the choice is remembered)",
+"— กรอกเสร็จแล้วกดพับฟอร์มซ้ายเก็บ ให้ตารางกับกราฟกางเต็มจอ อ่านง่ายขึ้นมาก · กดปุ่ม":"— once you are done, fold the left form away so tables and charts fill the screen · use the button",
+"มุมล่างซ้ายเพื่อเรียกกลับมา":"at the bottom left to bring it back",
+"ข้อควรระวัง":"Things to watch",
+"• ราคาขายที่ระบบคิดให้เป็น":"• The selling price shown is",
+"ราคารวม VAT แล้ว":"VAT-inclusive",
+"• ถ้าใบเสนอราคามีหลายรายการจนไม่มีราคาต่อหน่วยเดียว ให้เปิด":"• If a quote has many lines and no single unit price, open",
+"แล้วกรอกช่อง":"and fill in",
+"แทน":"instead",
+"• กด":"• Click",
+"💾 บันทึก":"💾 Save",
+"ทุกครั้งก่อนปิดหน้าเว็บ ไม่งั้นข้อมูลที่กรอกจะหาย":"every time before closing the page, or your entries are lost",
+"สร้างโดยระบบคิดต้นทุน · สำรวจวิศว อินเตอร์เทค":"Generated by the costing system · Survey Engineer Intertech",
+"กลับไปหน้าเมนูหลัก":"Back to the main menu",
+"เปิดคู่มือการใช้งาน":"Open the user guide",
+"ชื่องาน":"Job name",
+"ลูกค้า / หน่วยงาน":"Customer / agency",
+"วันที่ (เว้นว่าง = วันนี้)":"Date (blank = today)",
+"เว้นว่างไว้ ระบบจะใส่วันที่วันนี้ให้เอง":"Leave blank and today's date is filled in",
+"ปีงบประมาณ (พ.ศ.) — เว้นว่างไว้ ระบบจะใส่ปีงบปัจจุบันให้เอง":"Fiscal year (BE) — leave blank for the current fiscal year",
+"เช่น Estwing Rock Pick":"e.g. Estwing Rock Pick",
+"ปกติไม่ต้องกรอก — ระบบใช้จำนวนของรายการหลัก (ใบที่ติด ⭐) ให้เอง · กรอกเฉพาะเมื่อจำนวนชุดไม่เท่าจำนวนของหลัก":"Normally leave blank — the qty of the main item (the ⭐ quote) is used · fill it in only when sets differ from that qty",
+"ของหลัก — ใช้จำนวนนี้คิดราคาขายต่อชุด":"Main item — this qty drives the price per set",
+"เอาใบนี้ออกจากงาน":"Remove this quote from the job",
+"ราคาเป็นสกุลต่างประเทศ มีอากรขาเข้า + ค่าออกของ":"Priced in foreign currency, with import duty + clearance",
+"ราคาเป็นเงินบาท ไม่มีอากรขาเข้า":"Priced in THB, no import duty",
+"เช่น Estwing (USA)":"e.g. Estwing (USA)",
+"ใช้เมื่อในใบมีหลายรายการ จนไม่มีราคาต่อหน่วยเดียว — ถ้ากรอกช่องนี้ ระบบจะใช้ค่านี้แทน จำนวน×ราคา":"Use when the quote has many lines and no single unit price — this value replaces qty × price",
+"ใส่ไว้เทียบว่ากรอกครบไหม — ไม่ถูกนำไปคิดต้นทุน":"For cross-checking completeness only — not used in the cost",
+"ค่าชิปปิ้ง พิธีการศุลกากร ค่ายกของ ฯลฯ — เป็นเงินบาท ไม่คูณเรท":"Shipping agent, customs formalities, handling etc. — in THB, not multiplied by the rate",
+"VAT ที่จ่ายตอนซื้อ/นำเข้า — นำไปเครดิตหักกับ VAT ขายได้":"VAT paid on purchase/import — credited against output VAT",
+"ค่าใช้จ่ายคงที่ของบริษัท คิดเป็น % ของยอดขายรวม VAT (ไม่ใช่ยอดคงที่)":"Company fixed cost as a % of VAT-inclusive sales (not a fixed amount)",
+"% ของยอดขาย · ลงบัญชีไม่ได้ จึงไม่ถูกหักภาษี แต่ถูกหักออกจากกำไรสุทธิที่เหลือจริง":"% of sales · cannot be booked so it does not reduce tax, but it does reduce the profit you keep",
+"ภาษีที่ลูกค้า (ราชการ/บริษัท) หักไว้ตอนจ่ายเงิน คิดจากยอดขายก่อน VAT":"Tax the customer (government/company) withholds on payment, based on pre-VAT sales",
+"ใช้ไล่ตารางว่าถ้าเรทขยับทีละเท่านี้ ต้นทุนจะเปลี่ยนแค่ไหน":"Steps the table through the rate to show how cost changes",
+"แก้จำนวนได้ — ต้นทุนของใบนี้จะคำนวณใหม่ทันที":"Editable — the cost of this quote recalculates instantly",
+"วาง Web App URL ของ Apps Script (ลงท้ายด้วย /exec)":"Paste the Apps Script web app URL (ending in /exec)",
+"แสดง/ซ่อนการ์ดราคาขายต่อชุด (รวม VAT)":"Show/hide the price-per-set card (incl. VAT)",
+"🔍 ค้นหางานเก่า":"🔍 Search saved jobs",
+"แสดงปีก่อนหน้าปีเริ่มกี่ปี — ราคาจะถอยกลับด้วยอัตราเดียวกัน":"How many years before the base year to show — prices step back at the same rate",
+"🔍 ค้นหา บริษัท / งาน / สินค้า":"🔍 Search company / job / product",
+"ดูใบเสนอราคา":"View quotation",
+"อัตโนมัติ":"auto",
+"พิกัดอัตราศุลกากรของสินค้า ปกติ 10% — ดูจากใบขนสินค้า/ชิปปิ้ง":"Customs tariff for the goods, usually 10% — check the entry form / shipping agent",
+"ค่าธรรมเนียมธนาคารสำหรับออกหนังสือค้ำประกัน · ค่าธรรมเนียมต่อเดือน = ยอดขาย × วงเงิน% × อัตราธนาคาร%/ปี ÷ 12":"Bank fee for issuing a guarantee · monthly fee = sales × LG% × bank rate%/year ÷ 12",
+"คิดเป็น % ของยอดต้นทุนแฝง — ไม่ใช่ % ของยอดขาย · หักท้ายสุดหลังคิดภาษีแล้ว คู่กับต้นทุนแฝง (ไม่ช่วยลดภาษี) ตรงกับ Excel · ถ้าต้นทุนแฝง = 0 เงินปันผลจะเป็น 0 ด้วย":"A % of the hidden cost — not of sales · deducted last, after tax, alongside the hidden cost (no tax benefit), matching Excel · if hidden cost = 0 the dividend is 0 too",
+"บวกจากต้นทุนรวม เช่น 100% = ขาย 2 เท่าของต้นทุน · ระบบจะคิดภาษีและค่าใช้จ่ายให้อัตโนมัติ":"Markup on total cost, e.g. 100% = sell at twice cost · tax and expenses are handled automatically",
+"ทบต้น = ปีถัดไปคิดจากราคาปีก่อน (×1.06 ทุกปี) · ไม่ทบ = บวก % ของราคาปีแรกไปเรื่อยๆ":"Compound = each year builds on the previous price (×1.06 a year) · simple = add a % of the first-year price each time",
+"เพิ่มใบเสนอราคาอีก 1 ใบเข้างานนี้ แล้วเลือกประเภทในฟอร์มด้านล่าง":"Add one more quotation to this job, then pick its type in the form below",
+"ราคาที่เสนอลูกค้า = CGS × (1 + กำไร%)":"Price quoted to the customer = CGS × (1 + markup%)",
+"ภาษีที่ลูกค้าหักไว้ตอนจ่ายเงินให้เรา (ปกติ 1% ของยอดก่อน VAT)":"Tax the customer withholds when paying us (usually 1% of the pre-VAT amount)",
+"ต่อเดือน = ยอดขาย × วงเงิน 5% × อัตราธนาคาร 2%/ปี ÷ 12":"per month = sales × 5% LG amount × 2%/year bank rate ÷ 12",
+"= ค่าต่อเดือน × 3 เดือน × จำนวนบริษัทที่ยื่น":"= monthly fee × 3 months × number of bidding companies",
+"(ตั้งไว้ 10%) ไม่ใช่ % ของยอดขาย · หักท้ายสุด":"(set to 10%) not a % of sales · deducted last",
+"คู่กับต้นทุนแฝง (ไม่ช่วยลดภาษี) · ถ้าไม่ได้กรอกต้นทุนแฝง เงินปันผลจะเป็น 0":"alongside the hidden cost (no tax benefit) · with no hidden cost the dividend is 0",
+"ใช้ยังไง — 5 ขั้นตอน":"How to use it — 5 steps",
+"(ได้ไฟล์ PNG จัดหลายคอลัมน์ สัดส่วนพอดีกระดาษ A4 แผ่นเดียว) ·":"(a PNG laid out in columns, sized to a single A4 sheet) ·",
+"(ค่าเริ่มต้น) — โชว์เฉพาะช่องที่ต้องกรอกจริง ที่เหลือใช้ค่ามาตรฐานของบริษัท (อากร 10% · VAT 7% · Fixcost 10% · ภาษี 20% · หัก ณ ที่จ่าย 1%) เหมาะกับงานทั่วไป":"(default) — shows only the fields you really fill in; the rest use company standards (duty 10% · VAT 7% · fixcost 10% · tax 20% · withholding 1%). Fine for most jobs",
+"· มี VAT ซื้อ 7% ·":"· has 7% input VAT ·",
+"เรทอ้างอิง (บาท/1":"Reference rate (THB/1",
+"🖼️ Export รูปภาพ — จัดพอดี 1 หน้า":"🖼️ Export image — fit to one page",
+"— มูลค่าสินค้ารวมของใบนั้นและต้นทุนทั้งหมดจะคำนวณใหม่ทันที (ใส่ 0 = ไม่ใช้รายการนั้น) · รายการที่ AI อ่านได้จากแต่ละใบ · คอลัมน์":"— the goods value of that quote and the whole cost recalculate instantly (0 = skip the line) · lines read by AI from each quote · column",
+"อากร 10%":"duty 10%",
+"ภาษี 20%":"tax 20%",
+"หัก ณ ที่จ่าย 1%":"withholding 1%",
+"ปีเริ่ม (พ.ศ. 2 หลัก)":"Base year (BE, 2 digits)",
+"Sales (รวม VAT 7%)":"Sales (incl. 7% VAT)",
+"ภาษีหัก ณ ที่จ่าย (1%)":"Withholding tax (1%)",
+"บาท / 1 USD":"THB / 1 USD",
+"ชื่อหมวดย่อย":"Sub-item name",
+"ลบหมวดนี้":"Remove this sub-item",
+"แต่ละคอลัมน์ = 1 ปี · ตัวเลขเป็น":"Each column = 1 year · figures are the",
+"ราคาขาย (รวม VAT) = ต้นทุน CGS × (1 + กำไร%) · เช่น +100% = ขาย 2 เท่าของต้นทุน · เลือกระดับที่จะใช้จริงได้ที่ช่อง \"เลือกราคาขาย\" ด้านบน":"Selling price (incl. VAT) = CGS × (1 + markup%) · e.g. +100% = sell at twice cost · pick the level you will actually use in the \"selling price\" box above",
+"สลับภาษา ไทย / English":"Switch language Thai / English"
+};
+
+/* ===== กฎสำหรับข้อความที่มีตัวเลขปน (แปลด้วย pattern) ===== */
+const I18N_RULES=[
+ [/^สินค้า (.+) · ขนส่ง (.+) · อากร (.+) · VAT ซื้อ (.+) · อื่นๆ (.+)$/,"Goods $1 · freight $2 · duty $3 · input VAT $4 · other $5"],
+ [/^ยื่นซอง (\S+) เดือน × (\S+) บริษัท =$/,"Bidding $1 months × $2 companies ="],
+ [/^ยื่นซอง (\S+) เดือน × (\S+) บริษัท$/,"Bidding $1 months × $2 companies"],
+ [/^· สัญญา (\S+) เดือน =$/,"· contract $1 months ="],
+ [/^\((\d+) รายการ · (\d+) ใบ\)$/,"($1 items · $2 quotes)"],
+ [/^\((\d+) ใบ · นำเข้า (\d+) · ในประเทศ (\d+) · รวม (\S+) หน่วย\)$/,"($1 quotes · import $2 · local $3 · $4 units total)"],
+ [/^บวกกำไร \+(\S+)% → ขาย (\S+)$/,"Markup +$1% → price $2"],
+ [/^\(บวกกำไร \+(\S+)% → ราคาขาย (\S+)\)$/,"(markup +$1% → price $2)"],
+ [/^(\S+)% ของยอดขาย \(หักแฝงแล้ว\)$/,"$1% of sales (after hidden cost)"],
+ [/^(\S+)% ของยอดขาย$/,"$1% of sales"],
+ [/^(\S+) ชุด \(ตามจำนวน (.+)\) · ต้นทุน (\S+)\/ชุด$/,"$1 sets (qty from $2) · cost $3/set"],
+ [/^×(\S+) ทุน$/,"×$1 cost"],
+ [/^เงินปันผล \((\S+)% ของต้นทุนแฝง\)$/,"Dividend ($1% of hidden cost)"],
+ [/^ราคาขายเก่า \(ปี (\S+)\)$/,"Old price (year $1)"],
+ [/^\/หน่วย · รวม (\S+)$/,"/unit · total $1"],
+ [/^▲ สูงกว่า (\S+) \/หน่วย$/,"▲ higher by $1 /unit"],
+ [/^▼ ต่ำกว่า (\S+) \/หน่วย$/,"▼ lower by $1 /unit"],
+ [/^โหมดกำหนดเอง: ราคาเก่าปรับเพิ่มปีละ (\S+)%$/,"Manual mode: old price grows $1% a year"],
+ [/^P&L เมื่อราคาขายคงที่ (\S+) \(บวกกำไร \+(\S+)% ที่เรท (\S+)\)$/,"P&L at a fixed price of $1 (markup +$2% at rate $3)"],
+ [/^แสดง (\d+) \/ (\d+) รายการ · .*$/,"Showing $1 / $2 records · newest fiscal year first · search by fiscal year e.g. 2569 · press \"Edit\" to load it back"],
+ [/^— (.*) · บวกกำไร \+(\S+)% · เรท (\S+)$/,"— $1 · markup +$2% · rate $3"],
+ [/^อัตโนมัติ (\d+)$/,"auto $1"],
+ [/^รวมหมวดย่อย (\S+) บาท \((\d+) รายการ\)$/,"Sub-items total $1 THB ($2 items)"],
+ [/^✏️ กำลังแก้ไข: (.*?) — กด .*$/,"✏️ Editing: $1 — press \"Update this job\" to overwrite, or \"New job\" to split it off"],
+ [/^🆕 พร้อมบันทึกเป็นงานใหม่$/,"🆕 Ready to save as a new job"],
+ [/^เรทที่ใช้ (\S+) บาท \/ 1 (\S+)$/,"Rate used $1 THB / 1 $2"],
+ [/^🌏 (.*) — สกุล$/,"🌏 $1 — currency"],
+ [/^🇹🇭 (.*) — ในประเทศ$/,"🇹🇭 $1 — local"]
+];
+
+/* ===== ตัวสลับภาษา: เดินทั้ง DOM เปลี่ยนข้อความ แล้วจำต้นฉบับไว้สลับกลับ ===== */
+let LANG='th';
+try{ LANG = localStorage.getItem('lang')==='en' ? 'en' : 'th'; }catch(e){}
+let _i18nBusy=false;
+const _TH=/[฀-๿]/;
+function trStr(s){
+  const k=s.trim();
+  if(!k) return null;
+  if(I18N[k]!==undefined) return I18N[k];
+  for(const [re,rep] of I18N_RULES){ if(re.test(k)) return k.replace(re,rep); }
+  return null;
+}
+// ใช้กับข้อความที่วาดลงกราฟ (canvas) ซึ่งเดิน DOM ไม่ถึง
+function t(s){ if(LANG!=='en') return s; const r=trStr(String(s)); return r===null?s:r; }
+
+function _i18nNode(n){
+  const pt=n.parentElement && n.parentElement.tagName;
+  if(pt==='SCRIPT'||pt==='STYLE') return;
+  const raw=n.nodeValue;
+  if(LANG==='en'){
+    if(n.__th!==undefined) return;                       // แปลไปแล้ว
+    if(!_TH.test(raw)) return;
+    const out=trStr(raw);
+    if(out===null) return;
+    n.__th=raw;
+    n.nodeValue=raw.replace(raw.trim(), out);
+  }else if(n.__th!==undefined){
+    n.nodeValue=n.__th; delete n.__th;
+  }
+}
+function _i18nAttr(el){
+  ['placeholder','title'].forEach(a=>{
+    const key='__th_'+a;
+    if(LANG==='en'){
+      if(el[key]!==undefined) return;
+      const v=el.getAttribute(a);
+      if(!v || !_TH.test(v)) return;
+      const out=trStr(v);
+      if(out===null) return;
+      el[key]=v; el.setAttribute(a,out);
+    }else if(el[key]!==undefined){
+      el.setAttribute(a,el[key]); delete el[key];
+    }
+  });
+}
+function applyI18N(root){
+  _i18nBusy=true;
+  try{
+    const r=root||document.body;
+    if(r.nodeType===3){ _i18nNode(r); }
+    else{
+      const w=document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+      let n; while(n=w.nextNode()) _i18nNode(n);
+      if(r.nodeType===1) _i18nAttr(r);
+      r.querySelectorAll && r.querySelectorAll('[placeholder],[title]').forEach(_i18nAttr);
+    }
+  }finally{ _i18nBusy=false; }
+}
+function setLang(l){
+  LANG = (l==='en') ? 'en' : 'th';
+  try{ localStorage.setItem('lang',LANG); }catch(e){}
+  applyI18N(document.body);
+  const b=document.getElementById('btnLang');
+  if(b) b.textContent = LANG==='en' ? '🇹🇭 ไทย' : '🇬🇧 EN';
+  document.title = LANG==='en' ? 'Import Cost & Profit Analysis' : 'ระบบคิดต้นทุนสินค้านำเข้า & รายงานวิเคราะห์กำไร';
+  if(window.lastBaseP){ drawPie(lastBaseP); drawBar(lastBaseP); }   // ป้ายในกราฟวาดใหม่
+}
+function toggleLang(){ setLang(LANG==='en'?'th':'en'); }
+
+// เนื้อหาที่ JS วาดใหม่ (ตาราง/การ์ด) ต้องแปลซ้ำเอง
+new MutationObserver(ms=>{
+  if(LANG!=='en' || _i18nBusy) return;
+  for(const m of ms){
+    if(m.type==='characterData') _i18nNode(m.target);
+    else m.addedNodes.forEach(n=>{ if(n.nodeType===3) _i18nNode(n); else if(n.nodeType===1) applyI18N(n); });
+  }
+}).observe(document.body,{childList:true,subtree:true,characterData:true});
+
+
+let savedMode='simple';
+try{ savedMode=localStorage.getItem('uiMode')||'simple'; }catch(e){}
+setMode(savedMode);
+let panelHidden=false;
+try{ panelHidden = localStorage.getItem('panelHidden')==='1'; }catch(e){}
+setPanel(panelHidden);
+let showOld=false;
+try{ showOld = localStorage.getItem('showOldPrice')==='1'; }catch(e){}
+document.body.classList.toggle('showold', showOld);
+renderOpExtras();
+let showSet=false;
+try{ showSet = localStorage.getItem('showSetCard')==='1'; }catch(e){}
+applySetCard(showSet);
+setLang(LANG);
+recompute();
+updateEditStatus();
+updateDbStatus();
+initErp();
+</script>
+</body>
+</html>
