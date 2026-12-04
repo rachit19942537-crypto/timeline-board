@@ -350,9 +350,16 @@ const DRAFT = 'erp-draft:';
 export function formDraft(kind, key) {
   const owner = _user?.id || '';
   const id = DRAFT + kind + ':' + owner + ':' + key;
+  // Another tab may flush a timer or pagehide after explicit sign-out.
+  // Invalidate its old writer across tabs, even if the same account signs in again.
+  const epochKey = 'erp-form-session';
+  let epoch;
+  try { epoch = localStorage.getItem(epochKey); } catch {}
+  const active = () => owner && _user?.id === owner && epoch === localStorage.getItem(epochKey);
   return {
     read(version = null) {
       try {
+        if (!active()) return null;
         const d = JSON.parse(localStorage.getItem(id) || 'null');
         if (!d) return null;
         if (!owner || d.user !== owner || d.version !== version || !(Date.now() - d.at < 7 * 864e5)) { localStorage.removeItem(id); return null; }
@@ -361,14 +368,17 @@ export function formDraft(kind, key) {
     },
     write(state, version = null) {
       if (!owner) return;
-      try { localStorage.setItem(id, JSON.stringify({ user: owner, at: Date.now(), version, state })); } catch { /* storage full or blocked */ }
+      try { if (active()) localStorage.setItem(id, JSON.stringify({ user: owner, at: Date.now(), version, state })); } catch { /* storage full or blocked */ }
     },
-    drop() { try { localStorage.removeItem(id); } catch { /* storage blocked */ } },
+    drop() { try { if (active()) localStorage.removeItem(id); } catch { /* storage blocked */ } },
   };
 }
 /** Sign-out: nothing typed stays behind on this computer. */
 export function dropFormDrafts() {
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT)) localStorage.removeItem(k); } catch { /* storage blocked */ }
+  try {
+    localStorage.setItem('erp-form-session', crypto.randomUUID());
+    for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT)) localStorage.removeItem(k);
+  } catch { /* storage blocked */ }
 }
 
 /**

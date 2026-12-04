@@ -1,3 +1,5 @@
+import { overviewPeriod, periodChip } from '../overview-period.js';
+import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed, savingNote } from './module-layout.js';
@@ -778,7 +780,8 @@ async function mountPage(root, route, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
-      if(['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
+      ctx.overview = page === 'quotes' ? overviewPeriod(ctx.params) : null;
+      if (!ctx.overview && ['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
@@ -796,7 +799,16 @@ async function mountPage(root, route, page) {
         ]);
         body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
       } else {
-        const list = await allQuotes(false,ctx.year,page==='drafts');
+        let list;
+        if (ctx.overview) {
+          const { from, to } = ctx.overview;
+          const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)') };
+          list = (await allQuotes(false, eligible)).filter(row => {
+            const date = documentDate(row);
+            return date && date >= from && date < to;
+          });
+          ctx.year = { total: list.length, control: periodChip(ctx.overview, 'quotation/quotes', 'เฉพาะที่เสนอราคาแล้ว') };
+        } else list = await allQuotes(false,ctx.year,page==='drafts');
         body = quoteList(ctx, list, page);
       }
       if (revision === seq) {
@@ -1014,7 +1026,9 @@ async function editor(ctx) {
   });
   // Local draft: typed input survives a reload or an expired login on this computer (this user only; cleared on save).
   const draft = formDraft('quotation', [type || 'new', id || ''].join(':')),
-    draftVersion = original?.updated_at || null;
+    draftVersion = original
+      ? JSON.stringify([...docs.values()].map(doc => [doc.id, doc.updated_at]).sort(([a], [b]) => a.localeCompare(b)))
+      : null;
   let draftTimer = 0;
   const keepDraft = () => {
     if (dirty && !saving)
@@ -1463,6 +1477,8 @@ async function editor(ctx) {
       if (!Array.isArray(result) || result.length !== packets.length)
         throw new Error('ยังไม่ได้รับผลครบทุกบริษัท กรุณาตรวจรายการก่อนลองอีกครั้ง');
       dirty = false;
+      clearTimeout(draftTimer);
+      draft.drop();
       let warning = '';
       try {
         await remember();

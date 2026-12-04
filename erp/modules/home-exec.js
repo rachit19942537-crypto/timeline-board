@@ -1,3 +1,4 @@
+import { periodRoute } from '../overview-period.js';
 // Executive view of the home page: a period switch, numbers compared with the period before,
 // and at most five charts that each answer one plain question with a sentence computed from the data.
 // - Numbers and sentences come from erp/exec-data.js (pure functions, checked by hand); this file only reads rows and draws.
@@ -126,7 +127,7 @@ export function mountExec(el, { today, groupVisible }) {
     const value = h('div', { class: 'kpi-value' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:96px;height:24px' }));
     const delta = h('div', { class: 'kpi-delta' }, ' ');
     const note = h('div', { class: 'kpi-hint' }, hint);
-    const card = h('a', { class: 'kpi', href: '#/' + to }, h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), value, delta, note);
+    const card = h('a', { class: 'kpi', href: '#/' + periodRoute(to, period) }, h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), value, delta, note);
     load(period).then(({ sum, cmp }) => {
       if (!alive || !card.isConnected) return;
       const [n, u] = splitMoney(sum.baht);
@@ -189,7 +190,7 @@ export function mountExec(el, { today, groupVisible }) {
     now.textContent = `${period.label} · เทียบกับ${period.prevPhrase}`;
 
     const kpis = [];
-    if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: `quotation/quotes/year/${period.year}`, unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
+    if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: 'quotation/quotes', unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
     if (show.finance) {
       kpis.push(
         kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period),
@@ -203,7 +204,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.quotation) cards.push(card({
       q: 'เสนอราคาไปเท่าไรในแต่ละเดือน',
       how: 'แต่ละแท่งคือยอดเสนอราคารวมของหนึ่งเดือน แท่งยาวคือเดือนที่เสนอราคามาก แท่งสีเข้มคือเดือนที่ควรดู ตัวเลขที่กำกับคือยอดของเดือนนั้น',
-      list: [`ดูใบเสนอราคาทั้งปี ${period.year + 543} (รวมฉบับร่าง)`, `quotation/quotes/year/${period.year}`], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
+      list: ['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);
@@ -215,7 +216,7 @@ export function mountExec(el, { today, groupVisible }) {
       cards.push(card({
         q: 'เงินเข้าและเงินออกเป็นอย่างไร',
         how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
-        list: ['ดูประวัติรับชำระทั้งหมด (ทุกช่วงเวลา)', 'finance/receipts/history'], more: ['ดูรายงานกำไร', 'finance/profit'],
+        list: ['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/receipts/history', period)], more: ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)],
         emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
         load: async (p) => {
           const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
@@ -249,7 +250,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.cost) cards.push(card({
       q: 'กำไรแต่ละงานเป็นอย่างไร',
       how: 'แต่ละแท่งคือกำไรสุทธิของหนึ่งงานที่บันทึกไว้ในหน้าคิดต้นทุนนำเข้า แท่งยาวคือกำไรมาก แท่งสีแดงคืองานที่ขาดทุน',
-      list: ['ดูประวัติการคิดต้นทุนทั้งหมด', 'cost/history'], more: null,
+      list: ['ดูงานที่คิดต้นทุนในช่วงนี้', periodRoute('cost/history', period)], more: null,
       emptyText: 'ช่วงนี้ยังไม่มีงานที่บันทึกต้นทุน บันทึกงานในหน้า คิดต้นทุนนำเข้า แล้วกำไรของแต่ละงานจะแสดงที่นี่',
       load: async (p) => {
         const story = X.jobStory(await src.jobs(), p);
