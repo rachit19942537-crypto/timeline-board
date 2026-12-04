@@ -1,4 +1,5 @@
 // Read-only sources for the ERP chart blocks. Each mount has its own query cache.
+import { agingIndex } from './exec-data.js';
 import { sb, fmt } from './core.js';
 import {filterYear,documentPages} from './document-year.js';
 import { chartCard } from './charts.js';
@@ -231,15 +232,14 @@ export function ranked(pairs, unit = 'บาท', name = 'มูลค่า', t
   );
 }
 export function aging(rows, today) {
-  const labels = ['ยังไม่ถึงกำหนด', '1–30 วัน', '31–60 วัน', '61–90 วัน', 'เกิน 90 วัน'];
+  const labels = ['ยังไม่ถึงกำหนด', '1–30 วัน', '31–60 วัน', '61–90 วัน', 'เกิน 90 วัน', 'ไม่กำหนดวันครบ'];
   const totals = Array(labels.length).fill(0);
   let n = 0;
   for (const row of rows) {
-    const due = row.due_date || row.doc_date,
-      age = dayAge(today, due);
+    const age = row.due_date ? dayAge(today, row.due_date) : null;
     const balance = Math.round((row.total - row.paid_amount) * 100);
-    if (!['issued', 'partial'].includes(row.status) || balance <= 0 || !Number.isFinite(age)) continue;
-    const idx = age <= 0 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : age <= 90 ? 3 : 4;
+    if (!['issued', 'partial'].includes(row.status) || balance <= 0) continue;
+    const idx = agingIndex(age);
     totals[idx] += balance;
     n++;
   }
