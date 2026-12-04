@@ -70,7 +70,7 @@ function roundRatio(numerator, denominator) {
 
 /**
  * Lines for an invoice created from a quotation.
- * Exclusive keeps the stored unit prices and adds VAT once in the invoice editor.
+ * Preserve stored line prices where possible and reconcile rounding to the quotation's total.
  * Inclusive converts stored (VAT-included) amounts back to an exclusive base so VAT is not added twice.
  * None copies the amounts and forces the invoice VAT rate to 0.
  */
@@ -79,14 +79,9 @@ export function invoiceItemsFromQuotation(quote, items) {
   if (!items?.length) throw new Error('ใบเสนอราคานี้ไม่มีรายการ');
   const doc = quote.doc_no || '';
   const label = (item) => text(item.description) || 'รายการตามใบเสนอราคา ' + doc;
-  if (mode !== 'inclusive') {
-    const plain = items.map((item) => ({ description: label(item), qty: item.qty, unit: item.unit || '', unit_price: num(item.unit_price) }));
-    const discount = num(quote.discount);
-    if (discount > 0) plain.push({ description: 'ส่วนลดตามใบเสนอราคา ' + doc, qty: 1, unit: '', unit_price: -discount });
-    return { items: plain, vatRate: mode === 'none' ? 0 : num(quote.vat_rate) };
-  }
   if (quote.total == null || !Number.isFinite(Number(quote.total))) throw new Error('ใบเสนอราคานี้ไม่มียอดรวมที่ใช้สร้างใบแจ้งหนี้ได้');
-  const vat = scaledInteger(quote.vat_rate);
+  const vatRate = mode === 'none' ? 0 : num(quote.vat_rate);
+  const vat = scaledInteger(vatRate);
   const divisor = 10_000n + vat;
   const total = scaledInteger(quote.total);
   const grand = (base) => base + roundRatio(base * vat, 10_000n);
@@ -96,20 +91,28 @@ export function invoiceItemsFromQuotation(quote, items) {
   if (base < 0n || grand(base) !== total) {
     throw new Error('ยอดใบเสนอราคาแปลงเป็น VAT แบบบวกเพิ่มที่อัตราเดิมให้ตรงถึงสตางค์ไม่ได้ กรุณาตรวจสอบยอดกับฝ่ายการเงิน');
   }
-  const exclusive = (amount) => roundRatio(amount * 10_000n, divisor);
+  const exclusive = (amount) => mode === 'inclusive' ? roundRatio(amount * 10_000n, divisor) : amount;
   const amounts = items.map((item) => ({
     ...item,
     cents: exclusive(item.amount != null && item.amount !== '' ? scaledInteger(item.amount)
       : roundRatio(scaledInteger(item.qty, 3) * scaledInteger(item.unit_price), 1000n)),
   }));
+  const lastBillable = amounts.findLast((item) => item.cents > 0n) || amounts.findLast((item) => item.cents !== 0n) || amounts.at(-1);
   const discount = num(quote.discount);
   if (discount > 0) amounts.push({ description: 'ส่วนลดตามใบเสนอราคา ' + doc, qty: 1, unit: '', cents: -exclusive(scaledInteger(discount)) });
-  const last = [...amounts].reverse().find((item) => item.cents !== 0n) ?? amounts[amounts.length - 1];
-  last.cents += base - amounts.reduce((sum, item) => sum + item.cents, 0n);
+  const remainder = base - amounts.reduce((sum, item) => sum + item.cents, 0n);
+  // Rounding each extension and the aggregate can differ by at most half a cent per rounding.
+  const roundingLimit = BigInt(Math.floor((amounts.length + 1) / 2));
+  if (remainder < -roundingLimit || remainder > roundingLimit) {
+    throw new Error('ยอดรายการกับยอดรวมใบเสนอราคาต่างกันเกินส่วนต่างจากการปัดเศษ กรุณาตรวจต้นฉบับก่อนออกใบแจ้งหนี้');
+  }
+  lastBillable.cents += remainder;
   const converted = amounts.map((item) => {
     const originalQty = scaledInteger(item.qty, 3);
     const qty = originalQty < 0n ? -originalQty : originalQty;
-    const price = qty ? roundRatio(item.cents * 1000n, qty) : 0n;
+    const originalPrice = scaledInteger(item.unit_price);
+    const keepPrice = mode !== 'inclusive' && roundRatio(qty * originalPrice, 1000n) === item.cents;
+    const price = keepPrice ? originalPrice : qty ? roundRatio(item.cents * 1000n, qty) : 0n;
     const description = label(item);
     if (roundRatio(qty * price, 1000n) === item.cents && price >= -99_999_999_900n && price <= 99_999_999_900n) {
       return { description, qty: Number(qty) / 1000, unit: item.unit || '', unit_price: Number(price) / 100 };
@@ -121,7 +124,7 @@ export function invoiceItemsFromQuotation(quote, items) {
       qty: 1, unit: 'รายการ', unit_price: Number(item.cents) / 100,
     };
   });
-  return { items: converted, vatRate: num(quote.vat_rate) };
+  return { items: converted, vatRate };
 }
 
 /* ============================================================ small helpers */
@@ -215,7 +218,7 @@ function cleanLines(items) {
   return (items || []).map((it) => {
     const qty = Math.round(num(it.qty) * 1000) / 1000;
     const unit_price = round2(it.unit_price);
-    return { description: text(it.description), qty, unit: text(it.unit), unit_price, amount: round2(qty * unit_price) };
+    return { description: text(it.description), qty, unit: text(it.unit), unit_price, amount: Number(roundRatio(scaledInteger(qty, 3) * scaledInteger(unit_price), 1000n)) / 100 };
   });
 }
 
@@ -347,13 +350,18 @@ const moneyCell = (v, cls) => h('span', { class: cls || '' }, fmt.money(v));
 const signClass = (v) => (num(v) < 0 ? 'fin-neg' : num(v) > 0 ? 'fin-pos' : '');
 
 /* ============================================================ shared data operations */
-const INV_FULL = '*, customer:erp_customers(id,name,tax_id,address,contact_name,phone), project:erp_projects(id,code,name,company_id), milestone:erp_milestones(id,seq,title,status,delivered_date), quotation:erp_quotations(id,doc_no,company_id,deleted_at)';
+const ISSUER_FIELDS = 'id,code,name,name_en,address,phone,email,tax_id';
+function issuerDetails(row) {
+  return row && h('div', null, h('strong', null, row.name || row.code),
+    row.address && sub(row.address), row.tax_id && sub('เลขประจำตัวผู้เสียภาษี ' + row.tax_id));
+}
+const INV_FULL = `*, issuer:erp_company(${ISSUER_FIELDS}), customer:erp_customers(id,name,tax_id,address,contact_name,phone), project:erp_projects(id,code,name,company_id), milestone:erp_milestones(id,seq,title,status,delivered_date), quotation:erp_quotations(id,doc_no,company_id,deleted_at)`;
 
 async function loadInvoice(id) {
   const [inv, items, receipts] = await Promise.all([
     run(sb.from('erp_invoices').select(INV_FULL).eq('id', id).maybeSingle()),
     run(sb.from('erp_invoice_items').select('line_no,description,qty,unit,unit_price,amount').eq('invoice_id', id).order('line_no')),
-    run(sb.from('erp_receipts').select('*').eq('invoice_id', id).order('doc_date').order('doc_no')),
+    run(sb.from('erp_receipts').select(`*,issuer:erp_company(${ISSUER_FIELDS})`).eq('invoice_id', id).order('doc_date').order('doc_no')),
   ]);
   return { inv, items: items || [], receipts: receipts || [] };
 }
@@ -389,7 +397,7 @@ async function syncMilestoneSoft(milestoneId) {
 /** Fresh numbers for a receipt on this invoice (excluding the receipt being edited). */
 async function receiptContext(invoiceId, excludeReceiptId) {
   const [inv, recs] = await Promise.all([
-    run(sb.from('erp_invoices').select('id,doc_no,doc_date,status,total,wht_amount,paid_amount,milestone_id,customer:erp_customers(name)').eq('id', invoiceId).single()),
+    run(sb.from('erp_invoices').select(`id,company_id,doc_no,doc_date,status,total,wht_amount,paid_amount,milestone_id,issuer:erp_company(${ISSUER_FIELDS}),customer:erp_customers(name)`).eq('id', invoiceId).single()),
     run(sb.from('erp_receipts').select('id,amount,wht_amount').eq('invoice_id', invoiceId)),
   ]);
   const others = recs.filter((r) => r.id !== excludeReceiptId);
@@ -409,6 +417,7 @@ async function receiptForm(invoiceId, receipt) {
   let info;
   try { info = await receiptContext(invoiceId, receipt?.id); } catch (e) { toast(dbError(e), 'err'); return false; }
   const { inv } = info;
+  const receiptIssuer = receipt ? receipt.issuer : inv.issuer;
   if (!receipt && !OPEN.includes(inv.status)) {
     toast(inv.status === 'paid' ? 'ใบแจ้งหนี้นี้ชำระครบแล้ว' : 'รับชำระได้เฉพาะใบแจ้งหนี้ที่ออกแล้ว', 'info');
     return false;
@@ -416,7 +425,7 @@ async function receiptForm(invoiceId, receipt) {
   const state = { id: receipt?.id || null, newId: receipt ? null : uuid(), docNo: receipt?.doc_no || null, touched: false };
   const full = () => ({ amount: round2(info.outstanding - info.whtLeft), wht_amount: info.whtLeft });
   const saved = await openForm({
-    title: receipt ? `แก้ไขใบรับชำระ ${receipt.doc_no}` : `รับชำระเงิน · ${inv.doc_no}`,
+    title: receipt ? `แก้ไขใบรับชำระ ${issuerCode(receipt?.company_id ?? inv.company_id)} ${receipt.doc_no}` : `รับชำระเงิน · ${issuerCode(inv.company_id)} ${inv.doc_no}`,
     submitText: receipt ? 'บันทึกการแก้ไข' : 'บันทึกรับชำระ',
     values: receipt
       ? { doc_date: receipt.doc_date, method: receipt.method, amount: num(receipt.amount), wht_amount: num(receipt.wht_amount), bank_ref: receipt.bank_ref || '', note: receipt.note || '' }
@@ -444,6 +453,7 @@ async function receiptForm(invoiceId, receipt) {
       host.append(h('div', { class: 'fin-box' },
         h('dl', { class: 'kv' },
           h('dt', null, 'ลูกค้า'), h('dd', null, inv.customer?.name || '—'),
+          h('dt', null, 'บริษัทผู้ออก'), h('dd', null, issuerDetails(receiptIssuer)),
           h('dt', null, 'ยอดใบแจ้งหนี้ (รวม VAT)'), h('dd', null, fmt.money(inv.total)),
           h('dt', null, receipt ? 'ชำระแล้ว (รายการอื่น)' : 'ชำระแล้ว'), h('dd', null, fmt.money(info.paidOther)),
           h('dt', null, 'ค้างชำระ'), h('dd', null, h('b', null, fmt.money(info.outstanding)), num(inv.wht_amount) ? h('span', { class: 'muted' }, `  (ภาษีหัก ณ ที่จ่ายตามใบแจ้งหนี้ ${fmt.money(inv.wht_amount)})`) : null)),
@@ -568,7 +578,8 @@ async function printInvoice(inv, items) {
     ],
     async onSubmit(v) {
       try { localStorage.setItem('erp-fin-print-title', v.title); } catch { /* storage blocked */ }
-      await printDoc({ title: v.title, bodyHtml: invoicePrintHtml(inv, items, { copyLabel: v.copy }) });
+      if (!inv.issuer) throw new Error('ไม่พบข้อมูลบริษัทผู้ออกใบแจ้งหนี้');
+      await printDoc({ issuer: inv.issuer, title: v.title, bodyHtml: invoicePrintHtml(inv, items, { copyLabel: v.copy }) });
     },
   });
 }
@@ -602,8 +613,11 @@ ${num(rc.wht_amount) ? `<tr><td>หักภาษี ณ ที่จ่าย<
 }
 async function printReceipt(rc) {
   await attempt(async () => {
-    const inv = await run(sb.from('erp_invoices').select('id,doc_no,doc_date,total,customer:erp_customers(id,name,tax_id,address,contact_name,phone)').eq('id', rc.invoice_id).single());
-    await printDoc({ title: 'ใบเสร็จรับเงิน', bodyHtml: receiptPrintHtml(rc, inv) });
+    const row = await run(sb.from('erp_receipts').select(
+      `*, issuer:erp_company(${ISSUER_FIELDS}), invoice:erp_invoices(id,doc_no,doc_date,total,customer:erp_customers(id,name,tax_id,address,contact_name,phone))`
+    ).eq('id', rc.id).single());
+    if (!row.issuer || !row.invoice) throw new Error('ไม่พบข้อมูลบริษัทผู้ออกหรือใบแจ้งหนี้ของใบเสร็จนี้');
+    await printDoc({ issuer: row.issuer, title: 'ใบเสร็จรับเงิน', bodyHtml: receiptPrintHtml(row, row.invoice) });
   });
 }
 
@@ -784,7 +798,7 @@ async function invoiceDetail(el, ctx, scope, id) {
 
     // ---- left: document
     const info = h('dl', { class: 'kv' },
-      h('dt', null, 'บริษัท'), h('dd', null, issuerBadge(inv.company_id)),
+      h('dt', null, 'บริษัท'), h('dd', null, issuerBadge(inv.company_id), issuerDetails(inv.issuer)),
       h('dt', null, 'สถานะ'), h('dd', null, statusBadge(inv.status, INV_STATUS), overdueDays ? h('span', { class: 'badge red', style: 'margin-left:6px' }, `เกินกำหนด ${overdueDays} วัน`) : null),
       h('dt', null, 'ลูกค้า'), h('dd', null, inv.customer?.name || '—', inv.customer?.tax_id ? sub('เลขผู้เสียภาษี ' + inv.customer.tax_id) : null),
       h('dt', null, 'วันที่เอกสาร'), h('dd', null, fmt.date(inv.doc_date)),
@@ -882,6 +896,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     // a new invoice gets its id here, once: saving again after a lost answer updates that row instead of creating a second one
     id: id || uuid(), docNo: id ? src.doc_no : null, updatedAt: id ? src.updated_at : null,
     quotationId: src?.quotation_id || null, quotationNo: src?.quotation?.doc_no || null,
+    quotationIssuer: src?.quotation?.company_id ?? null,
     dirty: false, saved: false, busy: false,
   };
   let init = {
@@ -891,7 +906,12 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     vat_rate: src ? num(src.vat_rate) : num(co?.vat_rate ?? 7), wht_rate: src ? num(src.wht_rate) : 0, note: src?.note || '',
     items: srcItems.map((i) => ({ description: i.description, qty: i.qty, unit: i.unit, unit_price: i.unit_price })),
   };
-  if (copyFrom) { st.quotationId = src.quotation_id || null; st.dirty = true; }
+  if (copyFrom) {
+    st.dirty = true;
+    if (src.quotation?.deleted_at) {
+      st.quotationId = null; st.quotationNo = null; st.quotationIssuer = null;
+    }
+  }
 
   // typed-but-unsaved input survives leaving the page (kept per tab until saved or discarded)
   const stashKey = 'erp-fin-invoice:' + (id || 'new');
@@ -903,6 +923,15 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     if (keep) {
       init = { ...init, ...stash.values, items: stash.items };
       st.quotationId = stash.quotationId || null; st.quotationNo = stash.quotationNo || null; st.dirty = true;
+      st.quotationIssuer = stash.quotationIssuer ?? null;
+      if (st.quotationId && !st.quotationIssuer) {
+        const quote = scope.live(await run(sb.from('erp_quotations').select('company_id').eq('id', st.quotationId).maybeSingle()));
+        st.quotationIssuer = quote?.company_id ?? null;
+        if (!quote) {
+          st.quotationId = null; st.quotationNo = null;
+          toast('ใบเสนอราคาที่เคยเลือกไม่มีในระบบแล้ว รายการที่กรอกไว้ยังอยู่', 'info');
+        }
+      }
       if (!id && UUID_RE.test(stash.newId || '')) st.id = stash.newId;   // same id as the interrupted attempt: no duplicate if it did get through
     }
     else dropStash();
@@ -958,10 +987,14 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
 
   // ---- quotation reference
   const quoteChip = h('span');
+  const issuerField = h('output', { class: 'badge gray', 'aria-label': 'บริษัทผู้ออกเอกสาร' });
+  const projectIssuer = () => projects.find((row) => row.id === f.project.value)?.company_id;
+  const invoiceIssuer = () => (id && src?.company_id) || st.quotationIssuer || projectIssuer() || src?.company_id || 1;
   function drawQuote() {
+    issuerField.textContent = issuerCode(invoiceIssuer());
     quoteChip.replaceChildren(st.quotationId
       ? h('span', { class: 'badge blue' }, 'อ้างอิง ' + (st.quotationNo || 'ใบเสนอราคา'),
-        h('button', { class: 'fin-x', type: 'button', title: 'เลิกอ้างอิงใบเสนอราคา', 'aria-label': 'เลิกอ้างอิงใบเสนอราคา', onclick: () => { st.quotationId = null; st.quotationNo = null; markDirty(); drawQuote(); } }, '✕'))
+        h('button', { class: 'fin-x', type: 'button', title: 'เลิกอ้างอิงใบเสนอราคา', 'aria-label': 'เลิกอ้างอิงใบเสนอราคา', onclick: () => { st.quotationId = null; st.quotationNo = null; st.quotationIssuer = null; markDirty(); drawQuote(); } }, '✕'))
       : '');
   }
   async function pullQuotation(ev) {
@@ -979,12 +1012,16 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
           options: quotes.map((x) => ({ value: x.id, label: `${issuerCode(x.company_id)} · ${x.doc_no} · ${fmt.date(x.doc_date)} · ${x.customer?.name || ''}${x.title ? ' · ' + x.title : ''} · ${moneyOrDash(x.total)}` })),
           help: 'รายการในใบแจ้งหนี้จะถูกแทนที่ด้วยรายการของใบเสนอราคา (แก้ไขต่อได้)' }],
         async onSubmit(v) {
-          const quote = quotes.find((x) => x.id === v.quotation_id);
-          if (!quote) throw new Error('ไม่พบใบเสนอราคาที่เลือก');
-          const its = await run(sb.from('erp_quotation_items').select('line_no,description,qty,unit,unit_price,amount').eq('quotation_id', quote.id).order('line_no'));
-          const pulled = invoiceItemsFromQuotation(quote, its);
+          const quote = await run(sb.from('erp_quotations').select(
+            'id,company_id,doc_no,customer_id,vat_mode,vat_rate,discount,subtotal,total,erp_quotation_items(line_no,description,qty,unit,unit_price,amount)'
+          ).eq('id', v.quotation_id).is('deleted_at', null).not('status', 'in', '(cancelled,lost)').maybeSingle());
+          if (!quote) throw new Error('ใบเสนอราคานี้ถูกลบหรือปิดแล้ว กรุณาเลือกใบอื่น');
+          if ((id && src.company_id !== quote.company_id) || (projectIssuer() && projectIssuer() !== quote.company_id)) {
+            throw new Error('กรุณาเลือกใบเสนอราคาของบริษัทเดียวกับโครงการและใบแจ้งหนี้');
+          }
+          const pulled = invoiceItemsFromQuotation(quote, quote.erp_quotation_items.sort((a, b) => a.line_no - b.line_no));
           setItems(pulled.items);
-          st.quotationId = quote.id; st.quotationNo = quote.doc_no;
+          st.quotationId = quote.id; st.quotationNo = quote.doc_no; st.quotationIssuer = quote.company_id;
           if (!f.customer.value && quote.customer_id) f.customer.value = quote.customer_id;
           f.vat.value = String(pulled.vatRate);
           drawQuote(); drawTotals();
@@ -1017,6 +1054,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   }
   f.project.addEventListener('change', () => {
     markDirty();
+    drawQuote();
     const p = projects.find((x) => x.id === f.project.value);
     if (p?.customer_id && !f.customer.value && [...f.customer.options].some((o) => o.value === p.customer_id)) f.customer.value = p.customer_id;
     loadMilestones('');
@@ -1043,7 +1081,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   });
   const saveStash = () => {
     if (!st.dirty || st.saved) return;
-    try { sessionStorage.setItem(stashKey, JSON.stringify({ values: values(), items: ed.getItems(), quotationId: st.quotationId, quotationNo: st.quotationNo, newId: id ? null : st.id })); } catch { /* storage blocked */ }
+    try { sessionStorage.setItem(stashKey, JSON.stringify({ values: values(), items: ed.getItems(), quotationId: st.quotationId, quotationNo: st.quotationNo, quotationIssuer: st.quotationIssuer, newId: id ? null : st.id })); } catch { /* storage blocked */ }
   };
   window.addEventListener('pagehide', saveStash);
   scope.off.push(() => { window.removeEventListener('pagehide', saveStash); saveStash(); });
@@ -1057,6 +1095,9 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   function validate() {
     for (const k of Object.keys(wrap)) wrap[k].classList.remove('invalid');
     const bad = (k, msg) => { wrap[k]?.classList.add('invalid'); f[k]?.focus(); return msg; };
+    if ((projectIssuer() && projectIssuer() !== invoiceIssuer()) || (st.quotationIssuer && st.quotationIssuer !== invoiceIssuer())) {
+      return bad('project', 'บริษัทของโครงการ ใบเสนอราคา และใบแจ้งหนี้ต้องตรงกัน');
+    }
     if (!f.customer.value) return bad('customer', 'กรุณาเลือกลูกค้า');
     if (!f.date.value) return bad('date', 'กรุณาระบุวันที่เอกสาร');
     if (f.due.value && f.due.value < f.date.value) return bad('due', 'วันครบกำหนดชำระต้องไม่ก่อนวันที่เอกสาร');
@@ -1087,7 +1128,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
       const data = await saveDocument('invoice', {
         id: st.id,
         header: {
-          customer_id: v.customer_id, doc_date: v.doc_date, due_date: v.due_date || null, project_id: v.project_id || null,
+          company_id: invoiceIssuer(), customer_id: v.customer_id, doc_date: v.doc_date, due_date: v.due_date || null, project_id: v.project_id || null,
           milestone_id: v.milestone_id || null, quotation_id: st.quotationId || null,
           vat_rate: Number(v.vat_rate), wht_rate: num(v.wht_rate), note: text(v.note),
         },
@@ -1111,7 +1152,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
 
   body.replaceChildren(
     h('div', { class: 'card' }, st.docNo ? h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: 'mono' }, st.docNo), statusBadge('draft', INV_STATUS)) : null,
-      h('div', { class: 'fin-form' }, wrap.customer, wrap.date, wrap.due, wrap.project, wrap.milestone, wrap.vat, wrap.wht, wrap.note)),
+      h('div', { class: 'fin-form' }, field('บริษัทผู้ออกเอกสาร', issuerField), wrap.customer, wrap.date, wrap.due, wrap.project, wrap.milestone, wrap.vat, wrap.wht, wrap.note)),
     h('div', { class: 'card' },
       h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, 'รายการ'), quoteChip, h('span', { class: 'spacer' }),
         h('button', { class: 'btn small', type: 'button', onclick: pullQuotation }, icon('quote'), 'ดึงรายการจากใบเสนอราคา')),
@@ -1273,7 +1314,7 @@ async function receiptsPage(el, ctx, scope) {
     body.replaceChildren();
     loadingBox(body);
     const raw = scope.live(await run(sb.from('erp_receipts')
-      .select('*, invoice:erp_invoices(id,doc_no,total,status,milestone_id,customer:erp_customers(name))')
+      .select(`*, issuer:erp_company(${ISSUER_FIELDS}), invoice:erp_invoices(id,doc_no,total,status,milestone_id,customer:erp_customers(name))`)
       .order('doc_date', { ascending: false }).order('doc_no', { ascending: false }).limit(LIST_LIMIT)));
     const rows = raw.map((r) => ({
       ...r, amount: num(r.amount), wht_amount: num(r.wht_amount), applied: round2(num(r.amount) + num(r.wht_amount)),

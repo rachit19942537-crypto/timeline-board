@@ -59,7 +59,7 @@ const QUOTE_SAVE_ERRORS = {
   conflict: 'มีคนแก้ไขใบเสนอราคานี้แล้ว ข้อมูลที่กรอกยังอยู่ กรุณาเปิดข้อมูลล่าสุดในแท็บใหม่เพื่อตรวจสอบ',
   locked_status: 'สถานะใบเสนอราคาเปลี่ยนแล้ว จึงบันทึกฉบับนี้ไม่ได้ ข้อมูลที่กรอกยังอยู่',
 };
-const QUOTE_FIELDS = 'id,company_id,doc_no,doc_date,valid_until,customer_id,title,status,vat_mode,form_data,batch_id,subtotal,discount,vat_rate,vat_amount,total,terms,note,deleted_at,updated_at';
+const QUOTE_FIELDS = 'id,company_id,doc_no,doc_date,valid_until,customer_id,title,status,vat_mode,form_data,batch_id,date_label,goods_amount,subtotal,discount,vat_rate,vat_amount,total,terms,note,deleted_at,updated_at';
 const CUSTOMER_FIELDS = 'id,code,name,tax_id,address,contact_name,phone,email,note,active';
 const LINE_FIELDS = 'line_no,product_id,description,qty,unit,unit_price,amount';
 const clean = value => String(value ?? '').trim();
@@ -489,7 +489,7 @@ async function renderQuotationList(root, ctx) {
 async function loadQuotation(id) {
   if (!UUID.test(id)) throw new FormError('ไม่พบใบเสนอราคาที่เลือก');
   const { lines, ...quote } = await query(sb.from('erp_quotations')
-    .select(`${QUOTE_FIELDS},customer:erp_customers(${CUSTOMER_FIELDS}),lines:erp_quotation_items(${LINE_FIELDS})`)
+    .select(`${QUOTE_FIELDS},issuer:erp_company(id,name,name_en,address,phone,email,tax_id),customer:erp_customers(${CUSTOMER_FIELDS}),lines:erp_quotation_items(${LINE_FIELDS})`)
     .eq('id', id).single());
   if (quote.deleted_at) throw new FormError('ไม่พบใบเสนอราคาที่เลือก');
   return { quote, lines: lines.sort((left, right) => left.line_no - right.line_no) };
@@ -630,7 +630,7 @@ function paintLineAmounts(itemsHost, gross) {
 function workspaceQuote(quote) {
   const form = quote.form_data;
   const hasForm = !!form && typeof form === 'object' && !Array.isArray(form) && Object.keys(form).length > 0;
-  return hasForm || quote.batch_id != null || quote.vat_mode === 'inclusive' || quote.vat_mode === 'none'
+  return Number(quote.company_id) !== 1 || hasForm || quote.batch_id != null || quote.vat_mode === 'inclusive' || quote.vat_mode === 'none'
     || quote.status === 'ready' || quote.status === 'sent_line';
 }
 
@@ -877,7 +877,7 @@ async function changeStatus(quote, status, reload) {
     okText: label, cancelText: 'ไม่ใช่', danger: status === 'cancelled',
   })) return;
   const row = await query(sb.from('erp_quotations').update({ status })
-    .eq('id', quote.id).eq('status', quote.status).eq('updated_at', quote.updated_at).select('id').maybeSingle());
+    .eq('id', quote.id).is('deleted_at', null).eq('status', quote.status).eq('updated_at', quote.updated_at).select('id').maybeSingle());
   if (!row) throw new FormError('ใบเสนอราคาถูกแก้ไขแล้ว กรุณาเปิดรายการล่าสุดก่อนเปลี่ยนสถานะ');
   toast('อัปเดตสถานะใบเสนอราคาแล้ว');
   await reload();
@@ -891,8 +891,8 @@ async function findProject(quotationId) {
 
 async function createProject(quote, refresh) {
   if (!can('write') || quote.status !== 'won') return;
-  const contract = quote.subtotal == null ? quote.total : quote.subtotal;
-  if (contract == null) throw new FormError('ใบนี้ไม่มียอดที่ใช้สร้างโครงการ');
+  const contract = quote.subtotal;
+  if (contract == null) throw new FormError('ใบนี้ไม่มียอดก่อนภาษีสำหรับกำหนดมูลค่าสัญญา');
   if (!await confirmBox(`สร้างโครงการจาก ${quote.doc_no} มูลค่าสัญญา ${fmt.money(contract)} บาท หรือไม่`, {
     okText: 'สร้างโครงการ',
   })) return;
@@ -903,8 +903,8 @@ async function createProject(quote, refresh) {
     return;
   }
   const current = await query(sb.from('erp_quotations').select('id,status,updated_at')
-    .eq('id', quote.id).single());
-  if (current.status !== 'won' || current.updated_at !== quote.updated_at) {
+    .eq('id', quote.id).is('deleted_at', null).maybeSingle());
+  if (current?.status !== 'won' || current.updated_at !== quote.updated_at) {
     throw new FormError('ใบเสนอราคามีการเปลี่ยนแปลง กรุณาเปิดรายการล่าสุดก่อนสร้างโครงการ');
   }
   const name = requiredText(quote.title, 'ชื่อโครงการ');
@@ -913,6 +913,7 @@ async function createProject(quote, refresh) {
     name,
     customer_id: quote.customer_id,
     quotation_id: quote.id,
+    company_id: quote.company_id,
     contract_value: contract,
   };
   try {
@@ -955,7 +956,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
       backAction(ctx, 'quotations'),
       { label: 'พิมพ์ใบเสนอราคา', onClick: guardedAction(() => printQuotation(quote, lines)) },
       ...(can('write') ? [
-        readOnlyQuote(quote) && {
+        readOnlyQuote(quote) && !['won', 'lost', 'cancelled'].includes(quote.status) && {
           label: 'แก้ไขใบเสนอราคา',
           primary: true,
           onClick: () => ctx.navigate(`quotation/create/edit/${quote.id}`),
@@ -976,8 +977,8 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
   const metadata = h('section', { class: 'card sales-form-section' },
     h('dl', { class: 'sales-detail-grid' },
       valuePair('บริษัท', issuerBadge(quote.company_id)),
-      valuePair('ลูกค้า', display(quote.customer?.name)),
-      valuePair('วันที่เอกสาร', display(fmt.date(quote.doc_date))),
+      valuePair('ลูกค้า', display(quote.form_data?.customer || quote.customer?.name)),
+      valuePair('วันที่เอกสาร', display(quote.doc_date ? fmt.date(quote.doc_date) : quote.date_label)),
       valuePair('ยืนราคาถึง', quote.valid_until ? fmt.date(quote.valid_until) : '—'),
       valuePair('สถานะ', statusBadge(quote.status, QUOTE_STATUS)),
       existingProject ? valuePair('โครงการ', h('a', { href: `#/projects/list/${existingProject.id}`, title: 'เปิดโครงการนี้' },
@@ -1005,7 +1006,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
   const totals = h('dl', { class: 'sales-totals' });
   const missingParts = quote.subtotal == null || quote.vat_amount == null;
   paintTotals(totals, {
-    gross: missingParts ? null : round2(Number(quote.subtotal) + Number(quote.discount)),
+    gross: quote.goods_amount ?? (missingParts || quote.vat_mode === 'inclusive' ? null : round2(Number(quote.subtotal) + Number(quote.discount))),
     subtotal: quote.subtotal,
     discount: quote.discount,
     vat_amount: quote.vat_amount,
@@ -1029,6 +1030,7 @@ async function renderQuotations(root, ctx) {
     if (!can('write')) throw new FormError('บัญชีนี้ไม่มีสิทธิ์สร้างใบเสนอราคา');
     if (!subpage) return renderQuotationEditor(root, ctx, null, []);
     const { quote, lines } = await loadQuotation(subpage);
+    if (readOnlyQuote(quote)) throw new FormError('กรุณาทำสำเนาเอกสารนี้จากหน้าใบเสนอราคาทั้งหมด');
     return renderQuotationEditor(root, ctx, quote, lines, true);
   }
   const { quote, lines } = await loadQuotation(id);
@@ -1074,10 +1076,13 @@ function html(value) {
 }
 
 function printQuotation(quote, lines) {
-  const row = quote.customer ?? {};
+  if (!quote.issuer) throw new FormError('ไม่พบข้อมูลบริษัทผู้ออกใบเสนอราคา');
+  const form = quote.form_data || {};
+  const row = { ...quote.customer, name: form.customer || quote.customer?.name,
+    address: form.address || quote.customer?.address, phone: form.phone || quote.customer?.phone };
   const missingParts = quote.subtotal == null || quote.vat_amount == null;
   const totals = {
-    gross: missingParts ? null : round2(Number(quote.subtotal) + Number(quote.discount)),
+    gross: quote.goods_amount ?? (missingParts || quote.vat_mode === 'inclusive' ? null : round2(Number(quote.subtotal) + Number(quote.discount))),
     discount: quote.discount,
     subtotal: quote.subtotal,
     vat_amount: quote.vat_amount,
@@ -1094,7 +1099,7 @@ function printQuotation(quote, lines) {
   const contact = [row.contact_name, row.phone, row.email].filter(Boolean).map(html).join(' · ');
   const mark = ['draft', 'cancelled'].includes(quote.status) ? (QUOTE_STATUS[quote.status]?.[0] || '') : '';
   return printDoc({
-    title: `ใบเสนอราคา ${quote.doc_no}`,
+    issuer: quote.issuer, title: `ใบเสนอราคา ${quote.doc_no}`,
     bodyHtml: `
       <style>
         .sales-print-meta { grid-template-columns: 1.6fr 1fr; }
@@ -1117,7 +1122,7 @@ function printQuotation(quote, lines) {
           ${contact ? `<p>ผู้ติดต่อ ${contact}</p>` : ''}</div>
         <div class="box"><p><span class="k">เลขที่</span> <strong>${html(issuerCode(quote.company_id) + ' ' + quote.doc_no)}</strong></p>
           <p><span class="k">บริษัท</span> ${html(issuerCode(quote.company_id))}</p>
-          <p><span class="k">วันที่</span> ${html(fmt.date(quote.doc_date))}</p>
+          <p><span class="k">วันที่</span> ${html(quote.doc_date ? fmt.date(quote.doc_date) : quote.date_label || '—')}</p>
           <p><span class="k">ยืนราคาถึง</span> ${html(quote.valid_until ? fmt.date(quote.valid_until) : '—')}</p>
           ${mark ? `<span class="sales-print-mark">${html(mark)}</span>` : ''}</div>
       </div>
@@ -1129,7 +1134,7 @@ function printQuotation(quote, lines) {
         <tbody>${itemMarkup}</tbody>
       </table>
       <table class="totals"><tbody>${totalMarkup}</tbody></table>
-      <p class="sales-print-words"><strong>ตัวอักษร</strong> (${html(bahtWords(quote.total))})</p>
+      <p class="sales-print-words"><strong>ตัวอักษร</strong> ${quote.total == null ? '—' : '(' + html(bahtWords(quote.total)) + ')'}</p>
       ${quote.terms ? `<div class="note sales-print-block"><strong>เงื่อนไขการเสนอราคา</strong>\n${esc(quote.terms)}</div>` : ''}
       ${quote.note ? `<div class="note sales-print-block"><strong>หมายเหตุ</strong>\n${esc(quote.note)}</div>` : ''}
       <div class="sign">
