@@ -222,6 +222,7 @@ export function jobStory(rows, period, max = 5) {
   const losses = list.filter((r) => r.net < 0).length;
   const shown = list.slice(0, max);
   if (list.length > max && losses && !shown.includes(list[list.length - 1])) shown[max - 1] = list[list.length - 1];
+  const gains = shown.filter((r) => r.net > 0); // a loss is short by nature: only compare the profitable jobs with each other
   let say, tone = '';
   if (!list.length) say = `${period.lead}ยังไม่มีงานที่บันทึกต้นทุน`;
   else {
@@ -232,6 +233,6 @@ export function jobStory(rows, period, max = 5) {
   return {
     labels: shown.map((r) => r.name), values: shown.map((r) => r.net), n: list.length, total, losses, tone, say,
     more: list.length > shown.length ? `แสดง ${count(shown.length)} งาน จากทั้งหมด ${count(list.length)} งาน` : '',
-    hi: shown.length && shown[0].net > 0 ? 0 : -1, note: scaleNote(shown.map((r) => r.net), shown.map((r) => `“${r.name}”`), 'งาน'), empty: !list.length,
+    hi: shown.length && shown[0].net > 0 ? 0 : -1, note: gains.length > 1 ? scaleNote(gains.map((r) => r.net), gains.map((r) => `“${r.name}”`), 'งาน') : '', empty: !list.length,
   };
 }
