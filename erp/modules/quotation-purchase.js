@@ -443,7 +443,7 @@ function dashboard(ctx, rows) {
     ctx.year.control,
     h('div', { class: 'kpi-grid qpo-metrics' },
       metrics.map(([l, v, p]) => h('a', { class: 'kpi', href: '#/' + route(p) }, h('span', { class: 'kpi-label' }, l), h('strong', { class: 'kpi-value' }, v)))),
-    chartSlot(() => import('./charts-purchase.js'), ctx),
+    chartSlot(() => import('./charts-purchase.js'), ctx, { reserve: 4 }),
     panel(
       'ใบสั่งซื้อล่าสุด',
       go('list', 'ดูทั้งหมด'),

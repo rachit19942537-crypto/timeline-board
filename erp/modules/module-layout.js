@@ -22,9 +22,11 @@ export function manageLink(route, label) {
 // Chart blocks are independently released. Document lists remain usable when a
 // block is unavailable or the user navigates away before it finishes loading.
 // reserve: 'one' keeps the height of one chart card while it loads, for a slot that has page content below it
-// (the content must not jump down when the chart arrives). The hold ends when the charts are drawn.
+// (the content must not jump down when the chart arrives). reserve: 4 keeps room for that many cards (two per row
+// on a wide screen). The hold ends when the charts are drawn.
 export function chartSlot(load, ctx, { reserve } = {}) {
-  const host = h('div', { class: 'module-charts' + (reserve === 'one' ? ' module-charts-hold' : '') });
+  const cards = reserve === 'one' ? 1 : Math.max(0, Math.floor(Number(reserve) || 0));
+  const host = h('div', { class: 'module-charts' + (cards ? ' module-charts-hold' : ''), style: cards > 1 ? '--hold-rows:' + cards + ';--hold-rows-wide:' + Math.ceil(cards / 2) : null });
   const release = () => host.classList.remove('module-charts-hold');
   load().then(({ render }) => {
     if (!host.isConnected) return;

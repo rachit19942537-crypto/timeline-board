@@ -624,7 +624,7 @@ function dashboard(ctx, quotes, requests, legacy) {
         h('a', { class: 'kpi', href: url(page) }, h('span', { class: 'kpi-label' }, label), h('strong', { class: 'kpi-value' }, value)),
       ),
     ),
-    chartSlot(() => import('./charts-quotation.js'), ctx),
+    chartSlot(() => import('./charts-quotation.js'), ctx, { reserve: 4 }),
     box(
       'qw-pair',
       panel(
