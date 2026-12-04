@@ -1,0 +1,174 @@
+/* Projects module styles (loaded automatically by projects.js) */
+
+.pj-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.pj-toolbar .pj-filter {
+  width: 220px;
+  max-width: 100%;
+}
+
+.pj-toolbar .pj-summary-pill {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.pj-code-link {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.pj-stats {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+}
+
+.pj-stat-val {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.pj-stat-val.pos { color: var(--emerald); }
+.pj-stat-val.neg { color: var(--rose); }
+
+.pj-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pj-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pj-progress-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  position: relative;
+}
+
+.pj-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.pj-progress-fill.over {
+  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+}
+
+.pj-warn {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+:root[data-theme="light"] .pj-warn {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.pj-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.pj-section-head h3 {
+  margin: 0;
+}
+
+.pj-row-actions {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.pj-seq-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.pj-overdue-mark {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pj-overdue-text {
+  color: #f87171;
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .pj-overdue-text {
+  color: #b91c1c;
+}
+
+table.dt tbody tr:has(.pj-overdue-mark) {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+table.dt tbody tr:has(.pj-overdue-mark) td:first-child {
+  box-shadow: inset 3px 0 0 var(--rose);
+}
+
+table.dt tbody tr:has(.pj-overdue-mark):hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.pj-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 600px) {
+  .pj-toolbar .pj-filter {
+    width: 100%;
+  }
+  .pj-toolbar .pj-summary-pill {
+    margin-left: 0;
+  }
+  .pj-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pj-stat-val {
+    font-size: 17px;
+  }
+  .pj-two-col {
+    grid-template-columns: 1fr;
+  }
+}
