@@ -18,6 +18,7 @@ import {
   quoteColors,
   poColors,
 } from '../chart-data.js';
+import {typeNames} from '../purchase-type.js';
 import { groupVisible } from '../nav.js';
 import { render as costCharts } from './charts-cost.js';
 
@@ -61,7 +62,9 @@ export async function render(host, ctx = {}) {
     cards.push([
       'สถานะใบสั่งซื้อ',
       'จำนวนใบทั้งหมดตามสถานะปัจจุบัน',
-      async () => statusChart(await orders(env, 'status'), poNames, poColors),
+      async () => statusChart(await orders(env, 'status,purchase_type'), poNames, poColors, {
+        field: 'purchase_type', groups: typeNames,
+      }),
     ]);
   if (visible('finance'))
     cards.push([

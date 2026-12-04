@@ -1,3 +1,5 @@
+import {documentYear,documentSummary} from '../document-year.js';
+import {requestsForYear} from '../chart-data.js';
 import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
@@ -12,8 +14,8 @@ const QT = 'erp_quotations';
 const REQUEST = 'erp_quotation_requests';
 const STATUS = {
   draft: 'ฉบับร่าง',
-  ready: 'พร้อมส่ง',
-  sent_line: 'ส่งลูกค้าแล้ว',
+  ready: 'เสร็จเรียบร้อย',
+  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
   cancelled: 'ยกเลิก',
   sent: 'ส่งแล้ว',
   won: 'ได้รับงาน',
@@ -140,10 +142,12 @@ async function all(build) {
     if (chunk.length < size) return result;
   }
 }
-const allQuotes = (trash) =>
+const allQuotes = (trash,year=null,drafts=false) =>
   all(() => {
     let q = sb.from(QT).select(LIST_FIELDS);
     q = trash ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    if(year)q=year.apply(q);
+    if(drafts)q=q.eq('status','draft');
     return q
       .order(trash ? 'deleted_at' : 'created_at', { ascending: false })
       .order('id')
@@ -190,7 +194,7 @@ async function detail(id) {
   return r;
 }
 async function preview(ctx, payloads, confirmSave) {
-  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'ดูตัวอย่างใบเสนอราคา' });
+  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
   const close = () => dialog.close();
   const bodies = payloads.map(() => box('qw-preview'));
   function select(i) {
@@ -202,7 +206,7 @@ async function preview(ctx, payloads, confirmSave) {
   const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
   const warning = box('qw-error');
   dialog.append(
-    box('card-head qw-head', h('h2', null, 'ดูตัวอย่างใบเสนอราคา'), btn('ปิด', close)),
+    box('card-head qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
     tabs,
     ...bodies,
     warning,
@@ -274,8 +278,8 @@ async function transition(ctx, q, status) {
   const message =
     status === 'sent_line'
       ? 'ยืนยันว่าได้ส่งเอกสาร ' + q.doc_no + ' ให้ลูกค้าแล้วและต้องการปิดงานหรือไม่?'
-      : 'เปลี่ยน ' + q.doc_no + ' เป็นพร้อมส่งหรือไม่?';
-  if (!(await confirmBox(message, { okText: status === 'sent_line' ? 'ส่งแล้ว ปิดงาน' : 'เปลี่ยนเป็นพร้อมส่ง' }))) return;
+      : 'ยืนยันว่าทำใบเสนอราคา ' + q.doc_no + ' เสร็จแล้วหรือไม่?';
+  if (!(await confirmBox(message, { okText: status === 'sent_line' ? 'ส่งแล้ว · ปิดงาน' : 'ทำเสร็จแล้ว' }))) return;
   ensureRow(
     await run(
       sb
@@ -321,7 +325,7 @@ function actions(ctx, q) {
   return strip(
     btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
-    can('write') && q.status === 'draft' ? btn('พร้อมส่ง', () => transition(ctx, q, 'ready'), 'primary') : null,
+    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
     can('write') && q.status === 'ready'
       ? typeof printing.sendQuotationToLine === 'function'
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
@@ -338,21 +342,22 @@ function actions(ctx, q) {
 function quoteList(ctx, rows, mode) {
   const drafts = mode === 'drafts',
     head = ['เลขที่ · บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ', 'จัดการ'];
-  const host = box('qw-results');
+  const host = box('qw-results'), summary=note('');
   let code = '',
     status = '',
     term = '';
   function draw() {
     if (drafts) {
-      const sets = groups(rows.filter((q) => q.status === 'draft')).filter(
-        (gs) => !code || gs.some((q) => q.company_id === Number(code)),
-      );
+      const sets = groups(rows.filter(q => q.status === 'draft')).filter(batch =>
+        batch.some(q => (!code || q.company_id === Number(code)) &&
+          [q.doc_no,titleOf(q),nameOf(q),issuer(ctx,q.company_id)?.code].join(' ').toLowerCase().includes(term)));
+      summary.textContent = documentSummary(sets.flat(),ctx.year.total);
       paged(host, head, sets, 'ไม่มีฉบับร่างค้าง', (gs) => {
         const q = gs[0];
         return [
           box('qw-stack', ...gs.map((a) => strip(chip(ctx, a.company_id), a.doc_no))),
           job(q),
-          fmt.date(q.doc_date),
+          q.date_label || fmt.date(q.doc_date),
           box('qw-stack', ...gs.map((a) => h('span', null, money(a.total)))),
           badge('draft'),
           strip(
@@ -373,6 +378,7 @@ function quoteList(ctx, rows, mode) {
             .toLowerCase()
             .includes(term),
       );
+      summary.textContent=documentSummary(list,ctx.year.total);
       paged(host, head, list, 'ไม่พบใบเสนอราคา', (q) => [
         strip(chip(ctx, q.company_id), h('b', null, q.doc_no)),
         job(q),
@@ -394,19 +400,17 @@ function quoteList(ctx, rows, mode) {
           draw();
         })
       : null,
-    !drafts
-      ? search('ค้นหาเลขที่ งาน ลูกค้า บริษัท หรือสถานะ', (e) => {
+    search('ค้นหาเลขที่ งาน ลูกค้า บริษัท หรือสถานะ', (e) => {
           term = e.target.value.trim().toLowerCase();
           draw();
-        })
-      : null,
+        }),
   );
   filters.classList.add('filter-bar');
   draw();
   return box('qw-content',
     heading(TITLES[mode], drafts ? 'เลือกฉบับร่างเพื่อกลับไปทำต่อ' : 'ค้นหาเอกสาร เปิดดูตัวอย่าง และติดตามสถานะ',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null, link('ถังขยะ', 'trash')),
-    box('card qw-inside', filters, host));
+    box('card qw-inside', ctx.year.control,filters,summary,host));
 
 }
 function requestState(r, quotes) {
@@ -467,7 +471,7 @@ function requestList(ctx, requests, quotes) {
   }
   async function finish(r) {
     const ids = r.state.drafts.map((q) => q.id);
-    if (!(await confirmBox('เปลี่ยนร่าง ' + ids.length + ' ฉบับของคำขอนี้เป็นพร้อมส่งหรือไม่?', { okText: 'เปลี่ยนเป็นพร้อมส่ง' }))) return;
+    if (!(await confirmBox('ยืนยันว่าทำใบเสนอราคา ' + ids.length + ' ฉบับของคำขอนี้เสร็จแล้วหรือไม่?', { okText: 'ทำเสร็จแล้ว' }))) return;
     const changed = await run(
       sb
         .from(QT)
@@ -513,7 +517,7 @@ function requestList(ctx, requests, quotes) {
           st.drafts.length && !st.finished.length && !r.done && !r.status
             ? strip(
                 link('แก้ไขร่าง', 'create', 'primary', 'edit', st.drafts[0].id),
-                btn('พร้อมส่ง', () => finish(r)),
+                btn('ทำเสร็จแล้ว', () => finish(r)),
               )
             : strip(
                 btn(st.open ? 'สร้างใบจากคำขอ' : 'สร้างใบเพิ่ม', () => fromRequest(ctx, r, quotes), 'primary'),
@@ -567,7 +571,7 @@ function dashboard(ctx, quotes, requests, legacy) {
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
     ['ใบเสนอราคาทั้งหมด', quotes.length, 'quotes'],
-    ['พร้อมส่ง', quotes.filter((q) => q.status === 'ready').length, 'quotes'],
+    [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
       'มูลค่ารวมทุกใบที่ยังใช้งาน',
@@ -612,6 +616,8 @@ function dashboard(ctx, quotes, requests, legacy) {
     'qw-content',
     heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
+    ctx.year.control,
+    note('ปีของคำขอตามวันที่บนใบเสนอราคา คำขอที่ยังไม่มีใบเสนอราคาอยู่ใน “ไม่ระบุปี” และ “ทุกปี”'),
     box(
       'kpi-grid qw-metrics',
       ...metrics.map(([label, value, page]) =>
@@ -706,7 +712,7 @@ function dashboard(ctx, quotes, requests, legacy) {
 }
 async function trashPage(ctx) {
   const [quotes, customers, products] = await Promise.all([
-    allQuotes(true),
+    allQuotes(true,ctx.year),
     ...['erp_customers', 'erp_products'].map((t) =>
       all(() =>
         sb
@@ -731,7 +737,7 @@ async function trashPage(ctx) {
     toast(purge ? 'ลบถาวรแล้ว' : 'กู้คืนแล้ว');
     ctx.refresh();
   }
-  const host = box('qw-content');
+  const host = box('qw-content',ctx.year.control,note(documentSummary(quotes,ctx.year.total)));
   for (const [title, table, rows] of [
     ['ใบเสนอราคาในถังขยะ', QT, quotes],
     ['ลูกค้าในถังขยะ', 'erp_customers', customers],
@@ -762,25 +768,25 @@ async function mountPage(root, route, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
+      if(['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
       else if (page === 'dashboard' || page === 'requests') {
         const [quotes, requests, legacy] = await Promise.all([
-          allQuotes(false),
+          allQuotes(false,ctx.year),
           allRequests(),
           page === 'dashboard'
             ? all(() =>
-                sb
-                  .from('erp_quotation_legacy_rows')
-                  .select('source_row,legacy_id,doc_no,company_code,customer,total')
+                ctx.year.apply(sb.from('erp_quotation_legacy_rows')
+                  .select('source_row,legacy_id,doc_no,company_code,customer,total'))
                   .order('source_row'),
               )
             : [],
         ]);
-        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, requests, legacy);
+        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
       } else {
-        const list = await allQuotes(false);
+        const list = await allQuotes(false,ctx.year,page==='drafts');
         body = quoteList(ctx, list, page);
       }
       if (revision === seq) {
@@ -1539,7 +1545,7 @@ async function editor(ctx) {
     box(
       'action-bar qw-savebar',
       btn('บันทึกร่าง', () => submit(true)),
-      h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'ดูตัวอย่างใบเสนอราคา'),
+      h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'พรีวิวใบเสนอราคา'),
     ),
   );
   renderSelection();

@@ -1,3 +1,4 @@
+import {documentYear,yearParams,documentPages,documentSummary} from '../document-year.js';
 import { labelResponsiveTables, manageLink } from './module-layout.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
@@ -438,10 +439,11 @@ function selectInput(label, options, attrs = {}) {
 }
 
 async function renderQuotationList(root, ctx) {
-  const quotations = await query(sb.from('erp_quotations')
-    .select('id,company_id,doc_no,doc_date,title,status,subtotal,vat_amount,total,customer:erp_customers(name)')
+  const year=await documentYear('sales/quotations','quotation');
+  const quotations = await documentPages(()=>year.apply(sb.from('erp_quotations')
+    .select('id,company_id,doc_no,doc_date,date_label,title,status,subtotal,vat_amount,total,customer:erp_customers(name)'))
     .is('deleted_at', null)
-    .order('doc_date', { ascending: false }).order('doc_no', { ascending: false }).limit(LIST_LIMIT));
+    .order('doc_date', { ascending: false }).order('doc_no', { ascending: false }).order('id'));
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
@@ -449,7 +451,7 @@ async function renderQuotationList(root, ctx) {
     subtitle: 'ติดตามผลการขายและสร้างโครงการจากใบเสนอราคาที่ได้รับงาน',
     actions: can('write') ? [{ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') }] : [],
   });
-  root.append(manageLink('quotation/quotes', 'จัดการใบเสนอราคาทั้งหมด'));
+  root.append(manageLink('quotation/quotes', 'จัดการใบเสนอราคาทั้งหมด'),year.control);
   const options = [{ value: '', label: 'ทุกสถานะ' }, ...Object.entries(QUOTE_STATUS).map(([value, [label]]) => ({ value, label }))];
   const filter = selectInput('กรองสถานะใบเสนอราคา', options, { class: 'input' });
   const company = selectInput('กรองบริษัทผู้ออกใบเสนอราคา', [
@@ -468,7 +470,7 @@ async function renderQuotationList(root, ctx) {
   const table = dataTable(root, {
     columns: [
       { key: 'doc_no', label: 'เลขที่เอกสาร', format: (value, row) => h('span', { class: 'nowrap' }, issuerBadge(row.company_id), ' ', value) },
-      { key: 'doc_date', label: 'วันที่', format: fmt.date },
+      { key: 'doc_date', label: 'วันที่', format: (d,r)=>r.date_label || fmt.date(d) },
       { key: 'customer_name', label: 'ลูกค้า', format: longText },
       { key: 'title', label: 'เรื่อง', format: longText },
       { key: 'total', label: 'ยอดสุทธิ', align: 'right', format: fmt.money },
@@ -480,8 +482,16 @@ async function renderQuotationList(root, ctx) {
     pageSize: 20,
     onRow: row => ctx.navigate(`${QUOTATIONS}/${row.id}`),
   });
-  const apply = () => table.update(rows.filter(row =>
-    (!filter.value || row.status === filter.value) && (!company.value || String(row.company_id) === company.value)));
+  const summary=h('p',{class:'muted'}),search=table.el.querySelector('.dt-search');
+  table.el.before(summary);
+  function apply(){
+    const list=rows.filter(row=>(!filter.value || row.status===filter.value) && (!company.value || String(row.company_id)===company.value));
+    table.update(list);
+    const term=search.value.trim().toLowerCase();
+    summary.textContent=documentSummary(list.filter(r=>['doc_no','company_code','customer_name','title'].some(k=>String(r[k]||'').toLowerCase().includes(term))),year.total);
+  }
+  search.addEventListener('input',apply);
+  apply();
   filter.addEventListener('change', apply);
   company.addEventListener('change', apply);
 }
@@ -1024,7 +1034,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
 }
 
 async function renderQuotations(root, ctx) {
-  const [id, subpage] = ctx.params;
+  const [id, subpage] = yearParams(ctx.params);
   if (!id) return renderQuotationList(root, ctx);
   if (id === 'new') {
     if (!can('write')) throw new FormError('บัญชีนี้ไม่มีสิทธิ์สร้างใบเสนอราคา');
