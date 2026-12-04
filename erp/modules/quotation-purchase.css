@@ -35,7 +35,7 @@
 .qpo-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 .qpo-pad > .qpo-group + .qpo-group {
@@ -288,3 +288,16 @@
     width: 96vw;
   }
 }
+.qpo .po-type-choice { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qpo .po-type-choice label { display: inline-flex; gap: var(--sp-2); align-items: center; cursor: pointer; min-height: var(--control-h-lg); white-space: normal; }
+.qpo .po-type-choice label:has(:disabled) { cursor: default; }
+.qpo-extra [hidden] { display: none; }
+.qpo-list-links [aria-current="page"], .qpo-btn[aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.qpo-group > .qpo-field { margin: 0; max-width: 100%; }
+.qpo-group > .qpo-field .input { min-height: var(--control-h-lg); }
+.qpo-group > .qpo-field:has(input[type=search]) { flex: 1 1 15rem; }
+@media (max-width: 800px), (pointer: coarse) {
+  .qpo-group > .btn { min-height: var(--control-h-lg); min-width: var(--control-h-lg); }
+}
+.qpo .po-type-choice label:has(:checked) { background: var(--primary-soft); color: var(--primary-text); }
+.qpo .po-type-choice label:focus-within { outline: 2px solid var(--focus); }
