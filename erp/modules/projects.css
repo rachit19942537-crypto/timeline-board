@@ -271,3 +271,42 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     & tr:has(.pj-overdue-mark) { border-inline-start: 3px solid var(--rose); }
   }
 }
+
+/* Keep sortable column headers above the project cards, as in the milestone list. */
+@media (max-width: 800px) {
+  .pj-toolbar:has([aria-label="กรองตามสถานะโครงการ"]) + div {
+    & table.dt, & thead, & tbody { display: block; }
+    & thead tr { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+    & table.dt th { position: static; padding: 5px 8px; border: 0; border-radius: 4px; }
+    & th:empty { display: none; }
+
+    & tbody tr { display: grid; gap: 4px; padding: 12px; border-top: 1px solid var(--border); }
+    & table.dt td {
+      display: grid;
+      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+      padding: 2px 0;
+      border: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; font-weight: 400; }
+    & table.dt td[colspan] { display: block; }
+    & td[colspan]::before { content: none; }
+    & td > .badge { justify-self: start; }
+    & td > .nowrap { white-space: normal; }
+    & .pj-long { min-width: 0; }
+    & td:nth-child(1) { --heading: "รหัส"; order: -3; }
+    & td:nth-child(2) { --heading: "ชื่อโครงการ"; order: -4; font-weight: 600; }
+    & td:nth-child(3) { --heading: "ลูกค้า"; }
+    & td:nth-child(4) { --heading: "สถานะ"; order: -2; }
+    & td:nth-child(5) { --heading: "มูลค่าสัญญา"; order: -1; }
+    & td:nth-child(6) { --heading: "ระยะเวลา"; }
+    & td:nth-child(7) { --heading: "ผู้รับผิดชอบ"; }
+    & table.dt td:has(.pj-row-actions) { display: block; }
+    & td:has(.pj-row-actions)::before { content: none; }
+    & .pj-row-actions { flex-wrap: wrap; justify-content: start; }
+  }
+}
