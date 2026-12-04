@@ -1,6 +1,6 @@
 import {
   sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
-  lookup, nextDocNo, fmt, statusBadge, dbError, round2, loadingBox,
+  lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
 } from '../core.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
 
@@ -198,8 +198,14 @@ function toolsBar(root, backPath, buttons) {
   ));
 }
 
+function tableContainer(root, columns) {
+  const host = h('div', { class: 'purchase-list' });
+  columns.forEach(({ label }, i) => host.style.setProperty(`--heading-${i + 1}`, JSON.stringify(label)));
+  root.append(host);
+  return host;
+}
+
 function listing(root, { columns, rows, search, filter, empty, onRow }) {
-  const tableHost = h('div', { class: 'purchase-list' });
   let filterControl;
   if (filter) {
     filterControl = h('select', { 'aria-label': 'กรองตามสถานะ' },
@@ -208,10 +214,7 @@ function listing(root, { columns, rows, search, filter, empty, onRow }) {
     );
     root.append(h('label', { class: 'purchase-filter' }, h('span', {}, 'สถานะ'), filterControl));
   }
-  root.append(tableHost);
-  // Keep mobile card labels in sync with the sortable column headers.
-  columns.forEach(({ label }, i) => tableHost.style.setProperty(`--heading-${i + 1}`, JSON.stringify(label)));
-  const table = dataTable(tableHost, { columns, rows, search, empty, onRow, pageSize: 15 });
+  const table = dataTable(tableContainer(root, columns), { columns, rows, search, empty, onRow, pageSize: 15 });
   filterControl?.addEventListener('change', () => {
     table.update(rows.filter(row => !filterControl.value || row.status === filterControl.value));
   });
@@ -389,8 +392,28 @@ function orderShipments(id) {
     .order('created_at', { ascending: false }).order('id'));
 }
 
-function converted(amount, rate) {
-  return amount == null || !(rate > 0) ? null : round2(Number(amount) * Number(rate));
+// Add document amounts at their stored precision and round once, after applying the exchange rate.
+function decimal(value) {
+  const [mantissa, exponent = '0'] = String(value).toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  const places = fraction.length - Number(exponent);
+  return {
+    units: BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -places)),
+    scale: 10n ** BigInt(Math.max(0, places)),
+  };
+}
+
+function converted(values, rate) {
+  if (values.some(v => v == null) || !(rate > 0)) return null;
+  const amounts = values.map(decimal);
+  const scale = amounts.reduce((s, a) => a.scale > s ? a.scale : s, 1n);
+  const units = amounts.reduce((sum, a) => sum + a.units * (scale / a.scale), 0n);
+  const fx = decimal(rate);
+  const denominator = scale * fx.scale;
+  const numerator = units * fx.units * 100n;
+  const magnitude = numerator < 0n ? -numerator : numerator;
+  const cents = (2n * magnitude + denominator) / (2n * denominator);
+  return Number(numerator < 0n ? -cents : cents) / 100;
 }
 
 function sumKnown(amounts) {
@@ -398,12 +421,12 @@ function sumKnown(amounts) {
 }
 
 function landedCost(row, shipments) {
-  const base = converted(sumKnown([row.subtotal, row.shipping]), row.exchange_rate);
+  const base = converted([row.subtotal, row.shipping], row.exchange_rate);
   const active = shipments.filter(s => s.status !== 'cancelled');
   const charges = SHIPMENT_COSTS.map(key => sumKnown(active.map(s => s[key])));
   return [
-    ['ยอดสินค้าก่อนภาษี (บาท)', money(converted(row.subtotal, row.exchange_rate))],
-    ['ค่าจัดส่งในใบสั่งซื้อ (บาท)', money(converted(row.shipping, row.exchange_rate))],
+    ['ยอดสินค้าก่อนภาษี (บาท)', money(converted([row.subtotal], row.exchange_rate))],
+    ['ค่าจัดส่งในใบสั่งซื้อ (บาท)', money(converted([row.shipping], row.exchange_rate))],
     ['ต้นทุนตามใบสั่งซื้อ (บาท)', money(base)],
     ['ค่าขนส่งจาก Shipment (บาท)', money(charges[0])],
     ['อากรนำเข้า (บาท)', money(charges[1])],
@@ -466,7 +489,7 @@ async function orderDetail(root, ctx, id, refresh) {
   section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
     h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
   const items = section(root, 'รายการสั่งซื้อ');
-  dataTable(items, { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
+  dataTable(tableContainer(items, ITEM_COLUMNS), { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
   items.append(details([
     ['มูลค่ารายการ', money(row.goods_amount, row.currency)],
     ['ส่วนลด', money(row.discount, row.currency)],
@@ -474,7 +497,7 @@ async function orderDetail(root, ctx, id, refresh) {
     ['ภาษีมูลค่าเพิ่ม', money(row.vat_amount, row.currency)],
     ['ค่าจัดส่งในใบสั่งซื้อ', money(row.shipping, row.currency)],
     ['ยอดรวม', money(row.total, row.currency)],
-    ['เทียบเป็นเงินบาท', money(converted(row.total, row.exchange_rate))],
+    ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate))],
   ]));
   const related = section(root, 'การขนส่ง/นำเข้า');
   if (can('write') && !row.deleted_at && row.status !== 'cancelled') {
@@ -482,8 +505,9 @@ async function orderDetail(root, ctx, id, refresh) {
       action('เพิ่มรายการขนส่ง', () => shipmentForm(null, row, saved => ctx.navigate(`purchase/shipments/${saved.id}`)), 'primary'),
     ));
   }
-  dataTable(related, {
-    columns: shipmentColumns(false),
+  const shipmentFields = shipmentColumns(false);
+  dataTable(tableContainer(related, shipmentFields), {
+    columns: shipmentFields,
     rows: shipments,
     empty: 'ยังไม่มีรายการขนส่งสำหรับใบสั่งซื้อนี้',
     onRow: shipment => ctx.navigate(`purchase/shipments/${shipment.id}`),
