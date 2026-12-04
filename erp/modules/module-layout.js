@@ -15,14 +15,18 @@ export function manageLink(route, label) {
 
 // Chart blocks are independently released. Document lists remain usable when a
 // block is unavailable or the user navigates away before it finishes loading.
-export function chartSlot(load, ctx) {
-  const host = h('div', { class: 'module-charts' });
+// reserve: 'one' keeps the height of one chart card while it loads, for a slot that has page content below it
+// (the content must not jump down when the chart arrives). The hold ends when the charts are drawn.
+export function chartSlot(load, ctx, { reserve } = {}) {
+  const host = h('div', { class: 'module-charts' + (reserve === 'one' ? ' module-charts-hold' : '') });
+  const release = () => host.classList.remove('module-charts-hold');
   load().then(({ render }) => {
     if (!host.isConnected) return;
-    Promise.resolve().then(() => render(host, ctx)).catch(() => {
+    Promise.resolve().then(() => render(host, ctx)).then(release, () => {
+      release();
       if (host.isConnected) host.replaceChildren(h('p', { class: 'alert info', role: 'status' }, 'โหลดกราฟไม่สำเร็จ กรุณาเปิดหน้านี้อีกครั้ง'));
     });
-  }, () => host.replaceChildren());
+  }, () => { release(); host.replaceChildren(); });
   return host;
 }
 

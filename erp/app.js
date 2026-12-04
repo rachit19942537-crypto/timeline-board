@@ -1,6 +1,6 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, h, icon, toast, confirmBox, authCall, session, ROLE_LABEL, dbError } from './core.js';
+import { sb, user, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, authCall, session, ROLE_LABEL, dbError } from './core.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 
@@ -428,6 +428,8 @@ async function route() {
 
   const token = ++navToken;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
+  closeModals(); // a question asked by the page the user just left must not hang over the next page
+  setLeaveGuard(null);
   closeDrawer();
   closeUserMenu();
 
@@ -489,7 +491,25 @@ async function route() {
   }
 }
 
-window.addEventListener('hashchange', () => { route(); });
+// Unsaved input (see setLeaveGuard): Back or a typed address first puts the old address back, asks, and only then leaves.
+let leaveAsked = false, leaveAgreed = false;
+window.addEventListener('hashchange', async (ev) => {
+  const guard = leaveGuard();
+  const old = ev.oldURL ? new URL(ev.oldURL).hash : '';
+  if (guard && !leaveAgreed && old && old !== location.hash) {
+    history.pushState(history.state, '', old);   // the form stays on screen under its own address
+    if (leaveAsked) return;
+    leaveAsked = true;
+    let ok = false;
+    try { ok = await guard(); } finally { leaveAsked = false; }
+    if (!ok) return;
+    leaveAgreed = true;
+    history.back();                              // to the entry the user was going to
+    return;
+  }
+  leaveAgreed = false;
+  route();
+});
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || !ui) return;
   if (!ui.userMenu.hidden) closeUserMenu({ focus: true });
