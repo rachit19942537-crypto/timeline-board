@@ -189,28 +189,35 @@ export function cashStory(invoiced, received, spent, period) {
   };
 }
 
-const PO_GROUPS = [['ออกแล้ว รอส่งผู้ขาย', ['issued']], ['ส่งผู้ขายแล้ว รอของ', ['sent', 'ordered']], ['รับของบางส่วน', ['partial']]];
+const PO_GROUPS = [['ออกแล้ว · รอส่งผู้ขาย', ['issued']], ['ส่งผู้ขายแล้ว · รอของ', ['sent', 'ordered']], ['รับของบางส่วน', ['partial']]];
+const PO_TYPES = [['domestic', 'ในประเทศ'], ['import', 'ต่างประเทศ']];
 
-/** Purchase orders still waiting for goods. rows: [{ status, baht: number | null, due: 'YYYY-MM-DD' | null }] (not deleted). */
+// 'ในประเทศ 2 ใบ · ต่างประเทศ 1 ใบ' — only the types that occur
+const typeText = (t, unit) => PO_TYPES.filter(([k]) => t[k]).map(([k, label]) => `${label} ${count(t[k])}${unit}`).join(' · ');
+
+/** Purchase orders still waiting for goods. rows: [{ status, baht: number | null, due: 'YYYY-MM-DD' | null, type?: 'domestic' | 'import' }] (not deleted). */
 export function poStory(rows, today) {
-  const counts = PO_GROUPS.map(() => 0);
+  const counts = PO_GROUPS.map(() => 0), byType = PO_GROUPS.map(() => ({}));
+  const types = {};
   let sum = 0, n = 0, late = 0, unknown = 0;
   for (const r of rows) {
     const i = PO_GROUPS.findIndex(([, st]) => st.includes(r.status));
     if (i < 0) continue;
     counts[i]++; n++;
+    if (r.type) { types[r.type] = (types[r.type] || 0) + 1; byType[i][r.type] = (byType[i][r.type] || 0) + 1; }
     if (r.baht == null) unknown++; else sum += satang(r.baht);
     if (r.due && r.due < today) late++;
   }
   let say, tone = '';
   if (!n) say = 'ตอนนี้ไม่มีใบสั่งซื้อที่รอรับของ';
   else {
-    say = `มีใบสั่งซื้อรอรับของ ${count(n)} ใบ รวมประมาณ ${plainMoney(sum / 100)}`;
+    const split = typeText(types, ' ใบ');
+    say = `มีใบสั่งซื้อรอรับของ ${count(n)} ใบ${split ? ` (${split})` : ''} รวมประมาณ ${plainMoney(sum / 100)}`;
     if (unknown) say += ` (ไม่รวม ${count(unknown)} ใบที่ไม่มีอัตราแลกเปลี่ยน)`;
     if (late) { say += ` · เลยกำหนดรับของแล้ว ${count(late)} ใบ — ควรติดตาม`; tone = 'warn'; }
     else say += ' · ยังไม่มีใบที่เลยกำหนดรับของ';
   }
-  return { labels: PO_GROUPS.map(([l]) => l), values: counts, n, baht: sum / 100, late, unknown, tone, say, hi: -1, empty: !n };
+  return { labels: PO_GROUPS.map(([l]) => l), values: counts, subs: byType.map((t) => typeText(t, '')), types, n, baht: sum / 100, late, unknown, tone, say, hi: -1, empty: !n };
 }
 
 /** Profit of each costed job in the period. rows: [{ d, name, net: baht }]. Shows the five best; the worst loss is never hidden. */

@@ -24,8 +24,8 @@ function sources(today) {
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     receipts: once('receipts', async () => (await env.rows('erp_receipts', 'doc_date,amount')).map((r) => ({ d: r.doc_date, v: num(r.amount) }))),
     expenses: once('expenses', async () => (await env.rows('erp_expenses', 'doc_date,amount,vat_amount')).map((r) => ({ d: r.doc_date, v: (X.satang(r.amount) + X.satang(r.vat_amount)) / 100 }))),
-    orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date',
-      (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null }))),
+    orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
+      (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
     jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
   };
 }
@@ -171,7 +171,7 @@ export function mountExec(el, { today, groupVisible }) {
     now.textContent = `${period.label} · เทียบกับ${period.prevPhrase}`;
 
     const kpis = [];
-    if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: 'quotation/quotes', unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
+    if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: `quotation/quotes/year/${period.year}`, unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
     if (show.finance) {
       kpis.push(
         kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period),
@@ -185,7 +185,7 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.quotation) cards.push(card({
       q: 'เสนอราคาไปเท่าไรในแต่ละเดือน',
       how: 'แต่ละแท่งคือยอดเสนอราคารวมของหนึ่งเดือน แท่งยาวคือเดือนที่เสนอราคามาก แท่งสีเข้มคือเดือนที่ควรดู ตัวเลขที่กำกับคือยอดของเดือนนั้น',
-      list: ['ดูรายการใบเสนอราคา', 'quotation/quotes'], more: ['ดูรายละเอียด', 'quotation/dashboard'],
+      list: ['ดูรายการใบเสนอราคา', `quotation/quotes/year/${period.year}`], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);
@@ -221,11 +221,11 @@ export function mountExec(el, { today, groupVisible }) {
     if (show.purchase) cards.push(card({
       q: 'ใบสั่งซื้อที่ยังรอของมีกี่ใบ',
       how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: ['ดูรายการรอรับของ', 'quotation-purchase/receive'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
+      list: ['ดูรายการรอรับของ', 'quotation-purchase/receive/year/all'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
       emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
       load: async () => {
         const story = X.poStory(await src.orders(), today);
-        return { story, unit: '', chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi }) };
+        return { story, unit: '', chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, sub: (i) => story.subs[i] }) };
       },
     }, period));
     if (show.cost) cards.push(card({
