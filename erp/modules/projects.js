@@ -1,15 +1,1347 @@
-// projects module — placeholder. Owner: Gemini 1 (replace the page bodies; keep id, title, order and page ids).
-import { h, pageHeader } from '../core.js';
+// Projects & Milestones module (erp/modules/projects.js)
+import {
+  sb,
+  can,
+  h,
+  toast,
+  confirmBox,
+  pageHeader,
+  dataTable,
+  openForm,
+  lookup,
+  nextDocNo,
+  fmt,
+  statusBadge,
+  dbError,
+  round2,
+} from '../core.js';
 
-function soon(title, subtitle, features) {
-  return (el) => {
-    pageHeader(el, { title, subtitle });
-    el.append(h('div', { class: 'card empty' },
-      h('div', { class: 'big' }, '🚧'),
-      h('div', { class: 't' }, 'กำลังพัฒนา'),
-      h('div', null, 'หน้านี้จะพร้อมใช้งานเร็ว ๆ นี้ สิ่งที่จะทำได้:'),
-      h('ul', { style: 'display:inline-block;text-align:left;margin:12px 0 0;padding-left:20px;line-height:1.9' }, features.map((f) => h('li', null, f)))));
+const PROJECT_STATUS = {
+  planning: ['วางแผน', 'gray'],
+  active: ['กำลังดำเนินการ', 'blue'],
+  on_hold: ['พักชั่วคราว', 'amber'],
+  done: ['เสร็จสิ้น', 'green'],
+  cancelled: ['ยกเลิก', 'red'],
+};
+
+const MILESTONE_STATUS = {
+  pending: ['รอส่งมอบ', 'gray'],
+  delivered: ['ส่งมอบแล้ว', 'blue'],
+  invoiced: ['วางบิลแล้ว', 'amber'],
+  paid: ['รับเงินแล้ว', 'green'],
+};
+
+const QUOTATION_STATUS = {
+  draft: ['ร่าง', 'gray'],
+  sent: ['ส่งแล้ว', 'blue'],
+  won: ['อนุมัติ/ชนะ', 'green'],
+  lost: ['ไม่ผ่าน', 'red'],
+  cancelled: ['ยกเลิก', 'red'],
+};
+
+const PO_STATUS = {
+  draft: ['ร่าง', 'gray'],
+  ordered: ['สั่งซื้อแล้ว', 'blue'],
+  partial: ['รับบางส่วน', 'amber'],
+  received: ['รับครบแล้ว', 'green'],
+  cancelled: ['ยกเลิก', 'red'],
+};
+
+const INVOICE_STATUS = {
+  draft: ['ร่าง', 'gray'],
+  issued: ['ออกใบแจ้งหนี้', 'blue'],
+  partial: ['ชำระบางส่วน', 'amber'],
+  paid: ['ชำระแล้ว', 'green'],
+  void: ['ยกเลิก', 'red'],
+};
+
+function ensureStyles() {
+  if (document.getElementById('erp-projects-css')) return;
+  const link = document.createElement('link');
+  link.id = 'erp-projects-css';
+  link.rel = 'stylesheet';
+  link.href = 'erp/modules/projects.css';
+  document.head.appendChild(link);
+}
+
+function statusOptions(map, includeAll = false) {
+  const opts = Object.entries(map).map(([value, [label]]) => ({ value, label }));
+  return includeAll ? [{ value: '', label: 'ทุกสถานะ' }, ...opts] : opts;
+}
+
+function makeMap(rows, labelKey = 'name') {
+  const map = new Map();
+  for (const r of rows || []) map.set(r.id, r[labelKey] || '');
+  return map;
+}
+
+function cleanVal(v) {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+}
+
+function assertValidDate(d, label) {
+  if (!d) return;
+  if (!/^(19|20)\d{2}-\d{2}-\d{2}$/.test(d)) {
+    throw new Error(`รูปแบบ${label}ไม่ถูกต้อง (ปี ค.ศ. 4 หลัก)`);
+  }
+}
+
+function diffDays(fromYmd, toYmd) {
+  if (!fromYmd || !toYmd) return 0;
+  const a = new Date(fromYmd + 'T00:00:00');
+  const b = new Date(toYmd + 'T00:00:00');
+  return Math.round((b - a) / 86400000);
+}
+
+function formatPeriod(start, end) {
+  if (!start && !end) return '—';
+  const s = start ? fmt.date(start) : 'ไม่ระบุ';
+  const e = end ? fmt.date(end) : 'ไม่ระบุ';
+  return `${s} – ${e}`;
+}
+
+function isOverdueMilestone(m, today) {
+  return m.status === 'pending' && Boolean(m.due_date) && m.due_date < today;
+}
+
+function stopClick(fn) {
+  return (e) => {
+    e.stopPropagation();
+    fn(e);
   };
+}
+
+// ---------- Add / Edit Project Form
+async function openProjectForm(project, onSaved) {
+  const isEdit = Boolean(project);
+  let customers = [];
+  let users = [];
+  try {
+    [customers, users] = await Promise.all([lookup('customers'), lookup('users')]);
+  } catch (err) {
+    toast(dbError(err), 'err');
+    return;
+  }
+
+  const customerOpts = customers
+    .filter((c) => c.active !== false || c.id === project?.customer_id)
+    .map((c) => ({ value: c.id, label: c.code ? `${c.code} — ${c.name}` : c.name }));
+
+  const userOpts = users
+    .filter((u) => u.active !== false || u.id === project?.manager_id)
+    .map((u) => ({ value: u.id, label: u.name }));
+
+  await openForm({
+    title: isEdit ? `แก้ไขโครงการ ${project.code}` : 'เพิ่มโครงการใหม่',
+    submitText: isEdit ? 'บันทึกการแก้ไข' : 'สร้างโครงการ',
+    fields: [
+      {
+        key: 'name',
+        label: 'ชื่อโครงการ',
+        type: 'text',
+        required: true,
+        full: true,
+        placeholder: 'เช่น โครงการสำรวจรังวัด...',
+      },
+      {
+        key: 'customer_id',
+        label: 'ลูกค้า',
+        type: 'select',
+        placeholder: '— ไม่ระบุลูกค้า —',
+        options: customerOpts,
+      },
+      { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(PROJECT_STATUS) },
+      { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, step: '0.01' },
+      {
+        key: 'manager_id',
+        label: 'ผู้จัดการโครงการ',
+        type: 'select',
+        placeholder: '— ไม่ระบุผู้จัดการโครงการ —',
+        options: userOpts,
+      },
+      { key: 'start_date', label: 'วันที่เริ่มต้น', type: 'date' },
+      { key: 'end_date', label: 'วันที่สิ้นสุด', type: 'date' },
+      { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true, placeholder: 'รายละเอียดเพิ่มเติม...' },
+    ],
+    values: {
+      name: project?.name || '',
+      customer_id: project?.customer_id || '',
+      status: project?.status || 'planning',
+      contract_value: project?.contract_value ?? 0,
+      manager_id: project?.manager_id || '',
+      start_date: project?.start_date ? fmt.dateInput(project.start_date) : '',
+      end_date: project?.end_date ? fmt.dateInput(project.end_date) : '',
+      note: project?.note || '',
+    },
+    onSubmit: async (values) => {
+      const name = String(values.name || '').trim();
+      if (!name) throw new Error('กรุณาระบุชื่อโครงการ');
+
+      const startDate = cleanVal(values.start_date);
+      const endDate = cleanVal(values.end_date);
+      assertValidDate(startDate, 'วันที่เริ่มต้น');
+      assertValidDate(endDate, 'วันที่สิ้นสุด');
+      if (startDate && endDate && endDate < startDate) {
+        throw new Error('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น');
+      }
+
+      const contractValue = round2(Number(values.contract_value || 0));
+      if (Number.isNaN(contractValue) || contractValue < 0) {
+        throw new Error('มูลค่าสัญญาต้องเป็นจำนวนเงินที่ไม่ติดลบ');
+      }
+
+      const payload = {
+        name,
+        customer_id: cleanVal(values.customer_id),
+        status: values.status || 'planning',
+        contract_value: contractValue,
+        manager_id: cleanVal(values.manager_id),
+        start_date: startDate,
+        end_date: endDate,
+        note: String(values.note || '').trim(),
+      };
+
+      if (isEdit) {
+        const { data, error } = await sb.from('erp_projects').update(payload).eq('id', project.id).select('id').maybeSingle();
+        if (error) {
+          toast(dbError(error), 'err');
+          throw error;
+        }
+        if (!data) {
+          const err = new Error('บันทึกไม่สำเร็จ: ไม่พบโครงการหรือคุณไม่มีสิทธิ์แก้ไข');
+          toast(err.message, 'err');
+          throw err;
+        }
+        lookup.clear('projects');
+        toast('บันทึกข้อมูลโครงการแล้ว', 'ok');
+        await onSaved(project.id);
+      } else {
+        // Generate PJ document number only when actually saving a new project
+        const code = await nextDocNo('PJ');
+        const { data, error } = await sb
+          .from('erp_projects')
+          .insert({ ...payload, code })
+          .select('id')
+          .single();
+        if (error) {
+          toast(dbError(error), 'err');
+          throw error;
+        }
+        lookup.clear('projects');
+        toast(`สร้างโครงการ ${code} แล้ว`, 'ok');
+        await onSaved(data?.id);
+      }
+    },
+  });
+}
+
+async function deleteProject(project, onDeleted) {
+  if (!can('delete')) return;
+  const ok = await confirmBox(
+    `ยืนยันลบโครงการ ${project.code} (${project.name})?\nงวดงานทั้งหมดของโครงการนี้จะถูกลบด้วย หากไม่ต้องการใช้งานแนะนำให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน`,
+    { okText: 'ลบโครงการ', danger: true },
+  );
+  if (!ok) return;
+  const { data, error } = await sb.from('erp_projects').delete().eq('id', project.id).select('id').maybeSingle();
+  if (error) {
+    toast(dbError(error), 'err');
+    return;
+  }
+  if (!data) {
+    toast('ลบไม่สำเร็จ: ไม่พบโครงการหรือคุณไม่มีสิทธิ์ลบ', 'err');
+    return;
+  }
+  lookup.clear('projects');
+  toast(`ลบโครงการ ${project.code} แล้ว`, 'ok');
+  await onDeleted();
+}
+
+// ---------- Page 1: Projects List (#/projects/list)
+function mountProjectsList(el, ctx) {
+  let alive = true;
+
+  async function load() {
+    el.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลดรายการโครงการ...'));
+
+    let projects = [];
+    let customers = [];
+    let users = [];
+    try {
+      const [projRes, custList, userList] = await Promise.all([
+        sb
+          .from('erp_projects')
+          .select('id, code, name, customer_id, quotation_id, status, contract_value, start_date, end_date, manager_id, note, created_at')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        lookup('customers'),
+        lookup('users'),
+      ]);
+      if (projRes.error) throw projRes.error;
+      projects = projRes.data || [];
+      customers = custList || [];
+      users = userList || [];
+    } catch (err) {
+      if (!alive) return;
+      el.replaceChildren(
+        h('div', { class: 'stack' },
+          h('div', { class: 'card empty' },
+            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 't' }, 'ไม่สามารถโหลดรายการโครงการได้'),
+            h('p', { class: 'muted' }, dbError(err)),
+            h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
+          ),
+        ),
+      );
+      toast(dbError(err), 'err');
+      return;
+    }
+    if (!alive) return;
+
+  const custMap = makeMap(customers);
+  const userMap = makeMap(users);
+
+  const enriched = projects.map((p) => ({
+    ...p,
+    _customerName: p.customer_id ? custMap.get(p.customer_id) || '—' : '—',
+    _managerName: p.manager_id ? userMap.get(p.manager_id) || '—' : '—',
+  }));
+
+  const root = h('div', { class: 'stack' });
+  const headHost = h('div');
+  const toolbarHost = h('div', { class: 'pj-toolbar' });
+  const tableHost = h('div');
+
+  pageHeader(headHost, {
+    title: 'รายการโครงการ',
+    subtitle: 'บริหารจัดการโครงการ สัญญา และผู้รับผิดชอบ',
+    actions: can('write')
+      ? [
+          {
+            label: '+ เพิ่มโครงการ',
+            primary: true,
+            onClick: () =>
+              openProjectForm(null, async (newId) => {
+                if (newId) ctx.navigate(`projects/list/${newId}`);
+                else await load();
+              }),
+          },
+        ]
+      : [],
+  });
+
+  let statusFilter = '';
+  const summaryPill = h('span', { class: 'pj-summary-pill' });
+
+  const statusSelect = h(
+    'select',
+    {
+      class: 'input pj-filter',
+      'aria-label': 'กรองตามสถานะโครงการ',
+      onchange: (e) => {
+        statusFilter = e.target.value;
+        applyFilter();
+      },
+    },
+    statusOptions(PROJECT_STATUS, true).map((o) => h('option', { value: o.value }, o.label)),
+  );
+
+  toolbarHost.append(statusSelect, summaryPill);
+  root.append(headHost, toolbarHost, tableHost);
+  el.replaceChildren(root);
+
+  const columns = [
+    {
+      key: 'code',
+      label: 'รหัส',
+      width: '125px',
+      format: (v) => h('span', { class: 'pj-code-link' }, v),
+    },
+    { key: 'name', label: 'ชื่อโครงการ' },
+    { key: '_customerName', label: 'ลูกค้า' },
+    {
+      key: 'status',
+      label: 'สถานะ',
+      format: (v) => statusBadge(v, PROJECT_STATUS),
+    },
+    {
+      key: 'contract_value',
+      label: 'มูลค่าสัญญา',
+      align: 'right',
+      format: (v) => fmt.money(v),
+    },
+    {
+      key: 'start_date',
+      label: 'ระยะเวลา',
+      format: (_v, row) => h('span', { class: 'nowrap' }, formatPeriod(row.start_date, row.end_date)),
+    },
+    { key: '_managerName', label: 'ผู้รับผิดชอบ' },
+  ];
+
+  if (can('write') || can('delete')) {
+    columns.push({
+      key: '_actions',
+      label: '',
+      align: 'right',
+      format: (_v, row) =>
+        h(
+          'div',
+          { class: 'pj-row-actions' },
+          can('write')
+            ? h(
+                'button',
+                {
+                  class: 'btn small',
+                  onclick: stopClick(() => openProjectForm(row, load)),
+                },
+                'แก้ไข',
+              )
+            : null,
+          can('delete')
+            ? h(
+                'button',
+                {
+                  class: 'btn small danger',
+                  onclick: stopClick(() => deleteProject(row, load)),
+                },
+                'ลบ',
+              )
+            : null,
+        ),
+    });
+  }
+
+  const dt = dataTable(tableHost, {
+    columns,
+    rows: enriched,
+    search: ['code', 'name', '_customerName', '_managerName', 'note'],
+    pageSize: 25,
+    onRow: (row) => ctx.navigate(`projects/list/${row.id}`),
+    empty: statusFilter
+      ? 'ไม่พบโครงการในสถานะที่เลือก'
+      : 'ยังไม่มีโครงการ กด "+ เพิ่มโครงการ" เพื่อเริ่มต้น',
+  });
+
+  function applyFilter() {
+    const filtered = statusFilter ? enriched.filter((r) => r.status === statusFilter) : enriched;
+    const totalValue = filtered.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
+    summaryPill.textContent = `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท`;
+    dt.update(filtered);
+  }
+
+  applyFilter();
+  }
+
+  load();
+  return () => { alive = false; };
+}
+
+// ---------- Milestone Form & Helpers (Project Detail)
+async function openMilestoneForm({ project, milestone, nextSeq, onSaved }) {
+  const isEdit = Boolean(milestone);
+  const contractVal = Number(project.contract_value || 0);
+  let amountManuallyEdited = false;
+
+  await openForm({
+    title: isEdit ? `แก้ไขงวดงานที่ ${milestone.seq}` : 'เพิ่มงวดงานใหม่',
+    submitText: isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มงวดงาน',
+    fields: [
+      { key: 'seq', label: 'ลำดับงวด', type: 'number', required: true, min: 1, step: '1' },
+      { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(MILESTONE_STATUS) },
+      { key: 'title', label: 'รายละเอียดงวดงาน', type: 'text', required: true, full: true, placeholder: 'เช่น งวดที่ 1 ส่งมอบอุปกรณ์...' },
+      { key: 'due_date', label: 'กำหนดส่งมอบ', type: 'date' },
+      { key: 'delivered_date', label: 'วันที่ส่งมอบจริง', type: 'date' },
+      {
+        key: 'percent',
+        label: 'สัดส่วน (%)',
+        type: 'number',
+        min: 0,
+        step: '0.01',
+        help: contractVal > 0 ? `คำนวณยอดเงินอัตโนมัติจากสัญญา ${fmt.money(contractVal)} บาท` : undefined,
+      },
+      { key: 'amount', label: 'จำนวนเงิน (บาท)', type: 'money', min: 0, step: '0.01' },
+      { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true },
+    ],
+    values: {
+      seq: milestone?.seq ?? nextSeq,
+      status: milestone?.status || 'pending',
+      title: milestone?.title || '',
+      due_date: milestone?.due_date ? fmt.dateInput(milestone.due_date) : '',
+      delivered_date: milestone?.delivered_date ? fmt.dateInput(milestone.delivered_date) : '',
+      percent: milestone?.percent ?? 0,
+      amount: milestone?.amount ?? 0,
+      note: milestone?.note || '',
+    },
+    extra: (_bodyEl, api) => {
+      api.onChange((key, vals) => {
+        if (key === 'percent' && contractVal > 0 && !amountManuallyEdited) {
+          if (vals.percent != null && vals.percent >= 0) {
+            api.setValue('amount', round2((contractVal * vals.percent) / 100).toFixed(2));
+          }
+        } else if (key === 'amount') {
+          amountManuallyEdited = true;
+          if (contractVal > 0 && vals.amount != null && vals.amount >= 0) {
+            api.setValue('percent', round2((vals.amount / contractVal) * 100).toFixed(2));
+          }
+        } else if (key === 'status' && vals.status === 'delivered' && !vals.delivered_date) {
+          api.setValue('delivered_date', fmt.today());
+        }
+      });
+    },
+    onSubmit: async (values) => {
+      const title = String(values.title || '').trim();
+      if (!title) throw new Error('กรุณาระบุรายละเอียดงวดงาน');
+
+      const seq = Number.parseInt(values.seq, 10);
+      if (!Number.isFinite(seq) || seq < 1) throw new Error('ลำดับงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
+
+      const percent = round2(Number(values.percent || 0));
+      if (Number.isNaN(percent) || percent < 0 || percent > 999.99) {
+        throw new Error('สัดส่วน (%) ต้องอยู่ระหว่าง 0 ถึง 999.99');
+      }
+
+      const amount = round2(Number(values.amount || 0));
+      if (Number.isNaN(amount) || amount < 0) {
+        throw new Error('จำนวนเงินต้องไม่ติดลบ');
+      }
+
+      const status = values.status || 'pending';
+      const dueDate = cleanVal(values.due_date);
+      let deliveredDate = cleanVal(values.delivered_date);
+      assertValidDate(dueDate, 'กำหนดส่งมอบ');
+      assertValidDate(deliveredDate, 'วันที่ส่งมอบจริง');
+      if (status === 'delivered' && !deliveredDate) {
+        deliveredDate = fmt.today();
+      }
+
+      const payload = {
+        project_id: project.id,
+        seq,
+        title,
+        due_date: dueDate,
+        percent,
+        amount,
+        status,
+        delivered_date: deliveredDate,
+        note: String(values.note || '').trim(),
+      };
+
+      if (isEdit) {
+        const { data, error } = await sb.from('erp_milestones').update(payload).eq('id', milestone.id).select('id').maybeSingle();
+        if (error) {
+          toast(dbError(error), 'err');
+          throw error;
+        }
+        if (!data) {
+          const err = new Error('บันทึกไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์แก้ไข');
+          toast(err.message, 'err');
+          throw err;
+        }
+        toast('บันทึกงวดงานแล้ว', 'ok');
+      } else {
+        const { error } = await sb.from('erp_milestones').insert(payload);
+        if (error) {
+          toast(dbError(error), 'err');
+          throw error;
+        }
+        toast('เพิ่มงวดงานแล้ว', 'ok');
+      }
+      await onSaved();
+    },
+  });
+}
+
+async function swapMilestoneSeq(milestones, index, delta, onDone) {
+  const targetIdx = index + delta;
+  if (targetIdx < 0 || targetIdx >= milestones.length) return;
+  const a = milestones[index];
+  const b = milestones[targetIdx];
+
+  let seqA = Number(b.seq);
+  let seqB = Number(a.seq);
+  if (seqA === seqB) {
+    seqA = targetIdx + 1;
+    seqB = index + 1;
+  }
+
+  const [resA, resB] = await Promise.all([
+    sb.from('erp_milestones').update({ seq: seqA }).eq('id', a.id).select('id').maybeSingle(),
+    sb.from('erp_milestones').update({ seq: seqB }).eq('id', b.id).select('id').maybeSingle(),
+  ]);
+  if (resA.error || resB.error) {
+    toast(dbError(resA.error || resB.error), 'err');
+    await onDone();
+    return;
+  }
+  if (!resA.data || !resB.data) {
+    toast('จัดลำดับไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์แก้ไข', 'err');
+    await onDone();
+    return;
+  }
+  toast('จัดลำดับงวดงานแล้ว', 'ok');
+  await onDone();
+}
+
+async function markMilestoneDelivered(milestone, projectName, onDone) {
+  if (!can('write')) return;
+  const today = fmt.today();
+  const ok = await confirmBox(
+    `ยืนยันบันทึก "ส่งมอบแล้ว" สำหรับงวดที่ ${milestone.seq}: ${milestone.title}${projectName ? ` (${projectName})` : ''}\nวันที่ส่งมอบ: ${fmt.date(today)}`,
+    { okText: 'ส่งมอบแล้ว' },
+  );
+  if (!ok) return;
+
+  const { data, error } = await sb
+    .from('erp_milestones')
+    .update({ status: 'delivered', delivered_date: today })
+    .eq('id', milestone.id)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    toast(dbError(error), 'err');
+    return;
+  }
+  if (!data) {
+    toast('บันทึกไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์แก้ไข', 'err');
+    return;
+  }
+  toast('บันทึกส่งมอบงวดงานแล้ว', 'ok');
+  await onDone();
+}
+
+async function deleteMilestone(milestone, onDone) {
+  if (!can('delete')) return;
+  const ok = await confirmBox(`ยืนยันลบงวดงานที่ ${milestone.seq}: ${milestone.title}?`, {
+    okText: 'ลบงวดงาน',
+    danger: true,
+  });
+  if (!ok) return;
+  const { data, error } = await sb.from('erp_milestones').delete().eq('id', milestone.id).select('id').maybeSingle();
+  if (error) {
+    toast(dbError(error), 'err');
+    return;
+  }
+  if (!data) {
+    toast('ลบไม่สำเร็จ: ไม่พบงวดงานหรือคุณไม่มีสิทธิ์ลบ', 'err');
+    return;
+  }
+  toast('ลบงวดงานแล้ว', 'ok');
+  await onDone();
+}
+
+// ---------- Page 2: Project Detail (#/projects/list/<id>)
+function mountProjectDetail(el, ctx, projectId) {
+  let alive = true;
+
+  async function load() {
+    el.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลดข้อมูลโครงการ...'));
+
+    let project = null;
+    let summary = null;
+    let milestones = [];
+    let quotation = null;
+    let purchaseOrders = [];
+    let invoices = [];
+    let customers = [];
+    let users = [];
+    let suppliers = [];
+
+    try {
+      const [projRes, sumRes, msRes, poRes, invRes, custList, userList, supList] = await Promise.all([
+        sb.from('erp_projects').select('*').eq('id', projectId).maybeSingle(),
+        sb.from('erp_project_summary').select('*').eq('project_id', projectId).maybeSingle(),
+        sb
+          .from('erp_milestones')
+          .select('*')
+          .eq('project_id', projectId)
+          .order('seq', { ascending: true })
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .limit(500),
+        sb
+          .from('erp_purchase_orders')
+          .select('id, doc_no, doc_date, supplier_id, status, currency, total, expected_date')
+          .eq('project_id', projectId)
+          .order('doc_date', { ascending: false })
+          .limit(500),
+        sb
+          .from('erp_invoices')
+          .select('id, doc_no, doc_date, due_date, status, total, paid_amount')
+          .eq('project_id', projectId)
+          .order('doc_date', { ascending: false })
+          .limit(500),
+        lookup('customers'),
+        lookup('users'),
+        lookup('suppliers'),
+      ]);
+
+      if (projRes.error) throw projRes.error;
+      if (sumRes.error) throw sumRes.error;
+      if (msRes.error) throw msRes.error;
+      if (poRes.error) throw poRes.error;
+      if (invRes.error) throw invRes.error;
+
+      project = projRes.data;
+      summary = sumRes.data;
+      milestones = msRes.data || [];
+      purchaseOrders = poRes.data || [];
+      invoices = invRes.data || [];
+      customers = custList || [];
+      users = userList || [];
+      suppliers = supList || [];
+
+      if (project?.quotation_id) {
+        const qtRes = await sb
+          .from('erp_quotations')
+          .select('id, doc_no, doc_date, valid_until, title, status, total')
+          .eq('id', project.quotation_id)
+          .maybeSingle();
+        if (qtRes.error) throw qtRes.error;
+        quotation = qtRes.data;
+      }
+    } catch (err) {
+      if (!alive) return;
+      el.replaceChildren(
+        h('div', { class: 'stack' },
+          h('div', { class: 'card empty' },
+            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 't' }, 'ไม่สามารถโหลดรายละเอียดโครงการได้'),
+            h('p', { class: 'muted' }, dbError(err)),
+            h('div', { class: 'row', style: 'justify-content:center; margin-top:12px' },
+              h('button', { class: 'btn', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการ'),
+              h('button', { class: 'btn primary', onclick: load }, 'ลองใหม่'),
+            ),
+          ),
+        ),
+      );
+      toast(dbError(err), 'err');
+      return;
+    }
+    if (!alive) return;
+
+    if (!project) {
+      el.replaceChildren(
+        h('div', { class: 'stack' },
+          h('div', { class: 'card empty' },
+            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
+            h('p', { class: 'muted' }, 'โครงการนี้อาจถูกลบหรือรหัสไม่ถูกต้อง'),
+            h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    const custMap = makeMap(customers);
+    const userMap = makeMap(users);
+    const supMap = makeMap(suppliers);
+    const today = fmt.today();
+    const reload = load;
+
+  const root = h('div', { class: 'stack' });
+  const headHost = h('div');
+
+  const actions = [
+    { label: '← กลับรายการ', onClick: () => ctx.navigate('projects/list') },
+  ];
+  if (can('write')) {
+    actions.push({
+      label: 'แก้ไขโครงการ',
+      onClick: () => openProjectForm(project, reload),
+    });
+  }
+  if (can('delete')) {
+    actions.push({
+      label: 'ลบโครงการ',
+      danger: true,
+      onClick: () => deleteProject(project, () => ctx.navigate('projects/list')),
+    });
+  }
+
+  pageHeader(headHost, {
+    title: `${project.code} — ${project.name}`,
+    subtitle: `${project.customer_id ? custMap.get(project.customer_id) || 'ไม่ระบุลูกค้า' : 'ไม่ระบุลูกค้า'} · ${formatPeriod(project.start_date, project.end_date)}`,
+    actions,
+  });
+
+  // 1. Overview card
+  const overviewCard = h(
+    'div',
+    { class: 'card' },
+    h('h3', null, 'ข้อมูลทั่วไปโครงการ'),
+    h(
+      'dl',
+      { class: 'kv' },
+      h('dt', null, 'รหัสโครงการ'),
+      h('dd', { class: 'mono' }, project.code),
+      h('dt', null, 'ชื่อโครงการ'),
+      h('dd', null, project.name),
+      h('dt', null, 'สถานะ'),
+      h('dd', null, statusBadge(project.status, PROJECT_STATUS)),
+      h('dt', null, 'ลูกค้า'),
+      h('dd', null, project.customer_id ? custMap.get(project.customer_id) || '—' : '—'),
+      h('dt', null, 'ผู้จัดการโครงการ'),
+      h('dd', null, project.manager_id ? userMap.get(project.manager_id) || '—' : '—'),
+      h('dt', null, 'มูลค่าสัญญา'),
+      h('dd', null, `${fmt.money(project.contract_value)} บาท`),
+      h('dt', null, 'ระยะเวลา'),
+      h('dd', null, formatPeriod(project.start_date, project.end_date)),
+      h('dt', null, 'ใบเสนอราคาอ้างอิง'),
+      h(
+        'dd',
+        null,
+        quotation
+          ? h('span', { class: 'row' },
+              h('span', { class: 'mono' }, quotation.doc_no),
+              statusBadge(quotation.status, QUOTATION_STATUS),
+              h('span', { class: 'muted' }, `${fmt.money(quotation.total)} บาท`),
+            )
+          : '—',
+      ),
+      h('dt', null, 'หมายเหตุ'),
+      h('dd', null, project.note ? project.note : '—'),
+    ),
+  );
+
+  // 2. Money summary from erp_project_summary
+  const contractVal = Number(summary?.contract_value ?? project.contract_value ?? 0);
+  const invoiced = Number(summary?.invoiced ?? 0);
+  const received = Number(summary?.received ?? 0);
+  const poCost = Number(summary?.po_cost ?? 0);
+  const importCost = Number(summary?.import_cost ?? 0);
+  const expenseCost = Number(summary?.expense_cost ?? 0);
+  const totalCost = round2(poCost + importCost + expenseCost);
+  const profit = round2(contractVal - totalCost);
+  const cashProfit = round2(received - totalCost);
+
+  const moneyCard = h(
+    'div',
+    { class: 'card' },
+    h('h3', null, 'สรุปการเงินโครงการ'),
+    h(
+      'div',
+      { class: 'pj-stats' },
+      statBox('มูลค่าสัญญา', fmt.money(contractVal), 'ไม่รวม VAT (ตามสัญญา)'),
+      statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
+      statBox('รับเงินแล้ว', fmt.money(received), 'ยอดชำระสะสม'),
+      statBox('ต้นทุนสั่งซื้อ (PO)', fmt.money(poCost), 'ยอด PO ที่สั่งแล้ว'),
+      statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง/ภาษี/อื่นๆ'),
+      statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายไม่ผูก PO'),
+      statBox('ต้นทุนรวม', fmt.money(totalCost), 'PO + นำเข้า + ค่าใช้จ่าย'),
+      statBox(
+        'กำไรโครงการ (ประมาณการ)',
+        fmt.money(profit),
+        `เทียบเงินรับจริง: ${fmt.money(cashProfit)}`,
+        profit >= 0 ? 'pos' : 'neg',
+      ),
+    ),
+  );
+
+  // 3. Milestones section
+  const totalPercent = round2(milestones.reduce((s, m) => s + Number(m.percent || 0), 0));
+  const totalMsAmount = round2(milestones.reduce((s, m) => s + Number(m.amount || 0), 0));
+  const completedMs = milestones.filter((m) => m.status !== 'pending');
+  const completedPercent = round2(completedMs.reduce((s, m) => s + Number(m.percent || 0), 0));
+  const paidPercent = round2(
+    milestones.filter((m) => m.status === 'paid').reduce((s, m) => s + Number(m.percent || 0), 0),
+  );
+  const barPercent = milestones.length
+    ? Math.min(100, Math.max(0, completedPercent || Math.round((completedMs.length / milestones.length) * 100)))
+    : 0;
+
+  const warnings = [];
+  if (totalPercent > 100) {
+    warnings.push(
+      h('div', { class: 'pj-warn' },
+        h('span', null, '⚠️'),
+        h('span', null, `คำเตือน: สัดส่วนงวดงานรวมเท่ากับ ${fmt.num(totalPercent, 2)}% ซึ่งเกิน 100%`),
+      ),
+    );
+  }
+  if (totalMsAmount > round2(contractVal)) {
+    warnings.push(
+      h('div', { class: 'pj-warn' },
+        h('span', null, '⚠️'),
+        h('span', null, `คำเตือน: ยอดเงินงวดงานรวม (${fmt.money(totalMsAmount)} บาท) เกินมูลค่าสัญญา (${fmt.money(contractVal)} บาท)`),
+      ),
+    );
+  }
+
+  const nextSeq = milestones.length
+    ? Math.max(...milestones.map((m) => Number(m.seq || 0))) + 1
+    : 1;
+
+  const msSection = h('div', { class: 'card stack' });
+  const msHead = h(
+    'div',
+    { class: 'pj-section-head' },
+    h('h3', null, `งวดงาน / การส่งมอบ (${milestones.length} งวด)`),
+    can('write')
+      ? h(
+          'button',
+          {
+            class: 'btn primary small',
+            onclick: () => openMilestoneForm({ project, milestone: null, nextSeq, onSaved: reload }),
+          },
+          '+ เพิ่มงวดงาน',
+        )
+      : null,
+  );
+
+  const progressBlock = h(
+    'div',
+    { class: 'pj-progress-card' },
+    h(
+      'div',
+      { class: 'pj-progress-head' },
+      h('span', null, `ส่งมอบแล้ว ${completedMs.length}/${milestones.length} งวด (${fmt.num(completedPercent, 1)}%) · รับเงินแล้ว ${fmt.num(paidPercent, 1)}%`),
+      h('span', { class: 'muted' }, `รวมงวดทั้งหมด ${fmt.num(totalPercent, 2)}% · ${fmt.money(totalMsAmount)} / ${fmt.money(contractVal)} บาท`),
+    ),
+    h(
+      'div',
+      { class: 'pj-progress-track', role: 'progressbar', 'aria-valuenow': String(barPercent), 'aria-valuemin': '0', 'aria-valuemax': '100' },
+      h('div', {
+        class: `pj-progress-fill${totalPercent > 100 ? ' over' : ''}`,
+        style: `width: ${barPercent}%`,
+      }),
+    ),
+  );
+
+  const msTableHost = h('div');
+  const msColumns = [
+    {
+      key: 'seq',
+      label: 'งวด',
+      width: '96px',
+      format: (v, row) => {
+        const idx = milestones.findIndex((m) => m.id === row.id);
+        if (!can('write')) return h('span', { class: 'mono' }, String(v));
+        return h(
+          'div',
+          { class: 'pj-seq-cell' },
+          h('span', { class: 'mono', style: 'min-width:20px' }, String(v)),
+          h(
+            'button',
+            {
+              class: 'icon-btn',
+              title: 'เลื่อนขึ้น',
+              disabled: idx <= 0,
+              onclick: stopClick(() => swapMilestoneSeq(milestones, idx, -1, reload)),
+            },
+            '↑',
+          ),
+          h(
+            'button',
+            {
+              class: 'icon-btn',
+              title: 'เลื่อนลง',
+              disabled: idx === milestones.length - 1,
+              onclick: stopClick(() => swapMilestoneSeq(milestones, idx, 1, reload)),
+            },
+            '↓',
+          ),
+        );
+      },
+    },
+    {
+      key: 'title',
+      label: 'รายละเอียดงวดงาน',
+      format: (v, row) =>
+        row.note
+          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:12px' }, row.note))
+          : v,
+    },
+    {
+      key: 'due_date',
+      label: 'กำหนดส่ง',
+      format: (v, row) => {
+        if (!v) return '—';
+        if (isOverdueMilestone(row, today)) {
+          const late = diffDays(v, today);
+          return h(
+            'div',
+            { class: 'pj-overdue-mark' },
+            h('span', { class: 'pj-overdue-text nowrap' }, fmt.date(v)),
+            h('span', { class: 'badge red' }, `เลยกำหนด ${late} วัน`),
+          );
+        }
+        return h('span', { class: 'nowrap' }, fmt.date(v));
+      },
+    },
+    {
+      key: 'percent',
+      label: '%',
+      align: 'right',
+      format: (v) => `${fmt.num(v, 2)}%`,
+    },
+    {
+      key: 'amount',
+      label: 'จำนวนเงิน',
+      align: 'right',
+      format: (v) => fmt.money(v),
+    },
+    {
+      key: 'status',
+      label: 'สถานะ',
+      format: (v) => statusBadge(v, MILESTONE_STATUS),
+    },
+    {
+      key: 'delivered_date',
+      label: 'วันที่ส่งมอบ',
+      format: (v) => (v ? h('span', { class: 'nowrap' }, fmt.date(v)) : '—'),
+    },
+  ];
+
+  if (can('write') || can('delete')) {
+    msColumns.push({
+      key: '_actions',
+      label: '',
+      align: 'right',
+      format: (_v, row) =>
+        h(
+          'div',
+          { class: 'pj-row-actions' },
+          can('write') && row.status === 'pending'
+            ? h(
+                'button',
+                {
+                  class: 'btn small primary',
+                  onclick: stopClick(() => markMilestoneDelivered(row, project.name, reload)),
+                },
+                'ส่งมอบแล้ว',
+              )
+            : null,
+          can('write')
+            ? h(
+                'button',
+                {
+                  class: 'btn small',
+                  onclick: stopClick(() => openMilestoneForm({ project, milestone: row, nextSeq, onSaved: reload })),
+                },
+                'แก้ไข',
+              )
+            : null,
+          can('delete')
+            ? h(
+                'button',
+                {
+                  class: 'btn small danger',
+                  onclick: stopClick(() => deleteMilestone(row, reload)),
+                },
+                'ลบ',
+              )
+            : null,
+        ),
+    });
+  }
+
+  msSection.append(msHead, progressBlock, ...warnings, msTableHost);
+  dataTable(msTableHost, {
+    columns: msColumns,
+    rows: milestones,
+    pageSize: 50,
+    empty: 'ยังไม่มีงวดงานสำหรับโครงการนี้',
+  });
+
+  // 4. Related read-only documents (Quotation, Purchase Orders, Invoices)
+  const relatedBlocks = [];
+
+  if (quotation) {
+    const qtCard = h(
+      'div',
+      { class: 'card' },
+      h('div', { class: 'pj-section-head' },
+        h('h3', null, 'ใบเสนอราคาที่เชื่อมโยง (อ่านอย่างเดียว)'),
+        h('button', { class: 'btn small', onclick: () => ctx.navigate(`sales/quotations/${quotation.id}`) }, 'เปิดใบเสนอราคา'),
+      ),
+      h(
+        'dl',
+        { class: 'kv' },
+        h('dt', null, 'เลขที่เอกสาร'),
+        h('dd', { class: 'mono' }, quotation.doc_no),
+        h('dt', null, 'วันที่'),
+        h('dd', null, fmt.date(quotation.doc_date)),
+        h('dt', null, 'เรื่อง'),
+        h('dd', null, quotation.title || '—'),
+        h('dt', null, 'สถานะ'),
+        h('dd', null, statusBadge(quotation.status, QUOTATION_STATUS)),
+        h('dt', null, 'ยอดรวมสุทธิ'),
+        h('dd', null, `${fmt.money(quotation.total)} บาท`),
+      ),
+    );
+    relatedBlocks.push(qtCard);
+  }
+
+  if (purchaseOrders.length > 0) {
+    const poCard = h('div', { class: 'card' }, h('h3', null, `ใบสั่งซื้อของโครงการ (${purchaseOrders.length}) — อ่านอย่างเดียว`));
+    const poHost = h('div');
+    poCard.appendChild(poHost);
+    dataTable(poHost, {
+      columns: [
+        { key: 'doc_no', label: 'เลขที่ PO', format: (v) => h('span', { class: 'mono' }, v) },
+        { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
+        { key: 'supplier_id', label: 'ผู้ขาย', format: (v) => supMap.get(v) || '—' },
+        { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, PO_STATUS) },
+        { key: 'currency', label: 'สกุลเงิน', align: 'center' },
+        { key: 'total', label: 'ยอดรวม', align: 'right', format: (v) => fmt.money(v) },
+      ],
+      rows: purchaseOrders,
+      pageSize: 20,
+      onRow: (row) => ctx.navigate(`purchase/orders/${row.id}`),
+    });
+    relatedBlocks.push(poCard);
+  }
+
+  if (invoices.length > 0) {
+    const invCard = h('div', { class: 'card' }, h('h3', null, `ใบแจ้งหนี้ของโครงการ (${invoices.length}) — อ่านอย่างเดียว`));
+    const invHost = h('div');
+    invCard.appendChild(invHost);
+    dataTable(invHost, {
+      columns: [
+        { key: 'doc_no', label: 'เลขที่ใบแจ้งหนี้', format: (v) => h('span', { class: 'mono' }, v) },
+        { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
+        { key: 'due_date', label: 'ครบกำหนด', format: (v) => (v ? fmt.date(v) : '—') },
+        { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, INVOICE_STATUS) },
+        { key: 'total', label: 'ยอดสุทธิ', align: 'right', format: (v) => fmt.money(v) },
+        { key: 'paid_amount', label: 'รับชำระแล้ว', align: 'right', format: (v) => fmt.money(v) },
+      ],
+      rows: invoices,
+      pageSize: 20,
+      onRow: (row) => ctx.navigate(`finance/invoices/${row.id}`),
+    });
+    relatedBlocks.push(invCard);
+  }
+
+  if (relatedBlocks.length === 0) {
+    relatedBlocks.push(
+      h('div', { class: 'card' },
+        h('h3', null, 'เอกสารเชื่อมโยง (ใบเสนอราคา / ใบสั่งซื้อ / ใบแจ้งหนี้)'),
+        h('p', { class: 'muted' }, 'ยังไม่มีใบเสนอราคา ใบสั่งซื้อ หรือใบแจ้งหนี้ที่เชื่อมโยงกับโครงการนี้'),
+      ),
+    );
+  }
+
+  root.append(headHost, overviewCard, moneyCard, msSection, ...relatedBlocks);
+  el.replaceChildren(root);
+  }
+
+  load();
+  return () => { alive = false; };
+}
+
+function statBox(label, value, sub, tone = '') {
+  return h(
+    'div',
+    { class: 'card stat' },
+    h('div', { class: 'k' }, label),
+    h('div', { class: `pj-stat-val${tone ? ' ' + tone : ''}` }, value),
+    sub ? h('div', { class: 'd' }, sub) : null,
+  );
+}
+
+// ---------- Page 3: All Milestones / Delivery (#/projects/milestones)
+function mountMilestones(el, ctx) {
+  let alive = true;
+
+  async function load() {
+    el.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลดรายการงวดงาน...'));
+
+    let rows = [];
+    let customers = [];
+    try {
+      const [msRes, custList] = await Promise.all([
+        sb
+          .from('erp_milestones')
+          .select('id, project_id, seq, title, due_date, percent, amount, status, delivered_date, note, project:erp_projects(id, code, name, status, customer_id)')
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .order('seq', { ascending: true })
+          .limit(500),
+        lookup('customers'),
+      ]);
+      if (msRes.error) throw msRes.error;
+      rows = msRes.data || [];
+      customers = custList || [];
+    } catch (err) {
+      if (!alive) return;
+      el.replaceChildren(
+        h('div', { class: 'stack' },
+          h('div', { class: 'card empty' },
+            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 't' }, 'ไม่สามารถโหลดรายการงวดงานได้'),
+            h('p', { class: 'muted' }, dbError(err)),
+            h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
+          ),
+        ),
+      );
+      toast(dbError(err), 'err');
+      return;
+    }
+    if (!alive) return;
+
+  const custMap = makeMap(customers);
+  const today = fmt.today();
+
+  const enriched = rows.map((r) => {
+    const proj = r.project || {};
+    const overdue = isOverdueMilestone(r, today);
+    return {
+      ...r,
+      _projectCode: proj.code || '—',
+      _projectName: proj.name || '—',
+      _customerName: proj.customer_id ? custMap.get(proj.customer_id) || '—' : '—',
+      _overdue: overdue,
+    };
+  });
+
+  const root = h('div', { class: 'stack' });
+  const headHost = h('div');
+  const toolbarHost = h('div', { class: 'pj-toolbar' });
+  const tableHost = h('div');
+
+  pageHeader(headHost, {
+    title: 'งวดงาน / ส่งมอบ',
+    subtitle: 'ติดตามกำหนดส่งมอบทุกโครงการ เรียงตามกำหนดส่ง',
+  });
+
+  let filterVal = '';
+  const summaryPill = h('span', { class: 'pj-summary-pill' });
+
+  const filterSelect = h(
+    'select',
+    {
+      class: 'input pj-filter',
+      'aria-label': 'กรองสถานะงวดงาน',
+      onchange: (e) => {
+        filterVal = e.target.value;
+        applyFilter();
+      },
+    },
+    [
+      ...statusOptions(MILESTONE_STATUS, true),
+      { value: '_overdue', label: 'เลยกำหนดส่งมอบเท่านั้น' },
+    ].map((o) => h('option', { value: o.value }, o.label)),
+  );
+
+  toolbarHost.append(filterSelect, summaryPill);
+  root.append(headHost, toolbarHost, tableHost);
+  el.replaceChildren(root);
+
+  const columns = [
+    {
+      key: '_projectCode',
+      label: 'โครงการ',
+      format: (v, row) =>
+        h('div', null,
+          h('span', { class: 'pj-code-link' }, v),
+          h('div', { class: 'muted', style: 'font-size:12px' }, row._projectName),
+        ),
+    },
+    { key: '_customerName', label: 'ลูกค้า' },
+    {
+      key: 'seq',
+      label: 'งวด',
+      align: 'center',
+      width: '64px',
+      format: (v) => h('span', { class: 'mono' }, String(v)),
+    },
+    {
+      key: 'title',
+      label: 'รายละเอียดงวดงาน',
+      format: (v, row) =>
+        row.note
+          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:12px' }, row.note))
+          : v,
+    },
+    {
+      key: 'due_date',
+      label: 'กำหนดส่ง',
+      format: (v, row) => {
+        if (!v) return '—';
+        if (row._overdue) {
+          const late = diffDays(v, today);
+          return h(
+            'div',
+            { class: 'pj-overdue-mark' },
+            h('span', { class: 'pj-overdue-text nowrap' }, fmt.date(v)),
+            h('span', { class: 'badge red' }, `เลยกำหนด ${late} วัน`),
+          );
+        }
+        return h('span', { class: 'nowrap' }, fmt.date(v));
+      },
+    },
+    {
+      key: 'percent',
+      label: '%',
+      align: 'right',
+      format: (v) => `${fmt.num(v, 2)}%`,
+    },
+    {
+      key: 'amount',
+      label: 'จำนวนเงิน',
+      align: 'right',
+      format: (v) => fmt.money(v),
+    },
+    {
+      key: 'status',
+      label: 'สถานะ',
+      format: (v) => statusBadge(v, MILESTONE_STATUS),
+    },
+    {
+      key: 'delivered_date',
+      label: 'วันที่ส่งมอบ',
+      format: (v) => (v ? h('span', { class: 'nowrap' }, fmt.date(v)) : '—'),
+    },
+  ];
+
+  if (can('write')) {
+    columns.push({
+      key: '_actions',
+      label: '',
+      align: 'right',
+      format: (_v, row) =>
+        row.status === 'pending'
+          ? h(
+              'button',
+              {
+                class: 'btn small primary',
+                onclick: stopClick(() =>
+                  markMilestoneDelivered(row, `${row._projectCode} ${row._projectName}`, load),
+                ),
+              },
+              'ส่งมอบแล้ว',
+            )
+          : null,
+    });
+  }
+
+  const dt = dataTable(tableHost, {
+    columns,
+    rows: enriched,
+    search: ['_projectCode', '_projectName', '_customerName', 'title', 'note'],
+    pageSize: 30,
+    onRow: (row) => ctx.navigate(`projects/list/${row.project_id}`),
+    empty: 'ยังไม่มีรายการงวดงานในระบบ',
+  });
+
+  function applyFilter() {
+    let filtered = enriched;
+    if (filterVal === '_overdue') {
+      filtered = enriched.filter((r) => r._overdue);
+    } else if (filterVal) {
+      filtered = enriched.filter((r) => r.status === filterVal);
+    }
+    const overdueCount = filtered.filter((r) => r._overdue).length;
+    const totalAmt = filtered.reduce((s, r) => s + Number(r.amount || 0), 0);
+    summaryPill.textContent = `${filtered.length} งวด (เลยกำหนด ${overdueCount} งวด) · ยอดรวม ${fmt.money(totalAmt)} บาท`;
+    dt.update(filtered);
+  }
+
+  applyFilter();
+  }
+
+  load();
+  return () => { alive = false; };
 }
 
 export default {
@@ -18,7 +1350,23 @@ export default {
   icon: '📁',
   order: 10,
   pages: [
-    { id: 'list', title: 'รายการโครงการ', mount: soon('รายการโครงการ', 'โครงการทั้งหมด สถานะ มูลค่าสัญญา และผู้รับผิดชอบ', ['สร้างและแก้ไขโครงการ ผูกกับลูกค้าและใบเสนอราคา', 'ติดตามสถานะ: วางแผน · ดำเนินการ · พักงาน · เสร็จ', 'สรุปรายรับ–ต้นทุนของแต่ละโครงการ']) },
-    { id: 'milestones', title: 'งวดงาน/ส่งมอบ', mount: soon('งวดงาน/ส่งมอบ', 'งวดงานของแต่ละโครงการ กำหนดส่ง และสถานะการส่งมอบ', ['แบ่งงวดงานเป็นเปอร์เซ็นต์หรือจำนวนเงิน', 'บันทึกวันส่งมอบจริง และงวดที่ใกล้ถึงกำหนด', 'ต่อยอดเป็นใบแจ้งหนี้ของงวดนั้น']) },
+    {
+      id: 'list',
+      title: 'รายการโครงการ',
+      mount: (el, ctx) => {
+        ensureStyles();
+        const projectId = ctx.params?.[0];
+        if (projectId) return mountProjectDetail(el, ctx, projectId);
+        return mountProjectsList(el, ctx);
+      },
+    },
+    {
+      id: 'milestones',
+      title: 'งวดงาน/ส่งมอบ',
+      mount: (el, ctx) => {
+        ensureStyles();
+        return mountMilestones(el, ctx);
+      },
+    },
   ],
 };
