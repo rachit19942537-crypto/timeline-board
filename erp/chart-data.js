@@ -123,23 +123,44 @@ export const quoteNames = {
 };
 export const poNames = {
   draft: 'ฉบับร่าง',
-  issued: 'ออกใบสั่งซื้อแล้ว',
+  issued: 'ออกแล้ว รอส่งผู้ขาย',
   sent: 'ส่งผู้ขายแล้ว',
   ordered: 'สั่งซื้อแล้ว',
-  partial: 'รับบางส่วน',
-  received: 'รับครบแล้ว',
+  partial: 'รับของบางส่วน',
+  received: 'รับของครบแล้ว',
   cancelled: 'ยกเลิก',
 };
-export function statusChart(rows, names) {
+// One colour per status, the same family as the status badge in the lists (gray draft, green done, red lost/cancelled).
+export const quoteColors = {
+  draft: '--dim',
+  ready: '--primary',
+  sent: '--purple',
+  sent_line: '--success',
+  won: '--chart-cyan',
+  lost: '--danger',
+  cancelled: '--warning',
+};
+export const poColors = {
+  draft: '--dim',
+  issued: '--primary',
+  sent: '--warning',
+  ordered: '--purple',
+  partial: '--chart-cyan',
+  received: '--success',
+  cancelled: '--danger',
+};
+export function statusChart(rows, names, colors) {
   if (!rows.length) return null;
   const keys = [...new Set([...Object.keys(names), ...rows.map((r) => r.status)])];
-  return one(
+  const spec = one(
     'donut',
     'ใบ',
     'จำนวนเอกสาร',
     keys.map((k) => names[k] || k || 'ไม่ระบุ'),
     keys.map((k) => rows.filter((r) => r.status === k).length),
   );
+  if (colors) spec.colors = keys.map((k) => colors[k] || '');
+  return spec;
 }
 export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
   const indices = new Map(env.months.map((m, i) => [m, i]));

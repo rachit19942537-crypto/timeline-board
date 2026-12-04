@@ -13,7 +13,7 @@ const TABLE = {
 const ORDER_IDENTITY = 'id,doc_no,issuer:erp_company(code)';
 const ORDER_SELECT = '*, issuer:erp_company(code), supplier:erp_suppliers(*), project:erp_projects(id,code,name)';
 const ORDER_LIST_SELECT = ORDER_IDENTITY + ',doc_date,status,currency,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
-const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders(' + ORDER_IDENTITY + ',deleted_at,status)';
+const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders!po_id(' + ORDER_IDENTITY + ',deleted_at,status)';
 const ORDER_STATUS = {
   draft: ['ฉบับร่าง', 'gray'],
   issued: ['ออกแล้ว · รอส่งผู้ขาย', 'blue'],
