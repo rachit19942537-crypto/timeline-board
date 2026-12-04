@@ -1,3 +1,5 @@
+import { overviewPeriod, periodChip } from '../overview-period.js';
+import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
@@ -400,7 +402,7 @@ function quoteList(ctx, rows, mode) {
       draw();
     }),
     !drafts
-      ? picker('กรองสถานะ', [['', 'ทุกสถานะ'], ...Object.entries(STATUS)], (e) => {
+      ? picker('กรองสถานะ', [['', ctx.overview ? 'ทุกสถานะที่เสนอราคาแล้ว' : 'ทุกสถานะ'], ...Object.entries(STATUS).filter(([key]) => !ctx.overview || !['draft', 'cancelled'].includes(key))], (e) => {
           status = e.target.value;
           draw();
         })
@@ -756,7 +758,7 @@ async function trashPage(ctx) {
   ]) {
     const out = box('qw-results');
     paged(out, ['รายการ', 'วันที่ลบ', 'จัดการ'], rows, 'ไม่มีรายการในถังขยะ', (r) => [
-      table === QT ? strip(chip(ctx, r.company_id), r.doc_no, nameOf(r)) : r.name,
+      table === QT ? strip(chip(ctx, r.company_id), h('b', null, r.doc_no), h('span', null, nameOf(r))) : r.name,
       fmt.dateTime(r.deleted_at),
       can('delete')
         ? strip(
@@ -779,7 +781,8 @@ async function mountPage(root, route, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
-      if(['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
+      ctx.overview = page === 'quotes' ? overviewPeriod(ctx.params) : null;
+      if (!ctx.overview && ['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
@@ -797,7 +800,18 @@ async function mountPage(root, route, page) {
         ]);
         body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
       } else {
-        const list = await allQuotes(false,ctx.year,page==='drafts');
+        let list;
+        if (ctx.overview) {
+          const { from, to } = ctx.overview;
+          // Old imports can have a printed date label that differs from doc_date.
+          const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)')
+            .or(`and(doc_date.gte.${from},doc_date.lt.${to}),date_label.not.is.null`) };
+          list = (await allQuotes(false, eligible)).filter(row => {
+            const date = documentDate(row);
+            return date && date >= from && date < to;
+          });
+          ctx.year = { total: list.length, control: periodChip(ctx.overview, 'quotation/quotes', 'เฉพาะที่เสนอราคาแล้ว') };
+        } else list = await allQuotes(false,ctx.year,page==='drafts');
         body = quoteList(ctx, list, page);
       }
       if (revision === seq) {
@@ -969,6 +983,7 @@ async function editor(ctx) {
   };
   let dirty = false,
     saving = false,
+    discardOnLeave = false,
     base = [...selected][0],
     explicitMode = '',
     dragged = -1;
@@ -996,6 +1011,7 @@ async function editor(ctx) {
     });
     asking = false;
     if (!ok) return;
+    discardOnLeave = true;
     dirty = false;
     location.href = a.href;
   };
@@ -1010,12 +1026,16 @@ async function editor(ctx) {
       cancelText: 'กรอกต่อ',
       danger: true,
     });
-    if (ok) dirty = false;
+    if (ok) { discardOnLeave = true; dirty = false; }
     return ok;
   });
   // Local draft: typed input survives a reload or an expired login on this computer (this user only; cleared on save).
-  const draft = formDraft('quotation', [type || 'new', id || ''].join(':')),
-    draftVersion = original?.updated_at || null;
+  const draft = formDraft('quotation', [type || 'new', id || ''].join(':'));
+  let draftVersion = original?.updated_at || null;
+  if (docs.size > 1) {
+    const versions = [...docs.values()].map(doc => [doc.id, doc.updated_at]);
+    draftVersion = JSON.stringify(versions.sort(([a], [b]) => a.localeCompare(b)));
+  }
   let draftTimer = 0;
   const keepDraft = () => {
     if (dirty && !saving)
@@ -1030,7 +1050,7 @@ async function editor(ctx) {
     document.removeEventListener('click', leave, true);
     window.removeEventListener('pagehide', keepDraft);
     clearTimeout(draftTimer);
-    if (!dirty) draft.drop(); // saved, or the user agreed to leave without saving
+    if (discardOnLeave && !dirty) draft.drop();
   };
   const changed = () => {
     dirty = true;
@@ -1464,6 +1484,8 @@ async function editor(ctx) {
       if (!Array.isArray(result) || result.length !== packets.length)
         throw new Error('ยังไม่ได้รับผลครบทุกบริษัท กรุณาตรวจรายการก่อนลองอีกครั้ง');
       dirty = false;
+      clearTimeout(draftTimer);
+      draft.drop();
       let warning = '';
       try {
         await remember();

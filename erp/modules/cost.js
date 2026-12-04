@@ -1,3 +1,30 @@
+import { can, dataTable, dbError, fmt, h, loadingBox, pageHeader } from '../core.js';
+import { context, dateKey } from '../chart-data.js';
+import { overviewPeriod, periodChip } from '../overview-period.js';
+
+async function periodHistory(el, ctx, range) {
+  pageHeader(el, { title: 'ประวัติการคิดต้นทุน', subtitle: 'งานในช่วงวันที่คิดต้นทุนที่เลือกจากภาพรวม' });
+  const content = h('div');
+  el.append(periodChip(range, 'cost/history', 'ตามวันที่คิดต้นทุน'), content);
+  loadingBox(content);
+  try {
+    const source = await context(ctx).rows('erp_cost_reports', 'cost_date,job_name,company,net');
+    const rows = source.map(row => ({ ...row, date: dateKey(row.cost_date) }))
+      .filter(row => row.date >= range.from && row.date < range.to)
+      .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    const total = rows.reduce((sum, row) => sum + Math.round(Number(row.net || 0) * 100), 0) / 100;
+    content.replaceChildren(h('p', { class: 'note' }, rows.length + ' งาน · กำไรสุทธิรวม ' + fmt.money(total) + ' บาท'));
+    const table = h('div');
+    content.append(table);
+    dataTable(table, { rows, columns: [
+      { key: 'job_name', label: 'งาน', format: (name, row) => h('a', { href: '#/cost/calc/job/' + row.id }, name || 'ไม่ระบุชื่องาน') },
+      { key: 'date', label: 'วันที่คิดต้นทุน', format: v => fmt.date(v) },
+      { key: 'company', label: 'บริษัท', format: v => v || 'ไม่ระบุ' },
+      { key: 'net', label: 'กำไรสุทธิ (บาท)', align: 'right', format: v => v == null ? '—' : fmt.money(v) },
+    ], empty: 'ไม่มีงานที่คิดต้นทุนในช่วงนี้' });
+  } catch (error) { content.replaceChildren(h('p', { class: 'alert err' }, dbError(error))); }
+}
+
 // Import cost & profit. The owner's page (cost.html) stays as it is and is shown in an iframe.
 // The shell keeps a single page.frame iframe and does not swap its address, so this module
 // mounts its own iframe and drops the page padding so the tool fills the content area.
@@ -25,7 +52,9 @@ const PHONE_HISTORY = `@media (max-width: 640px) {
   #tblHist td:nth-child(11)::before { content: 'กำไรสุทธิ'; display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
 }`;
 function mountCost(view) {
-  return (el) => {
+  return (el, ctx) => {
+    const range = overviewPeriod(ctx.params);
+    if (view === 'history' && range) return periodHistory(el, ctx, range);
     const page = el.parentElement;
     const prev = page.getAttribute('style');
     page.setAttribute('style', 'padding:0;overflow:hidden;display:flex;flex-direction:column');
@@ -52,11 +81,38 @@ function mountCost(view) {
     };
     const observer = new MutationObserver(syncTheme);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    frame.addEventListener('load', syncTheme);
+    let historyObserver;
+    function prepareFrame() {
+      syncTheme();
+      const doc = frame.contentDocument, tool = frame.contentWindow;
+      const requested = ctx.params[0] === 'job' ? ctx.params[1] : '';
+      let opened = false;
+      const refresh = () => {
+        if (!opened && requested && tool.dbReady?.()) {
+          opened = true;
+          tool.loadRecord(requested);
+        }
+        if (can('write')) return;
+        for (const b of doc.querySelectorAll('#tblHist button[onclick^="loadRecord"]')) {
+          if (b.textContent !== 'ดูรายละเอียด') b.textContent = 'ดูรายละเอียด';
+        }
+        const note = doc.querySelector('#histNote');
+        if (note?.textContent.includes('กด "แก้ไข"')) note.textContent = note.textContent.replace('กด "แก้ไข"', 'กด "ดูรายละเอียด"');
+      };
+      historyObserver?.disconnect();
+      historyObserver = new MutationObserver(refresh);
+      for (const id of ['dbStatus', 'tblHist', 'histNote']) {
+        const node = doc.getElementById(id);
+        if (node) historyObserver.observe(node, { childList: true, subtree: true });
+      }
+      refresh();
+    }
+    frame.addEventListener('load', prepareFrame);
     el.append(frame);
     return () => {
       observer.disconnect();
-      frame.removeEventListener('load', syncTheme);
+      historyObserver?.disconnect();
+      frame.removeEventListener('load', prepareFrame);
       if (prev == null) page.removeAttribute('style');
       else page.setAttribute('style', prev);
     };

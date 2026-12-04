@@ -115,5 +115,9 @@ eq('YTD excludes future December entries from bars, counts and sentence',
   [ytd.cur.baht, ytd.values[11], ytd.counts[11], ytd.say.includes('37,567')], [37123.03,36566.63,1,false]);
 eq('whole month still includes month-end', X.quoteStory(future, P('month'), TODAY).cur.baht, 37566.63);
 eq('undated debt is separate', X.agingStory([{due:null,out:2140}],TODAY).lateN,0);
+const tiedJobs = X.jobStory(['A', 'B'].map(name => ({ d: TODAY, name, net: 40 })), P('month'));
+eq('two equally profitable jobs', [tiedJobs.say.includes('เท่ากัน 2 งาน'), tiedJobs.hi], [true, -1]);
+const tiedMonths = X.quoteStory([{ d: '2026-11-01', v: 100 }, { d: TODAY, v: 100 }], P('year'), TODAY);
+eq('two equal months', [tiedMonths.say.includes('เท่ากัน 2 เดือน'), tiedMonths.hi], [true, -1]);
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

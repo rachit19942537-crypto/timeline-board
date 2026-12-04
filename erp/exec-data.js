@@ -133,7 +133,12 @@ export function quoteStory(rows, period, today) {
   }
   let best = -1;
   series.values.forEach((v, i) => { if (v > 0 && (best < 0 || v > series.values[best])) best = i; });
-  if (period.kind !== 'month' && best >= 0 && series.values.filter((v) => v > 0).length > 1) say += ` · เดือนที่มากที่สุดคือ ${mk.labels[best]} (${plainMoney(series.values[best])})`;
+  if (period.kind !== 'month' && best >= 0 && series.values.filter(v => v > 0).length > 1) {
+    const top = series.values.filter(v => v === series.values[best]).length;
+    say += top > 1 ? ` · ยอดสูงสุดเท่ากัน ${count(top)} เดือน เดือนละ ${plainMoney(series.values[best])}`
+      : ` · เดือนที่มากที่สุดคือ ${mk.labels[best]} (${plainMoney(series.values[best])})`;
+    if (top > 1) best = -1;
+  }
   return {
     labels: mk.labels, values: series.values, counts: series.counts, future: mk.future,
     hi: period.kind === 'month' ? mk.hi : best, cur, prev, cmp, say,
@@ -270,12 +275,16 @@ export function jobStory(rows, period, max = 5) {
   if (!list.length) say = `${period.lead}ยังไม่มีงานที่บันทึกต้นทุน`;
   else {
     say = `${period.lead}มี ${count(list.length)} งาน ${total >= 0 ? 'กำไรรวม ' + plainMoney(total) : 'ขาดทุนรวม ' + plainMoney(-total)}`;
-    if (list[0].net > 0) say += ` · กำไรมากที่สุดคือ “${list[0].name}” ${plainMoney(list[0].net)}`;
+    if (list[0].net > 0) {
+      const top = list.filter(r => r.net === list[0].net).length;
+      say += top > 1 ? ` · กำไรสูงสุดเท่ากัน ${count(top)} งาน งานละ ${plainMoney(list[0].net)}`
+        : ` · กำไรมากที่สุดคือ “${list[0].name}” ${plainMoney(list[0].net)}`;
+    }
     if (losses) { say += ` · ขาดทุน ${count(losses)} งาน — ควรติดตาม`; tone = 'warn'; }
   }
   return {
     labels: shown.map((r) => r.name), values: shown.map((r) => r.net), n: list.length, total, losses, tone, say,
     more: list.length > shown.length ? `แสดง ${count(shown.length)} งาน จากทั้งหมด ${count(list.length)} งาน` : '',
-    hi: shown.length && shown[0].net > 0 ? 0 : -1, note: gains.length > 1 ? scaleNote(gains.map((r) => r.net), gains.map((r) => `“${r.name}”`), 'งาน') : '', empty: !list.length,
+    hi: shown.length && shown[0].net > 0 && list[1]?.net !== list[0].net ? 0 : -1, note: gains.length > 1 ? scaleNote(gains.map((r) => r.net), gains.map((r) => `“${r.name}”`), 'งาน') : '', empty: !list.length,
   };
 }

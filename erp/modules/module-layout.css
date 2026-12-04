@@ -15,12 +15,6 @@
   :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt tr { padding: var(--sp-3, .75rem); border-bottom: 1px solid var(--border); }
   :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt td { display: grid; grid-template-columns: minmax(6em, 32%) minmax(0, 1fr); gap: .5em; text-align: start; border: 0; padding: .25em 0; overflow-wrap: anywhere; white-space: normal; }
   :is(.module-users, .ql-wrap, .fin-page .dt-scroll, .sales-quote-lines) table.dt td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-sm); }
-  .module-users td:nth-child(1)::before { content: 'ชื่อ'; }
-  .module-users td:nth-child(2)::before { content: 'สิทธิ์'; }
-  .module-users td:nth-child(3)::before { content: 'สถานะ'; }
-  .module-users td:nth-child(4)::before { content: 'เพิ่มเมื่อ'; }
-  .module-users td:nth-child(5)::before { content: 'เมนูที่เห็นได้'; }
-  .module-users td:nth-child(6)::before { content: 'จัดการ'; }
   .module-users table.dt td:only-child { display: block; }
   .module-users table.dt td:only-child::before { content: none; }
 }
