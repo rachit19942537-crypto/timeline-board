@@ -36,7 +36,9 @@ const MILESTONE_STATUS = {
 
 const QUOTATION_STATUS = {
   draft: ['ร่าง', 'gray'],
+  ready: ['พร้อมส่ง', 'blue'],
   sent: ['ส่งแล้ว', 'blue'],
+  sent_line: ['ส่งลูกค้าแล้ว', 'green'],
   won: ['ได้รับงาน', 'green'],
   lost: ['ไม่ได้งาน', 'amber'],
   cancelled: ['ยกเลิก', 'red'],
@@ -44,11 +46,23 @@ const QUOTATION_STATUS = {
 
 const PO_STATUS = {
   draft: ['ร่าง', 'gray'],
+  issued: ['ออกแล้ว · รอส่งผู้ขาย', 'blue'],
+  sent: ['ส่งผู้ขายแล้ว · รอของ', 'blue'],
   ordered: ['สั่งซื้อแล้ว', 'blue'],
   partial: ['รับบางส่วน', 'amber'],
   received: ['รับครบแล้ว', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
+
+const ISSUER_CODES = new Map([[1, 'SEI'], [2, 'BDS'], [3, 'SH'], [4, 'SWE']]);
+function issuerCode(id) { return ISSUER_CODES.get(Number(id)) || '—'; }
+function issuerBadge(id) {
+  return h('span', { class: 'badge gray', title: 'บริษัทผู้ออกเอกสาร' }, issuerCode(id));
+}
+function moneyOrDash(value) {
+  if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+  return fmt.money(value);
+}
 
 const INVOICE_STATUS = {
   draft: ['ร่าง', 'gray'],
@@ -303,7 +317,7 @@ function mountProjectsList(el, ctx) {
       const [projRes, custList, userList] = await Promise.all([
         sb
           .from('erp_projects')
-          .select('id, code, name, customer_id, quotation_id, status, contract_value, start_date, end_date, manager_id, note, created_at')
+          .select('id, company_id, code, name, customer_id, quotation_id, status, contract_value, start_date, end_date, manager_id, note, created_at')
           .order('created_at', { ascending: false })
           .limit(500),
         lookup('customers'),
@@ -337,6 +351,7 @@ function mountProjectsList(el, ctx) {
     ...p,
     _customerName: p.customer_id ? custMap.get(p.customer_id) || '—' : '—',
     _managerName: p.manager_id ? userMap.get(p.manager_id) || '—' : '—',
+    _company: issuerCode(p.company_id),
   }));
 
   const root = h('div', { class: 'stack' });
@@ -364,6 +379,7 @@ function mountProjectsList(el, ctx) {
   });
 
   let statusFilter = '';
+  let companyFilter = '';
   const summaryPill = h('span', { class: 'pj-summary-pill' });
 
   const statusSelect = h(
@@ -379,7 +395,20 @@ function mountProjectsList(el, ctx) {
     statusOptions(PROJECT_STATUS, true).map((o) => h('option', { value: o.value }, o.label)),
   );
 
-  toolbarHost.append(statusSelect, summaryPill);
+  const companySelect = h(
+    'select',
+    {
+      class: 'input pj-filter',
+      'aria-label': 'กรองตามบริษัท',
+      onchange: (e) => {
+        companyFilter = e.target.value;
+        applyFilter();
+      },
+    },
+    [{ value: '', label: 'ทุกบริษัท' }, ...[...ISSUER_CODES].map(([value, label]) => ({ value: String(value), label }))].map((o) => h('option', { value: o.value }, o.label)),
+  );
+
+  toolbarHost.append(statusSelect, companySelect, summaryPill);
   root.append(headHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -387,7 +416,7 @@ function mountProjectsList(el, ctx) {
     {
       key: 'code',
       label: 'รหัส',
-      format: (v) => h('span', { class: 'pj-code-link nowrap' }, v),
+      format: (v, row) => h('span', { class: 'pj-code-link nowrap' }, issuerBadge(row.company_id), ' ', v),
     },
     { key: 'name', label: 'ชื่อโครงการ', format: (v) => h('span', { class: 'pj-long' }, v) },
     { key: '_customerName', label: 'ลูกค้า', format: (v) => h('span', { class: 'pj-long' }, v) },
@@ -446,7 +475,7 @@ function mountProjectsList(el, ctx) {
   const dt = dataTable(tableHost, {
     columns,
     rows: enriched,
-    search: ['code', 'name', '_customerName', '_managerName', 'note'],
+    search: ['code', '_company', 'name', '_customerName', '_managerName', 'note'],
     pageSize: 25,
     onRow: (row) => ctx.navigate(`projects/list/${row.id}`),
     empty: enriched.length
@@ -457,7 +486,7 @@ function mountProjectsList(el, ctx) {
   });
 
   function applyFilter() {
-    const filtered = statusFilter ? enriched.filter((r) => r.status === statusFilter) : enriched;
+    const filtered = enriched.filter((r) => (!statusFilter || r.status === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter));
     const totalValue = filtered.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
     summaryPill.textContent = `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท`;
     dt.update(filtered);
@@ -730,13 +759,14 @@ function mountProjectDetail(el, ctx, projectId) {
           .limit(500),
         sb
           .from('erp_purchase_orders')
-          .select('id, doc_no, doc_date, supplier_id, status, currency, total, expected_date')
+          .select('id, company_id, doc_no, doc_date, supplier_id, status, currency, total, expected_date')
           .eq('project_id', projectId)
+          .is('deleted_at', null)
           .order('doc_date', { ascending: false })
           .limit(500),
         sb
           .from('erp_invoices')
-          .select('id, doc_no, doc_date, due_date, status, total, paid_amount')
+          .select('id, company_id, doc_no, doc_date, due_date, status, total, paid_amount')
           .eq('project_id', projectId)
           .order('doc_date', { ascending: false })
           .limit(500),
@@ -765,11 +795,11 @@ function mountProjectDetail(el, ctx, projectId) {
       if (project?.quotation_id) {
         const qtRes = await sb
           .from('erp_quotations')
-          .select('id, doc_no, doc_date, valid_until, title, status, total')
+          .select('id, company_id, doc_no, doc_date, valid_until, title, status, subtotal, vat_amount, total, deleted_at')
           .eq('id', project.quotation_id)
           .maybeSingle();
         if (qtRes.error) throw qtRes.error;
-        quotation = qtRes.data;
+        quotation = qtRes.data && !qtRes.data.deleted_at ? qtRes.data : null;
       }
     } catch (err) {
       if (!alive) return;
@@ -845,6 +875,8 @@ function mountProjectDetail(el, ctx, projectId) {
     h(
       'dl',
       { class: 'kv' },
+      h('dt', null, 'บริษัท'),
+      h('dd', null, issuerBadge(project.company_id)),
       h('dt', null, 'รหัสโครงการ'),
       h('dd', { class: 'mono' }, project.code),
       h('dt', null, 'ชื่อโครงการ'),
@@ -866,8 +898,9 @@ function mountProjectDetail(el, ctx, projectId) {
         quotation
           ? h('span', { class: 'row' },
               h('a', { class: 'mono', href: `#/sales/quotations/${quotation.id}`, title: 'เปิดใบเสนอราคานี้' }, quotation.doc_no),
+              issuerBadge(quotation.company_id),
               statusBadge(quotation.status, QUOTATION_STATUS),
-              h('span', { class: 'muted' }, `${fmt.money(quotation.total)} บาท`),
+              h('span', { class: 'muted' }, `${moneyOrDash(quotation.total)} บาท`),
             )
           : '—',
       ),
@@ -1131,7 +1164,7 @@ function mountProjectDetail(el, ctx, projectId) {
         'dl',
         { class: 'kv' },
         h('dt', null, 'เลขที่เอกสาร'),
-        h('dd', { class: 'mono' }, quotation.doc_no),
+        h('dd', { class: 'mono' }, issuerBadge(quotation.company_id), ' ', quotation.doc_no),
         h('dt', null, 'วันที่'),
         h('dd', null, fmt.date(quotation.doc_date)),
         h('dt', null, 'เรื่อง'),
@@ -1139,7 +1172,7 @@ function mountProjectDetail(el, ctx, projectId) {
         h('dt', null, 'สถานะ'),
         h('dd', null, statusBadge(quotation.status, QUOTATION_STATUS)),
         h('dt', null, 'ยอดรวมสุทธิ'),
-        h('dd', null, `${fmt.money(quotation.total)} บาท`),
+        h('dd', null, `${moneyOrDash(quotation.total)} บาท`),
       ),
     );
     relatedBlocks.push(qtCard);
@@ -1151,7 +1184,7 @@ function mountProjectDetail(el, ctx, projectId) {
     poCard.appendChild(poHost);
     dataTable(poHost, {
       columns: [
-        { key: 'doc_no', label: 'เลขที่ PO', format: (v) => h('span', { class: 'mono' }, v) },
+        { key: 'doc_no', label: 'เลขที่ PO', format: (v, row) => h('span', { class: 'mono' }, issuerBadge(row.company_id), ' ', v) },
         { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
         { key: 'supplier_id', label: 'ผู้ขาย', format: (v) => supMap.get(v) || '—' },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, PO_STATUS) },
@@ -1171,7 +1204,7 @@ function mountProjectDetail(el, ctx, projectId) {
     invCard.appendChild(invHost);
     dataTable(invHost, {
       columns: [
-        { key: 'doc_no', label: 'เลขที่ใบแจ้งหนี้', format: (v) => h('span', { class: 'mono' }, v) },
+        { key: 'doc_no', label: 'เลขที่ใบแจ้งหนี้', format: (v, row) => h('span', { class: 'mono' }, issuerBadge(row.company_id), ' ', v) },
         { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
         { key: 'due_date', label: 'ครบกำหนด', format: (v) => (v ? fmt.date(v) : '—') },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, INVOICE_STATUS) },
@@ -1225,7 +1258,7 @@ function mountMilestones(el, ctx) {
       const [msRes, custList] = await Promise.all([
         sb
           .from('erp_milestones')
-          .select('id, project_id, seq, title, due_date, percent, amount, status, delivered_date, note, project:erp_projects(id, code, name, status, customer_id)')
+          .select('id, project_id, seq, title, due_date, percent, amount, status, delivered_date, note, project:erp_projects(id, code, name, company_id, status, customer_id)')
           .order('due_date', { ascending: true, nullsFirst: false })
           .order('seq', { ascending: true })
           .limit(500),
@@ -1261,6 +1294,8 @@ function mountMilestones(el, ctx) {
       ...r,
       _projectCode: proj.code || '—',
       _projectName: proj.name || '—',
+      _company: issuerCode(proj.company_id),
+      company_id: proj.company_id,
       _customerName: proj.customer_id ? custMap.get(proj.customer_id) || '—' : '—',
       _overdue: overdue,
     };
@@ -1277,6 +1312,7 @@ function mountMilestones(el, ctx) {
   });
 
   let filterVal = '';
+  let companyFilter = '';
   const summaryPill = h('span', { class: 'pj-summary-pill' });
 
   const filterSelect = h(
@@ -1295,7 +1331,19 @@ function mountMilestones(el, ctx) {
     ].map((o) => h('option', { value: o.value }, o.label)),
   );
 
-  toolbarHost.append(filterSelect, summaryPill);
+  const companySelect = h(
+    'select',
+    {
+      class: 'input pj-filter',
+      'aria-label': 'กรองตามบริษัท',
+      onchange: (e) => {
+        companyFilter = e.target.value;
+        applyFilter();
+      },
+    },
+    [{ value: '', label: 'ทุกบริษัท' }, ...[...ISSUER_CODES].map(([value, label]) => ({ value: String(value), label }))].map((o) => h('option', { value: o.value }, o.label)),
+  );
+  toolbarHost.append(filterSelect, companySelect, summaryPill);
   root.append(headHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -1305,7 +1353,7 @@ function mountMilestones(el, ctx) {
       label: 'โครงการ',
       format: (v, row) =>
         h('div', null,
-          h('span', { class: 'pj-code-link' }, v),
+          h('span', { class: 'pj-code-link' }, issuerBadge(row.company_id), ' ', v),
           h('div', { class: 'muted', style: 'font-size:12px' }, row._projectName),
         ),
     },
@@ -1390,18 +1438,18 @@ function mountMilestones(el, ctx) {
   const dt = dataTable(tableHost, {
     columns,
     rows: enriched,
-    search: ['_projectCode', '_projectName', '_customerName', 'title', 'note'],
+    search: ['_projectCode', '_company', '_projectName', '_customerName', 'title', 'note'],
     pageSize: 30,
     onRow: (row) => ctx.navigate(`projects/list/${row.project_id}`),
     empty: 'ยังไม่มีรายการงวดงานในระบบ',
   });
 
   function applyFilter() {
-    let filtered = enriched;
+    let filtered = enriched.filter((r) => !companyFilter || String(r.company_id) === companyFilter);
     if (filterVal === '_overdue') {
-      filtered = enriched.filter((r) => r._overdue);
+      filtered = filtered.filter((r) => r._overdue);
     } else if (filterVal) {
-      filtered = enriched.filter((r) => r.status === filterVal);
+      filtered = filtered.filter((r) => r.status === filterVal);
     }
     const overdueCount = filtered.filter((r) => r._overdue).length;
     const totalAmt = filtered.reduce((s, r) => s + Number(r.amount || 0), 0);

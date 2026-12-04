@@ -25,11 +25,19 @@
   overflow-wrap: anywhere;
 }
 
+.erp-sales .sales-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
 .erp-sales .sales-list-filter {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
   color: var(--muted);
 }
 

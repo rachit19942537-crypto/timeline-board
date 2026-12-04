@@ -4,8 +4,8 @@ import { sb, user, can, h, fmt, toast, dbError, pageHeader, statusBadge, ROLE_LA
 
 const CARDS = [
   { icon: '📁', label: 'โครงการที่กำลังทำ', hint: 'วางแผน + ดำเนินการ', to: 'projects/list', table: 'erp_projects', status: ['planning', 'active'] },
-  { icon: '🧾', label: 'ใบเสนอราคารอผล', hint: 'ร่าง + ส่งแล้ว', to: 'sales/quotations', table: 'erp_quotations', status: ['draft', 'sent'] },
-  { icon: '🛒', label: 'ใบสั่งซื้อค้างรับ', hint: 'สั่งแล้ว + รับบางส่วน', to: 'purchase/orders', table: 'erp_purchase_orders', status: ['ordered', 'partial'] },
+  { icon: '🧾', label: 'ใบเสนอราคารอผล', hint: 'ร่าง · พร้อมส่ง · ส่งแล้ว', to: 'sales/quotations', table: 'erp_quotations', status: ['draft', 'ready', 'sent', 'sent_line'] },
+  { icon: '🛒', label: 'ใบสั่งซื้อค้างรับ', hint: 'ออกแล้ว + ส่งแล้ว + รับบางส่วน', to: 'purchase/orders', table: 'erp_purchase_orders', status: ['issued', 'sent', 'ordered', 'partial'] },
   { icon: '🚢', label: 'การขนส่งระหว่างทาง', hint: 'จองแล้ว · ระหว่างทาง · ศุลกากร', to: 'purchase/shipments', table: 'erp_shipments', status: ['booked', 'in_transit', 'customs'] },
   { icon: '💰', label: 'ใบแจ้งหนี้ค้างชำระ', hint: 'ออกแล้ว + ชำระบางส่วน', to: 'finance/invoices', table: 'erp_invoices', status: ['issued', 'partial'] },
   { icon: '👥', label: 'ลูกค้า', hint: 'ในทะเบียนลูกค้า', to: 'sales/customers', table: 'erp_customers' },
@@ -15,6 +15,16 @@ const CARDS = [
 const LIST_MAX = 8;      // rows shown per attention list
 const FETCH_MAX = 200;   // rows read per query
 const SHIP_BADGE = { booked: ['จองแล้ว', 'blue'], in_transit: ['ระหว่างทาง', 'amber'], customs: ['ศุลกากร', 'purple'] };
+const ISSUER_CODES = new Map([[1, 'SEI'], [2, 'BDS'], [3, 'SH'], [4, 'SWE']]);
+function issuerCode(id) { return ISSUER_CODES.get(Number(id)) || '—'; }
+function issuerBadge(id) {
+  return h('span', { class: 'badge gray', title: 'บริษัทผู้ออกเอกสาร' }, issuerCode(id));
+}
+function moneyOrDash(value) {
+  if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+  return fmt.money(value);
+}
+
 const QUICK = [
   { icon: '🧾', label: 'ใบเสนอราคา', to: 'sales/quotations' },
   { icon: '🛒', label: 'ใบสั่งซื้อ', to: 'purchase/orders' },
@@ -83,6 +93,7 @@ function ensureCss() {
 /* ---------- queries */
 async function countRows(card) {
   let q = sb.from(card.table).select('*', { count: 'exact', head: true });
+  if (card.table === 'erp_quotations' || card.table === 'erp_purchase_orders' || card.table === 'erp_customers') q = q.is('deleted_at', null);
   if (card.status) q = q.in('status', card.status);
   const { count, error } = await q;
   if (error) throw error;
@@ -96,7 +107,7 @@ const PANELS = [
     key: 'milestones', icon: '🎯', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
     // milestones of cancelled projects are left out: nothing to follow up there
     query: (today) => sb.from('erp_milestones')
-      .select('id,seq,title,due_date,amount,project_id,project:erp_projects!inner(code,name,status)')
+      .select('id,seq,title,due_date,amount,project_id,project:erp_projects!inner(code,name,company_id,status)')
       .eq('status', 'pending').lte('due_date', addDays(today, 14)).neq('project.status', 'cancelled')
       .order('due_date').order('seq').limit(FETCH_MAX),
     row(r, today) {
@@ -105,34 +116,40 @@ const PANELS = [
         href: '#/projects/list/' + encodeURIComponent(r.project_id),
         main: [r.project?.code, r.project?.name].filter(Boolean).join(' · ') || '—',
         sub: `งวดที่ ${r.seq}${r.title ? ' · ' + r.title : ''}`,
-        top: fmt.money(r.amount), due: due.text, late: due.late,
+        companyId: r.project?.company_id,
+        top: moneyOrDash(r.amount), due: due.text, late: due.late,
       };
     },
   },
   {
     key: 'invoices', icon: '💰', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้ว + ชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/invoices',
     query: () => sb.from('erp_invoices')
-      .select('id,doc_no,due_date,total,paid_amount,customer:erp_customers(name)')
+      .select('id,company_id,doc_no,due_date,total,paid_amount,customer:erp_customers(name)')
       .in('status', ['issued', 'partial'])
       .order('due_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX),
     row(r, today) {
       const due = dueInfo(r.due_date, today);
       const outstanding = (Math.round(Number(r.total) * 100) - Math.round(Number(r.paid_amount) * 100)) / 100; // simple rule: total − paid_amount
-      return { href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no, top: fmt.money(outstanding), due: due.text, late: due.late };
+      return {
+        href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no,
+        companyId: r.company_id, top: moneyOrDash(outstanding), due: due.text, late: due.late,
+      };
     },
   },
   {
     key: 'shipments', icon: '🚢', title: 'รายการขนส่งใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · ETA ภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
     query: (today) => sb.from('erp_shipments')
-      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(doc_no,supplier:erp_suppliers(name))')
+      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
       .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
       .order('eta').order('ref_no').limit(FETCH_MAX),
+    accept: (r) => !r.po?.deleted_at,
     row(r, today) {
       const due = dueInfo(r.eta, today);
       return {
         href: '#/purchase/shipments',
         main: [r.ref_no, r.po?.supplier?.name].filter(Boolean).join(' · ') || '—',
         sub: [r.po?.doc_no, r.forwarder].filter(Boolean).join(' · ') || '—',
+        companyId: r.po?.company_id,
         top: statusBadge(r.status, SHIP_BADGE), due: 'ETA ' + due.text, late: due.late,
       };
     },
@@ -140,15 +157,16 @@ const PANELS = [
   {
     key: 'quotations', icon: '🧾', title: 'ใบเสนอราคาใกล้หมดอายุ', hint: 'ส่งแล้วรอผล · ยืนราคาถึงภายใน 7 วันหรือหมดอายุแล้ว', all: 'sales/quotations',
     query: (today) => sb.from('erp_quotations')
-      .select('id,doc_no,valid_until,total,title,customer:erp_customers(name)')
-      .eq('status', 'sent').lte('valid_until', addDays(today, 7))
+      .select('id,company_id,doc_no,valid_until,total,title,customer:erp_customers(name)')
+      .is('deleted_at', null).in('status', ['ready', 'sent', 'sent_line']).lte('valid_until', addDays(today, 7))
       .order('valid_until').order('doc_no').limit(FETCH_MAX),
     row(r, today) {
       const due = dueInfo(r.valid_until, today);
       return {
-        href: '#/sales/quotations', main: r.customer?.name || '—',
+        href: '#/sales/quotations/' + encodeURIComponent(r.id), main: r.customer?.name || '—',
         sub: [r.doc_no, r.title].filter(Boolean).join(' · '),
-        top: fmt.money(r.total), due: due.text, late: due.late,
+        companyId: r.company_id,
+        top: moneyOrDash(r.total), due: due.text, late: due.late,
       };
     },
   },
@@ -252,7 +270,7 @@ function mount(el, ctx) {
       try {
         const { data, error } = await def.query(today);
         if (error) throw error;
-        rows = (data || []).map((r) => def.row(r, today));
+        rows = (data || []).filter((r) => !def.accept || def.accept(r)).map((r) => def.row(r, today));
       } catch (e) {
         if (!alive) return;
         console.warn('home: ' + def.key, e);
@@ -270,7 +288,7 @@ function mount(el, ctx) {
       badge.hidden = false;
       const rest = rows.length - LIST_MAX;
       body.replaceChildren(...rows.slice(0, LIST_MAX).map((r) => h('a', { class: 'home-row', href: r.href },
-        h('div', { class: 'l' }, h('div', { class: 'a' }, r.main), h('div', { class: 'b' }, r.sub || '—')),
+        h('div', { class: 'l' }, h('div', { class: 'a' }, r.main), h('div', { class: 'b' }, r.sub || '—', r.companyId != null ? [' ', issuerBadge(r.companyId)] : null)),
         h('div', { class: 'r' }, h('div', { class: 'a' }, r.top), h('div', { class: 'b' + (r.late ? ' late' : '') }, r.due)))));
       if (rest > 0) body.append(h('a', { class: 'home-more', href: '#/' + def.all }, `และอีก ${fmt.num(rest)}${rows.length >= FETCH_MAX ? '+' : ''} รายการ ›`));
     }
