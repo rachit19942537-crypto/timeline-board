@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEST · quotation-print harness</title>
+<!-- Local test page for erp/quotation-print.js. Made-up data only; no login and no database.
+     Open /erp/quotation-print.test.html?co=SEI&kind=quote&n=6&vat=inclusive
+     Options: co=SEI|BDS|SH|SWE · kind=quote|po · n=<lines> · vat=inclusive|exclusive|none · disc=<amount> · ship=<amount>
+              stored=1 (print stored totals) · nulls=1 (stored totals unknown) · prov=1 · sig=0 (no stamp/signature) · long=1 (long customer/address) · theme=dark · xss=1 · print=1 (show the print document)
+              cur=USD|JPY|… and fx=<rate> (purchase order in a foreign currency) · price=<unit price of every line> -->
+<style>
+  body { margin: 0; padding: 16px; font-family: Tahoma, sans-serif; background: #eef1f6; color: #111; }
+  body.dark { background: #0b1220; color: #e5e7eb; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+  nav a { padding: 4px 9px; border: 1px solid #94a3b8; border-radius: 6px; color: inherit; text-decoration: none; }
+  #host { max-width: 900px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<div id="host"></div>
+<script type="module">
+import { renderQuotationPreview, renderPurchaseOrderPreview, sendQuotationToLine, thaiBahtText, thaiAmountText, printDocumentHtml } from './quotation-print.js';
+
+const q = new URLSearchParams(location.search);
+const co = (q.get('co') || 'SEI').toUpperCase(), kind = q.get('kind') || 'quote', n = Number(q.get('n') ?? 6);
+const vat = q.get('vat') || (kind === 'po' ? 'exclusive' : 'inclusive'), disc = Number(q.get('disc') || 0), ship = Number(q.get('ship') || 0);
+if (q.get('theme') === 'dark') document.body.classList.add('dark');
+
+const link = (label, params) => { const u = new URLSearchParams(q); for (const [k, v] of Object.entries(params)) (v === null ? u.delete(k) : u.set(k, v)); return `<a href="?${u}">${label}</a>`; };
+document.getElementById('nav').innerHTML = ['SEI', 'BDS', 'SH', 'SWE'].map((c) => link(c, { co: c })).join('') + link('quote', { kind: 'quote' }) + link('po', { kind: 'po' }) +
+  link('1 page', { n: 6 }) + link('3 pages', { n: 70 }) + link('incl', { vat: 'inclusive' }) + link('excl', { vat: 'exclusive' }) + link('discount', { disc: 1500 }) + link('no discount', { disc: null }) +
+  link('provisional', { prov: 1 }) + link('issued', { prov: null }) + link('stored', { stored: 1, nulls: null }) + link('nulls', { stored: 1, nulls: 1 }) + link('live', { stored: null, nulls: null });
+
+// A made-up stamp and signature (SVG), standing in for the signed URLs of private Storage.
+const svg = (body) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150">${body}</svg>`);
+const stamp = svg('<ellipse cx="150" cy="75" rx="140" ry="65" fill="none" stroke="#c0392b" stroke-width="6"/><text x="150" y="88" font-size="34" text-anchor="middle" fill="#c0392b" font-family="Tahoma">TEST STAMP</text>');
+const signature = svg('<path d="M20 110 C60 20 90 140 130 60 S 200 20 230 90 280 60 285 40" fill="none" stroke="#1d3a8a" stroke-width="5"/>');
+const company = {
+  id: { SEI: 1, BDS: 2, SH: 3, SWE: 4 }[co], code: co, short_name: co,
+  name: `TEST-บริษัท ผู้ออกเอกสารตัวอย่าง (${co}) จำกัด`, name_en: `TEST Issuer ${co} Co., Ltd.`,
+  address: '99/9 ถนนทดสอบ แขวงตัวอย่าง เขตสมมติ กรุงเทพฯ 10000', tax_id: '0000000000000', phone: '02-000-0000', email: 'test@example.com',
+  color: '#1769a8', vat_mode: 'inclusive', approver: 'นายทดสอบ ตัวอย่าง', approver_role: 'ผู้มีอำนาจลงนาม', po_settings: { orderedBy: 'TEST' },
+  ...(q.get('sig') === '0' ? {} : { stamp_url: stamp, signature_url: signature }),
+};
+
+const names = ['TEST-กล้องสำรวจ Total Station รุ่นตัวอย่าง พร้อมขาตั้งและอุปกรณ์มาตรฐาน', 'TEST-เครื่องรับสัญญาณดาวเทียม GNSS\nรายละเอียดบรรทัดที่สอง\nรายละเอียดบรรทัดที่สาม', 'TEST-ค่าบริการสอบเทียบ', 'TEST-ไม้สต๊าฟอลูมิเนียม 5 เมตร', 'TEST-ปริซึมพร้อมโพล 2.5 เมตร และกระเป๋า'];
+const lines = Array.from({ length: n }, (_, i) => {
+  const qty = (i % 4) + 1, price = q.get('price') ? Number(q.get('price')) : 1250.5 + i * 317.25;
+  const row = { line_no: i + 1, description: names[i % names.length], qty, unit: i % 3 ? 'ชุด' : 'เครื่อง', unit_price: price, item_data: {} };
+  if (q.get('stored')) row.amount = q.get('nulls') ? null : Math.round(qty * price * 100) / 100;
+  return row;
+});
+if (kind === 'quote' && n >= 4) lines.splice(2, 0, { line_no: 0, description: 'TEST-หัวข้อ: อุปกรณ์ประกอบ', qty: 0, unit: '', unit_price: 0, item_data: { isTitle: true } });
+
+const form = kind === 'quote'
+  ? { customer: q.get('long') ? 'TEST-กรมทดสอบการสำรวจและทำแผนที่แห่งประเทศตัวอย่าง สำนักงานเขตพื้นที่ภาคตะวันออกเฉียงเหนือตอนบน ฝ่ายพัสดุและจัดซื้อจัดจ้าง' : 'TEST-กรมทดสอบการสำรวจ',
+      address: q.get('long') ? '123/45 หมู่ 6 ถนนทดสอบยาวมาก ตำบลตัวอย่าง อำเภอสมมติ จังหวัดทดสอบ 12345\nอาคาร 2 ชั้น 3 ห้อง 304 ฝ่ายพัสดุ\nโทรสาร 0-0000-0000' : '123 ถนนทดสอบ แขวงตัวอย่าง กรุงเทพฯ 10000',
+      phone: '02-111-1111', project: 'TEST-โครงการจัดซื้อเครื่องมือสำรวจ ปี 2570', date: '2026-12-04', validity: '120', delivery: '90', payment: 'เครดิต 30 วัน' }
+  : { vendorName: 'TEST-บริษัท ผู้ขายตัวอย่าง จำกัด', vendorAddress: '55 ถนนผู้ขาย เขตทดสอบ กรุงเทพฯ 10000', vendorTax: '1111111111111', vendorContact: 'คุณทดสอบ', vendorPhone: '02-222-2222',
+      place: 'สำนักงานทดสอบ', payment: 'โอนชำระ', ref: 'TEST-QT-001', refDate: '2026-12-01', orderedBy: 'TEST', approver: 'นายทดสอบ ตัวอย่าง' };
+
+if (q.get('xss')) { const bad = `<img src=x onerror="window.__xss=1"><svg onload="window.__xss=2"></svg>"'>&lt;`; form.customer = bad; form.address = bad; form.project = bad; form.vendorName = bad; form.payment = bad; lines[0].description = bad; lines[0].unit = bad; company.approver = bad; company.name = bad; }
+const doc = { doc_no: q.get('prov') ? 'QTN70-123' : q.get('nonum') ? '' : (kind === 'po' ? 'DPS70-141' : 'QTN70-001'), doc_date: '2026-12-04', expected_date: '2026-12-20', title: form.project, vat_mode: vat, vat_rate: 7,
+  discount: disc, shipping: ship, ...(q.get('cur') ? { currency: q.get('cur'), exchange_rate: Number(q.get('fx') || 1) } : {}), terms: form.payment, note: kind === 'po' ? 'TEST-หมายเหตุ ส่งของในเวลาทำการ' : '', form_data: form };
+if (q.get('stored')) {
+  const sum = lines.reduce((s, l) => s + (l.amount || 0), 0);
+  Object.assign(doc, q.get('nulls') ? { subtotal: null, vat_amount: null, total: 123456.78, goods_amount: null, after_discount: null } : kind === 'po'
+    ? { goods_amount: sum, after_discount: sum - disc, subtotal: sum - disc, vat_amount: Math.round((sum - disc) * 7) / 100, total: Math.round((sum - disc) * 107) / 100 + ship }
+    : { subtotal: Math.round((sum - disc) / 1.07 * 100) / 100, vat_amount: Math.round((sum - disc - (sum - disc) / 1.07) * 100) / 100, total: sum - disc });
+}
+
+window.__errs = [];
+window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+window.addEventListener('unhandledrejection', (e) => window.__errs.push('rej ' + String(e.reason)));
+try {
+  window.__result = await (kind === 'po' ? renderPurchaseOrderPreview : renderQuotationPreview)(document.getElementById('host'), { company, document: doc, items: lines, provisional: !!q.get('prov') });
+  window.__line = typeof sendQuotationToLine; window.__words = thaiBahtText(1234567.89);
+  window.__amountWords = (v, c) => thaiAmountText(v, c);
+} catch (e) { window.__errs.push('render ' + e.message); }
+// ?print=1 replaces this page with the exact document that goes to the printer (for headless print-to-PDF checks).
+if (q.get('print') && window.__result) {
+  const sheets = document.querySelector('#host > div').shadowRoot.querySelector('.paper').innerHTML;
+  const html = printDocumentHtml(sheets, window.__result.kind, window.__result.fileName);
+  document.open(); document.write(html + (q.get('css') ? `<style>${q.get('css')}</style>` : '')); document.close();
+}
+window.__done = true;
+</script>
+</body>
+</html>

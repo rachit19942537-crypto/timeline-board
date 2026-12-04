@@ -714,9 +714,9 @@ export function itemsEditor(el, { items = [], onChange, products, readOnly = fal
 
 /* ============================================================ cached lists, company, document numbers */
 const LOOKUPS = {
-  customers: () => sb.from('erp_customers').select('*').order('name').limit(2000),
-  suppliers: () => sb.from('erp_suppliers').select('*').order('name').limit(2000),
-  products: () => sb.from('erp_products').select('*').order('name').limit(2000),
+  customers: () => sb.from('erp_customers').select('*').is('deleted_at', null).order('name').limit(2000),
+  suppliers: () => sb.from('erp_suppliers').select('*').is('deleted_at', null).order('name').limit(2000),
+  products: () => sb.from('erp_products').select('*').is('deleted_at', null).order('name').limit(2000),
   projects: () => sb.from('erp_projects').select('*').order('code', { ascending: false }).limit(2000),
   users: () => sb.from('erp_users').select('id,name,role,active').order('name').limit(500),
 };

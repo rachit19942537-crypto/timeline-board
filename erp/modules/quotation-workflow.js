@@ -1,0 +1,1538 @@
+import { companyForPreview } from '../quotation-company-images.js';
+import { sb, h, can, fmt, toast, dbError, confirmBox, lookup } from '../core.js';
+import * as printing from '../quotation-print.js';
+import { libraryPages } from './quotation-library.js';
+
+const sheet = new URL('./quotation-workflow.css', import.meta.url).href;
+if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === sheet)) {
+  document.head.append(h('link', { rel: 'stylesheet', href: sheet }));
+}
+const QT = 'erp_quotations';
+const REQUEST = 'erp_quotation_requests';
+const STATUS = {
+  draft: 'ฉบับร่าง',
+  ready: 'เสร็จเรียบร้อย',
+  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
+  cancelled: 'ยกเลิก',
+  sent: 'ส่งแล้ว',
+  won: 'ได้รับงาน',
+  lost: 'ไม่ได้งาน',
+};
+const TITLES = {
+  dashboard: 'ภาพรวม',
+  requests: 'คำขอใบเสนอราคา',
+  create: 'สร้างใบเสนอราคา',
+  drafts: 'ฉบับร่าง',
+  quotes: 'ใบเสนอราคาทั้งหมด',
+  trash: 'ถังขยะ',
+};
+const LIST_FIELDS =
+  'id,doc_no,company_id,doc_date,date_label,title,status,total,created_at,updated_at,deleted_at,batch_id,request_id,party:form_data->>customer,customer:erp_customers(name),first_lines:erp_quotation_items(description,line_no)';
+const url = (page, ...parts) => '#/quotation/' + [page, ...parts.map(encodeURIComponent)].join('/');
+const link = (label, page, style, ...parts) =>
+  h('a', { class: 'qw-btn ' + (style || ''), href: url(page, ...parts) }, label);
+const box = (cls, ...children) => h('div', { class: cls }, ...children);
+const txt = (value) => String(value ?? '').trim();
+const money = fmt.money;
+const search = (label, fn) => h('input', { type: 'search', placeholder: label, 'aria-label': label, oninput: fn });
+const field = (label, input, wide = false) =>
+  h('label', { class: 'qw-field' + (wide ? ' wide' : '') }, h('span', null, label), input);
+const option = (value, label) => h('option', { value }, label);
+const picker = (label, options, fn, value = '') => {
+  const el = h(
+    'select',
+    { 'aria-label': label, onchange: fn },
+    options.map(([v, l]) => option(v, l)),
+  );
+  el.value = value;
+  return el;
+};
+const note = (s) => h('small', { class: 'qw-note' }, s);
+const errorText = (e) =>
+  /conflict/.test(e?.message || '')
+    ? 'ข้อมูลเปลี่ยนไปแล้ว กรุณาโหลดใหม่ก่อนบันทึก ข้อมูลที่กรอกยังอยู่'
+    : dbError(e);
+function btn(label, action, style = '') {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'qw-btn ' + style,
+      onclick: async (e) => {
+        const b = e.currentTarget;
+        if (b.disabled) return;
+        b.disabled = true;
+        try {
+          await action(e);
+        } catch (err) {
+          toast(errorText(err), 'err');
+        } finally {
+          b.disabled = false;
+        }
+      },
+    },
+    label,
+  );
+}
+function panel(title, actions, body) {
+  return h('section', { class: 'qw-panel' }, box('qw-head', h('h2', null, title), actions), body);
+}
+function grid(headers, rows, empty) {
+  if (!rows.length) return box('qw-empty', empty);
+  return h(
+    'table',
+    { class: 'qw-table' },
+    h(
+      'thead',
+      null,
+      h(
+        'tr',
+        null,
+        headers.map((x) => h('th', { scope: 'col' }, x)),
+      ),
+    ),
+    h(
+      'tbody',
+      null,
+      rows.map((row) =>
+        h(
+          'tr',
+          null,
+          row.map((v, i) => h('td', { 'data-label': headers[i] }, v)),
+        ),
+      ),
+    ),
+  );
+}
+function paged(host, headers, rows, empty, renderRow) {
+  let page = 0;
+  const size = 25;
+  function draw() {
+    host.replaceChildren(grid(headers, rows.slice(page * size, (page + 1) * size).map(renderRow), empty));
+    if (rows.length > size) {
+      const prev = btn('หน้าก่อน', () => {
+          page--;
+          draw();
+        }),
+        next = btn('หน้าถัดไป', () => {
+          page++;
+          draw();
+        });
+      prev.disabled = page === 0;
+      next.disabled = (page + 1) * size >= rows.length;
+      host.append(box('qw-pager', prev, note('หน้า ' + (page + 1) + ' / ' + Math.ceil(rows.length / size)), next));
+    }
+  }
+  draw();
+}
+async function run(query) {
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+async function all(build) {
+  const result = [];
+  const size = 250;
+  for (let i = 0; ; i += size) {
+    const chunk = await run(build().range(i, i + size - 1));
+    result.push(...chunk);
+    if (chunk.length < size) return result;
+  }
+}
+const allQuotes = (trash) =>
+  all(() => {
+    let q = sb.from(QT).select(LIST_FIELDS);
+    q = trash ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    return q
+      .order(trash ? 'deleted_at' : 'created_at', { ascending: false })
+      .order('id')
+      .order('line_no', { referencedTable: 'first_lines' })
+      .limit(1, { referencedTable: 'first_lines' });
+  });
+const allRequests = () =>
+  all(() => sb.from(REQUEST).select('*').order('sheet_row', { ascending: false, nullsFirst: false }).order('id'));
+function ensureRow(data) {
+  if (!data?.length) throw new Error('ข้อมูลเปลี่ยนไปแล้วหรือไม่มีสิทธิ์ กรุณาโหลดใหม่');
+}
+const nameOf = (q) => q.party || q.form_data?.customer || q.customer?.name || '—';
+const titleOf = (q) => q.title || q.first_lines?.[0]?.description?.split('\n')[0] || '';
+const job = (q) => box('qw-job', h('b', null, titleOf(q) || nameOf(q)), titleOf(q) ? note(nameOf(q)) : null);
+const batchOf = (q) => q.batch_id || JSON.stringify([q.request_id || nameOf(q), q.created_at?.slice(0, 16)]);
+function groups(rows) {
+  const batches = new Map();
+  for (const q of rows) {
+    const k = batchOf(q);
+    if (!batches.has(k)) batches.set(k, []);
+    batches.get(k).push(q);
+  }
+  return [...batches.values()];
+}
+const badge = (s) =>
+  h('span', { class: 'qw-status qw-' + (Object.hasOwn(STATUS, s) ? s : 'other') }, STATUS[s] || s);
+const strip = (...kids) => box('qw-tools', ...kids);
+const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
+function chip(ctx, id) {
+  const c = issuer(ctx, id);
+  const dot = h('i');
+  if (/^#[\da-f]{6}$/i.test(c?.color)) dot.style.backgroundColor = c.color;
+  return h('span', { class: 'qw-chip' }, dot, c?.short_name || c?.code || '—');
+}
+async function detail(id) {
+  const r = await run(
+    sb
+      .from(QT)
+      .select('*,customer:erp_customers(name,address,phone),items:erp_quotation_items(*)')
+      .eq('id', id)
+      .single(),
+  );
+  r.items.sort((a, b) => a.line_no - b.line_no);
+  return r;
+}
+async function preview(ctx, payloads, confirmSave) {
+  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
+  const close = () => dialog.close();
+  const bodies = payloads.map(() => box('qw-preview'));
+  function select(i) {
+    bodies.forEach((b, j) => {
+      b.hidden = j !== i;
+      tabs.children[j].setAttribute('aria-pressed', String(j === i));
+    });
+  }
+  const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
+  const warning = box('qw-error');
+  dialog.append(
+    box('qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
+    tabs,
+    ...bodies,
+    warning,
+    strip(
+      btn(confirmSave ? 'กลับไปแก้ไข' : 'ปิดหน้าพรีวิว', close),
+      confirmSave
+        ? btn(
+            confirmSave.label,
+            async () => {
+              try {
+                await confirmSave.apply();
+                close();
+              } catch (e) {
+                warning.textContent = errorText(e);
+              }
+            },
+            'primary',
+          )
+        : null,
+    ),
+  );
+  ctx.root.append(dialog);
+  dialog.showModal();
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  select(0);
+  try {
+    await Promise.all(payloads.map(async (p, i) => {
+      const company = await ctx.printCompany(p.company);
+      return printing.renderQuotationPreview(bodies[i], { ...p, company });
+    }));
+  } catch (e) {
+    warning.textContent = errorText(e);
+  }
+}
+async function viewQuote(ctx, q) {
+  const doc = await detail(q.id);
+  await preview(ctx, [
+    { company: issuer(ctx, doc.company_id), document: doc, items: doc.items, provisional: false },
+  ]);
+  const dialog = ctx.root.querySelector('dialog[open]');
+  if (!dialog) return;
+  const wrap = h('details', { class: 'qw-related' }, h('summary', null, 'โครงการและใบแจ้งหนี้ที่เกี่ยวข้อง'));
+  const links = strip();
+  wrap.append(links);
+  dialog.append(wrap);
+  let loaded = false;
+  wrap.addEventListener('toggle', async () => {
+    if (!wrap.open || loaded) return;
+    loaded = true;
+    try {
+      const [projects, invoices] = await Promise.all([
+        run(sb.from('erp_projects').select('id,code').eq('quotation_id', doc.id)),
+        run(sb.from('erp_invoices').select('id,doc_no').eq('quotation_id', doc.id).order('doc_date')),
+      ]);
+      links.replaceChildren(
+        ...projects.map((p) => h('a', { class: 'qw-btn', href: '#/projects/list/' + p.id }, p.code)),
+        ...invoices.map((i) => h('a', { class: 'qw-btn', href: '#/finance/invoices/' + i.id }, i.doc_no)),
+      );
+      if (!projects.length && !invoices.length) links.append(note('ยังไม่มีเอกสารอ้างอิง'));
+      if (can('write') && doc.status === 'won' && !projects.length && doc.subtotal != null && doc.title)
+        links.append(h('a', { class: 'qw-btn', href: '#/sales/quotations/' + doc.id }, 'สร้างโครงการใน ERP'));
+    } catch (e) {
+      loaded = false;
+      links.textContent = errorText(e);
+    }
+  });
+}
+async function transition(ctx, q, status) {
+  const message =
+    status === 'sent_line'
+      ? 'ยืนยันว่าได้ส่งเอกสาร ' + q.doc_no + ' ให้ลูกค้าแล้วและต้องการปิดงานหรือไม่?'
+      : 'เปลี่ยน ' + q.doc_no + ' เป็นเสร็จเรียบร้อยหรือไม่?';
+  if (!(await confirmBox(message))) return;
+  ensureRow(
+    await run(
+      sb
+        .from(QT)
+        .update({ status })
+        .eq('id', q.id)
+        .eq('updated_at', q.updated_at)
+        .is('deleted_at', null)
+        .select('id'),
+    ),
+  );
+  ctx.refresh();
+}
+async function trash(ctx, docs, remove) {
+  if (
+    !(await confirmBox(
+      (remove ? 'ย้ายไปถังขยะ' : 'กู้คืน') + ' ' + docs.map((q) => q.doc_no).join(', ') + ' หรือไม่?',
+      { danger: remove },
+    ))
+  )
+    return;
+  let completed = 0;
+  try {
+    for (const q of docs) {
+      await run(
+        sb.rpc('erp_set_document_trash', {
+          p_kind: 'quotation',
+          p_id: q.id,
+          p_deleted: remove,
+          p_expected_updated_at: q.updated_at,
+        }),
+      );
+      completed++;
+    }
+  } catch (e) {
+    toast((completed ? 'สำเร็จ ' + completed + '/' + docs.length + ' ฉบับ · ' : '') + errorText(e), 'err');
+  }
+  ctx.refresh();
+}
+function actions(ctx, q) {
+  return strip(
+    btn('พรีวิว', () => viewQuote(ctx, q)),
+    can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
+    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
+    can('write') && q.status === 'ready'
+      ? typeof printing.sendQuotationToLine === 'function'
+        ? btn('ส่งเข้ากลุ่ม LINE', async () => {
+            if (await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?')) {
+              await printing.sendQuotationToLine({ quotationId: q.id, expectedUpdatedAt: q.updated_at });
+              ctx.refresh();
+            }
+          })
+        : btn('ส่งแล้ว · ปิดงาน', () => transition(ctx, q, 'sent_line'))
+      : null,
+    can('delete') ? btn('ลบ', () => trash(ctx, [q], true), 'danger') : null,
+  );
+}
+function quoteList(ctx, rows, mode) {
+  const drafts = mode === 'drafts',
+    head = ['เลขที่ · บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ', 'จัดการ'];
+  const host = box('qw-results');
+  let code = '',
+    status = '',
+    term = '';
+  function draw() {
+    if (drafts) {
+      const sets = groups(rows.filter((q) => q.status === 'draft')).filter(
+        (gs) => !code || gs.some((q) => q.company_id === Number(code)),
+      );
+      paged(host, head, sets, 'ไม่มีฉบับร่างค้าง', (gs) => {
+        const q = gs[0];
+        return [
+          box('qw-stack', ...gs.map((a) => strip(chip(ctx, a.company_id), a.doc_no))),
+          job(q),
+          fmt.date(q.doc_date),
+          box('qw-stack', ...gs.map((a) => h('span', null, money(a.total)))),
+          badge('draft'),
+          strip(
+            can('write')
+              ? link('แก้ร่างต่อ', 'create', 'primary', 'edit', q.id)
+              : btn('พรีวิว', () => viewQuote(ctx, q)),
+            can('delete') ? btn('ลบ', () => trash(ctx, gs, true), 'danger') : null,
+          ),
+        ];
+      });
+    } else {
+      const list = rows.filter(
+        (q) =>
+          (!code || q.company_id === Number(code)) &&
+          (!status || status === q.status) &&
+          [q.doc_no, titleOf(q), nameOf(q), issuer(ctx, q.company_id)?.code, STATUS[q.status]]
+            .join(' ')
+            .toLowerCase()
+            .includes(term),
+      );
+      paged(host, head, list, 'ไม่พบใบเสนอราคา', (q) => [
+        strip(chip(ctx, q.company_id), h('b', null, q.doc_no)),
+        job(q),
+        q.date_label || fmt.date(q.doc_date),
+        money(q.total),
+        badge(q.status),
+        actions(ctx, q),
+      ]);
+    }
+  }
+  const filters = strip(
+    picker('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])], (e) => {
+      code = e.target.value;
+      draw();
+    }),
+    !drafts
+      ? picker('กรองสถานะ', [['', 'ทุกสถานะ'], ...Object.entries(STATUS)], (e) => {
+          status = e.target.value;
+          draw();
+        })
+      : null,
+    !drafts
+      ? search('ค้นหาเลขที่ งาน ลูกค้า บริษัท หรือสถานะ', (e) => {
+          term = e.target.value.trim().toLowerCase();
+          draw();
+        })
+      : null,
+  );
+  draw();
+  return panel(
+    TITLES[mode],
+    strip(
+      can('write') ? link('+ สร้างใบเสนอราคา', 'create', 'primary') : null,
+      !drafts ? link('ถังขยะ', 'trash') : null,
+    ),
+    box('qw-inside', filters, host),
+  );
+}
+function requestState(r, quotes) {
+  const linked = quotes.filter((q) => q.request_id === r.id);
+  const drafts = linked.filter((q) => q.status === 'draft'),
+    finished = linked.filter((q) => q.status !== 'draft');
+  const open = !r.status && !r.done && !linked.length;
+  const label =
+    finished.length || r.done
+      ? 'ทำแล้ว'
+      : drafts.length && !r.status
+        ? 'มีฉบับร่าง ' + drafts.length + ' ฉบับ · ยังไม่เสร็จ'
+        : r.status || 'รอทำ';
+  return { linked, drafts, finished, open, label };
+}
+async function fromRequest(ctx, r, quotes) {
+  const existing = quotes.find(
+    (q) => q.status === 'draft' && txt(nameOf(q)).toLowerCase() === txt(r.customer).toLowerCase(),
+  );
+  if (
+    existing &&
+    (await confirmBox('ลูกค้ามีฉบับร่าง ' + existing.doc_no + ' เปิดร่างเดิมต่อหรือไม่?', {
+      okText: 'เปิดร่างเดิม',
+      cancelText: 'สร้างใบใหม่',
+    }))
+  ) {
+    ctx.navigate('quotation/create/edit/' + existing.id);
+    return;
+  }
+  ctx.navigate('quotation/create/request/' + encodeURIComponent(r.id));
+}
+function requestList(ctx, requests, quotes) {
+  let showDone = false,
+    term = '';
+  const host = box('qw-results'),
+    count = note('');
+  const rows = requests.map((r) => ({ ...r, state: requestState(r, quotes) }));
+  async function mark(r, done) {
+    if (
+      !(await confirmBox(
+        done ? 'ทำคำขอนี้เรียบร้อยด้วยวิธีอื่นแล้วใช่หรือไม่?' : 'ยกเลิกเครื่องหมายทำแล้วหรือไม่?',
+      ))
+    )
+      return;
+    ensureRow(
+      await run(
+        sb
+          .from(REQUEST)
+          .update({ done, done_at: done ? new Date().toISOString() : null })
+          .eq('id', r.id)
+          .eq('updated_at', r.updated_at)
+          .select('id'),
+      ),
+    );
+    ctx.refresh();
+  }
+  async function finish(r) {
+    const ids = r.state.drafts.map((q) => q.id);
+    if (!(await confirmBox('เปลี่ยนร่าง ' + ids.length + ' ฉบับของคำขอนี้เป็นเสร็จเรียบร้อยหรือไม่?'))) return;
+    const changed = await run(
+      sb
+        .from(QT)
+        .update({ status: 'ready' })
+        .in('id', ids)
+        .eq('request_id', r.id)
+        .eq('status', 'draft')
+        .is('deleted_at', null)
+        .select('id'),
+    );
+    toast('เปลี่ยนสถานะ ' + changed.length + ' / ' + ids.length + ' ฉบับ');
+    ctx.refresh();
+  }
+  function draw() {
+    const list = rows.filter(
+      (r) =>
+        (showDone || r.state.open) &&
+        [r.id, r.customer, r.product, r.spec, r.contact, r.note, r.fiscal_year, r.mode]
+          .join(' ')
+          .toLowerCase()
+          .includes(term),
+    );
+    count.textContent =
+      'รอทำ ' + rows.filter((r) => r.state.open).length + ' · ทั้งหมด ' + rows.length + ' รายการ';
+    paged(
+      host,
+      [
+        'สินค้า / ข้อกำหนด',
+        'ลูกค้า / ผู้ติดต่อ',
+        'จำนวน',
+        'งบประมาณ',
+        'ปีงบ',
+        'รูปแบบ',
+        'กำหนดส่ง',
+        'สถานะ',
+        'จัดการ',
+      ],
+      list,
+      'ไม่มีคำขอที่ตรงกับตัวกรอง',
+      (r) => {
+        const st = r.state;
+        const ops =
+          st.drafts.length && !st.finished.length && !r.done && !r.status
+            ? strip(
+                link('แก้ร่างต่อ', 'create', 'primary', 'edit', st.drafts[0].id),
+                btn('ทำเสร็จแล้ว', () => finish(r)),
+              )
+            : strip(
+                btn(st.open ? 'สร้างใบจากคำขอ' : 'สร้างใบเพิ่ม', () => fromRequest(ctx, r, quotes), 'primary'),
+                st.open
+                  ? btn('ทำแล้ว', () => mark(r, true))
+                  : r.done
+                    ? btn('ยกเลิกทำแล้ว', () => mark(r, false))
+                    : null,
+              );
+        return [
+          box('qw-job', h('b', null, r.product || '—'), note(r.spec || '')),
+          box('qw-job', r.customer || '—', note(r.contact || '')),
+          r.qty || '—',
+          r.budget || '—',
+          r.fiscal_year || '—',
+          r.mode || '—',
+          r.due || '—',
+          box('qw-job', st.label, note(st.linked.map((q) => q.doc_no).join(' · ') || r.quote_no || '')),
+          can('write') ? ops : '—',
+        ];
+      },
+    );
+  }
+  const toggle = btn('แสดงรายการที่เสร็จแล้วด้วย', (e) => {
+    showDone = !showDone;
+    e.currentTarget.textContent = showDone ? 'ซ่อนรายการที่เสร็จแล้ว' : 'แสดงรายการที่เสร็จแล้วด้วย';
+    draw();
+  });
+  draw();
+  return panel(
+    'คำขอใบเสนอราคาที่ต้องทำ',
+    btn('โหลดใหม่', ctx.refresh),
+    box(
+      'qw-inside',
+      strip(
+        search('ค้นหาคำขอ', (e) => {
+          term = e.target.value.trim().toLowerCase();
+          draw();
+        }),
+        toggle,
+        count,
+      ),
+      host,
+    ),
+  );
+}
+
+function dashboard(ctx, quotes, requests, legacy) {
+  const open = requests.filter((r) => requestState(r, quotes).open),
+    drafts = groups(quotes.filter((q) => q.status === 'draft'));
+  const metrics = [
+    ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
+    ['ใบเสนอราคาในระบบใหม่', quotes.length, 'quotes'],
+    ['เสร็จเรียบร้อย', quotes.filter((q) => q.status === 'ready').length, 'quotes'],
+    ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
+    [
+      'มูลค่ารวมทุกใบที่ยังใช้งาน',
+      money(quotes.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
+      'quotes',
+    ],
+  ];
+  const entries = (rows, empty) => (rows.length ? box('qw-feed', ...rows) : box('qw-empty', empty));
+  const host = box('qw-results');
+  let term = '',
+    code = '';
+  const duplicates = new Map();
+  for (const r of legacy) {
+    const k = JSON.stringify([r.company_code, r.doc_no]);
+    duplicates.set(k, (duplicates.get(k) || 0) + 1);
+  }
+  function drawLegacy() {
+    const rows = legacy.filter(
+      (r) =>
+        (!code || code === r.company_code) &&
+        [r.doc_no, r.customer, r.legacy_id, r.company_code].join(' ').toLowerCase().includes(term),
+    );
+    paged(
+      host,
+      ['ลำดับ', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'],
+      rows,
+      'ยังไม่มีแถวข้อมูลเดิม',
+      (r) => [
+        r.source_row,
+        box('qw-job', r.doc_no || 'ไม่ระบุ', note(r.legacy_id || '')),
+        r.company_code,
+        r.customer,
+        money(r.total),
+        r.doc_no && duplicates.get(JSON.stringify([r.company_code, r.doc_no])) > 1
+          ? 'เลขที่ซ้ำ · เก็บแยกแถว'
+          : 'ดูอย่างเดียว',
+      ],
+    );
+  }
+  drawLegacy();
+  return box(
+    'qw-content',
+    box(
+      'qw-hero',
+      box('qw-job', h('h2', null, 'ใบเสนอราคา 4 บริษัท'), note('SEI · BDS · SH · SWE')),
+      can('write') ? link('+ สร้างใบเสนอราคา', 'create', 'primary') : null,
+    ),
+    box(
+      'qw-metrics',
+      ...metrics.map(([label, value, page]) =>
+        h('a', { href: url(page) }, h('span', null, label), h('strong', null, value)),
+      ),
+    ),
+    box(
+      'qw-pair',
+      panel(
+        'คำขอที่รอทำ',
+        link('ดูทั้งหมด', 'requests'),
+        entries(
+          open
+            .slice(0, 6)
+            .map((r) =>
+              box(
+                'qw-feed-row',
+                box(
+                  'qw-job',
+                  h('b', null, r.product || r.customer),
+                  note([r.customer, r.mode].filter(Boolean).join(' · ')),
+                ),
+                can('write') ? btn('สร้างใบ', () => fromRequest(ctx, r, quotes)) : null,
+              ),
+            ),
+          'ไม่มีคำขอที่รอทำ',
+        ),
+      ),
+      panel(
+        'ฉบับร่างที่ยังไม่เสร็จ',
+        link('ดูทั้งหมด', 'drafts'),
+        entries(
+          drafts
+            .slice(0, 6)
+            .map((gs) =>
+              box(
+                'qw-feed-row',
+                box(
+                  'qw-job',
+                  h('b', null, titleOf(gs[0]) || nameOf(gs[0])),
+                  note(gs.map((q) => q.doc_no).join(' · ')),
+                ),
+                can('write') ? link('แก้ร่างต่อ', 'create', '', 'edit', gs[0].id) : null,
+              ),
+            ),
+          'ไม่มีฉบับร่างค้าง',
+        ),
+      ),
+    ),
+    panel(
+      'ข้อมูลจากชีตเดิม — ดูอย่างเดียว',
+      null,
+      box(
+        'qw-inside',
+        strip(
+          search('ค้นหาข้อมูลเดิม', (e) => {
+            term = e.target.value.trim().toLowerCase();
+            drawLegacy();
+          }),
+          picker(
+            'บริษัทของข้อมูลเดิม',
+            [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.code, c.code])],
+            (e) => {
+              code = e.target.value;
+              drawLegacy();
+            },
+          ),
+        ),
+        host,
+      ),
+    ),
+    panel(
+      'ใบเสนอราคาล่าสุดในระบบใหม่',
+      link('ดูทั้งหมด', 'quotes'),
+      grid(
+        ['เลขที่', 'บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ'],
+        quotes
+          .slice(0, 5)
+          .map((q) => [
+            btn(q.doc_no, () => viewQuote(ctx, q)),
+            chip(ctx, q.company_id),
+            job(q),
+            q.date_label || fmt.date(q.doc_date),
+            money(q.total),
+            badge(q.status),
+          ]),
+        'ยังไม่มีใบเสนอราคา',
+      ),
+    ),
+  );
+}
+async function trashPage(ctx) {
+  const [quotes, customers, products] = await Promise.all([
+    allQuotes(true),
+    ...['erp_customers', 'erp_products'].map((t) =>
+      all(() =>
+        sb
+          .from(t)
+          .select('id,name,deleted_at,updated_at')
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id'),
+      ),
+    ),
+  ]);
+  async function change(table, r, purge) {
+    if (
+      !(await confirmBox((purge ? 'ลบถาวร ' : 'กู้คืน ') + (r.doc_no || r.name) + ' หรือไม่?', { danger: purge }))
+    )
+      return;
+    const query = purge ? sb.from(table).delete() : sb.from(table).update({ deleted_at: null, active: true });
+    ensureRow(
+      await run(query.eq('id', r.id).eq('updated_at', r.updated_at).not('deleted_at', 'is', null).select('id')),
+    );
+    if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
+    ctx.refresh();
+  }
+  const host = box('qw-content');
+  for (const [title, table, rows] of [
+    ['ใบเสนอราคาในถังขยะ', QT, quotes],
+    ['ลูกค้าในถังขยะ', 'erp_customers', customers],
+    ['สินค้าในถังขยะ', 'erp_products', products],
+  ]) {
+    const out = box('qw-results');
+    paged(out, ['รายการ', 'วันที่ลบ', 'จัดการ'], rows, 'ไม่มีรายการในถังขยะ', (r) => [
+      table === QT ? strip(chip(ctx, r.company_id), r.doc_no, nameOf(r)) : r.name,
+      fmt.dateTime(r.deleted_at),
+      can('delete')
+        ? strip(
+            btn('กู้คืน', () => (table === QT ? trash(ctx, [r], false) : change(table, r, false))),
+            table !== QT || r.status === 'draft' ? btn('ลบถาวร', () => change(table, r, true), 'danger') : null,
+          )
+        : '—',
+    ]);
+    host.append(panel(title, null, out));
+  }
+  return host;
+}
+async function mountPage(root, route, page) {
+  root.classList.add('qw');
+  let revision = 0;
+  const ctx = { ...route, root, printCompany: companyForPreview(sb.storage), refresh: load };
+  async function load() {
+    const seq = ++revision;
+    root.replaceChildren(box('qw-empty', 'กำลังโหลด…'));
+    try {
+      ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
+      let body;
+      if (page === 'create') body = await editor(ctx);
+      else if (page === 'trash') body = await trashPage(ctx);
+      else if (page === 'dashboard' || page === 'requests') {
+        const [quotes, requests, legacy] = await Promise.all([
+          allQuotes(false),
+          allRequests(),
+          page === 'dashboard'
+            ? all(() =>
+                sb
+                  .from('erp_quotation_legacy_rows')
+                  .select('source_row,legacy_id,doc_no,company_code,customer,total')
+                  .order('source_row'),
+              )
+            : [],
+        ]);
+        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, requests, legacy);
+      } else {
+        const list = await allQuotes(false);
+        body = box(
+          'qw-content',
+          page === 'quotes'
+            ? box(
+                'qw-flow',
+                h('b', null, 'ขั้นตอนใช้งาน'),
+                badge('draft'),
+                '→',
+                badge('ready'),
+                '→',
+                badge('sent_line'),
+              )
+            : null,
+          quoteList(ctx, list, page),
+        );
+      }
+      if (revision === seq) root.replaceChildren(body);
+    } catch (e) {
+      if (revision === seq) root.replaceChildren(box('qw-error', errorText(e), ' ', btn('ลองใหม่', load)));
+    }
+  }
+  await load();
+  return () => {
+    revision++;
+    ctx.cleanup?.();
+  };
+}
+export default {
+  id: 'quotation',
+  title: 'ใบเสนอราคา 4 บริษัท',
+  icon: '🧾',
+  order: 19,
+  pages: [
+    ...Object.entries(TITLES).map(([id, title]) => ({
+      id,
+      title,
+      visible: id === 'create' ? () => can('write') : undefined,
+      mount: (root, route) => mountPage(root, route, id),
+    })),
+    ...libraryPages(),
+  ],
+};
+
+const blankLine = () => ({ name: '', qty: 1, unit: '', prices: {} });
+const cents = (v) => Math.round(Number((100 * Number(v || 0)).toPrecision(14)));
+const parsedNumber = (v) =>
+  Number(
+    txt(v)
+      .replaceAll(',', '')
+      .match(/[-+]?\d+(?:\.\d+)?/)?.[0] || 0,
+  );
+function quoteAmounts(lines, code, mode, rate, discount) {
+  const gross = lines
+    .filter((l) => txt(l.name))
+    .reduce((sum, l) => sum + cents(Number(l.qty || 0) * Number(l.prices[code] || 0)), 0);
+  const after = gross - cents(discount),
+    tax = Math.round((after * rate) / (mode === 'inclusive' ? 100 + rate : 100)),
+    net = mode === 'inclusive' ? after - tax : after;
+  return { goods_amount: gross / 100, subtotal: net / 100, vat_amount: tax / 100, total: (net + tax) / 100 };
+}
+function lineFromDoc(l, code) {
+  return {
+    ...l.item_data,
+    name: l.description,
+    qty: l.qty,
+    unit: l.unit || '',
+    product_id: l.product_id,
+    prices: { ...l.item_data?.prices, [code]: l.unit_price ?? '' },
+  };
+}
+function expiry(date, days) {
+  if (!date || days === '' || !Number.isInteger(Number(days))) return null;
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + Number(days));
+  return d.toISOString().slice(0, 10);
+}
+async function editor(ctx) {
+  if (!can('write')) return box('qw-empty', 'สิทธิ์ดูอย่างเดียว');
+  const [type, id] = ctx.params;
+  const [customers, products, counters, original, request] = await Promise.all([
+    all(() =>
+      sb
+        .from('erp_customers')
+        .select('id,name,address,phone,updated_at')
+        .eq('active', true)
+        .is('deleted_at', null)
+        .order('name')
+        .order('id'),
+    ),
+    all(() =>
+      sb
+        .from('erp_products')
+        .select('id,name,description,unit,price')
+        .eq('active', true)
+        .is('deleted_at', null)
+        .order('name')
+        .order('id'),
+    ),
+    run(sb.from('erp_company_counters').select('company_id,yy,last_no').eq('kind', 'quotation')),
+    type === 'edit' ? detail(id) : null,
+    type === 'request' ? run(sb.from(REQUEST).select('*').eq('id', id).single()) : null,
+  ]);
+  if (original && (original.deleted_at || ['won', 'lost'].includes(original.status)))
+    return box('qw-empty', 'สถานะเอกสารนี้แก้ไขไม่ได้');
+  const companies = ctx.companies,
+    source = original?.form_data || {},
+    primary = original ? issuer(ctx, original.company_id) : null;
+  const docs = new Map(),
+    separate = new Map(),
+    ids = new Map(),
+    manual = new Map(),
+    modes = new Map();
+  const batch = original?.batch_id || crypto.randomUUID();
+  const selected = new Set(
+    original ? [primary.code] : request && /3|สาม|ทั้ง/.test(request.mode) ? ['SEI', 'BDS', 'SWE'] : ['SEI'],
+  );
+  let lines = original ? original.items.map((l) => lineFromDoc(l, primary.code)) : [blankLine()];
+  if (original) {
+    docs.set(primary.code, original);
+    if (original.status === 'draft') {
+      const list = await allQuotes(false);
+      const siblings = list.filter(
+        (q) =>
+          q.id !== id && q.status === 'draft' && batchOf(q) === batchOf({ ...original, party: source.customer }),
+      );
+      for (const other of await Promise.all(siblings.map((q) => detail(q.id)))) {
+        const c = issuer(ctx, other.company_id);
+        if (docs.has(c.code)) continue;
+        // Different line structures were edited independently. Leave those siblings intact.
+        if (
+          other.items.length !== lines.length ||
+          other.items.some(
+            (l, i) =>
+              l.description !== lines[i].name ||
+              Number(l.qty) !== Number(lines[i].qty) ||
+              txt(l.unit) !== txt(lines[i].unit),
+          )
+        ) {
+          separate.set(c.code, other);
+          continue;
+        }
+        docs.set(c.code, other);
+        selected.add(c.code);
+        other.items.forEach((l, i) => (lines[i].prices[c.code] = l.unit_price ?? ''));
+      }
+    }
+  }
+  if (request) {
+    const prices = Object.fromEntries(companies.map((c) => [c.code, parsedNumber(request.prices?.[c.code])]));
+    if (!Object.values(prices).some(Boolean))
+      for (const c of companies) prices[c.code] = parsedNumber(request.price);
+    lines = [
+      {
+        name: [request.product, request.spec].filter(Boolean).join('\n'),
+        qty: parsedNumber(request.qty) || 1,
+        unit: 'ชุด',
+        prices,
+      },
+    ];
+  }
+  if (!lines.length) lines = [blankLine()];
+  for (const c of companies) {
+    ids.set(c.code, docs.get(c.code)?.id || crypto.randomUUID());
+    modes.set(c.code, docs.get(c.code)?.vat_mode || c.vat_mode || 'exclusive');
+  }
+  const data = {
+    customerId: original?.customer_id || '',
+    customer: source.customer ?? original?.customer?.name ?? request?.customer ?? '',
+    address: source.address ?? original?.customer?.address ?? request?.address ?? '',
+    phone: source.phone ?? original?.customer?.phone ?? '',
+    project: source.project ?? original?.title ?? '',
+    date: original?.doc_date || fmt.today(),
+    validity: source.validity ?? (original ? '' : '120'),
+    delivery: source.delivery ?? (original ? '' : '90'),
+    payment: source.payment ?? original?.terms ?? '',
+    requestId: original?.request_id || request?.id || '',
+  };
+  let dirty = false,
+    saving = false,
+    base = [...selected][0],
+    explicitMode = '',
+    dragged = -1;
+  const form = h('form', { class: 'qw-form' }),
+    guard = (e) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+  const leave = (e) => {
+    const a = e.target.closest?.('a[href]');
+    if (!dirty || !a || a.target === '_blank' || a.href === location.href) return;
+    if (!window.confirm('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  window.addEventListener('beforeunload', guard);
+  document.addEventListener('click', leave, true);
+  ctx.cleanup = () => {
+    window.removeEventListener('beforeunload', guard);
+    document.removeEventListener('click', leave, true);
+  };
+  const changed = () => {
+    dirty = true;
+  };
+  form.addEventListener('input', changed);
+  const selectedCompanies = () => companies.filter((c) => selected.has(c.code));
+  const amt = (c) =>
+    quoteAmounts(
+      lines,
+      c.code,
+      explicitMode || modes.get(c.code),
+      Number(docs.get(c.code)?.vat_rate ?? c.vat_rate),
+      Number(docs.get(c.code)?.discount || 0),
+    );
+  const errors = box('qw-error');
+  errors.setAttribute('role', 'alert');
+  const cards = box('qw-companies'),
+    numbers = box('qw-number-grid'),
+    summary = note('');
+  const items = box('qw-lines'),
+    assistant = box('qw-tools'),
+    totals = box('qw-totals'),
+    vat = strip();
+  const markups = new Map(),
+    customerIds = new Map(),
+    fields = {};
+  function nextNumber(c) {
+    const yy = String((Number(fmt.today().slice(0, 4)) + 543) % 100).padStart(2, '0');
+    const last = counters.find((x) => x.company_id === c.id && x.yy === yy)?.last_no ?? 0;
+    return c.quote_prefix + yy + c.quote_separator + String(Number(last) + 1).padStart(3, '0');
+  }
+  function renderSelection() {
+    const chosen = selectedCompanies();
+    summary.textContent = 'เลือกแล้ว ' + chosen.length + ' บริษัท';
+    cards.replaceChildren(
+      ...companies.map((c) => {
+        const on = selected.has(c.code),
+          locked = c.code === primary?.code || separate.has(c.code);
+        const b = btn(
+          '',
+          () => {
+            if (locked) return;
+            on ? selected.delete(c.code) : selected.add(c.code);
+            changed();
+            renderSelection();
+          },
+          'qw-issuer',
+        );
+        b.append(
+          h('strong', null, c.code),
+          note(c.name),
+          h(
+            'span',
+            null,
+            separate.has(c.code) ? 'รายการต่างจากชุดนี้ · แก้แยก' : on ? '✓ เลือกแล้ว' : 'เลือกบริษัท',
+          ),
+        );
+        b.setAttribute('aria-pressed', String(on));
+        b.disabled = locked;
+        return b;
+      }),
+    );
+    numbers.replaceChildren(
+      ...chosen.map((c) =>
+        field(
+          'เลขที่ ' + c.code,
+          h('input', {
+            value: manual.get(c.code) ?? '',
+            placeholder: docs.get(c.code)?.doc_no || nextNumber(c),
+            maxLength: 100,
+            oninput: (e) => manual.set(c.code, e.target.value),
+          }),
+        ),
+      ),
+    );
+    if (!selected.has(base)) base = chosen[0]?.code;
+    renderAssistant();
+    renderLines();
+    renderVat();
+    renderTotals();
+  }
+  function renderAssistant() {
+    const chosen = selectedCompanies();
+    if (chosen.length < 2) {
+      assistant.replaceChildren();
+      return;
+    }
+    assistant.replaceChildren(
+      h('b', null, 'ช่วยคำนวณราคาหลายบริษัท'),
+      field(
+        'บริษัทหลัก',
+        picker(
+          'บริษัทหลัก',
+          chosen.map((c) => [c.code, c.code]),
+          (e) => {
+            base = e.target.value;
+            renderAssistant();
+          },
+          base,
+        ),
+      ),
+    );
+    const others = chosen.filter((c) => c.code !== base);
+    others.forEach((c, i) => {
+      const key = base + '/' + c.code;
+      if (!markups.has(key)) markups.set(key, 7 + 2 * i);
+      assistant.append(
+        field(
+          c.code + ' เพิ่ม (%)',
+          h('input', {
+            type: 'number',
+            min: 0,
+            step: 'any',
+            value: markups.get(key),
+            oninput: (e) => markups.set(key, Number(e.target.value)),
+          }),
+        ),
+      );
+    });
+    assistant.append(
+      btn('คำนวณราคาบริษัทอื่น', () => {
+        for (const l of lines)
+          for (const c of others) {
+            const pct = markups.get(base + '/' + c.code);
+            if (pct > 0 && Number(l.prices[base]) > 0)
+              l.prices[c.code] = cents(Number(l.prices[base]) * (1 + pct / 100)) / 100;
+          }
+        changed();
+        renderLines();
+        renderTotals();
+      }),
+    );
+  }
+  function renderTotals() {
+    totals.replaceChildren(
+      ...selectedCompanies().map((c) => {
+        const a = amt(c);
+        return box(
+          'qw-total',
+          chip(ctx, c.id),
+          h('strong', null, money(a.total) + ' บาท'),
+          note('ก่อน VAT ' + money(a.subtotal) + ' · VAT ' + money(a.vat_amount)),
+        );
+      }),
+    );
+  }
+  function renderVat() {
+    const resolved = new Set(selectedCompanies().map((c) => explicitMode || modes.get(c.code)));
+    vat.replaceChildren(
+      ...[
+        ['inclusive', 'ราคารวม VAT แล้ว'],
+        ['exclusive', 'บวก VAT ต่างหาก'],
+      ].map(([mode, label]) =>
+        h(
+          'label',
+          { class: 'qw-radio' },
+          h('input', {
+            type: 'radio',
+            name: 'qw-vat',
+            checked: resolved.size === 1 && resolved.has(mode),
+            onchange: () => {
+              explicitMode = mode;
+              changed();
+              renderTotals();
+            },
+          }),
+          label,
+        ),
+      ),
+    );
+    if (resolved.size > 1) vat.append(note('ใช้โหมด VAT ตามแต่ละบริษัท'));
+  }
+  function move(i, j) {
+    if (j < 0 || j >= lines.length || i === j) return;
+    lines.splice(j, 0, lines.splice(i, 1)[0]);
+    changed();
+    renderLines();
+  }
+  function renderLines() {
+    const chosen = selectedCompanies();
+    items.replaceChildren(
+      ...lines.map((l, i) => {
+        const numberInput = (label, value, set) =>
+          field(
+            label,
+            h('input', {
+              type: 'number',
+              'aria-label': label + ' รายการ ' + (i + 1),
+              step: 'any',
+              value,
+              min: 0,
+              oninput: (e) => {
+                set(e.target.value);
+                renderTotals();
+              },
+            }),
+          );
+        const row = box(
+          'qw-line',
+          box(
+            'qw-line-name',
+            field(
+              'รายการ ' + (l.no || i + 1),
+              h('textarea', {
+                rows: 2,
+                value: l.name,
+                'aria-label': 'รายการ ' + (i + 1),
+                oninput: (e) => {
+                  l.name = e.target.value;
+                  renderTotals();
+                },
+              }),
+            ),
+            field(
+              'เลือกสินค้า',
+              picker(
+                'เลือกสินค้า รายการ ' + (i + 1),
+                [['', '— เลือกจากทะเบียน —'], ...products.map((p) => [p.id, p.name])],
+                (e) => {
+                  const p = products.find((p) => p.id === e.target.value);
+                  if (!p) return;
+                  l.name = p.name;
+                  l.unit = p.unit;
+                  l.product_id = p.id;
+                  for (const c of chosen) if (!Number(l.prices[c.code])) l.prices[c.code] = p.price;
+                  changed();
+                  renderLines();
+                  renderTotals();
+                },
+                l.product_id || '',
+              ),
+            ),
+          ),
+          numberInput('จำนวน', l.qty, (v) => (l.qty = v)),
+          field('หน่วย', h('input', { value: l.unit, oninput: (e) => (l.unit = e.target.value) })),
+          box(
+            'qw-prices',
+            ...chosen.map((c) =>
+              numberInput('ราคา ' + c.code, l.prices[c.code] ?? '', (v) => (l.prices[c.code] = v)),
+            ),
+          ),
+          strip(
+            btn('↑', () => move(i, i - 1)),
+            btn('↓', () => move(i, i + 1)),
+            btn(
+              'ลบรายการ',
+              () => {
+                lines.splice(i, 1);
+                changed();
+                renderLines();
+                renderTotals();
+              },
+              'danger',
+            ),
+          ),
+        );
+        row.addEventListener('keydown', (e) => {
+          if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+            e.preventDefault();
+            move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+          }
+        });
+        const handle = h('span', { class: 'qw-grip', draggable: true, title: 'ลากเพื่อเลื่อนรายการ' }, '⠿');
+        handle.addEventListener('dragstart', () => (dragged = i));
+        row.prepend(handle);
+        row.addEventListener('dragover', (e) => e.preventDefault());
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (dragged >= 0) move(dragged, i);
+          dragged = -1;
+        });
+        handle.addEventListener('dragend', () => (dragged = -1));
+        return row;
+      }),
+    );
+  }
+  const quick = picker(
+    'เลือกลูกค้าที่บันทึกไว้',
+    [['', '— เลือกลูกค้าเพื่อกรอกอัตโนมัติ —'], ...customers.map((c) => [c.id, c.name])],
+    (e) => {
+      data.customerId = e.target.value;
+      const cust = customers.find((c) => c.id === data.customerId);
+      if (cust) {
+        for (const [a, b] of [
+          ['customer', 'name'],
+          ['address', 'address'],
+          ['phone', 'phone'],
+        ])
+          fields[a].value = data[a] = cust[b] || '';
+      }
+      changed();
+    },
+    data.customerId,
+  );
+  async function remember() {
+    const name = txt(data.customer),
+      address = txt(data.address),
+      phone = txt(data.phone);
+    if (!name) throw new Error('กรุณากรอกชื่อลูกค้า');
+    const matching =
+      customers.find((r) => r.id === data.customerId) ||
+      customers.find((r) => r.name === name && txt(r.address) === address);
+    let result;
+    if (data.customerId && !customers.some((r) => r.id === data.customerId))
+      throw new Error('ลูกค้าที่เลือกไม่พร้อมใช้งาน กรุณาเลือกจากทะเบียนอีกครั้ง');
+    if (matching) {
+      data.customerId = matching.id;
+      quick.value = matching.id;
+      if (name === matching.name && address === txt(matching.address) && (!phone || phone === txt(matching.phone)))
+        return;
+      const saved = await run(
+        sb
+          .from('erp_customers')
+          .update({ name, address, phone: phone || matching.phone })
+          .eq('id', matching.id)
+          .eq('updated_at', matching.updated_at)
+          .select('id,name,address,phone,updated_at'),
+      );
+      ensureRow(saved);
+      result = saved[0];
+      Object.assign(matching, result);
+    } else {
+      const key = JSON.stringify([name, address, phone]);
+      if (!customerIds.has(key)) customerIds.set(key, crypto.randomUUID());
+      const id = customerIds.get(key);
+      const created = await run(
+        sb
+          .from('erp_customers')
+          .upsert({ id, name, address, phone }, { onConflict: 'id', ignoreDuplicates: true })
+          .select('id,name,address,phone,updated_at'),
+      );
+      result =
+        created[0] ||
+        (await run(sb.from('erp_customers').select('id,name,address,phone,updated_at').eq('id', id).single()));
+      if (result.name !== name || txt(result.address) !== address)
+        throw new Error('ข้อมูลลูกค้าเปลี่ยนไปแล้ว กรุณาโหลดทะเบียนล่าสุด');
+      customers.push(result);
+      quick.append(option(result.id, result.name));
+    }
+    data.customerId = result.id;
+    quick.value = result.id;
+    lookup.clear('customers');
+  }
+  function editField(key, label, opts = {}) {
+    const tag = opts.rows ? 'textarea' : 'input';
+    fields[key] = h(tag, { ...opts, name: key, value: data[key], oninput: (e) => (data[key] = e.target.value) });
+    return field(label, fields[key], ['customer', 'address', 'project'].includes(key));
+  }
+  function payload(c, status) {
+    const old = docs.get(c.code),
+      rate = Number(old?.vat_rate ?? c.vat_rate),
+      mode = explicitMode || modes.get(c.code);
+    const rows = lines
+      .filter((l) => txt(l.name))
+      .map((l, i) => {
+        const qty = Number(l.qty || 0),
+          price = Number(l.prices[c.code] || 0);
+        const item = {
+          ...l,
+          qty,
+          prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, Number(v || 0)])),
+        };
+        if (qty || Object.values(item.prices).some(Boolean)) delete item.isTitle;
+        return {
+          line_no: i + 1,
+          description: txt(l.name),
+          qty,
+          unit: l.unit,
+          unit_price: price,
+          amount: cents(qty * price) / 100,
+          product_id: l.product_id || null,
+          item_data: item,
+        };
+      });
+    const formData = {
+      ...old?.form_data,
+      ...data,
+      customer: txt(data.customer),
+      companies: [c.code],
+      vatMode: mode,
+      dateFromDocument: true,
+    };
+    const header = {
+      company_id: c.id,
+      customer_id: data.customerId || null,
+      doc_date: data.date,
+      valid_until: expiry(data.date, data.validity) ?? old?.valid_until ?? null,
+      title: data.project,
+      request_id: data.requestId || null,
+      batch_id: batch,
+      status,
+      vat_mode: mode,
+      vat_rate: rate,
+      discount: Number(old?.discount || 0),
+      terms: data.payment,
+      note: old?.note || '',
+      form_data: formData,
+      manual_number: txt(manual.get(c.code)) || null,
+    };
+    return { id: ids.get(c.code), header, items: rows, expected_updated_at: old?.updated_at || null };
+  }
+  function validate(final) {
+    errors.textContent = '';
+    if (!form.reportValidity()) return false;
+    if (!selected.size) throw new Error('กรุณาเลือกบริษัทอย่างน้อย 1 บริษัท');
+    if (!txt(data.customer)) throw new Error('กรุณากรอกชื่อลูกค้า');
+    if (lines.some((l) => !txt(l.name) && (Object.values(l.prices).some(Number) || l.product_id)))
+      throw new Error('กรุณากรอกชื่อรายการที่มีราคา');
+    if (final && !lines.some((l) => txt(l.name))) throw new Error('กรุณาใส่รายการสินค้าอย่างน้อย 1 รายการ');
+    return true;
+  }
+  async function save(packets, isDraft) {
+    if (saving) return;
+    saving = true;
+    form.inert = true;
+    try {
+      // Resolve the free-text customer once so the saved quote can feed projects and invoices.
+      // The master and documents have separate RPCs: keep the selected master id on any retry.
+      if (!data.customerId) {
+        await remember();
+        for (const p of packets) {
+          p.header.customer_id = data.customerId;
+          p.header.form_data.customerId = data.customerId;
+        }
+      }
+      const result = await run(sb.rpc('erp_save_quotation_batch', { p_documents: packets }));
+      if (!Array.isArray(result) || result.length !== packets.length)
+        throw new Error('ยังไม่ได้รับผลครบทุกบริษัท กรุณาตรวจรายการก่อนลองอีกครั้ง');
+      dirty = false;
+      let warning = '';
+      try {
+        await remember();
+      } catch (e) {
+        warning = ' · สมุดลูกค้า ' + errorText(e);
+      }
+      toast('บันทึกแล้ว ' + result.map((d) => d.doc_no).join(' · ') + warning, warning ? 'info' : 'ok');
+      if (ctx.root.isConnected) ctx.navigate('quotation/' + (isDraft ? 'drafts' : 'quotes'));
+    } finally {
+      saving = false;
+      form.inert = false;
+    }
+  }
+  async function submit(isDraft) {
+    try {
+      if (!validate(!isDraft)) return;
+      if (
+        [...docs.values()].some(
+          (d) => selected.has(issuer(ctx, d.company_id).code) && (d.subtotal == null || d.vat_amount == null),
+        ) &&
+        !(await confirmBox(
+          'ยอดก่อนภาษีหรือ VAT ในต้นฉบับไม่ครบ การบันทึกครั้งนี้จะคิดยอดใหม่จากรายการที่แสดง ต้องการบันทึกหรือไม่?',
+        ))
+      )
+        return;
+      const chosen = selectedCompanies(),
+        packets = chosen.map((c) =>
+          payload(
+            c,
+            isDraft
+              ? 'draft'
+              : docs.get(c.code)?.status === 'draft'
+                ? 'ready'
+                : docs.get(c.code)?.status || 'ready',
+          ),
+        );
+      if (isDraft) {
+        await save(packets, true);
+        return;
+      }
+      if (
+        chosen.every((c) => amt(c).total <= 0) &&
+        !(await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการพรีวิวต่อหรือไม่?'))
+      )
+        return;
+      const previews = packets.map((p, i) => ({
+        company: chosen[i],
+        document: {
+          ...p.header,
+          ...amt(chosen[i]),
+          id: docs.get(chosen[i].code)?.id,
+          doc_no: p.header.manual_number || docs.get(chosen[i].code)?.doc_no || nextNumber(chosen[i]),
+        },
+        items: p.items,
+        provisional: !docs.has(chosen[i].code) && !p.header.manual_number,
+      }));
+      await preview(ctx, previews, {
+        label: original ? 'บันทึกการแก้ไข' : 'สร้างใบเสนอราคา',
+        apply: () => save(packets, false),
+      });
+    } catch (e) {
+      errors.textContent = errorText(e);
+      errors.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submit(false);
+  });
+  form.append(
+    panel(
+      'บริษัทผู้ออกใบเสนอราคา',
+      strip(
+        btn('เลือกทั้งหมด', () => {
+          companies.filter((c) => !separate.has(c.code)).forEach((c) => selected.add(c.code));
+          changed();
+          renderSelection();
+        }),
+        btn('ล้าง', () => {
+          selected.clear();
+          if (primary) selected.add(primary.code);
+          changed();
+          renderSelection();
+        }),
+      ),
+      box('qw-inside', summary, cards, numbers),
+    ),
+    panel(
+      'ข้อมูลลูกค้าและเงื่อนไข',
+      null,
+      box(
+        'qw-fields',
+        field('เลือกลูกค้าที่บันทึกไว้', quick, true),
+        btn('บันทึกลูกค้าที่พิมพ์อยู่', async () => {
+          await remember();
+          toast('บันทึกข้อมูลลูกค้าแล้ว');
+        }),
+        editField('customer', 'ชื่อลูกค้า', { required: true }),
+        editField('address', 'ที่อยู่', { rows: 2 }),
+        editField('phone', 'โทรศัพท์ลูกค้า'),
+        editField('project', 'ชื่อโครงการ'),
+        editField('date', 'วันที่', { type: 'date', required: true }),
+        editField('validity', 'วันยืนราคา', { type: 'number', min: 0 }),
+        editField('delivery', 'วันส่งมอบ', { type: 'number', min: 0 }),
+        editField('payment', 'เงื่อนไขชำระเงิน'),
+      ),
+    ),
+    panel(
+      'รายการสินค้าและบริการ',
+      btn('+ เพิ่มรายการ', () => {
+        if (lines.length >= 300) throw new Error('รองรับไม่เกิน 300 รายการ');
+        lines.push(blankLine());
+        changed();
+        renderLines();
+      }),
+      box('qw-inside', assistant, items, vat, totals),
+    ),
+    errors,
+    box(
+      'qw-savebar',
+      btn('บันทึกร่าง', () => submit(true)),
+      h('button', { class: 'qw-btn primary', type: 'submit' }, 'พรีวิวใบเสนอราคา'),
+    ),
+  );
+  renderSelection();
+  return form;
+}
