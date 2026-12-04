@@ -1,6 +1,7 @@
-// Run from a directory with pg@8 installed. Data and credentials are never logged.
-import { readFile, readdir, realpath } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+// Only a connected import needs pg@8. Both offline modes print counts, never row values.
+// --sql-out FILE emits the record transaction only. File uploads and bindings remain separate.
+import { readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 
@@ -16,6 +17,13 @@ function optional(v) { return v == null || v === '' ? null : v; }
 function num(v) {
   if (optional(v) === null) return null;
   if (!['number','string'].includes(typeof v) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(String(v)) || !Number.isFinite(Number(v))) fail('Invalid numeric field');
+  return v;
+}
+function integer(v, max) {
+  if (optional(v) === null) return null;
+  if (!['number','string'].includes(typeof v) || !/^[+-]?\d+$/.test(String(v).trim())) fail('Invalid integer field');
+  const n = BigInt(String(v).trim());
+  if (n < -max-1n || n > max) fail('Integer field out of range');
   return v;
 }
 function companyId(code) { return codes.get(code) ?? fail('Unrecognised company'); }
@@ -135,7 +143,7 @@ function makePlan({groups:g,sheetRows,files,legacy,next,poNext}) {
     const sheet=sheetRows.get(key), mark=g.requests.get(key);
     const r=sheet??mark??{};
     if (!sheet && !mark) waiting.push('request_without_source');
-    const f={id:key,sheet_row:optional(r.row),fiscal_year:r.fiscalYear,quote_no:r.quoteNo,done:mark?.done===true,
+    const f={id:key,sheet_row:integer(r.row,2147483647n),fiscal_year:r.fiscalYear,quote_no:r.quoteNo,done:mark?.done===true,
       done_at:optional(mark?.doneAt),sheet_data:sheet,mark_data:mark};
     for (const name of ['customer','contact','product','spec','due','channel','qty','budget','note','mode','status','price','address','attention','prices','pdf']) {
       if (r[name]!=null) f[name]=r[name];
@@ -146,7 +154,7 @@ function makePlan({groups:g,sheetRows,files,legacy,next,poNext}) {
     const original=g.archives.get(key), listed=files.get(key);
     const r={...original,...listed}, id=uuid('archives',key);
     add('archives',key,{record:original??null,listing:listed??null},{id,company_id:r.company?companyId(r.company):null,
-      name:r.name,doc_no:r.no,date_label:r.date,file_type:r.type,mime:r.mime,size_bytes:optional(r.size),state:r.state,
+      name:r.name,doc_no:r.no,date_label:r.date,file_type:r.type,mime:r.mime,size_bytes:integer(r.size,9223372036854775807n),state:r.state,
       sha256:r.sha256,has_extracted:r.hasExtracted,detail:r.detail,source_refs:onlyDefined({fileUrl:r.fileUrl,
         driveId:r.driveId,driveUrl:r.driveUrl,extractedDriveId:r.extractedDriveId}),...timestamps(r)});
     for (const kind of ['file','extracted']) {
@@ -284,24 +292,61 @@ async function putAsset(a,config) {
   }
 }
 
+const serviceRole = 'set local role service_role';
+const importLock = 'select pg_advisory_xact_lock(76221,7)';
+
+function recordArgs(r) {
+  return [r.kind,r.key,JSON.stringify(r.original),JSON.stringify(r.fields),JSON.stringify(r.lines)];
+}
+
+function importRecordSql([kind,key,original,fields,lines]) {
+  return `select public.erp_import_old_record(${kind},${key},${original}::jsonb,${fields}::jsonb,${lines}::jsonb) as action`;
+}
+
+function dollarQuote(body) {
+  let tag;
+  // Include the closing tag in the check in case the body ends with a partial tag.
+  do { tag = '$q' + randomBytes(12).toString('hex') + '$'; }
+  while ((body + tag).indexOf(tag) !== body.length);
+  return tag + body + tag;
+}
+
+function sqlScript(rows) {
+  const statements = ['begin',serviceRole,importLock];
+  for (const row of rows) statements.push(importRecordSql(recordArgs(row).map(dollarQuote)));
+  statements.push('commit');
+  return statements.join(';\n') + ';\n';
+}
+
 async function run() {
   const [folder,...args]=process.argv.slice(2);
-  if (!folder) fail('Usage: node old_quotation_import.mjs FOLDER [--state FILE] [--dry-run]');
-  let stateFile, dry=false;
+  const usage='Usage: node old_quotation_import.mjs FOLDER [--state FILE] [--dry-run | --sql-out FILE]';
+  if (!folder || folder.startsWith('--')) fail(usage);
+  let stateFile, sqlOut, dry=false;
   for(let i=0;i<args.length;i++) {
-    if(args[i]==='--state' && args[i+1]) stateFile=args[++i];
+    if(args[i]==='--state' || args[i]==='--sql-out') {
+      const option=args[i], file=args[++i];
+      if(!file || file.startsWith('--')) fail(usage);
+      if(option==='--state') stateFile=file;
+      else sqlOut=file;
+    }
     else if(args[i]==='--dry-run') dry=true;
     else fail('Unknown import option');
   }
+  if(dry && sqlOut) fail('--dry-run and --sql-out are mutually exclusive');
   const dir=resolve(folder),plan=makePlan(await loadSnapshot(dir,stateFile));
   const assets=await collectAssets(dir,plan);
-  const report={mode:dry?'dry-run':'committed',sourceCounts:plan.sourceCounts,records:{},lineCounts:{},warnings:plan.warnings,
+  const report={mode:dry?'dry-run':sqlOut?'sql-out':'committed',sourceCounts:plan.sourceCounts,records:{},lineCounts:{},warnings:plan.warnings,
     linkedRequestsWithoutSource:plan.missingRequests,assetsAvailable:assets.length,assetsMissing:plan.expectedAssets.size};
   for(const r of plan.rows) {
     (report.records[r.kind]??={planned:0,inserted:0,skipped:0}).planned++;
     if(['quotes','purchaseOrders'].includes(r.kind)) report.lineCounts[r.kind]=(report.lineCounts[r.kind]??0)+r.lines.length;
   }
-  if(dry) {console.log(JSON.stringify(report,null,2)); return;}
+  if(sqlOut) {
+    try { await writeFile(sqlOut,sqlScript(plan.rows),{mode:0o600}); }
+    catch { fail('Cannot write the SQL file'); }
+  }
+  if(dry || sqlOut) {console.log(JSON.stringify(report,null,2)); return;}
   const connectionString=process.env.ERP_IMPORT_DATABASE_URL;
   if(!connectionString) fail('Set ERP_IMPORT_DATABASE_URL to a PostgreSQL connection string');
   const storage=assets.length?storageConfig():null;
@@ -318,14 +363,14 @@ async function run() {
   try {
     await db.connect();
     await db.query('begin'); inTransaction=true;
-    await db.query('set local role service_role');
-    await db.query('select pg_advisory_xact_lock(76221,7)');
+    await db.query(serviceRole);
+    await db.query(importLock);
+    const statement=importRecordSql(['$1','$2','$3','$4','$5']);
     const seen={};
     for(const r of plan.rows) {
       seen[r.kind]=(seen[r.kind]??0)+1;
       step=r.kind+' #'+seen[r.kind];
-      const {rows}=await db.query('select public.erp_import_old_record($1,$2,$3::jsonb,$4::jsonb,$5::jsonb) as action',
-        [r.kind,r.key,JSON.stringify(r.original),JSON.stringify(r.fields),JSON.stringify(r.lines)]);
+      const {rows}=await db.query(statement,recordArgs(r));
       report.records[r.kind][rows[0].action]++;
     }
     await db.query('commit'); inTransaction=false;
