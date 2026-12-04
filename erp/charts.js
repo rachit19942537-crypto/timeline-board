@@ -158,6 +158,7 @@ function plainBars(spec) {
     track.append(fill);
     const val = element('span', text(v), 'hbar-val');
     if (parts && total > 0) val.append(element('small', count(Math.round((v / total) * 100)) + '%'));
+    else if (spec.notes?.[i]) val.append(element('small', spec.notes[i]));
     row.append(element('span', labels[i], 'hbar-name'), track, val);
     list.append(row);
   }
@@ -373,8 +374,10 @@ function chartPicture(host, spec, width) {
             if (v < 0) down += v;
             else up += v;
           }
-          const thickness = (band * 0.72) / (stack ? 1 : series.length);
-          const offset = middle(i) - band * 0.36 + (stack ? 0 : j * thickness);
+          // one or two categories must not become a slab: a column group is at most 64 px wide
+          const group = Math.min(band * 0.72, horizontal ? 36 : 64);
+          const thickness = group / (stack ? 1 : series.length);
+          const offset = middle(i) - group / 2 + (stack ? 0 : j * thickness);
           const p = Math.min(pos(start), pos(start + v)),
             length = Math.abs(pos(start) - pos(start + v));
           // a value far below the largest one still gets a visible sliver

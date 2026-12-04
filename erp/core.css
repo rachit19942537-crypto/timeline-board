@@ -435,7 +435,7 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
 .hbar-name { max-width: 240px; font-size: var(--fs-md); line-height: 1.4; overflow-wrap: anywhere; }
 .hbar-track, .mbar-track { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .hbar-track { height: 22px; border-radius: var(--radius-sm); background: var(--bg-2); overflow: hidden; }
-.hbar-track i, .mbar-track i { display: block; height: 100%; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); transition: width .2s ease-out, height .2s ease-out; }
+.hbar-track i, .mbar-track i { display: block; height: 100%; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); }
 .hbar-track i { border-radius: var(--radius-sm); }
 .hbar.hi .hbar-track i, .mbar.hi .mbar-track i { background: var(--primary); }
 .hbar.neg .hbar-track i, .hbar.hi.danger .hbar-track i { background: var(--danger); }
@@ -481,7 +481,14 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   .exec-period .seg, .exec-period .seg-year, .exec-period-label, .exec-foot, .exec-links, .exec-more, .page-head .actions { display: none !important; }
   .exec-period-now { margin-left: 0; font-weight: 600; color: #000; }
   .exec-card, .kpi { break-inside: avoid; box-shadow: none; }
-  .exec-say { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* bars and tinted boxes are backgrounds: without this a printer leaves them out and the charts come out empty */
+  .exec-say, .hbar-track, .hbar-track i, .mbar-track, .mbar-track i, .kpi-ico, .kpi-delta b, .badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* A4: the four numbers in one row, the question cards two abreast (the first stays wide) */
+  .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .kpi-grid .kpi { padding: 10px; }
+  .kpi-grid .kpi-value { font-size: var(--fs-xl); }
+  .exec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .section-head:has(+ .exec-links) { display: none; }
 }
 .chart-card { min-width: 0; }
 .chart-box { min-height: 260px; display: flex; flex-direction: column; min-width: 0; }
