@@ -782,9 +782,33 @@
   @keyframes pulse { 0%,100% { opacity:.6; } 50% { opacity:1; } }
 
   @media (max-width: 860px) {
-    main { grid-template-columns: 1fr; }
+    .app {
+      grid-template-rows: auto minmax(0, 1fr);
+      height: 100%;
+      min-height: 0;
+      min-width: 0;
+      max-width: 100%;
+    }
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      height: auto;
+      gap: 8px 10px;
+      padding: 8px 10px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    header.topbar > * { min-width: 0; max-width: 100%; }
+    .brand { flex: 1 1 auto; }
+    header.topbar > div:nth-child(2) { flex: 1 1 auto; justify-content: flex-end; }
+    .view-toggle { max-width: 100%; }
+    .view-toggle button { padding: 8px 12px; min-height: 40px; }
+    .topbar-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+    main { grid-template-columns: 1fr; min-width: 0; max-width: 100%; }
     aside.sidebar { display:none; }
     .lane-label { width: 110px; padding: 10px; font-size: 12px; }
+    .timeline-wrap, .timeline-body { min-width: 0; max-width: 100%; }
   }
 </style>
 </head>
