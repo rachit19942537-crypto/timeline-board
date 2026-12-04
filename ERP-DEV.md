@@ -73,7 +73,7 @@ lookup(name)             // cached lists for selects: 'customers' | 'suppliers' 
 lookup.clear(name)       // call after you insert/update/delete rows of that list
 nextDocNo(type)          // Promise<string>, e.g. nextDocNo('PJ') → 'PJ-2026-0001'. Call only when really saving a new record. Not for QT/PO/INV (see Saving documents).
 company()                // Promise<row of erp_company>
-printDoc({ title, bodyHtml })  // opens a print view (A4, Thai font) with the company header
+printDoc({ title, bodyHtml, issuer })  // opens a print view (A4, Thai font) with the company header; issuer = the erp_company row of the issuing company (omitted → company 1)
 fmt.money(n)   fmt.num(n, digits)   fmt.date(d)   fmt.dateInput(d)   fmt.today()
 statusBadge(status, map) // map: { draft: ['ร่าง', 'gray'], ... } colors: gray blue green amber red purple
 dbError(error)           // turn a Supabase error into a Thai message (use in catch blocks, then toast(..., 'err'))
