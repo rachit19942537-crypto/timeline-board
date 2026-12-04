@@ -15,11 +15,12 @@ Team lead and integrator: **Manager**. Everyone else builds one module and hands
 Static site on Vercel (no build). Database + login: Supabase project "ERP Survey". Browser talks to Supabase directly with `supabase-js` v2 (loaded from esm.sh), protected by row-level security.
 
 ```
-index.html                 ERP shell: login screen, sidebar, page area (loads erp/app.js)
+index.html                 ERP shell page: theme, fonts, loads erp/app.js
 timeline.html              the original Timeline Board page, shown inside the shell (iframe)
 erp/core.js                Supabase client, session, permissions, UI kit  ← the only shared API
-erp/core.css               shared styles (dark theme, same CSS variables as Timeline)
-erp/app.js                 boot, login, sidebar, hash router
+erp/core.css               the design system: tokens (light default, dark) and shared components — see "Design system"
+erp/app.js                 boot, login, app shell (sidebar, top bar, user menu), hash router, route guard
+erp/nav.js                 the menu: groups, labels, routes, role rules, per-user menu visibility — see "Navigation"
 erp/modules/registry.js    list of modules (Manager edits)
 erp/modules/home.js        dashboard (Manager)
 erp/modules/admin.js       users + company settings (reference module — copy its patterns)
@@ -36,9 +37,7 @@ Each module file default-exports:
 ```js
 export default {
   id: 'sales',              // url segment, [a-z]+
-  title: 'ขาย',             // sidebar group title
-  icon: '🧾',               // one emoji or short text
-  order: 20,                // sidebar order
+  title: 'ขาย',             // name of the module (not shown in the menu: the menu is defined in erp/nav.js)
   pages: [
     { id: 'quotations', title: 'ใบเสนอราคา', mount(el, ctx) { /* render into el */ } },
     { id: 'customers',  title: 'ลูกค้า',      mount(el, ctx) { ... } },
@@ -85,7 +84,8 @@ More in core.js (read the file; `admin.js` uses most of it):
 - `openForm` field options: `validate(value, values)` (return a Thai message to refuse), `nullable`, `max`, `maxlength`, `disabled`; extra type `pin`. Empty text returns `''` unless `nullable: true` (then `null`): use `nullable` for optional unique columns (`code`, `sku`), or the second empty value fails as a duplicate. Esc on a changed form asks before discarding.
 - `dataTable`: `rows: null` shows a loading state; dotted keys such as `customer.name`; click a header to sort.
 - `itemsEditor`: option `priceKey` (`'cost'` for purchase orders), `setItems(items)`; Enter moves to the next line.
-- A page may define `visible()` to hide itself from the sidebar.
+- A page may define `visible()` to hide itself from this user (menu entry and URL: the shell shows "ไม่มีสิทธิ์เปิดหน้านี้").
+- The menu is not built from modules. A new page needs an entry in `MENU` of `erp/nav.js` (group, label, optional `need`); until then it is appended to its module's group under `page.title`. `icon` and `order` on a module are ignored.
 - Page ids are fixed (the dashboard links to them): projects `list`, `milestones`; sales `quotations`, `customers`, `products`; purchase `orders`, `shipments`, `suppliers`; finance `invoices`, `receipts`, `expenses`, `profit`.
 
 A write refused by row-level security returns **no error and zero rows**. After every `update` / `delete` add `.select()` and check that a row came back; if none, tell the user it was not saved.
@@ -286,7 +286,7 @@ const view = await renderPurchaseOrderPreview(host, { company, document, items, 
 - **Not built (needs a server and secrets).** (1) *Server-made PDF* like the old `/api/pdf`: an authenticated Edge Function that receives a quotation/PO id, loads the rows with the caller's JWT (RLS), renders the same HTML with a headless browser service and returns or stores the PDF in `erp-quotation-files`; needs a renderer (hosted Chromium) and its key as a function secret. (2) *LINE delivery*: an Edge Function holding the LINE channel token and target group id as secrets, which makes the PDF as in (1), creates a short-lived signed link, pushes the message, records the result and sets `sent_line` only after LINE confirms; never from the browser. Until then `sendQuotationToLine` is exported as `null` (not a function), so the workflow keeps its manual "ส่งแล้ว · ปิดงาน" action. (3) The old first-page thumbnail was not found in the old front-end code and is not ported.
 ## Module: cost (import cost and profit)
 
-`cost.html` is the owner's import-cost page, unchanged in look and calculation. `erp/modules/cost.js` shows it in an iframe. Sidebar group **คิดต้นทุนนำเข้า**. Routes: `#/cost/calc` (the tool) and `#/cost/history` (same page, saved-jobs view). Opened on its own, `cost.html` goes to `#/cost/calc`. **เมนูหลัก** goes to `#/home`.
+`cost.html` is the owner's import-cost page, unchanged in look and calculation. `erp/modules/cost.js` shows it in an iframe. Menu entry **คิดต้นทุนนำเข้า** (`cost/history` is off the menu; the page has its own history tab). Routes: `#/cost/calc` (the tool) and `#/cost/history` (same page, saved-jobs view). Opened on its own, `cost.html` goes to `#/cost/calc`. **เมนูหลัก** goes to `#/home`.
 
 Saved jobs are rows in `erp_cost_reports` (`supabase/migrations/0008_erp_cost_reports.sql`), not a Google Sheet. `company` is a text code (SEI, BDS, SH, SWE; the old form also lists PC) with no foreign key, because migration 0007 is adding companies. `state` (jsonb) is the whole form. The other columns are for the history list. Read: any active ERP user. Insert and update: admin, manager, staff. Delete: admin, manager. A viewer can calculate and open a saved job, and cannot save or delete. Staff cannot delete.
 
