@@ -583,7 +583,11 @@ async function shipmentForm(row, selectedOrder, onSaved) {
   if (keepExisting) options.unshift({ value: 'keep', label: 'คงใบสั่งซื้อเดิมที่อ้างอิง' });
   if (selectedOrder && !orders.some(order => order.id === selectedOrder.id)) throw new PurchaseError('ใบสั่งซื้อนี้ไม่พร้อมใช้แล้ว กรุณาเปิดข้อมูลล่าสุด');
   const fields = [
-    { key: 'po_id', label: 'ใบสั่งซื้อ', type: 'select', options, required:!row || !!row.po_id, placeholder: 'เลือกใบสั่งซื้อต่างประเทศ' },
+    {
+      key: 'po_id', label: 'ใบสั่งซื้อต่างประเทศ', type: 'select', options,
+      required: !row || !!row.po_id, placeholder: 'เลือกใบสั่งซื้อต่างประเทศ',
+      help: row && !row.po_id ? 'รายการเดิมนี้ยังไม่ผูกใบสั่งซื้อ' : 'รายการขนส่งต้องอ้างอิงใบสั่งซื้อนำเข้าที่ใช้งานอยู่',
+    },
     { key: 'forwarder', label: 'ผู้ให้บริการขนส่ง' },
     { key: 'incoterm', label: 'เงื่อนไขการส่งมอบ (Incoterm)', placeholder: 'เช่น EXW, FOB หรือ DAP' },
     { key: 'tracking_no', label: 'เลขติดตาม' },
