@@ -613,6 +613,7 @@ function dashboard(ctx, quotes, requests, legacy) {
     heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
     ctx.year.control,
+    note('ปีของคำขอตามวันที่บนใบเสนอราคา คำขอที่ยังไม่มีใบเสนอราคาอยู่ใน “ไม่ระบุปี” และ “ทุกปี”'),
     box(
       'kpi-grid qw-metrics',
       ...metrics.map(([label, value, page]) =>
