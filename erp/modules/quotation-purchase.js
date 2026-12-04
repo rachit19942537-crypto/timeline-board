@@ -910,12 +910,15 @@ function editor(ctx, original, vendors, projects) {
       required: true,
       pattern: '[a-zA-Z]{3}',
       maxlength: 3,
+      placeholder: 'เช่น USD',
+      title: 'รหัสสกุลเงิน 3 ตัวอักษร เช่น USD, EUR, JPY',
     }),
     fx = input('exchangeRate', 'number', original?.exchange_rate || 1, {
       min: '.000001',
       max: 100000,
       step: 'any',
       required: true,
+      placeholder: '1 หน่วย = กี่บาท เช่น 35.50',
     });
   const projectSelect = select('project_id', []),
     numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
@@ -979,7 +982,7 @@ function editor(ctx, original, vendors, projects) {
           },
         }),
         h('strong', null, co.code),
-        hint(co.short_name || co.name),
+        hint(co.name || co.short_name),   // the code is already the title: the line below it is the company's name
       ),
     ),
   );

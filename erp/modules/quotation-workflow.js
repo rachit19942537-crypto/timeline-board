@@ -228,6 +228,10 @@ async function preview(ctx, payloads, confirmSave) {
         : null,
     ),
   );
+  // one company without prices among others with prices is easy to miss: say it beside the button, do not block
+  const unpriced = confirmSave ? payloads.filter((p) => !(Number(p.document.total) > 0)).map((p) => p.company.code) : [];
+  if (unpriced.length && unpriced.length < payloads.length)
+    warning.textContent = unpriced.join(', ') + ' ยังไม่มีราคา ยอดรวมเป็น 0.00 บาท · ถ้าไม่ได้ตั้งใจ กด “กลับไปแก้ไข” แล้วใส่ราคา หรือกด “คำนวณราคาบริษัทอื่น”';
   ctx.root.append(dialog);
   dialog.showModal();
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -1061,7 +1065,8 @@ async function editor(ctx) {
   }
   function renderSelection() {
     const chosen = selectedCompanies();
-    summary.textContent = 'เลือกแล้ว ' + chosen.length + ' บริษัท';
+    // more than one company: say what will happen, a first-time user cannot guess it
+    summary.textContent = 'เลือกแล้ว ' + chosen.length + ' บริษัท' + (chosen.length > 1 ? ' · ออกใบเสนอราคาบริษัทละ 1 ใบ ใส่ราคาของแต่ละบริษัทได้ในรายการสินค้า' : '');
     cards.replaceChildren(
       ...companies.map((c) => {
         const on = selected.has(c.code),
@@ -1093,7 +1098,7 @@ async function editor(ctx) {
     numbers.replaceChildren(
       ...chosen.map((c) =>
         field(
-          'เลขที่ ' + c.code,
+          'เลขที่ ' + c.code + (docs.get(c.code)?.doc_no ? ' · เว้นว่าง = ใช้เลขเดิม' : ' · เว้นว่าง = รันอัตโนมัติ'),
           h('input', {
             value: manual.get(c.code) ?? '',
             placeholder: docs.get(c.code)?.doc_no || nextNumber(c),
