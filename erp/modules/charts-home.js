@@ -1,6 +1,7 @@
 import {
   context,
   quotes,
+  quoted,
   orders,
   invoices,
   companies,
@@ -31,8 +32,8 @@ export async function render(host, ctx = {}) {
     cards.push(
       [
         'มูลค่าใบเสนอราคารายเดือน',
-        '12 เดือนล่าสุด · รวม VAT ทุกสถานะ',
-        async () => monthly(await rows(), env, await companies(env), (r) => amount(r.total), 'บาท'),
+        '12 เดือนล่าสุด · รวม VAT · ไม่นับฉบับร่างและที่ยกเลิก',
+        async () => monthly((await rows()).filter(quoted), env, await companies(env), (r) => amount(r.total), 'บาท'),
       ],
       [
         'สถานะใบเสนอราคา',
@@ -41,11 +42,11 @@ export async function render(host, ctx = {}) {
       ],
       [
         'ลูกค้าที่มีมูลค่าใบเสนอราคาสูงสุด',
-        '5 อันดับ · ปีงบประมาณ ' + fiscalYear(env.today) + ' ถึงวันนี้',
+        '5 อันดับ · ปีงบประมาณ ' + fiscalYear(env.today) + ' ถึงวันนี้ · ไม่นับฉบับร่างและที่ยกเลิก',
         async () => {
           const data = (await rows()).filter((r) => {
             const d = documentDate(r);
-            return d && d <= env.today && fiscalYear(d) === fiscalYear(env.today);
+            return quoted(r) && d && d <= env.today && fiscalYear(d) === fiscalYear(env.today);
           });
           const key = (r) => r.customer_id || r.party || r.customer?.name || 'ไม่ระบุ';
           const names = new Map(data.map((r) => [key(r), r.customer?.name || r.party || 'ไม่ระบุ']));

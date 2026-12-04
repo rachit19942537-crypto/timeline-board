@@ -57,3 +57,7 @@
     font-variant-numeric: tabular-nums;
   }
 }
+/* said while a form saves (see savingNote): a pill at the bottom of the window, above the save bar */
+.saving-note { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 90; display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 16px; border-radius: var(--radius-full); background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md, 0 6px 20px rgb(0 0 0 / .14)); font-weight: 600; }
+form[inert] { opacity: .65; cursor: progress; }
