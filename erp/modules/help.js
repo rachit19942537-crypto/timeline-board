@@ -1,3 +1,4 @@
+import './module-layout.js';
 import { can, h, pageHeader } from '../core.js';
 
 // Every link leads to a list or a read-only landing screen.
@@ -14,22 +15,26 @@ const topics = [
     'พนักงาน — ดู เพิ่ม และแก้ไขรายการตามสถานะเอกสาร',
     'ดูอย่างเดียว — เปิดดูรายการ เอกสาร และรายงานได้ เปลี่ยน PIN ของตัวเองได้',
   ] },
+  { group: 'เริ่มต้นใช้งาน', title: 'เมนูที่เห็นได้', notes: [
+    'ผู้ดูแลระบบเปิด “ผู้ใช้ระบบ” แล้วเลือก “เมนูที่เห็นได้” เพื่อกำหนดเมนูและหน้าที่แต่ละบัญชีเปิดได้',
+    'การซ่อนเมนูและหน้าจอไม่ใช่การจำกัดการเข้าถึงข้อมูล สิทธิ์ประจำบัญชียังกำหนดว่าผู้ใช้ดูหรือแก้ข้อมูลใดได้',
+  ] },
   { group: 'ขั้นตอนงานหลัก', title: 'จากการขายถึงรับเงิน', flow: [
-    ['ลูกค้า', 'sales/customers'], ['ใบเสนอราคา', 'sales/quotations'], ['ได้รับงาน', 'sales/quotations'],
+    ['ลูกค้า', 'sales/customers'], ['ใบเสนอราคา', 'quotation/quotes'], ['ได้รับงาน', 'sales/quotations'],
     ['สร้างโครงการ', 'sales/quotations'], ['งวดงาน', 'projects/list'], ['ส่งมอบ', 'projects/milestones'],
     ['ใบแจ้งหนี้', 'finance/invoices'], ['รับชำระเงิน', 'finance/receipts'], ['รายงานกำไร', 'finance/profit'],
   ], intro: 'แตะแต่ละขั้นเพื่อเปิดหน้าที่ใช้ทำงานนั้น การสร้างโครงการเริ่มจากใบเสนอราคาที่ได้รับงานแล้ว' },
   { group: 'ขั้นตอนงานหลัก', title: 'จากการสั่งซื้อถึงบันทึกต้นทุน', flow: [
-    ['ผู้ขาย', 'purchase/suppliers'], ['ใบสั่งซื้อ', 'purchase/orders'], ['การขนส่ง/นำเข้า', 'purchase/shipments'],
+    ['ผู้ขาย', 'purchase/suppliers'], ['ใบสั่งซื้อ', 'quotation-purchase/list'], ['การขนส่ง/นำเข้า', 'purchase/shipments'],
     ['ต้นทุนนำเข้า', 'purchase/orders'], ['ค่าใช้จ่าย', 'finance/expenses'],
   ], intro: 'เปิด “การขนส่ง/นำเข้า” เพื่อดูรายการขนส่งสินค้า และเปิดใบสั่งซื้อฉบับที่เกี่ยวข้องเพื่อดูต้นทุนนำเข้า' },
-  { group: 'วิธีทำงานแต่ละเมนู', title: 'ขาย', steps: [
-    'เปิด “ลูกค้า” ค้นหาชื่อลูกค้าก่อน ถ้ายังไม่มีให้กด “เพิ่มลูกค้า”',
-    'เปิด “สินค้า/บริการ” ตรวจชื่อสินค้า หน่วย และราคาขาย',
-    'เปิด “ใบเสนอราคา” กด “สร้างใบเสนอราคา” เลือกลูกค้าและเพิ่มรายการ ตรวจจำนวน ราคา ส่วนลด และภาษีก่อนบันทึก',
-    'เมื่อส่งเอกสารให้ลูกค้าแล้ว เปิดใบเดิมแล้วกด “ระบุว่าส่งแล้ว”',
-    'เมื่อลูกค้าตกลง กด “ได้รับงาน” แล้วกด “สร้างโครงการ” ตรวจมูลค่าสัญญาและยืนยัน',
-  ], links: [['ลูกค้า','sales/customers'],['สินค้า/บริการ','sales/products'],['ใบเสนอราคา','sales/quotations']] },
+  { group: 'วิธีทำงานแต่ละเมนู', title: 'ใบเสนอราคา', steps: [
+    'เปิด “คำขอใบเสนอราคา” เพื่อทำรายการจากคำขอ หรือเปิด “สร้างใบเสนอราคา” เพื่อเริ่มใบใหม่',
+    'เลือกบริษัทผู้ออกเอกสาร เลือกลูกค้าจากทะเบียน และระบุเงื่อนไขการเสนอราคา',
+    'เพิ่มสินค้า จำนวน และราคาของแต่ละบริษัท ตรวจวิธีคิดภาษีและยอดรวม',
+    'กด “บันทึกร่าง” เพื่อกลับมาทำต่อ หรือกด “ดูตัวอย่างใบเสนอราคา” เพื่อตรวจและออกเอกสาร',
+    'เปิด “ใบเสนอราคาทั้งหมด” เพื่อพิมพ์และบันทึกสถานะเมื่อส่งถึงลูกค้าแล้ว',
+  ], links: [['คำขอใบเสนอราคา','quotation/requests'],['ใบเสนอราคาทั้งหมด','quotation/quotes'],['ทะเบียนลูกค้า','sales/customers']] },
   { group: 'วิธีทำงานแต่ละเมนู', title: 'โครงการ', steps: [
     'เปิด “รายการโครงการ” เลือกโครงการที่สร้างจากใบเสนอราคา หรือกด “+ เพิ่มโครงการ” เพื่อเริ่มโครงการเอง',
     'ตรวจชื่อลูกค้า มูลค่าสัญญา และผู้จัดการโครงการในรายละเอียด',
@@ -39,12 +44,12 @@ const topics = [
   ], links: [['รายการโครงการ','projects/list'],['งวดงาน/ส่งมอบ','projects/milestones']] },
   { group: 'วิธีทำงานแต่ละเมนู', title: 'จัดซื้อ/นำเข้า', steps: [
     'เปิด “ผู้ขาย” ค้นหาชื่อก่อน ถ้ายังไม่มีให้กด “เพิ่มผู้ขาย”',
-    'เปิด “ใบสั่งซื้อ” กด “สร้างใบสั่งซื้อ” เลือกผู้ขายและโครงการที่เกี่ยวข้อง',
-    'เพิ่มสินค้า ตรวจจำนวน ราคาซื้อ สกุลเงิน และอัตราแลกเปลี่ยน บันทึกแล้วกด “ยืนยันสั่งซื้อ” เมื่อสั่งจริง',
+    'เปิด “สร้างใบสั่งซื้อ” เลือกบริษัท ผู้ขาย และโครงการที่เกี่ยวข้อง',
+    'เพิ่มสินค้า ตรวจจำนวน ราคาซื้อ สกุลเงิน และอัตราแลกเปลี่ยน ตรวจตัวอย่างแล้วกด “ออกใบสั่งซื้อ” เมื่อพร้อมสั่ง',
     'เปิดใบสั่งซื้อ กด “เพิ่มรายการขนส่ง” เพื่อผูกเที่ยวขนส่งกับใบนี้ ระบุรายละเอียดและค่าขนส่งตามจริง',
     'กลับมาเปิดใบสั่งซื้อ ดูหัวข้อ “ต้นทุนนำเข้า” ซึ่งรวมค่าใช้จ่ายจากเที่ยวขนส่งที่ยังใช้งานอยู่',
     'บันทึกรายจ่ายอื่นที่หน้า “ค่าใช้จ่าย” เลือกโครงการให้ถูกต้องเพื่อให้รายงานแสดงต้นทุนตรงงาน',
-  ], links: [['ผู้ขาย','purchase/suppliers'],['ใบสั่งซื้อ','purchase/orders'],['การขนส่ง/นำเข้า','purchase/shipments'],['ค่าใช้จ่าย','finance/expenses']] },
+  ], links: [['ผู้ขาย','purchase/suppliers'],['ใบสั่งซื้อทั้งหมด','quotation-purchase/list'],['การขนส่ง/นำเข้า','purchase/shipments'],['ค่าใช้จ่าย','finance/expenses']] },
   { group: 'วิธีทำงานแต่ละเมนู', title: 'จำลองค่าขนส่งนำเข้า', steps: [
     'ก่อนสั่งซื้อ กรอกมูลค่า สกุลเงิน อัตราแลกเปลี่ยน น้ำหนักรวม และขนาดกล่องถ้าทราบ',
     'เลือกต้นทางและเงื่อนไขส่งมอบ เทียบค่าขนส่งและต้นทุนรวมสามวิธี แล้วตรวจอัตรากับผู้ขนส่งก่อนสั่ง',
@@ -101,7 +106,7 @@ function topicCard(topic) {
   const link = ([label, path]) => h('a', { class: 'btn small', href: '#/' + path }, label);
   const links = topic.links?.filter(([, path]) => path !== 'admin/backup' || can('admin'));
   const card = h('details', { class: 'card' },
-    h('summary', { style: 'cursor:pointer;font-weight:650;padding:4px 0' }, topic.title),
+    h('summary', null, topic.title),
     topic.intro && h('p', null, topic.intro),
     topic.flow && h('ol', { style: 'display:flex;flex-wrap:wrap;gap:.5rem;padding:0;list-style:none' },
       topic.flow.map((step, index) => h('li', null,
@@ -114,14 +119,15 @@ function topicCard(topic) {
 }
 
 function mount(el) {
+  el.classList.add('module-guide');
   pageHeader(el, { title: 'คู่มือ', subtitle: 'เลือกหัวข้อเพื่ออ่านขั้นตอน หรือค้นหาจากชื่อเมนูและสิ่งที่ต้องการทำ' });
-  const search = h('input', { type: 'search', id: 'help-search', placeholder: 'เช่น ส่งมอบ หรือ ลืม PIN', style: 'width:100%;max-width:36rem' });
+  const search = h('input', { type: 'search', id: 'help-search', placeholder: 'เช่น ส่งมอบ หรือ ลืม PIN', class: 'input' });
   const status = h('p', { class: 'muted', role: 'status' });
-  el.append(h('label', { for: 'help-search' }, 'ค้นหาหัวข้อ'), search, status);
+  el.append(h('div', { class: 'module-filter' }, h('label', { for: 'help-search' }, 'ค้นหาหัวข้อ'), search, status));
   const sections = new Map();
   const cards = topics.map(topic => {
     if (!sections.has(topic.group)) {
-      const section = h('section', { style: 'display:grid;gap:.6rem;margin-block:1.25rem' }, h('h2', null, topic.group));
+      const section = h('section', null, h('h2', null, topic.group));
       el.append(section);
       sections.set(topic.group, section);
     }

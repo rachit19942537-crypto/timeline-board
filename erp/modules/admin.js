@@ -1,6 +1,7 @@
 // Settings module: users, company info, my PIN.
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
+import { manageLink } from './module-layout.js';
 import {
   sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
   authCall, session, company, lookup, fmt, dbError, ROLE_LABEL,
@@ -29,10 +30,11 @@ async function auth(body) {
 
 /* ============================================================ users */
 async function mountUsers(el) {
+  el.classList.add('module-users');
   const isAdmin = can('admin');
   pageHeader(el, {
     title: 'ผู้ใช้ระบบ',
-    subtitle: isAdmin ? 'เพิ่มผู้ใช้ กำหนดสิทธิ์ ตั้ง PIN ใหม่ หรือปิดการใช้งาน' : 'รายชื่อผู้ใช้ของระบบ (แก้ไขได้เฉพาะผู้ดูแลระบบ)',
+    subtitle: isAdmin ? 'จัดการบัญชี สิทธิ์ เมนูที่เห็นได้ และ PIN' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
     actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: '＋', primary: true, onClick: addUser }] : [],
   });
 
@@ -44,9 +46,14 @@ async function mountUsers(el) {
   ];
   if (isAdmin) {
     columns.push({
+      key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false,
+      format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length + ' เมนู',
+    });
+    columns.push({
       label: '', align: 'right', sortable: false,
-      format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end;flex-wrap:nowrap' },
+      format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end' },
         h('button', { class: 'btn small', type: 'button', onclick: () => editUser(r) }, 'แก้ไข'),
+        r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r) }, 'เมนูที่เห็นได้') : null,
         h('button', { class: 'btn small', type: 'button', onclick: () => resetPin(r) }, 'ตั้ง PIN ใหม่')),
     });
   }
@@ -56,7 +63,7 @@ async function mountUsers(el) {
   });
 
   async function load() {
-    const { data, error } = await sb.from('erp_users').select('id,name,role,active,created_at').order('created_at').limit(500);
+    const { data, error } = await sb.from('erp_users').select(isAdmin ? 'id,name,role,active,created_at,menu_groups' : 'id,name,role,active,created_at').order('created_at').limit(500);
     if (error) { table.update([]); toast(dbError(error), 'err'); return; }
     table.update(data || []);
   }
@@ -112,6 +119,46 @@ async function mountUsers(el) {
     await changed(`บันทึกผู้ใช้ "${saved.name}" แล้ว`);
   }
 
+  async function editMenus(row) {
+    if (!isAdmin || row.role === 'admin') return;
+    let groups;
+    try {
+      ({ NAV_GROUPS: groups } = await import('../nav.js'));
+    } catch {
+      groups = Object.entries({
+        home: 'หน้าหลัก', timeline: 'แผนงาน', quotation: 'ใบเสนอราคา', purchase: 'จัดซื้อ',
+        projects: 'โครงการ', finance: 'การเงิน', cost: 'ต้นทุนนำเข้า', master: 'ทะเบียน',
+        settings: 'ตั้งค่า', help: 'คู่มือ',
+      }).map(([key, label]) => ({ key, label }));
+    }
+    const choices = groups.filter(({ key }) => !['home', 'help'].includes(key));
+    const limited = Array.isArray(row.menu_groups);
+    const saved = await openForm({
+      title: 'เมนูที่เห็นได้ · ' + row.name,
+      fields: [
+        { key: 'mode', label: 'การแสดงเมนู', type: 'select', required: true, full: true,
+          options: [{ value: 'all', label: 'ทุกเมนูตามสิทธิ์' }, { value: 'selected', label: 'เลือกเมนู' }],
+          help: 'ผู้ใช้เปิดหน้าหลัก คู่มือ และเปลี่ยน PIN ของตนเองได้เสมอ' },
+        ...choices.map(({ key, label }) => ({ key, label, type: 'checkbox' })),
+      ],
+      values: { mode: limited ? 'selected' : 'all',
+        ...Object.fromEntries(choices.map(({ key }) => [key, !limited || row.menu_groups.includes(key)])) },
+      extra(_host, api) {
+        function toggle() {
+          for (const { key } of choices) api.field(key).closest('.field').hidden = api.field('mode').value !== 'selected';
+        }
+        toggle();
+        api.onChange(toggle);
+      },
+      async onSubmit(values) {
+        const selected = values.mode === 'all' ? null : choices.filter(({ key }) => values[key]).map(({ key }) => key);
+        const { error } = await sb.rpc('erp_set_user_menu_groups', { p_user: row.id, p_groups: selected });
+        if (error) throw new Error(dbError(error));
+      },
+    });
+    if (saved) await changed('บันทึกเมนูของ ' + row.name + ' แล้ว');
+  }
+
   async function resetPin(row) {
     const saved = await openForm({
       title: `ตั้ง PIN ใหม่ให้: ${row.name}`,
@@ -143,6 +190,7 @@ async function mountCompany(el) {
       subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่',
       actions: canEdit && row ? [{ label: 'แก้ไข', icon: '✎', primary: true, onClick: edit }] : [],
     });
+    head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
     const line = (k, v, pre) => [h('dt', null, k), h('dd', pre ? { style: 'white-space:pre-line' } : null, v || h('span', { class: 'dim' }, '— ยังไม่ได้กรอก —'))];
     body.replaceChildren(h('div', { class: 'card' },
       h('dl', { class: 'kv', style: 'margin:0' },

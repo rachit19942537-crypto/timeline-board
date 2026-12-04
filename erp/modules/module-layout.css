@@ -1,0 +1,38 @@
+/* Shared document-workspace surfaces; navigation and general components belong to core.css. */
+.module-manage { display: inline-flex; align-items: center; gap: .4em; width: fit-content; font-weight: 600; }
+.module-manage:hover { text-decoration: underline; }
+.module-manage:focus-visible, .ql-drop:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+:is(.qw, .qpo, .ql) .page-head { margin-block: 0 var(--space-4, 1rem); }
+:is(.qw, .qpo, .ql) .page-head h2 { font-size: var(--text-xl, 1.5rem); line-height: 1.35; }
+:is(.qw-panel, .qpo-panel).card { padding: 0; min-width: 0; }
+:is(.qw, .qpo, .ql) :is(.qw-empty, .ql-empty) { color: var(--muted); }
+:is(.qw-savebar, .qpo-savebar) { position: sticky; bottom: 0; z-index: 2; background: var(--bg-1); }
+:is(.ql-dialog, .qpo-dialog, .qw-dialog) { background: var(--modal-bg); color: var(--text); margin: auto; }
+:is(.ql-dialog, .qpo-dialog, .qw-dialog)::backdrop { background: var(--backdrop); }
+.module-filter { display: grid; gap: .4em; max-width: 36rem; }
+.module-filter label { color: var(--muted); font-weight: 600; }
+.module-guide section { display: grid; gap: var(--space-2, .5rem); margin-block: var(--space-5, 1.5rem); }
+.module-guide details { padding-block: var(--space-3, .75rem); }
+.module-guide details[open] summary { margin-bottom: .6em; }
+.module-guide summary { cursor: pointer; font-weight: 600; }
+.module-guide [hidden], .ql [hidden] { display: none !important; }
+.module-users .row { flex-wrap: wrap; }
+.module-users .nowrap { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  :is(.module-users, .ql-wrap) :is(table.dt, tbody, tr) { display: block; width: 100%; min-width: 0; }
+  :is(.module-users, .ql-wrap) table.dt thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  :is(.module-users, .ql-wrap) table.dt tr { padding: var(--space-3, .75rem); border-bottom: 1px solid var(--border); }
+  :is(.module-users, .ql-wrap) table.dt td { display: grid; grid-template-columns: minmax(6em, 32%) minmax(0, 1fr); gap: .5em; text-align: start; border: 0; padding: .25em 0; overflow-wrap: anywhere; white-space: normal; }
+  :is(.module-users, .ql-wrap) table.dt td::before { content: attr(data-label); color: var(--muted); font-size: .875em; }
+  .module-users td:nth-child(1)::before { content: 'ชื่อ'; }
+  .module-users td:nth-child(2)::before { content: 'สิทธิ์'; }
+  .module-users td:nth-child(3)::before { content: 'สถานะ'; }
+  .module-users td:nth-child(4)::before { content: 'เพิ่มเมื่อ'; }
+  .module-users td:nth-child(5)::before { content: 'เมนูที่เห็นได้'; }
+  .module-users td:nth-child(6)::before { content: 'จัดการ'; }
+  .module-users table.dt td:only-child { display: block; }
+  .module-users table.dt td:only-child::before { content: none; }
+}
+@media (min-width: 801px) {
+  .qw-form .qw-fields, .qpo-form .qpo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
