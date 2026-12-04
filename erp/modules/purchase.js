@@ -193,6 +193,8 @@ function listing(root, { columns, rows, search, filter, empty, onRow }) {
     root.append(h('label', { class: 'purchase-filter' }, h('span', {}, 'สถานะ'), filterControl));
   }
   root.append(tableHost);
+  // Keep mobile card labels in sync with the sortable column headers.
+  columns.forEach(({ label }, i) => tableHost.style.setProperty(`--heading-${i + 1}`, JSON.stringify(label)));
   const table = dataTable(tableHost, { columns, rows, search, empty, onRow, pageSize: 15 });
   filterControl?.addEventListener('change', () => {
     table.update(rows.filter(row => !filterControl.value || row.status === filterControl.value));
@@ -673,7 +675,7 @@ function overdue(row) {
 
 function shipmentColumns(includePO = true) {
   return [
-    { key: 'ref_no', label: 'เลขที่ Shipment' },
+    { key: 'ref_no', label: 'เลขที่รายการขนส่ง' },
     ...(includePO ? [{ key: 'poNo', label: 'ใบสั่งซื้อ', format: display }] : []),
     { key: 'forwarder', label: 'ผู้ขนส่ง', format: display },
     { key: 'tracking_no', label: 'เลขติดตาม', format: display },
@@ -712,7 +714,7 @@ async function orderDetail(root, ctx, id, refresh) {
     ['หมายเหตุ', row.note],
   ]));
   section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
-    h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจาก Shipment ที่ยังใช้งานอยู่'));
+    h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
   const items = section(root, 'รายการสั่งซื้อ');
   dataTable(items, { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
   items.append(h('div', { class: 'purchase-preview' }, totalPreview({
@@ -721,16 +723,16 @@ async function orderDetail(root, ctx, id, refresh) {
     total: row.total,
     baht: convertToTHB(scale(row.total, 2), row.exchange_rate),
   }, row.currency)));
-  const related = section(root, 'Shipment');
+  const related = section(root, 'การขนส่ง/นำเข้า');
   if (can('write') && row.status !== 'cancelled') {
     related.append(h('div', { class: 'purchase-actions' },
-      action('เพิ่ม Shipment', () => shipmentForm(null, row, saved => ctx.navigate(`purchase/shipments/${saved.id}`)), 'primary'),
+      action('เพิ่มรายการขนส่ง', () => shipmentForm(null, row, saved => ctx.navigate(`purchase/shipments/${saved.id}`)), 'primary'),
     ));
   }
   dataTable(related, {
     columns: shipmentColumns(false),
     rows: shipments,
-    empty: 'ยังไม่มี Shipment สำหรับใบสั่งซื้อนี้',
+    empty: 'ยังไม่มีรายการขนส่งสำหรับใบสั่งซื้อนี้',
     onRow: shipment => ctx.navigate(`purchase/shipments/${shipment.id}`),
     pageSize: 15,
   });
@@ -778,7 +780,7 @@ async function shipmentForm(row, selectedOrder, onSaved) {
   const fields = [
     { key: 'po_id', label: 'ใบสั่งซื้อ', type: 'select', options, placeholder: 'ไม่ระบุใบสั่งซื้อ' },
     { key: 'forwarder', label: 'ผู้ให้บริการขนส่ง' },
-    { key: 'incoterm', label: 'เงื่อนไข Incoterm', placeholder: 'เช่น EXW, FOB หรือ DAP' },
+    { key: 'incoterm', label: 'เงื่อนไขการส่งมอบ (Incoterm)', placeholder: 'เช่น EXW, FOB หรือ DAP' },
     { key: 'tracking_no', label: 'เลขติดตาม' },
     dateField('etd', 'กำหนดออก'),
     dateField('eta', 'กำหนดถึง'),
@@ -792,7 +794,7 @@ async function shipmentForm(row, selectedOrder, onSaved) {
   let refNo;
   let saved;
   await openForm({
-    title: row ? `แก้ไข ${row.ref_no}` : 'เพิ่ม Shipment',
+    title: row ? `แก้ไข ${row.ref_no}` : 'เพิ่มรายการขนส่ง',
     fields,
     values: row || { po_id: selectedOrder?.id, freight_cost: 0, duty_cost: 0, other_cost: 0 },
     onSubmit: values => saveForm(async () => {
@@ -829,9 +831,9 @@ async function shipmentDetail(root, ctx, id, refresh) {
   const row = await byId(TABLE.shipments, id, SHIPMENT_SELECT);
   if (!root.isConnected) return;
   root.replaceChildren();
-  pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'Shipment' });
+  pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'การขนส่ง/นำเข้า' });
   toolsBar(root, 'shipments', [
-    can('write') && row.status !== 'cancelled' && action('แก้ไข Shipment', () => shipmentForm(row, null, refresh)),
+    can('write') && row.status !== 'cancelled' && action('แก้ไขรายการขนส่ง', () => shipmentForm(row, null, refresh)),
     ...statusActions(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh),
   ]);
   const overview = h('div', { class: 'purchase-overview' });
@@ -840,7 +842,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
     ['สถานะ', statusBadge(row.status, SHIPMENT_STATUS)],
     ['ใบสั่งซื้อ', row.purchase_order ? link(`orders/${row.po_id}`, row.purchase_order.doc_no) : '—'],
     ['ผู้ให้บริการขนส่ง', row.forwarder],
-    ['เงื่อนไข Incoterm', row.incoterm],
+    ['เงื่อนไขการส่งมอบ (Incoterm)', row.incoterm],
     ['เลขติดตาม', row.tracking_no],
     ['กำหนดออก', fmt.date(row.etd)],
     ['กำหนดถึง', overdue(row)
@@ -865,9 +867,9 @@ async function shipmentsPage(root, ctx, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, {
-    title: 'Shipment',
+    title: 'การขนส่ง/นำเข้า',
     actions: can('write') ? [{
-      label: 'เพิ่ม Shipment',
+      label: 'เพิ่มรายการขนส่ง',
       primary: true,
       onClick: runAction(() => shipmentForm(null, null, saved => ctx.navigate(`purchase/shipments/${saved.id}`))),
     }] : [],
@@ -876,7 +878,7 @@ async function shipmentsPage(root, ctx, refresh) {
   listing(root, {
     columns: shipmentColumns(),
     rows, filter: SHIPMENT_STATUS, search: ['ref_no', 'poNo', 'forwarder', 'tracking_no'],
-    empty: 'ยังไม่มี Shipment',
+    empty: 'ยังไม่มีรายการขนส่ง',
     onRow: row => ctx.navigate(`purchase/shipments/${row.id}`),
   });
 }
@@ -953,7 +955,7 @@ export default {
   order: 30,
   pages: [
     { id: 'orders', title: 'ใบสั่งซื้อ', mount: mount(ordersPage) },
-    { id: 'shipments', title: 'Shipment', mount: mount(shipmentsPage) },
+    { id: 'shipments', title: 'การขนส่ง/นำเข้า', mount: mount(shipmentsPage) },
     { id: 'suppliers', title: 'ผู้ขาย', mount: mount(suppliersPage) },
   ],
 };
