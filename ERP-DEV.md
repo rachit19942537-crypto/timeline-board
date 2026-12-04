@@ -22,7 +22,9 @@ erp/core.css               the design system: tokens (light default, dark) and s
 erp/app.js                 boot, login, app shell (sidebar, top bar, user menu), hash router, route guard
 erp/nav.js                 the menu: groups, labels, routes, role rules, per-user menu visibility — see "Navigation"
 erp/modules/registry.js    list of modules (Manager edits)
-erp/modules/home.js        dashboard (Manager)
+erp/modules/home.js        home: executive view, follow-up lists, links to the detailed charts
+erp/modules/home-exec.js   executive view of home (period switch, compared numbers, five question charts)
+erp/exec-data.js           pure functions behind the executive view and the chart sentences (periods, sums, Thai sentences)
 erp/modules/admin.js       users + company settings (reference module — copy its patterns)
 erp/modules/projects.js    projects + milestones            → Gemini 1
 erp/modules/sales.js       customers, products, quotations  → ChatGPT 1
@@ -55,7 +57,8 @@ user()                   // { id, name, role } of the logged-in ERP user (id = e
 can(action)              // action: 'write' (admin, manager, staff) | 'delete' (admin, manager) | 'admin' (admin)
 h(tag, attrs, ...kids)   // element builder. attrs: { class, style, onclick, dataset, ... }; kids: nodes, strings, arrays, null
 toast(message, type)     // type 'ok' (default) | 'err' | 'info'
-confirmBox(message, { okText, danger })      // Promise<boolean>
+confirmBox(message, { okText, cancelText, danger, title })   // Promise<boolean>
+closeModals()            // the shell calls it on every route change: dialogs opened on the page the user left are closed (a confirm answers "no")
 pageHeader(el, { title, subtitle, actions }) // actions: [{ label, onClick, primary, danger }] — hide write actions when !can('write')
 dataTable(el, { columns, rows, onRow, empty, search, pageSize })
    // columns: [{ key, label, align: 'left'|'right'|'center', format: (value, row) => string|Node, width }]
@@ -386,7 +389,12 @@ Where two screens edit the same table, the menu shows the richer one: customers 
 
 **Shell.** Sidebar (brand, groups; the open page's group is open and marked and closes again when you leave it; a group opened by hand stays open and is remembered in `localStorage['erp-nav-open']`), top bar (menu button at 960 px and below, "group › page", theme switch, user button with a menu: change PIN, sign out), drawer on small screens (Esc or a tap outside closes it), "skip to content" link for keyboards. `timeline.html` inside the shell hides its own logo, title and theme switch (`html.embedded`).
 
-**Home.** `erp/modules/home.js` draws KPI cards, then calls `render(host, ctx)` of `erp/modules/charts-home.js` in the container `.home-charts` (`ctx = { navigate, params: [], today, range: { from, to }, groupVisible, groups }`; `groups` = the visible ones of quotation, purchase, projects, finance; a function returned by `render` is called when the page closes). While that file is missing or throws, a quiet empty state stands in. Then the follow-up lists and this month's money.
+**Home.** `erp/modules/home.js` draws the executive view (`mountExec(el, { today, groupVisible })` of `erp/modules/home-exec.js`), then the follow-up lists, then links to the module dashboards and a closed fold "กราฟทั้งหมดแบบละเอียด" that loads `charts-home.js` on first open. The executive view is written for a reader who does not read charts:
+- one period switch (เดือนนี้ / ปีนี้ / ปีก่อน / เลือกปี, Buddhist-era years, kept in `localStorage['erp-home-period']`) drives the numbers and the charts; the two "as of today" cards (who owes us, purchase orders waiting) say so in their hint;
+- number cards: amount in plain units (`plainMoney`: 12.4 ล้านบาท / 850,000 บาท), an arrow icon, the comparison in words and a word badge (ดีขึ้น / ลดลง / ทรงตัว / จ่ายมากขึ้น …) — colour is never the only signal;
+- at most five cards, each: a question as title, a sentence computed from the data (`.exec-say`), plain bars with the value beside each bar and one unit named above the chart (`.hbars` rows, `.mbars` months — columns on a wide card, rows on a narrow one through a container query), a note when one value dwarfs the others, "ดูรายการ" to the list behind it (quotation lists get `/year/<year>`), "อ่านกราฟนี้อย่างไร" on demand, and an empty state that says what to do;
+- every number and sentence comes from `erp/exec-data.js` (no DOM, no database: rows in, plain objects out). Change a rule there and add the case to the hand-computed checks (`node exec-test.mjs` in the sweep tools; cases: normal, sparse, extreme);
+- definitions: quotations without drafts, cancelled and trashed ones, dated by the date on the document; invoices issued/partial/paid by document date with VAT; receipts = cash received; expenses = amount + VAT of the expense register (purchase orders are not counted as expenses); receivables aged from the due date, or the invoice date when no due date is set (same rule as the receivables page); purchase orders waiting = issued, sent, ordered, partial, in baht at the rate on the document, split domestic/import; job profit = `net` of the cost reports dated in the period.
 
 ### Glossary (words the interface uses)
 
@@ -420,13 +428,15 @@ Wording rules: short labels without symbols (`/`, `+`, `›`) or English where a
 
 ## Charts
 
+Every chart card reads without a legend lesson: a sentence computed from the chart's numbers on top (`summary(spec)`; set `spec.say` to write your own), one unit named above the chart (บาท / พันบาท / ล้านบาท chosen from the largest value, short plain numbers on ticks and labels), and the value on or beside the bars. A spec with one series and type `horizontal` or `donut` is drawn as plain rows — name, bar, value (`donut`: plus each part's share) — so long names wrap and no legend is needed; `spec.colors` (token names per label) colours the rows. Month and multi-series charts stay SVG and carry the total above each column (on narrow columns every n-th and always the largest). A value far above the rest gets a note in words. Keep to these types on pages for managers: horizontal bars for rankings, vertical bars for months, one line for a trend.
+
 `erp/charts.js` loads its own stylesheet. Call `chartCard(host, title, caption)` to reserve a card and obtain a draw function. Pass `{type, unit, labels, series:[{name, values}]}` to draw. Labels and values share an index. Set a missing value to null (a gap), and use an actual 0 for zero. Types: `bar`, `horizontal`, `grouped`, `stacked`, `line`, `area`, `donut` (one nonnegative series) and `sparkline`. An empty or failed source displays “ยังไม่มีข้อมูล”. A mark exposes the same value on pointer hover and keyboard focus. The data table includes all categories, including those whose axis label was shortened. The graphic observes its own width and its theme, and disconnects observers when removed. Open `erp/charts.test.html` to inspect every type with synthetic data in both themes.
 
-Each block exports `async render(host, ctx)`. Give it an empty host and the page context. To mount a block from a module, use `chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' })`. A caller that manages its own lifecycle can call the returned cleanup when navigating away. Home passes `today` (Bangkok YYYY-MM-DD) and `groupVisible`. A hidden menu group's block never mounts and makes no request. In tests, `ctx.sb` can supply the chart data client.
+Each block exports `async render(host, ctx)`. Give it an empty host and the page context. To mount a block from a module, use `chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' })`. A slot with page content below it passes `{ reserve: 'one' }` as third argument (the height of one card is held while it loads); a slot under a list is shown once the list is drawn — content must not jump when a chart arrives. A caller that manages its own lifecycle can call the returned cleanup when navigating away. Home passes `today` (Bangkok YYYY-MM-DD) and `groupVisible`. A hidden menu group's block never mounts and makes no request. In tests, `ctx.sb` can supply the chart data client.
 
 | Page | Data and grouping |
 |---|---|
-| Home | Active (non-trashed) quotation headers for the last 12 months of totals, all current statuses, and five customers by value in the current Thai fiscal year. Active PO statuses, open invoice balances, and the cost charts are gated independently. |
+| Home | The executive view (see "Home" under Design system). Behind the fold "กราฟทั้งหมดแบบละเอียด": active (non-trashed) quotation headers for the last 12 months of totals, all current statuses, and five customers by value in the current Thai fiscal year. Active PO statuses, open invoice balances, and the cost charts are gated independently. |
 | Quotation dashboard | Non-trashed quotation headers, company codes, request IDs/statuses/done flags. Value and count by month and issuer. The stage chart counts current drafts, ready documents, and sent/sent_line documents; it does not infer historical transitions. A request with only a draft is in progress, one with a finished quotation or a done flag is complete. |
 | Purchase dashboard | Non-trashed PO headers, company codes and supplier names. Monthly and supplier values use the document total including VAT. Foreign amounts are converted at the rate stored on each document, rounded to satang per document. A missing foreign rate has no baht value. Waiting ages use the document date for issued/sent/ordered/partial orders. |
 | Finance | Invoice list compares non-draft, non-void invoice totals with actual receipt cash (without withholding tax) by the respective document dates. Receivables groups balance by due date, falling back to invoice date. Expenses uses the fiscal year to date before VAT. Gross profit uses the project summary's pre-VAT invoiced amount minus PO, import and project expense cost and omits projects flagged as missing PO cost. |
