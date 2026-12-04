@@ -20,7 +20,7 @@ const addDays = (ymd, n) => new Date(utc(ymd) + n * 86400000).toISOString().slic
 const daysFrom = (today, ymd) => Math.round((utc(ymd) - utc(today)) / 86400000);
 /** '4 ธ.ค. 2569 · เกิน 3 วัน' and whether the date has passed. */
 function dueInfo(ymd, today) {
-  if (!ymd) return { text: 'ไม่ระบุวันครบกำหนด', late: false };
+  if (!ymd) return { text: 'ไม่กำหนดวันครบ', late: false };
   const n = daysFrom(today, ymd);
   return { text: `${fmt.date(ymd)} · ${n < 0 ? `เกิน ${fmt.num(-n)} วัน` : n === 0 ? 'วันนี้' : `อีก ${fmt.num(n)} วัน`}`, late: n < 0 };
 }
@@ -71,9 +71,9 @@ const LISTS = [
   },
   {
     key: 'invoices', group: 'finance', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้วหรือชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/receipts',
-    order: (a, b) => (a.due_date || a.doc_date || '9').localeCompare(b.due_date || b.doc_date || '9') || String(a.doc_no).localeCompare(String(b.doc_no)),
+    order: (a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || String(a.doc_no).localeCompare(String(b.doc_no)),
     row(r, today) {
-      const due = dueInfo(r.due_date || r.doc_date, today); // no due date: counted from the invoice date, like the receivables page
+      const due = dueInfo(r.due_date, today);
       return {
         href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no,
         companyId: r.company_id, top: moneyOrDash((cents(r.total) - cents(r.paid_amount)) / 100), due: due.text, late: due.late,

@@ -120,7 +120,7 @@ export function scaleNote(values, labels, noun = 'เดือน') {
 /** Quotation value per month. rows: [{ d, v }] (drafts, cancelled and deleted documents already left out). */
 export function quoteStory(rows, period, today) {
   const mk = monthKeys(period, today);
-  const series = monthSeries(rows, mk.keys);
+  const series = monthSeries(period.kind === 'month' ? rows : rows.filter(r => r.d >= period.from && r.d < period.to), mk.keys);
   const cur = sumRange(rows, period.from, period.to), prev = sumRange(rows, period.prevFrom, period.prevTo);
   const cmp = compare(cur.baht, prev.baht, period.prevPhrase);
   let say;
@@ -139,7 +139,11 @@ export function quoteStory(rows, period, today) {
   };
 }
 
-const AGE_LABELS = ['ยังไม่ถึงกำหนด', 'เกิน 1–30 วัน', 'เกิน 31–60 วัน', 'เกิน 61–90 วัน', 'เกิน 90 วัน'];
+const AGE_LABELS = ['ยังไม่ถึงกำหนด', 'เกิน 1–30 วัน', 'เกิน 31–60 วัน', 'เกิน 61–90 วัน', 'เกิน 90 วัน', 'ไม่กำหนดวันครบ'];
+export function agingIndex(days) {
+  if (days == null || !Number.isFinite(days)) return 5;
+  return days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4;
+}
 const dayAge = (today, due) => Math.floor((Date.parse(today) - Date.parse(due)) / 86400000);
 
 /** Who owes us and for how long. rows: unpaid invoices [{ due: 'YYYY-MM-DD' | null, out: baht still owed }]. */
@@ -148,8 +152,7 @@ export function agingStory(rows, today) {
   for (const r of rows) {
     const out = satang(r.out);
     if (out <= 0) continue;
-    const age = r.due ? dayAge(today, r.due) : 0;
-    const i = age <= 0 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : age <= 90 ? 3 : 4;
+    const i = agingIndex(r.due ? dayAge(today, r.due) : null);
     sums[i] += out; counts[i]++;
   }
   const values = sums.map((s) => s / 100);
@@ -168,7 +171,37 @@ export function agingStory(rows, today) {
   return { labels: AGE_LABELS, values, counts, total, n, lateSum, lateN, hi, tone, say, note: scaleNote(values, AGE_LABELS.map((l) => `“${l}”`), 'ช่วง'), empty: !n };
 }
 
-/** Money in and out in the period. Each rows list: [{ d, v }]. Expenses are what was recorded as an expense (with VAT). */
+/** Cash expenses include input VAT and belong to the payment date, even across accounting years. */
+export function paidExpenseRows(expenses) {
+  return expenses.filter(r => r.paid && r.paid_date)
+    .map(r => ({ d: r.paid_date, v: (satang(r.amount) + satang(r.vat_amount)) / 100 }));
+}
+
+export function monthlyFinance(year, invoices, receipts, bookedExpenses, paidExpenses) {
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    ym: `${year}-${String(i + 1).padStart(2, '0')}`, invoiced: 0, received: 0, wht: 0, expenses: 0, cashIn: 0, cashOut: 0, net: 0,
+  }));
+  const byMonth = new Map(months.map(m => [m.ym, m]));
+  function add(date, field, amount) {
+    const m = byMonth.get(date?.slice(0, 7));
+    if (m) m[field] += satang(amount);
+  }
+  for (const r of invoices) add(r.doc_date, 'invoiced', r.subtotal);
+  for (const r of receipts) {
+    add(r.doc_date, 'cashIn', r.amount);
+    add(r.doc_date, 'wht', r.wht_amount);
+  }
+  for (const r of bookedExpenses) add(r.doc_date, 'expenses', r.amount);
+  for (const r of paidExpenseRows(paidExpenses)) add(r.d, 'cashOut', r.v);
+  for (const m of months) {
+    m.received = m.cashIn + m.wht;
+    m.net = m.cashIn - m.cashOut;
+    for (const field of ['invoiced', 'received', 'wht', 'expenses', 'cashIn', 'cashOut', 'net']) m[field] /= 100;
+  }
+  return months;
+}
+
+/** Money in and out in the period. Each rows list: [{ d, v }]. Expenses are paid cash outflows (including VAT). */
 export function cashStory(invoiced, received, spent, period) {
   const inv = sumRange(invoiced, period.from, period.to), rec = sumRange(received, period.from, period.to), exp = sumRange(spent, period.from, period.to);
   const prevRec = sumRange(received, period.prevFrom, period.prevTo), prevExp = sumRange(spent, period.prevFrom, period.prevTo), prevInv = sumRange(invoiced, period.prevFrom, period.prevTo);
