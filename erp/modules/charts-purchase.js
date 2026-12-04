@@ -1,3 +1,4 @@
+import {typeNames} from '../purchase-type.js';
 import {
   context,
   orders,
@@ -5,9 +6,7 @@ import {
   monthly,
   poBaht,
   dayAge,
-  one,
   byName,
-  ranked,
   mount,
 } from '../chart-data.js';
 
@@ -18,13 +17,13 @@ export async function render(host, ctx = {}) {
   const rows = () =>
     orders(
       env,
-      'company_id,doc_date,status,total,currency,exchange_rate,supplier_id,party:form_data->>vendorName,supplier:erp_suppliers(name)',
+      'purchase_type,company_id,doc_date,status,total,currency,exchange_rate,supplier_id,party:form_data->>vendorName,supplier:erp_suppliers(name)',
     );
-  if (include('month'))
+  if (include('month')) for(const [type,label] of Object.entries(typeNames))
     cards.push([
-      'มูลค่าใบสั่งซื้อรายเดือน',
-      '12 เดือนล่าสุด · แปลงสกุลเงินเป็นบาทตามอัตราแลกเปลี่ยนในใบสั่งซื้อ',
-      async () => monthly(await rows(), env, await companies(env), poBaht, 'บาท'),
+      'มูลค่าใบสั่งซื้อรายเดือน · '+label,
+      'ตามปีเอกสารที่เลือก · แยกตามบริษัท แปลงเป็นบาทตามอัตราในใบสั่งซื้อ',
+      async () => monthly((await rows()).filter(r=>r.purchase_type===type), env, await companies(env), poBaht, 'บาท'),
     ]);
   if (include('supplier'))
     cards.push([
@@ -34,11 +33,12 @@ export async function render(host, ctx = {}) {
         const data = await rows(),
           key = (r) => r.supplier_id || r.party || r.supplier?.name || 'ไม่ระบุ';
         const names = new Map(data.map((r) => [key(r), r.party || r.supplier?.name || 'ไม่ระบุ']));
-        return ranked(
-          byName(data, key, poBaht)
-            .slice(0, 5)
-            .map(([k, v]) => [names.get(k), v]),
-        );
+        const keys=byName(data,key,poBaht).slice(0,5).map(([k])=>k);
+        if(!keys.length)return null;
+        return {type:'stacked',unit:'บาท',labels:keys.map(k=>names.get(k)),series:Object.entries(typeNames).map(([type,name])=>{
+          const totals=new Map(byName(data.filter(r=>r.purchase_type===type),key,poBaht));
+          return {name,values:keys.map(k=>totals.get(k)||0)};
+        })};
       },
     ]);
   if (include('waiting'))
@@ -46,14 +46,14 @@ export async function render(host, ctx = {}) {
       'ใบสั่งซื้อที่ยังรอของ',
       'จำนวนใบที่ยังรับของไม่ครบ นับจากวันที่ออกเอกสาร',
       async () => {
-        const counts = [0, 0, 0, 0, 0],
+        const counts = {domestic:Array(5).fill(0),import:Array(5).fill(0)},
           labels = ['ไม่เกิน 7 วัน', '8–30 วัน', '31–60 วัน', 'เกิน 60 วัน', 'ไม่ระบุวันที่'];
         for (const r of await rows())
           if (['issued', 'sent', 'ordered', 'partial'].includes(r.status)) {
             const age = dayAge(env.today, r.doc_date);
-            counts[!Number.isFinite(age) ? 4 : age <= 7 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : 3]++;
+            counts[r.purchase_type][!Number.isFinite(age) ? 4 : age <= 7 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : 3]++;
           }
-        return counts.some(Boolean) ? one('horizontal', 'ใบ', 'จำนวนใบสั่งซื้อ', labels, counts) : null;
+        return Object.values(counts).flat().some(Boolean)?{type:'stacked',unit:'ใบ',labels,series:Object.entries(typeNames).map(([type,name])=>({name,values:counts[type]}))}:null;
       },
     ]);
   return mount(host, cards);

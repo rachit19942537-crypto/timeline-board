@@ -1,3 +1,4 @@
+import {documentYear,documentPages,documentSummary} from '../document-year.js';
 import { heading, manageLink } from './module-layout.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
@@ -619,7 +620,7 @@ function projectLegacy(rows, queryText, companyCode, requestedPage) {
     .filter(({ row }) => (!companyCode || text(row.company) === companyCode) && [row.no, row.company, row.customer, row.id].map(text).join(' ').toLocaleLowerCase('th').includes(term));
   const pages = Math.max(1, Math.ceil(matches.length / 25));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(requestedPage)) || 1));
-  return { total: rows.length, matched: matches.length, pages, page, entries: matches.slice((page - 1) * 25, page * 25) };
+  return { summary:documentSummary(matches.map(m=>m.row),rows.length), total: rows.length, matched: matches.length, pages, page, entries: matches.slice((page - 1) * 25, page * 25) };
 }
 function legacyAmount(value) {
   if (value == null || value === '') return 'ไม่ระบุ';
@@ -699,7 +700,7 @@ function mountLegacy(root) {
   let companies = [];
   let archives = [];
   const legacyBody = h('div');
-  const archiveBody = h('div');
+  const archiveBody = h('div'), yearBox=h('div');
   const count = h('p', { class: 'ql-note' }, 'กำลังโหลดข้อมูลเดิม…');
   const pageLabel = h('span');
   const result = h('small', { class: 'ql-note' }, 'แสดงเอกสารทั้งหมด');
@@ -733,7 +734,7 @@ function mountLegacy(root) {
   function drawLegacy() {
     const projected = projectLegacy(view.rows, view.query, view.company, view.page);
     view.page = projected.page;
-    count.textContent = `ข้อมูลเดิม ${projected.total} แถว · ตรงกับการค้นหา ${projected.matched} แถว`;
+    count.textContent = projected.summary;
     pageLabel.textContent = `หน้า ${projected.page} / ${projected.pages} · หน้าละ 25 แถว`;
     legacyBody.replaceChildren(table(['ลำดับข้อมูล', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'], projected.entries.map(({ row, index, repeated }) => h('tr', null,
       h('td', null, String(index + 1)),
@@ -748,7 +749,7 @@ function mountLegacy(root) {
   function drawArchives() {
     const term = text(archiveSearch.value).toLocaleLowerCase('th');
     const list = archives.filter((row) => archiveBlob(row, codeOf(companies, row.company_id)).toLocaleLowerCase('th').includes(term));
-    result.textContent = term ? `พบ ${list.length} จาก ${archives.length} เอกสาร` : `แสดงเอกสารทั้งหมด ${archives.length} รายการ`;
+    result.textContent = documentSummary(list,archives.length,r=>r.detail?.total ?? null);
     archiveBody.replaceChildren(table(['ไฟล์ต้นฉบับ', 'บริษัท', 'เลขที่', 'ประเภท', 'สถานะข้อมูล', 'วันที่นำเข้า', 'จัดการ'], list.map((row) => h('tr', null,
       h('td', null, h('b', null, row.name || ''), row.size_bytes ? h('div', { class: 'ql-note' }, `${(Number(row.size_bytes) / 1024).toFixed(1)} KB · เก็บไฟล์ต้นฉบับแล้ว`) : null),
       h('td', null, codeOf(companies, row.company_id)),
@@ -827,7 +828,7 @@ function mountLegacy(root) {
       row.date_label = next.date || null;
       toast('บันทึกข้อมูลที่อ่านได้แล้ว');
       dialog.close();
-      drawArchives();
+      await loadYearRows();
     }, 'btn primary'));
     foot.append(h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, 'ปิด'));
   }
@@ -838,7 +839,7 @@ function mountLegacy(root) {
     const paths = [row.file_path, row.extracted_path].map(storagePath).filter(Boolean);
     if (paths.length) await sb.storage.from(BUCKET).remove(paths);
     archives = archives.filter((item) => item.id !== row.id);
-    drawArchives();
+    await loadYearRows();
     toast('ลบเอกสารเก่าแล้ว');
   }
   importButton.addEventListener('click', async () => {
@@ -896,14 +897,14 @@ function mountLegacy(root) {
     } finally {
       if (!closed) {
         drawQueue();
-        drawArchives();
+        if(done)await loadYearRows(); else drawArchives();
       }
     }
   });
   const prev = h('button', { type: 'button', class: 'btn ghost small', 'data-prev': '1', onclick: () => { view.page -= 1; drawLegacy(); } }, 'หน้าก่อน');
   const next = h('button', { type: 'button', class: 'btn ghost small', 'data-next': '1', onclick: () => { view.page += 1; drawLegacy(); } }, 'หน้าถัดไป');
   root.replaceChildren(h('div', { class: 'ql-stack' },
-    heading('ข้อมูลเก่า', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'),
+    heading('ข้อมูลเก่า', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'), yearBox,
     h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ประวัติใบเสนอราคาที่นำเข้า'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดใบเสนอราคาปัจจุบัน'))),
       h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick)),
@@ -916,15 +917,17 @@ function mountLegacy(root) {
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'เอกสารที่นำเข้า'), h('p', { class: 'ql-note' }, 'เปิดไฟล์ต้นฉบับ แก้ไขข้อมูลที่อ่านได้ หรือนำไปสร้างใบเสนอราคาใหม่')), h('div', null, archiveSearch, h('div', null, result))),
       archiveBody)));
   drawQueue();
-  (async () => {
+  async function loadYearRows() {
     const mine = ++token;
     try {
+      const year=await documentYear('quotation/legacy','archive',{extraKinds:['legacy']});
       const [legacyRows, archiveRows, companyRows] = await Promise.all([
-        query(sb.from('erp_quotation_legacy_rows').select('source_row,legacy_id,doc_no,company_code,customer,total').order('source_row')),
-        query(sb.from('erp_quotation_archives').select('id,company_id,name,doc_no,date_label,file_type,mime,size_bytes,state,sha256,file_path,extracted_path,detail,has_extracted,created_at').order('created_at', { ascending: false }).limit(500)),
+        documentPages(()=>year.apply(sb.from('erp_quotation_legacy_rows').select('source_row,legacy_id,doc_no,company_code,customer,total')).order('source_row')),
+        documentPages(()=>year.apply(sb.from('erp_quotation_archives').select('id,company_id,name,doc_no,date_label,file_type,mime,size_bytes,state,sha256,file_path,extracted_path,detail,has_extracted,created_at')).order('created_at', { ascending: false }).order('id')),
         query(sb.from('erp_company').select('id,code').order('id')),
       ]);
       if (mine !== token) return;
+      yearBox.replaceChildren(year.control);
       view.rows = (legacyRows || []).map((row) => ({ id: row.legacy_id, no: row.doc_no, company: row.company_code, customer: row.customer, total: row.total }));
       archives = archiveRows || [];
       companies = companyRows || [];
@@ -933,7 +936,8 @@ function mountLegacy(root) {
     } catch (error) {
       if (mine === token) count.textContent = shown(error);
     }
-  })();
+  }
+  loadYearRows();
   return () => { closed = true; token++; closeDialogs(); };
 }
 

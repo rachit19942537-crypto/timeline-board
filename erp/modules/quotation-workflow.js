@@ -1,3 +1,5 @@
+import {documentYear,documentSummary} from '../document-year.js';
+import {requestsForYear} from '../chart-data.js';
 import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
@@ -140,10 +142,12 @@ async function all(build) {
     if (chunk.length < size) return result;
   }
 }
-const allQuotes = (trash) =>
+const allQuotes = (trash,year=null,drafts=false) =>
   all(() => {
     let q = sb.from(QT).select(LIST_FIELDS);
     q = trash ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    if(year)q=year.apply(q);
+    if(drafts)q=q.eq('status','draft');
     return q
       .order(trash ? 'deleted_at' : 'created_at', { ascending: false })
       .order('id')
@@ -336,21 +340,22 @@ function actions(ctx, q) {
 function quoteList(ctx, rows, mode) {
   const drafts = mode === 'drafts',
     head = ['เลขที่ · บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ', 'จัดการ'];
-  const host = box('qw-results');
+  const host = box('qw-results'), summary=note('');
   let code = '',
     status = '',
     term = '';
   function draw() {
     if (drafts) {
-      const sets = groups(rows.filter((q) => q.status === 'draft')).filter(
-        (gs) => !code || gs.some((q) => q.company_id === Number(code)),
-      );
+      const visible=rows.filter(q=>q.status==='draft' && (!code || q.company_id===Number(code)) &&
+        [q.doc_no,titleOf(q),nameOf(q),issuer(ctx,q.company_id)?.code].join(' ').toLowerCase().includes(term));
+      const sets=groups(visible);
+      summary.textContent=documentSummary(visible,rows.length);
       paged(host, head, sets, 'ไม่มีฉบับร่างค้าง', (gs) => {
         const q = gs[0];
         return [
           box('qw-stack', ...gs.map((a) => strip(chip(ctx, a.company_id), a.doc_no))),
           job(q),
-          fmt.date(q.doc_date),
+          q.date_label || fmt.date(q.doc_date),
           box('qw-stack', ...gs.map((a) => h('span', null, money(a.total)))),
           badge('draft'),
           strip(
@@ -371,6 +376,7 @@ function quoteList(ctx, rows, mode) {
             .toLowerCase()
             .includes(term),
       );
+      summary.textContent=documentSummary(list,rows.length);
       paged(host, head, list, 'ไม่พบใบเสนอราคา', (q) => [
         strip(chip(ctx, q.company_id), h('b', null, q.doc_no)),
         job(q),
@@ -392,19 +398,17 @@ function quoteList(ctx, rows, mode) {
           draw();
         })
       : null,
-    !drafts
-      ? search('ค้นหาเลขที่ งาน ลูกค้า บริษัท หรือสถานะ', (e) => {
+    search('ค้นหาเลขที่ งาน ลูกค้า บริษัท หรือสถานะ', (e) => {
           term = e.target.value.trim().toLowerCase();
           draw();
-        })
-      : null,
+        }),
   );
   filters.classList.add('filter-bar');
   draw();
   return box('qw-content',
     heading(TITLES[mode], drafts ? 'เลือกฉบับร่างเพื่อกลับไปทำต่อ' : 'ค้นหาเอกสาร เปิดดูตัวอย่าง และติดตามสถานะ',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null, link('ถังขยะ', 'trash')),
-    box('card qw-inside', filters, host));
+    box('card qw-inside', ctx.year.control,filters,summary,host));
 
 }
 function requestState(r, quotes) {
@@ -608,6 +612,7 @@ function dashboard(ctx, quotes, requests, legacy) {
     'qw-content',
     heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
       can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
+    ctx.year.control,
     box(
       'kpi-grid qw-metrics',
       ...metrics.map(([label, value, page]) =>
@@ -702,7 +707,7 @@ function dashboard(ctx, quotes, requests, legacy) {
 }
 async function trashPage(ctx) {
   const [quotes, customers, products] = await Promise.all([
-    allQuotes(true),
+    allQuotes(true,ctx.year),
     ...['erp_customers', 'erp_products'].map((t) =>
       all(() =>
         sb
@@ -726,7 +731,7 @@ async function trashPage(ctx) {
     if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
     ctx.refresh();
   }
-  const host = box('qw-content');
+  const host = box('qw-content',ctx.year.control,note(documentSummary(quotes,quotes.length)));
   for (const [title, table, rows] of [
     ['ใบเสนอราคาในถังขยะ', QT, quotes],
     ['ลูกค้าในถังขยะ', 'erp_customers', customers],
@@ -757,25 +762,25 @@ async function mountPage(root, route, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
+      if(['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
       else if (page === 'dashboard' || page === 'requests') {
         const [quotes, requests, legacy] = await Promise.all([
-          allQuotes(false),
+          allQuotes(false,ctx.year),
           allRequests(),
           page === 'dashboard'
             ? all(() =>
-                sb
-                  .from('erp_quotation_legacy_rows')
-                  .select('source_row,legacy_id,doc_no,company_code,customer,total')
+                ctx.year.apply(sb.from('erp_quotation_legacy_rows')
+                  .select('source_row,legacy_id,doc_no,company_code,customer,total'))
                   .order('source_row'),
               )
             : [],
         ]);
-        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, requests, legacy);
+        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
       } else {
-        const list = await allQuotes(false);
+        const list = await allQuotes(false,ctx.year,page==='drafts');
         body = quoteList(ctx, list, page);
       }
       if (revision === seq) {

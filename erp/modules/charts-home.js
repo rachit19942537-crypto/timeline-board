@@ -16,6 +16,7 @@ import {
   quoteNames,
   poNames,
 } from '../chart-data.js';
+import {typeNames} from '../purchase-type.js';
 import { groupVisible } from '../nav.js';
 import { render as costCharts } from './charts-cost.js';
 
@@ -59,7 +60,12 @@ export async function render(host, ctx = {}) {
     cards.push([
       'สถานะใบสั่งซื้อ',
       'จำนวนใบทั้งหมดตามสถานะปัจจุบัน',
-      async () => statusChart(await orders(env, 'status'), poNames),
+      async () => {
+        const rows=await orders(env,'status,purchase_type');
+        return rows.length?{type:'stacked',unit:'ใบ',labels:Object.values(poNames),series:Object.entries(typeNames).map(([type,name])=>({
+          name,values:Object.keys(poNames).map(status=>rows.filter(r=>r.status===status && r.purchase_type===type).length)
+        }))}:null;
+      },
     ]);
   if (visible('finance'))
     cards.push([
