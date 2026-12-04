@@ -199,3 +199,75 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 600px) {
+  /* Milestone overview and the delivery section within a project. */
+  .pj-toolbar:has([aria-label="กรองสถานะงวดงาน"]) + div {
+    --heading-1: "โครงการ";
+    --heading-2: "ลูกค้า";
+    --heading-3: "งวด";
+    --heading-4: "รายละเอียดงวดงาน";
+    --heading-5: "กำหนดส่ง";
+    --heading-6: "สัดส่วน";
+    --heading-7: "จำนวนเงิน";
+    --heading-8: "สถานะ";
+    --heading-9: "วันที่ส่งมอบ";
+    & td:nth-child(4) { order: -1; font-weight: 600; }
+    & td:first-child { order: -2; }
+  }
+  .pj-progress-card ~ div:last-child {
+    --heading-1: "งวด";
+    --heading-2: "รายละเอียดงวดงาน";
+    --heading-3: "กำหนดส่ง";
+    --heading-4: "สัดส่วน";
+    --heading-5: "จำนวนเงิน";
+    --heading-6: "สถานะ";
+    --heading-7: "วันที่ส่งมอบ";
+    & td:nth-child(2) { order: -1; font-weight: 600; }
+  }
+  :is(.pj-toolbar:has([aria-label="กรองสถานะงวดงาน"]) + div, .pj-progress-card ~ div:last-child) {
+
+    & table.dt, & thead, & tbody { display: block; }
+    & thead tr { display: flex; flex-wrap: wrap; padding: 4px; gap: 2px; }
+    & table.dt th {
+      position: static;
+      width: auto !important; /* core sets widths on sortable headers */
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 4px;
+    }
+    & th:empty { display: none; }
+    & tbody tr {
+      display: grid;
+      gap: 4px;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+    & table.dt td {
+      display: grid;
+      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 0;
+      border: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; }
+    & td[colspan] { display: block; }
+    & td[colspan]::before { content: none; }
+    & td:nth-child(1) { --heading: var(--heading-1); }
+    & td:nth-child(2) { --heading: var(--heading-2); }
+    & td:nth-child(3) { --heading: var(--heading-3); }
+    & td:nth-child(4) { --heading: var(--heading-4); }
+    & td:nth-child(5) { --heading: var(--heading-5); }
+    & td:nth-child(6) { --heading: var(--heading-6); }
+    & td:nth-child(7) { --heading: var(--heading-7); }
+    & td:nth-child(8) { --heading: var(--heading-8); }
+    & td:nth-child(9) { --heading: var(--heading-9); }
+    & td:has(.pj-row-actions), & td:has(> button) { display: block; }
+    & .pj-row-actions { flex-wrap: wrap; justify-content: start; }
+    & td:first-child { box-shadow: none; }
+    & tr:has(.pj-overdue-mark) { border-inline-start: 3px solid var(--rose); }
+  }
+}

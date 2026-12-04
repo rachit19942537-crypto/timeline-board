@@ -6,7 +6,7 @@ const CARDS = [
   { icon: '📁', label: 'โครงการที่กำลังทำ', hint: 'วางแผน + ดำเนินการ', to: 'projects/list', table: 'erp_projects', status: ['planning', 'active'] },
   { icon: '🧾', label: 'ใบเสนอราคารอผล', hint: 'ร่าง + ส่งแล้ว', to: 'sales/quotations', table: 'erp_quotations', status: ['draft', 'sent'] },
   { icon: '🛒', label: 'ใบสั่งซื้อค้างรับ', hint: 'สั่งแล้ว + รับบางส่วน', to: 'purchase/orders', table: 'erp_purchase_orders', status: ['ordered', 'partial'] },
-  { icon: '🚢', label: 'Shipment ระหว่างทาง', hint: 'จองแล้ว · ระหว่างทาง · ศุลกากร', to: 'purchase/shipments', table: 'erp_shipments', status: ['booked', 'in_transit', 'customs'] },
+  { icon: '🚢', label: 'การขนส่งระหว่างทาง', hint: 'จองแล้ว · ระหว่างทาง · ศุลกากร', to: 'purchase/shipments', table: 'erp_shipments', status: ['booked', 'in_transit', 'customs'] },
   { icon: '💰', label: 'ใบแจ้งหนี้ค้างชำระ', hint: 'ออกแล้ว + ชำระบางส่วน', to: 'finance/invoices', table: 'erp_invoices', status: ['issued', 'partial'] },
   { icon: '👥', label: 'ลูกค้า', hint: 'ในทะเบียนลูกค้า', to: 'sales/customers', table: 'erp_customers' },
   { icon: '🗓️', label: 'งานใน Timeline', hint: 'แผนงานบนบอร์ด', to: 'timeline/board', table: 'tasks' },
@@ -118,11 +118,11 @@ const PANELS = [
     row(r, today) {
       const due = dueInfo(r.due_date, today);
       const outstanding = (Math.round(Number(r.total) * 100) - Math.round(Number(r.paid_amount) * 100)) / 100; // simple rule: total − paid_amount
-      return { href: '#/finance/invoices', main: r.customer?.name || '—', sub: r.doc_no, top: fmt.money(outstanding), due: due.text, late: due.late };
+      return { href: '#/finance/invoices/' + encodeURIComponent(r.id), main: r.customer?.name || '—', sub: r.doc_no, top: fmt.money(outstanding), due: due.text, late: due.late };
     },
   },
   {
-    key: 'shipments', icon: '🚢', title: 'Shipment ใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · ETA ภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
+    key: 'shipments', icon: '🚢', title: 'รายการขนส่งใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · ETA ภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
     query: (today) => sb.from('erp_shipments')
       .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(doc_no,supplier:erp_suppliers(name))')
       .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
@@ -179,7 +179,7 @@ async function sumMonth(table, column, { from, to }, narrow) {
 const MONTH = [
   { icon: '🧾', label: 'ออกใบแจ้งหนี้', unit: 'ใบ', hint: 'ยอดรวม VAT · ไม่นับร่างและยกเลิก', to: 'finance/invoices',
     load: (range) => sumMonth('erp_invoices', 'total', range, (q) => q.not('status', 'in', '(draft,void)')) },
-  { icon: '💵', label: 'รับชำระ', unit: 'รายการ', hint: 'ยอดเงินที่รับจริงตามใบรับชำระ', to: 'finance/receipts',
+  { icon: '💵', label: 'รับชำระ', unit: 'รายการ', hint: 'ยอดเงินที่รับจริงตามใบรับชำระ', to: 'finance/receipts/history',
     load: (range) => sumMonth('erp_receipts', 'amount', range) },
   { icon: '💸', label: 'ค่าใช้จ่าย', unit: 'รายการ', hint: 'ตามวันที่ของรายการค่าใช้จ่าย', to: 'finance/expenses',
     load: (range) => sumMonth('erp_expenses', 'amount', range) },
