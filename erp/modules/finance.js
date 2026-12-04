@@ -1185,7 +1185,9 @@ async function receiptsPage(el, ctx, scope) {
     subtitle: 'ลูกหนี้ค้างชำระตามอายุหนี้ และประวัติการรับเงิน',
     actions: w ? [{ label: 'บันทึกรับชำระ', icon: 'plus', primary: true, onClick: pickAndReceive }] : [],
   });
-  if (tab === 'open') el.append(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' }));
+  const agingHost = h('div');
+  function drawAgingChart() { agingHost.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' })); }
+  if (tab === 'open') { el.append(agingHost); drawAgingChart(); }
   el.append(tabBar([['open', 'ลูกหนี้ค้างชำระ'], ['history', 'ประวัติรับชำระ']], tab, (t) => ctx.navigate(t === 'history' ? 'finance/receipts/history' : 'finance/receipts')));
   const body = h('div', { class: 'stack' });
   el.append(body);
@@ -1366,7 +1368,7 @@ async function receiptsPage(el, ctx, scope) {
   }
 
   const draw = () => (tab === 'history' ? drawHistory() : drawOpen());
-  async function refresh() { try { await draw(); } catch (e) { if (e !== STALE) toast(dbError(e), 'err'); } }
+  async function refresh() { try { await draw(); if (tab === 'open' && scope.alive) drawAgingChart(); } catch (e) { if (e !== STALE) toast(dbError(e), 'err'); } }
   scope.onNarrowChange(() => scope.redraw?.());
   await draw();
 }
@@ -1380,7 +1382,10 @@ async function expensesPage(el, ctx, scope) {
     actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: 'plus', primary: true, onClick: () => edit(null) }] : [],
   });
   const body = h('div', { class: 'stack' });
-  el.append(body, chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' }));
+  const expenseChart = h('div');
+  function drawExpenseChart() { expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
+  el.append(body, expenseChart);
+  drawExpenseChart();
   loadingBox(body);
 
   const [projects, suppliers] = scope.live(await Promise.all([lookup('projects'), lookup('suppliers')]));
@@ -1521,7 +1526,7 @@ async function expensesPage(el, ctx, scope) {
         }
       },
     });
-    if (saved) { toast(row ? 'บันทึกการแก้ไขแล้ว' : `เพิ่มค่าใช้จ่าย ${state.docNo} แล้ว`); await reload(); }
+    if (saved) { toast(row ? 'บันทึกการแก้ไขแล้ว' : `เพิ่มค่าใช้จ่าย ${state.docNo} แล้ว`); await reload(); if (scope.alive) drawExpenseChart(); }
   }
 
   async function remove(r) {
@@ -1532,7 +1537,7 @@ async function expensesPage(el, ctx, scope) {
       if (!gone.length) throw new Error('ลบไม่ได้: ไม่พบรายการนี้ หรือคุณไม่มีสิทธิ์ลบ');
       return true;
     });
-    if (ok) { toast('ลบค่าใช้จ่ายแล้ว'); await reload(); }
+    if (ok) { toast('ลบค่าใช้จ่ายแล้ว'); await reload(); if (scope.alive) drawExpenseChart(); }
   }
 
   function exportCsv() {

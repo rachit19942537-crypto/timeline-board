@@ -19,37 +19,49 @@ function svg(name, attrs, text) {
 }
 const number = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 2 });
 const money = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const numeric = value => typeof value === 'number' && Number.isFinite(value);
-const format = (value, unit) => numeric(value) ? (unit === 'บาท' ? money : number).format(value) : '—';
+const numeric = (value) => typeof value === 'number' && Number.isFinite(value);
+const format = (value, unit) => (numeric(value) ? (unit === 'บาท' ? money : number).format(value) : '—');
 function axis(value) {
   const size = Math.abs(value);
   if (size >= 1e6) return number.format(value / 1e6) + ' ล้าน';
   if (size >= 1e3) return number.format(value / 1e3) + ' พัน';
   return number.format(value);
 }
-const tokens = ['--primary', '--success', '--warning', '--danger', '--purple'];
+const tokens = ['--primary', '--success', '--warning', '--danger', '--purple', '--info', '--dim'];
 function colors(host) {
   const css = getComputedStyle(host);
-  const read = key => css.getPropertyValue(key).trim();
+  const read = (key) => css.getPropertyValue(key).trim();
   return { series: tokens.map(read), grid: read('--border'), axis: read('--dim'), panel: read('--panel') };
 }
 function extent(values, stacked) {
-  let bottom = 0, top = 0;
+  let bottom = 0,
+    top = 0;
   for (const row of values) {
     const points = row.filter(numeric);
-    bottom = Math.min(bottom, stacked ? points.reduce((s, v) => s + Math.min(0, v), 0) : Math.min(0, ...points));
+    bottom = Math.min(
+      bottom,
+      stacked ? points.reduce((s, v) => s + Math.min(0, v), 0) : Math.min(0, ...points),
+    );
     top = Math.max(top, stacked ? points.reduce((s, v) => s + Math.max(0, v), 0) : Math.max(0, ...points));
   }
-  const raw = (top - bottom || 1) / 4, magnitude = 10 ** Math.floor(Math.log10(raw));
-  const step = ([1, 2, 2.5, 5, 10].find(v => v >= raw / magnitude) || 10) * magnitude;
-  return { lo: Math.floor(bottom / step) * step, hi: Math.ceil((top || (bottom ? 0 : 1)) / step) * step, step };
+  const raw = (top - bottom || 1) / 4,
+    magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((v) => v >= raw / magnitude) || 10) * magnitude;
+  return {
+    lo: Math.floor(bottom / step) * step,
+    hi: Math.ceil((top || (bottom ? 0 : 1)) / step) * step,
+    step,
+  };
 }
 function legend(host, labels, palette) {
   const list = element('ul', null, 'chart-key');
   labels.forEach((label, i) => {
-    const li = element('li'), mark = element('i');
+    if (label == null) return;
+    const li = element('li'),
+      mark = element('i');
     mark.style.backgroundColor = palette[i % palette.length];
-    li.append(mark, document.createTextNode(label)); list.append(li);
+    li.append(mark, document.createTextNode(label));
+    list.append(li);
   });
   host.append(list);
 }
@@ -57,113 +69,250 @@ function table(spec) {
   const t = element('table', null, 'chart-data-table');
   t.createCaption().textContent = spec.title + (spec.unit ? ' (' + spec.unit + ')' : '');
   const row = t.createTHead().insertRow();
-  for (const name of ['รายการ', ...spec.series.map(s => s.name)]) {
-    const th = element('th', name); th.scope = 'col'; row.append(th);
+  for (const name of ['รายการ', ...spec.series.map((s) => s.name)]) {
+    const th = element('th', name);
+    th.scope = 'col';
+    row.append(th);
   }
   const body = t.createTBody();
   spec.labels.forEach((label, i) => {
-    const r = body.insertRow(), th = element('th', label); th.scope = 'row'; r.append(th);
-    spec.series.forEach(s => { r.insertCell().textContent = format(s.values[i], spec.unit); });
+    const r = body.insertRow(),
+      th = element('th', label);
+    th.scope = 'row';
+    r.append(th);
+    spec.series.forEach((s) => {
+      r.insertCell().textContent = format(s.values[i], spec.unit);
+    });
   });
-  return t;
+  const reader = element('div', null, 'chart-data-hidden');
+  reader.append(t);
+  return reader;
 }
 function chartPicture(host, spec, width) {
   const { labels, series, type, unit = '' } = spec;
-  const palette = colors(host), horizontal = type === 'horizontal', spark = type === 'sparkline', donut = type === 'donut';
-  const height = horizontal ? Math.max(228, labels.length * 36 + 36) : 220;
-  const canvas = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, width: '100%', height, role: 'group', 'aria-label': spec.title });
+  const palette = colors(host),
+    horizontal = type === 'horizontal',
+    spark = type === 'sparkline',
+    donut = type === 'donut';
+  const height = spark ? 48 : horizontal ? Math.max(228, labels.length * 22 + 38) : 220;
+  const canvas = svg('svg', {
+    viewBox: '0 0 ' + width + ' ' + height,
+    width: '100%',
+    height,
+    role: 'group',
+    'aria-label': spec.title,
+  });
   const plot = element('div', null, 'chart-plot');
-  const tip = element('div', null, 'chart-tip'); tip.hidden = true;
+  const tip = element('div', null, 'chart-tip');
+  tip.hidden = true;
   const mark = (node, i, j) => {
     const value = series[j].values[i];
     const valueText = format(value, unit) + (unit ? ' ' + unit : '');
     const description = [labels[i], series[j].name, valueText].join(' · ');
-    node.setAttribute('tabindex', '0'); node.setAttribute('role', 'img'); node.setAttribute('aria-label', description);
+    node.dataset.point = i + '-' + j;
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', description);
     const show = () => {
-      tip.textContent = description; tip.hidden = false;
-      const b = node.getBoundingClientRect(), p = plot.getBoundingClientRect();
-      tip.style.left = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.textContent = description;
+      tip.hidden = false;
+      const b = node.getBoundingClientRect(),
+        p = plot.getBoundingClientRect();
+      tip.style.left =
+        Math.max(
+          0,
+          Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2),
+        ) + 'px';
       tip.style.top = Math.max(0, b.top - p.top - tip.offsetHeight - 4) + 'px';
     };
-    node.addEventListener('focus', show); node.addEventListener('pointerenter', show);
-    const hide = () => { tip.hidden = true; };
-    node.addEventListener('blur', hide); node.addEventListener('pointerleave', hide);
-    node.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); });
+    node.addEventListener('focus', show);
+    node.addEventListener('pointerenter', show);
+    const hide = () => {
+      tip.hidden = true;
+    };
+    node.addEventListener('blur', hide);
+    node.addEventListener('pointerleave', () => {
+      if (document.activeElement !== node) hide();
+    });
+    node.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') hide();
+    });
     canvas.append(node);
   };
-  const color = i => palette.series[i % palette.series.length];
-  const text = (x, y, label, anchor = 'middle', cls = '') => canvas.append(svg('text', { x, y, 'text-anchor': anchor, fill: palette.axis, class: cls }, label));
-  const line = (x1, y1, x2, y2) => canvas.append(svg('line', { x1,y1,x2,y2,stroke:palette.grid,'stroke-width':1 }));
+  const color = (i) => palette.series[i % palette.series.length];
+  const text = (x, y, label, anchor = 'middle', cls = '') =>
+    canvas.append(svg('text', { x, y, 'text-anchor': anchor, fill: palette.axis, class: cls }, label));
+  const line = (x1, y1, x2, y2) =>
+    canvas.append(svg('line', { x1, y1, x2, y2, stroke: palette.grid, 'stroke-width': 1 }));
   if (donut) {
-    const values = series[0].values, sum = values.reduce((s,v) => s + (v > 0 ? v : 0), 0);
-    const cx = width / 2, cy = height / 2, radius = Math.min(81, width / 3);
-    canvas.append(svg('circle', { cx,cy,r:radius,fill:'none',stroke:palette.grid,'stroke-width':24 }));
+    const values = series[0].values,
+      sum = values.reduce((s, v) => s + (v > 0 ? v : 0), 0);
+    const cx = width / 2,
+      cy = height / 2,
+      radius = Math.min(81, width / 3);
+    canvas.append(
+      svg('circle', { cx, cy, r: radius, fill: 'none', stroke: palette.grid, 'stroke-width': 24 }),
+    );
     let angle = -Math.PI / 2;
-    values.forEach((v,i) => {
+    values.forEach((v, i) => {
       if (!(v > 0)) return;
-      const arc = 2 * Math.PI * v / sum, end = angle + arc;
-      if (v === sum) mark(svg('circle',{cx,cy,r:radius,fill:'none',stroke:color(i),'stroke-width':24}), i, 0);
+      const arc = (2 * Math.PI * v) / sum,
+        end = angle + arc;
+      if (v === sum)
+        mark(svg('circle', { cx, cy, r: radius, fill: 'none', stroke: color(i), 'stroke-width': 24 }), i, 0);
       else {
-        const pt = a => [cx+radius*Math.cos(a), cy+radius*Math.sin(a)].join(' ');
-        mark(svg('path',{d:'M '+pt(angle)+' A '+radius+' '+radius+' 0 '+(arc>Math.PI?1:0)+' 1 '+pt(end),fill:'none',stroke:color(i),'stroke-width':24}),i,0);
+        const pt = (a) => [cx + radius * Math.cos(a), cy + radius * Math.sin(a)].join(' ');
+        mark(
+          svg('path', {
+            d:
+              'M ' +
+              pt(angle) +
+              ' A ' +
+              radius +
+              ' ' +
+              radius +
+              ' 0 ' +
+              (arc > Math.PI ? 1 : 0) +
+              ' 1 ' +
+              pt(end),
+            fill: 'none',
+            stroke: color(i),
+            'stroke-width': 24,
+          }),
+          i,
+          0,
+        );
       }
       angle = end;
     });
-    text(cx,cy+1,axis(sum),'middle','chart-total'); text(cx,cy+23,unit || 'รวม');
+    text(cx, cy + 1, axis(sum), 'middle', 'chart-total');
+    text(cx, cy + 23, unit || 'รวม');
   } else {
-    const rows = labels.map((_, i) => series.map(s => s.values[i]));
-    const {lo,hi,step} = extent(rows, type === 'stacked');
+    const rows = labels.map((_, i) => series.map((s) => s.values[i]));
+    const { lo, hi, step } = extent(rows, type === 'stacked');
     const left = spark ? 8 : horizontal ? Math.min(155, width * 0.34) : Math.min(68, width / 5);
-    const right = width - (horizontal ? 28 : 12), top = 14, bottom = height - (spark ? 12 : 32);
-    const pos = v => horizontal ? left + (v-lo)/(hi-lo)*(right-left) : bottom - (v-lo)/(hi-lo)*(bottom-top);
-    const band = (horizontal ? bottom-top : right-left) / labels.length;
-    const middle = i => (horizontal ? top : left) + band*(i+0.5);
+    const right = width - (horizontal ? 28 : 12),
+      top = 14,
+      bottom = height - (spark ? 12 : 32);
+    const pos = (v) =>
+      horizontal
+        ? left + ((v - lo) / (hi - lo)) * (right - left)
+        : bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+    const band = (horizontal ? bottom - top : right - left) / labels.length;
+    const middle = (i) => (horizontal ? top : left) + band * (i + 0.5);
     if (!spark) {
-      for (let i=0; i<=Math.round((hi-lo)/step); i++) {
-        const v=lo+i*step, p=pos(v);
-        if (horizontal) { line(p,top,p,bottom); text(p,bottom+19,axis(v)); }
-        else { line(left,p,right,p); text(left-7,p+4,axis(v),'end'); }
+      for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
+        const v = lo + i * step,
+          p = pos(v);
+        if (horizontal) {
+          line(p, top, p, bottom);
+          text(p, bottom + 19, axis(v));
+        } else {
+          line(left, p, right, p);
+          text(left - 7, p + 4, axis(v), 'end');
+        }
       }
       const stride = Math.max(1, Math.ceil(48 / band));
-      labels.forEach((s,i) => {
+      labels.forEach((s, i) => {
         if (horizontal) {
-          const n = Math.max(6, Math.floor((left-10)/7));
-          text(left-8,middle(i)+4,s.length>n ? s.slice(0,n-1)+'…' : s,'end');
-        } else if (i%stride===0) text(middle(i),bottom+20,s);
+          const n = Math.max(6, Math.floor((left - 10) / 7));
+          text(left - 8, middle(i) + 4, s.length > n ? s.slice(0, n - 1) + '…' : s, 'end');
+        } else if (i % stride === 0) text(middle(i), bottom + 20, s);
       });
     }
-    if (['line','area','sparkline'].includes(type)) {
-      series.forEach((s,j) => {
+    if (['line', 'area', 'sparkline'].includes(type)) {
+      series.forEach((s, j) => {
         let points = [];
         const draw = () => {
           if (!points.length) return;
-          const d = 'M '+points.map(([x,y]) => x+' '+y).join(' L ');
-          if (type==='area') canvas.append(svg('path',{d:d+' L '+points.at(-1)[0]+' '+pos(0)+' L '+points[0][0]+' '+pos(0)+' Z',fill:color(j),opacity:0.14}));
-          canvas.append(svg('path',{d,fill:'none',stroke:color(j),'stroke-width':2.5,'stroke-linejoin':'round'})); points=[];
+          const d = 'M ' + points.map(([x, y]) => x + ' ' + y).join(' L ');
+          if (type === 'area')
+            canvas.append(
+              svg('path', {
+                d: d + ' L ' + points.at(-1)[0] + ' ' + pos(0) + ' L ' + points[0][0] + ' ' + pos(0) + ' Z',
+                fill: color(j),
+                opacity: 0.14,
+              }),
+            );
+          canvas.append(
+            svg('path', {
+              d,
+              fill: 'none',
+              stroke: color(j),
+              'stroke-width': 2.5,
+              'stroke-linejoin': 'round',
+            }),
+          );
+          points = [];
         };
-        s.values.forEach((v,i) => { if (numeric(v)) points.push([middle(i),pos(v)]); else draw(); }); draw();
+        s.values.forEach((v, i) => {
+          if (numeric(v)) points.push([middle(i), pos(v)]);
+          else draw();
+        });
+        draw();
       });
-      series.forEach((s,j) => s.values.forEach((v,i) => {
-        if (numeric(v)) mark(svg('circle',{cx:middle(i),cy:pos(v),r:4,fill:color(j),stroke:palette.panel,'stroke-width':1.5}),i,j);
-      }));
+      series.forEach((s, j) =>
+        s.values.forEach((v, i) => {
+          if (numeric(v))
+            mark(
+              svg('circle', {
+                cx: middle(i),
+                cy: pos(v),
+                r: 4,
+                fill: color(j),
+                stroke: palette.panel,
+                'stroke-width': 1.5,
+              }),
+              i,
+              j,
+            );
+        }),
+      );
     } else {
-      rows.forEach((row,i) => {
-        let up=0, down=0;
-        row.forEach((v,j) => {
+      rows.forEach((row, i) => {
+        let up = 0,
+          down = 0;
+        row.forEach((v, j) => {
           if (!numeric(v)) return;
-          const stack = type==='stacked', start = stack ? (v<0?down:up) : 0;
-          if (stack) { if (v<0) down+=v; else up+=v; }
-          const thickness = band*0.72/(stack?1:series.length);
-          const offset = middle(i) - band*0.36 + (stack?0:j*thickness);
-          const p = Math.min(pos(start),pos(start+v)), length = Math.max(1,Math.abs(pos(start)-pos(start+v)));
-          const attrs = horizontal ? {x:p,y:offset,width:length,height:thickness} : {x:offset,y:p,width:thickness,height:length};
-          mark(svg('rect',{...attrs,fill:color(j),rx:Math.min(2,thickness/3)}),i,j);
+          const stack = type === 'stacked',
+            start = stack ? (v < 0 ? down : up) : 0;
+          if (stack) {
+            if (v < 0) down += v;
+            else up += v;
+          }
+          const thickness = (band * 0.72) / (stack ? 1 : series.length);
+          const offset = middle(i) - band * 0.36 + (stack ? 0 : j * thickness);
+          const p = Math.min(pos(start), pos(start + v)),
+            length = Math.abs(pos(start) - pos(start + v));
+          const hit = v === 0 ? 3 : length;
+          const attrs = horizontal
+            ? { x: p, y: offset, width: hit, height: thickness }
+            : { x: offset, y: p, width: thickness, height: hit };
+          mark(
+            svg('rect', {
+              ...attrs,
+              fill: v === 0 ? 'transparent' : color(j),
+              rx: Math.min(2, thickness / 3),
+            }),
+            i,
+            j,
+          );
         });
       });
     }
   }
-  plot.append(canvas,tip); host.append(plot);
-  if (!spark) legend(host,donut?labels:series.map(s=>s.name),palette.series);
+  plot.append(canvas, tip);
+  host.append(plot);
+  if (!spark)
+    legend(
+      host,
+      donut
+        ? labels.map((s, i) =>
+            series[0].values[i] > 0 ? s + ' · ' + format(series[0].values[i], unit) : null,
+          )
+        : series.map((s) => s.name),
+      palette.series,
+    );
 }
 
 // A custom element frees observers even when an existing ERP page replaces its entire DOM.
@@ -172,37 +321,60 @@ class ChartGraphic extends HTMLElement {
     this.size = new ResizeObserver(() => this.schedule());
     this.size.observe(this);
     this.theme = new MutationObserver(() => this.schedule(true));
-    this.theme.observe(this.closest('[data-theme]') || document.documentElement, {attributes:true,attributeFilter:['data-theme']});
-    this.schedule(true);
+    this.theme.observe(this.closest('[data-theme]') || document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    this.width = null;
+    this.draw();
   }
-  disconnectedCallback() { this.size?.disconnect(); this.theme?.disconnect(); cancelAnimationFrame(this.frame); }
+  disconnectedCallback() {
+    this.size?.disconnect();
+    this.theme?.disconnect();
+    cancelAnimationFrame(this.frame);
+  }
   schedule(force = false) {
     if (force) this.width = null;
     cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => {
-      const width = this.clientWidth;
-      if (!width || !this.spec || width===this.width || !this.isConnected) return;
-      this.width=width; this.replaceChildren(); chartPicture(this,this.spec,width);
-    });
+    this.frame = requestAnimationFrame(() => this.draw());
+  }
+  draw() {
+    const width = this.clientWidth;
+    if (!width || !this.spec || width === this.width || !this.isConnected) return;
+    this.width = width;
+    const focused = this.contains(document.activeElement) ? document.activeElement.dataset.point : null;
+    this.replaceChildren();
+    chartPicture(this, this.spec, width);
+    if (focused) this.querySelector('[data-point="' + focused + '"]')?.focus({ preventScroll: true });
   }
 }
 if (!customElements.get('erp-chart-graphic')) customElements.define('erp-chart-graphic', ChartGraphic);
 
 export function chartCard(host, title, caption = '') {
   const card = element('section', null, 'card chart-card pad-0');
-  const head = element('header', null, 'card-head'); head.append(element('h3',title));
-  const box = element('div',null,'chart-box'); box.setAttribute('aria-busy','true');
-  if (caption) head.append(element('p',caption,'chart-caption'));
-  box.append(element('p','กำลังโหลดข้อมูล…','chart-state'));
-  card.append(head,box); host.append(card);
-  return spec => {
-    box.replaceChildren(); box.setAttribute('aria-busy','false');
-    if (!spec?.labels?.length || !spec.series?.some(s=>s.values.some(numeric))) {
-      box.append(element('p','ยังไม่มีข้อมูล','chart-state')); return;
+  const head = element('header', null, 'card-head');
+  head.append(element('h3', title));
+  const box = element('div', null, 'chart-box');
+  box.setAttribute('aria-busy', 'true');
+  if (caption) head.append(element('p', caption, 'chart-caption'));
+  box.append(element('p', 'กำลังโหลดข้อมูล…', 'chart-state'));
+  card.append(head, box);
+  host.append(card);
+  return (spec) => {
+    box.replaceChildren();
+    box.setAttribute('aria-busy', 'false');
+    if (!spec?.labels?.length || !spec.series?.some((s) => s.values.some(numeric))) {
+      box.append(element('p', 'ยังไม่มีข้อมูล', 'chart-state'));
+      return;
     }
     const graphic = element('erp-chart-graphic');
-    graphic.spec = {...spec, title};
-    box.append(graphic,table(graphic.spec));
+    if (spec.type === 'sparkline') {
+      const last = spec.series[0].values.findLast(numeric);
+      box.append(
+        element('strong', format(last, spec.unit) + (spec.unit ? ' ' + spec.unit : ''), 'chart-latest'),
+      );
+    }
+    graphic.spec = { ...spec, title };
+    box.append(graphic, table(graphic.spec));
   };
 }
-

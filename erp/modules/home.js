@@ -318,7 +318,7 @@ function mount(el, ctx) {
   }
 
   // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
-  if (!kpis.length && !lists.length && !groupVisible('finance')) {
+  if (!kpis.length && !lists.length && !chartGroups.length && !groupVisible('finance')) {
     el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
       h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูทางซ้ายเพื่อเริ่มทำงาน หรือดูวิธีใช้ที่เมนู คู่มือ')));
   }
