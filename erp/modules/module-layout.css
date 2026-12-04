@@ -61,3 +61,8 @@
 .saving-note { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 90; display: inline-flex; align-items: center; gap: 10px;
   padding: 10px 16px; border-radius: var(--radius-full); background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md, 0 6px 20px rgb(0 0 0 / .14)); font-weight: 600; }
 form[inert] { opacity: .65; cursor: progress; }
+
+/* amounts line up on the right like in every other list; the phone cards (≤800 px) keep their own layout */
+@media (min-width: 801px) {
+  table.dt .amount-col { text-align: right; font-variant-numeric: tabular-nums; }
+}
