@@ -15,12 +15,13 @@
 
 .pj-toolbar .pj-summary-pill {
   margin-left: auto;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .pj-code-link {
-  font-family: var(--mono);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--primary);
   cursor: pointer;
@@ -253,7 +254,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 13px; }
     & td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td:nth-child(1) { --heading: var(--heading-1); }
@@ -292,7 +293,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: 12px; font-weight: 400; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: 13px; font-weight: 400; }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }
@@ -310,3 +311,6 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     & .pj-row-actions { flex-wrap: wrap; justify-content: start; }
   }
 }
+
+/* Project rows include a 12px inline note style from the module renderer. */
+.dt td .muted[style*="font-size: 12px"] { font-size: 13px !important; }

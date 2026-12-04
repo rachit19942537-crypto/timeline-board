@@ -411,13 +411,13 @@ async function deleteReceipt(receipt, invoiceDocNo, milestoneId) {
 const PRINT_EXTRA_CSS = `
 table.doc th.right { text-align: right; } table.doc th.center { text-align: center; }
 table.doc td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fin-copy { text-align: right; font-size: 11.5px; color: #555; margin: -8px 0 8px; }
+.fin-copy { text-align: right; font-size: 13px; color: #555; margin: -8px 0 8px; }
 .fin-stamp { display: inline-block; border: 2px solid #b91c1c; color: #b91c1c; font-weight: 700; padding: 2px 12px; border-radius: 6px; margin-bottom: 8px; }
 .fin-kv { width: 100%; } .fin-kv td { padding: 1px 0; vertical-align: top; } .fin-kv td:first-child { color: #555; width: 42%; }
 .fin-bottom { display: grid; grid-template-columns: 1fr 46%; gap: 16px; align-items: start; margin-top: 10px; break-inside: avoid; }
 .fin-bottom .totals { width: 100%; margin: 0; }
 .fin-words { border: 1px solid #d5dcec; border-radius: 6px; padding: 7px 10px; background: #f6f8ff; }
-.fin-words .k { color: #555; font-size: 11.5px; }
+.fin-words .k { color: #555; font-size: 13px; }
 .fin-pre { white-space: pre-line; }
 `;
 const kvRow = (k, v) => (v ? `<tr><td>${esc(k)}</td><td>${v}</td></tr>` : '');
