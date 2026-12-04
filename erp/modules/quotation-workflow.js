@@ -510,7 +510,10 @@ function requestList(ctx, requests, quotes) {
         'จัดการ',
       ],
       list,
-      'ไม่มีคำขอที่ตรงกับตัวกรอง',
+      // say why the list is empty, and what to do next
+      !rows.length ? 'ยังไม่มีคำขอใบเสนอราคา · เริ่มใบใหม่ได้ที่เมนู “สร้างใบเสนอราคา”'
+        : !term && !showDone ? 'ไม่มีคำขอที่รอทำ · เลือก “แสดงรายการที่เสร็จแล้วด้วย” เพื่อดูคำขอที่ทำแล้ว'
+        : 'ไม่มีคำขอที่ตรงกับคำค้น',
       (r) => {
         const st = r.state;
         const ops =
