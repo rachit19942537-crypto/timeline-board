@@ -1,0 +1,2801 @@
+/* Printed quotation and purchase-order forms (erp/quotation-print.js).
+   The first part is carried over from the old "Quotation 4 Companies" app in its original cascade order
+   (styles.css, quotation-items.css, theme.css, po.css), so that the paper looks the same. Only selectors
+   for markup that the renderer no longer produces were dropped. Do not reorder: later rules override earlier ones.
+   These rules never reach the ERP page: the renderer loads this file into a shadow root and into the print iframe. */
+
+/* ---------- page-level rules of the old app that its paper relied on (element selectors keep their low specificity) ---------- */
+* {
+  box-sizing: border-box;
+}
+/* What the old <body> passed down to the paper; also stops the ERP theme (colour, font, spacing) leaking in. */
+.qp-old {
+  font-family: "Noto Sans Thai", Inter, "Segoe UI", Tahoma, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.5;
+  color: #0b1220;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  text-indent: 0;
+  white-space: normal;
+  -webkit-font-smoothing: antialiased;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13.5px;
+}
+th {
+  color: #6b7a90;
+  background: #f8f9fd;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+td {
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+  vertical-align: middle;
+}
+td b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- from the old app: styles.css ---------- */
+.paper {
+  width: 760px;
+  min-height: 920px;
+  margin: 20px auto;
+  background: #fff;
+  border: 1px solid #d7dde6;
+  box-shadow: 0 10px 28px rgba(22, 38, 62, 0.1);
+  padding: 42px 46px;
+  font-family: Tahoma, sans-serif;
+  color: #111;
+}
+.paper table th,
+.paper table td {
+  border: 1px solid #555;
+  padding: 8px;
+  background: white;
+  color: #111;
+}
+.paper table {
+  font-size: 12px;
+}
+.paper .totals {
+  margin-left: auto;
+  width: 46%;
+  margin-top: 12px;
+}
+.paper .total-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid #888;
+}
+.paper .grand {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--company);
+}
+@media (max-width: 680px) {
+  .paper {
+    width: 94%;
+    padding: 24px;
+  }
+}
+@media print {
+  .paper {
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    width: 100%;
+    min-height: auto;
+  }
+}
+.paper .total-row {
+  border: 1px solid #555;
+  border-bottom: 0;
+}
+.paper .total-row:last-child {
+  border-bottom: 1px solid #555;
+}
+.exact-paper {
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+.pdf-sheet {
+  position: relative;
+  width: 100%;
+  line-height: 1.35;
+}
+.pdf-sheet > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pdf-fill {
+  position: absolute;
+  background: #fff;
+  color: #111;
+  font-family: Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow: hidden;
+  z-index: 2;
+}
+.pdf-sei .pdf-fill {
+  color: #172a7b;
+}
+.fill-no {
+  font-weight: 700;
+}
+.fill-date,
+.fill-net,
+.fill-vat,
+.fill-total {
+  text-align: right;
+}
+.fill-items {
+  background: transparent;
+  z-index: 1;
+}
+.fill-items::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid currentColor;
+  pointer-events: none;
+  z-index: 3;
+}
+.pdf-grid-clear {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0;
+  background: transparent;
+}
+.pdf-grid-clear i {
+  display: block;
+  box-sizing: border-box;
+  background: #fff;
+  border-right: 1px solid currentColor;
+}
+.pdf-grid-clear i:last-child {
+  border-right: 0;
+}
+.fill-words {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-weight: 700;
+}
+.fill-signature {
+  display: grid;
+  place-items: center;
+  color: #8793a3 !important;
+  font-size: 9px;
+  text-align: center;
+}
+.fill-approver {
+  text-align: center;
+  line-height: 1.45;
+}
+.fill-approver span {
+  font-size: 9px;
+}
+.fill-project {
+  font-size: 9px;
+}
+.pdf-sei .pdf-fill {
+  font-size: 12px;
+}
+.pdf-sei .fill-no {
+  left: 72.4%;
+  top: 16.42%;
+  width: 11.47%;
+  height: 2.24%;
+  padding: 4px 7px;
+}
+.pdf-sei .fill-date {
+  left: 82.34%;
+  top: 19.91%;
+  width: 13.46%;
+  height: 2.07%;
+  padding: 4px 3px;
+}
+.pdf-sei .fill-customer {
+  left: 13.53%;
+  top: 19.96%;
+  width: 43.96%;
+  height: 2.54%;
+  padding: 5px 2px;
+  font-weight: 700;
+}
+.pdf-sei .fill-address {
+  left: 13.53%;
+  top: 22.39%;
+  width: 43.96%;
+  height: 2.54%;
+  padding: 4px 2px;
+}
+.pdf-sei .fill-project {
+  left: 4.43%;
+  top: 24.87%;
+  width: 53.06%;
+  height: 2.54%;
+  padding: 4px 5px;
+}
+.pdf-sei .fill-payment {
+  left: 82.34%;
+  top: 22.27%;
+  width: 13.46%;
+  height: 1.95%;
+  padding: 3px;
+  text-align: right;
+}
+.pdf-sei .fill-delivery {
+  left: 82.34%;
+  top: 24.51%;
+  width: 13.46%;
+  height: 1.95%;
+  padding: 3px;
+  text-align: right;
+}
+.pdf-sei .fill-validity {
+  left: 82.34%;
+  top: 26.76%;
+  width: 13.46%;
+  height: 2.01%;
+  padding: 3px;
+  text-align: right;
+}
+.pdf-sei .fill-items {
+  left: 3.82%;
+  top: 33.08%;
+  width: 92.13%;
+  height: 33.2%;
+}
+.pdf-sei .pdf-grid-clear {
+  grid-template-columns: 4.98% 54.11% 10.79% 15.1% 15.02%;
+}
+.pdf-sei .pdf-grid-clear {
+  color: #1b2b8a;
+}
+.pdf-sei .fill-words {
+  left: 9.1%;
+  top: 70.58%;
+  width: 53.75%;
+  height: 7.03%;
+  font-size: 14px;
+}
+.pdf-sei .fill-net {
+  left: 82.34%;
+  top: 66.51%;
+  width: 13.38%;
+  height: 3.48%;
+  padding: 16px 6px 0;
+}
+.pdf-sei .fill-vat {
+  left: 82.34%;
+  top: 70.35%;
+  width: 13.38%;
+  height: 3.43%;
+  padding: 16px 6px 0;
+}
+.pdf-sei .fill-total {
+  left: 82.34%;
+  top: 74.13%;
+  width: 13.38%;
+  height: 3.48%;
+  padding: 16px 6px 0;
+  font-weight: 700;
+}
+.pdf-sei .fill-stamp {
+  display: block;
+  left: 28.9%;
+  top: 79.09%;
+  width: 38.38%;
+  height: 11.05%;
+  border: 1px solid #1b2b8a;
+  padding: 3px;
+  font-weight: 700;
+}
+.pdf-sei .fill-stamp:before {
+  content: "บันทึก : NOTE";
+}
+.pdf-sei .fill-signature {
+  left: 67.28%;
+  top: 79.09%;
+  width: 27.06%;
+  height: 11.05%;
+  border: 1px solid #1b2b8a;
+  padding: 28px 4px 24px;
+}
+.pdf-sei .fill-signature:before {
+  content: "ผู้มีอำนาจลงนาม : Authorized";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 4px;
+  color: #172a7b;
+  font-size: 11px;
+}
+.pdf-sei .fill-approver {
+  left: 67.6%;
+  top: 87.25%;
+  width: 26.4%;
+  height: 2.55%;
+  padding-top: 1px;
+  font-size: 11px;
+  z-index: 4;
+}
+.pdf-bds .pdf-fill {
+  font-size: 12px;
+}
+.pdf-bds .fill-no {
+  left: 79.33%;
+  top: 13.05%;
+  width: 13.36%;
+  height: 2.01%;
+  padding: 3px 2px;
+}
+.pdf-bds .fill-date {
+  left: 79.33%;
+  top: 17.34%;
+  width: 13.36%;
+  height: 2.27%;
+  padding: 4px 2px;
+  text-align: left;
+}
+.pdf-bds .fill-customer {
+  left: 16.47%;
+  top: 15.19%;
+  width: 44.54%;
+  height: 2.21%;
+  padding: 4px 2px;
+  font-weight: 700;
+}
+.pdf-bds .fill-address {
+  left: 16.47%;
+  top: 17.53%;
+  width: 44.54%;
+  height: 2.21%;
+  padding: 4px 2px;
+}
+.pdf-bds .fill-project {
+  left: 12.02%;
+  top: 19.94%;
+  width: 48.99%;
+  height: 2.21%;
+  padding: 4px 5px;
+}
+.pdf-bds .fill-payment {
+  left: 34.87%;
+  top: 77.08%;
+  width: 32.18%;
+  height: 1.43%;
+  padding: 1px 5px;
+}
+.pdf-bds .fill-delivery {
+  left: 34.87%;
+  top: 75.06%;
+  width: 32.18%;
+  height: 1.69%;
+  padding: 2px 5px;
+}
+.pdf-bds .fill-validity {
+  left: 34.87%;
+  top: 72.79%;
+  width: 32.18%;
+  height: 1.95%;
+  padding: 3px 5px;
+}
+.pdf-bds .fill-items {
+  left: 11.723%;
+  top: 29.416%;
+  width: 81.176%;
+  height: 33.182%;
+}
+.pdf-bds .pdf-grid-clear {
+  grid-template-columns: 5.59% 50.725% 11.853% 16.149% 15.683%;
+}
+.pdf-bds .pdf-grid-clear {
+  color: #111;
+}
+.pdf-bds .fill-words {
+  left: 16.39%;
+  top: 62.73%;
+  width: 50.59%;
+  height: 7.86%;
+  font-size: 14px;
+}
+.pdf-bds .fill-net {
+  left: 80.25%;
+  top: 62.73%;
+  width: 12.52%;
+  height: 2.47%;
+  padding: 7px 5px 0;
+}
+.pdf-bds .fill-vat {
+  left: 80.25%;
+  top: 65.39%;
+  width: 12.52%;
+  height: 2.6%;
+  padding: 8px 5px 0;
+}
+.pdf-bds .fill-total {
+  left: 80.25%;
+  top: 68.18%;
+  width: 12.52%;
+  height: 2.4%;
+  padding: 7px 5px 0;
+  font-weight: 700;
+}
+.pdf-bds .fill-stamp {
+  display: none;
+}
+.pdf-bds .fill-signature {
+  left: 52.94%;
+  top: 86.04%;
+  width: 22.69%;
+  height: 3.38%;
+}
+.pdf-bds .fill-approver {
+  left: 48%;
+  top: 90.35%;
+  width: 30%;
+  height: 4.05%;
+  padding-top: 3px;
+  font-size: 11px;
+}
+.pdf-sh .pdf-fill {
+  font-size: 12px;
+}
+.pdf-sh .fill-no {
+  left: 72.581%;
+  top: 3.98%;
+  width: 12.433%;
+  height: 2.293%;
+  padding: 5px 2px;
+  text-align: left;
+}
+.pdf-sh .fill-date {
+  left: 72.581%;
+  top: 8.612%;
+  width: 17.305%;
+  height: 2.376%;
+  padding: 5px 2px;
+  text-align: left;
+}
+.pdf-sh .fill-customer {
+  left: 10.753%;
+  top: 19.066%;
+  width: 84.761%;
+  height: 2.281%;
+  padding: 4px 1px;
+}
+.pdf-sh .fill-address {
+  left: 10.753%;
+  top: 21.347%;
+  width: 84.761%;
+  height: 2.281%;
+  padding: 4px 1px;
+}
+.pdf-sh .fill-project {
+  left: 10.753%;
+  top: 23.628%;
+  width: 84.761%;
+  height: 1.794%;
+  padding: 2px 1px;
+}
+.pdf-sh .fill-validity {
+  left: 78.713%;
+  top: 12.58%;
+  width: 16.801%;
+  height: 2.091%;
+  padding: 4px 2px;
+}
+.pdf-sh .fill-delivery {
+  left: 78.713%;
+  top: 14.79%;
+  width: 16.801%;
+  height: 2.15%;
+  padding: 4px 2px;
+}
+.pdf-sh .fill-payment {
+  display: none;
+}
+.pdf-sh .fill-items {
+  left: 3.411%;
+  top: 28.375%;
+  width: 92.444%;
+  height: 49.511%;
+}
+.pdf-sh .pdf-grid-clear {
+  grid-template-columns: 4.671% 53.013% 12.144% 15.274% 14.898%;
+}
+.pdf-sh .pdf-grid-clear {
+  color: #111;
+}
+.pdf-sh .fill-words {
+  left: 3.495%;
+  top: 78.033%;
+  width: 64.474%;
+  height: 6.842%;
+  font-size: 14px;
+}
+.pdf-sh .fill-net {
+  left: 82.255%;
+  top: 78.033%;
+  width: 13.595%;
+  height: 2.21%;
+  padding: 6px 5px 0;
+}
+.pdf-sh .fill-vat {
+  left: 82.255%;
+  top: 80.349%;
+  width: 13.595%;
+  height: 2.21%;
+  padding: 6px 5px 0;
+}
+.pdf-sh .fill-total {
+  left: 82.255%;
+  top: 82.666%;
+  width: 13.595%;
+  height: 2.21%;
+  padding: 6px 5px 0;
+  font-weight: 700;
+}
+.pdf-sh .fill-stamp {
+  display: none;
+}
+.pdf-sh .fill-signature {
+  left: 6.384%;
+  top: 87.669%;
+  width: 49.059%;
+  height: 5.227%;
+}
+.pdf-sh .fill-approver {
+  left: 42.84%;
+  top: 92.42%;
+  width: 14.28%;
+  height: 2.85%;
+  font-size: 10px;
+}
+.pdf-sh .fill-approver span {
+  display: none;
+}
+.pdf-swe .pdf-fill {
+  font-size: 12px;
+  color: #111;
+}
+.pdf-swe .fill-no {
+  left: 79.745%;
+  top: 14.724%;
+  width: 10.85%;
+  height: 2.201%;
+  padding: 5px 2px;
+  text-align: left;
+}
+.pdf-swe .fill-date {
+  left: 78.66%;
+  top: 17.03%;
+  width: 13.833%;
+  height: 2.201%;
+  padding: 5px 2px;
+  text-align: left;
+}
+.pdf-swe .fill-customer {
+  left: 14.647%;
+  top: 22.457%;
+  width: 78.253%;
+  height: 2.253%;
+  padding: 4px 2px;
+}
+.pdf-swe .fill-address {
+  left: 14.647%;
+  top: 24.711%;
+  width: 78.253%;
+  height: 2.253%;
+  padding: 4px 2px;
+}
+.pdf-swe .fill-project {
+  left: 14.647%;
+  top: 26.964%;
+  width: 78.253%;
+  height: 4.276%;
+  padding: 4px 2px;
+}
+.pdf-swe .fill-payment,
+.pdf-swe .fill-delivery,
+.pdf-swe .fill-validity {
+  display: none;
+}
+.pdf-swe .fill-items {
+  left: 6.66%;
+  top: 35.749%;
+  width: 86.473%;
+  height: 42.672%;
+}
+.pdf-swe .pdf-grid-clear {
+  grid-template-columns: 4.718% 58.145% 12.379% 12.661% 12.097%;
+}
+.pdf-swe .pdf-grid-clear {
+  color: #111;
+}
+.pdf-swe .fill-words {
+  left: 6.744%;
+  top: 78.512%;
+  width: 62.272%;
+  height: 6.667%;
+  font-size: 14px;
+}
+.pdf-swe .fill-net {
+  left: 82.801%;
+  top: 78.512%;
+  width: 10.337%;
+  height: 1.849%;
+  padding: 5px 4px 0;
+}
+.pdf-swe .fill-vat {
+  left: 82.801%;
+  top: 80.452%;
+  width: 10.337%;
+  height: 2.318%;
+  padding: 8px 4px 0;
+}
+.pdf-swe .fill-total {
+  left: 82.801%;
+  top: 82.861%;
+  width: 10.337%;
+  height: 2.318%;
+  padding: 8px 4px 0;
+  font-weight: 700;
+}
+.pdf-swe .fill-stamp {
+  display: none;
+}
+.pdf-swe .fill-signature {
+  left: 35.261%;
+  top: 89.45%;
+  width: 57.5%;
+  height: 5.35%;
+}
+.pdf-swe .fill-approver {
+  left: 64%;
+  top: 93.7%;
+  width: 29%;
+  height: 4.65%;
+  padding-top: 7px;
+  font-size: 10px;
+  z-index: 4;
+}
+@font-face {
+  font-family: "QTN Cordia New";
+  src:
+    url("quotation-assets/cordia-new-regular.ttf") format("truetype"),
+    local("Cordia New"),
+    local("CordiaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "QTN Angsana Embedded";
+  src: url("quotation-assets/angsana-new-regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "QTN Angsana New";
+  src: local("Angsana New"), local("AngsanaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "QTN Angsana New";
+  src: local("Angsana New Bold"), local("AngsanaNew-Bold");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "QTN Browallia New";
+  src:
+    url("quotation-assets/browallia-new-regular.ttf") format("truetype"),
+    local("Browallia New"),
+    local("BrowalliaNew");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+.pdf-sheet.pdf-sei {
+  --quote-font: "QTN Cordia New", "Cordia New", "CordiaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+}
+.pdf-sheet.pdf-swe,
+.pdf-sheet.pdf-sh {
+  --quote-font: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", "AngsanaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+}
+.pdf-sheet.pdf-bds {
+  --quote-font: "QTN Browallia New", "Browallia New", "BrowalliaNew", Sarabun, Thonburi, Tahoma, sans-serif;
+}
+.pdf-sheet .pdf-fill,
+.pdf-sheet .pdf-fill *,
+.pdf-sheet .pdf-fill::before,
+.pdf-sheet .pdf-fill::after {
+  font-family: var(--quote-font);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+.pdf-sei .pdf-fill {
+  font-size: 17px;
+  line-height: 1.05;
+}
+.pdf-sei .fill-no {
+  font-size: 15.5px;
+}
+.pdf-sei .fill-date,
+.pdf-sei .fill-customer,
+.pdf-sei .fill-address,
+.pdf-sei .fill-project,
+.pdf-sei .fill-payment,
+.pdf-sei .fill-delivery,
+.pdf-sei .fill-validity {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.pdf-sei .fill-date {
+  font-size: 16px;
+}
+.pdf-sei .fill-customer {
+  font-size: 17px;
+}
+.pdf-sei .fill-address {
+  font-size: 16px;
+}
+.pdf-sei .fill-project {
+  font-size: 15.5px;
+}
+.pdf-sei .fill-payment,
+.pdf-sei .fill-delivery,
+.pdf-sei .fill-validity {
+  font-size: 15.5px;
+  line-height: 1;
+}
+.pdf-sei .fill-words {
+  font-size: 17px;
+  line-height: 1;
+}
+.pdf-sei .fill-net,
+.pdf-sei .fill-vat,
+.pdf-sei .fill-total {
+  font-size: 16.5px;
+  line-height: 1;
+}
+.pdf-sei .fill-signature {
+  font-size: 14px;
+}
+.pdf-sei .fill-approver {
+  font-size: 12px;
+  line-height: 0.8;
+}
+.pdf-sei .fill-approver span {
+  font-size: 11px;
+}
+.pdf-bds .pdf-fill {
+  font-size: 16.5px;
+  line-height: 1.05;
+}
+.pdf-bds .fill-no,
+.pdf-bds .fill-date,
+.pdf-bds .fill-customer,
+.pdf-bds .fill-address,
+.pdf-bds .fill-project {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.pdf-bds .fill-no,
+.pdf-bds .fill-date {
+  font-size: 15.5px;
+}
+.pdf-bds .fill-customer {
+  font-size: 16.5px;
+}
+.pdf-bds .fill-address {
+  font-size: 16px;
+}
+.pdf-bds .fill-project {
+  font-size: 15.5px;
+}
+.pdf-bds .fill-payment,
+.pdf-bds .fill-delivery,
+.pdf-bds .fill-validity {
+  font-size: 15px;
+  line-height: 1;
+}
+.pdf-bds .fill-words {
+  font-size: 17px;
+  line-height: 1;
+}
+.pdf-bds .fill-net,
+.pdf-bds .fill-vat,
+.pdf-bds .fill-total {
+  font-size: 16.5px;
+  line-height: 1;
+}
+.pdf-bds .fill-signature {
+  font-size: 14px;
+}
+.pdf-bds .fill-approver {
+  font-size: 15px;
+  line-height: 0.95;
+}
+.pdf-bds .fill-approver span {
+  font-size: 13px;
+}
+.pdf-sh .pdf-fill {
+  font-size: 13.5px;
+  line-height: 1.1;
+}
+.pdf-sh .fill-no,
+.pdf-sh .fill-date,
+.pdf-sh .fill-customer,
+.pdf-sh .fill-address,
+.pdf-sh .fill-project,
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.pdf-sh .fill-no {
+  font-size: 14px;
+}
+.pdf-sh .fill-date {
+  font-size: 12px;
+}
+.pdf-sh .fill-customer {
+  font-size: 15px;
+}
+.pdf-sh .fill-address {
+  font-size: 13px;
+}
+.pdf-sh .fill-project {
+  font-size: 12.5px;
+}
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery {
+  font-size: 13.5px;
+}
+.pdf-sh .fill-words {
+  font-size: 15px;
+  line-height: 1;
+}
+.pdf-sh .fill-net,
+.pdf-sh .fill-vat,
+.pdf-sh .fill-total {
+  font-size: 13.5px;
+  line-height: 1;
+}
+.pdf-sh .fill-signature {
+  font-size: 11px;
+}
+.pdf-sh .fill-approver {
+  font-size: 13px;
+}
+.pdf-swe .pdf-fill {
+  font-size: 13px;
+  line-height: 1.1;
+}
+.pdf-swe .fill-no,
+.pdf-swe .fill-date,
+.pdf-swe .fill-customer,
+.pdf-swe .fill-address,
+.pdf-swe .fill-project {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.pdf-swe .fill-no {
+  font-size: 13px;
+}
+.pdf-swe .fill-date {
+  font-size: 11px;
+}
+.pdf-swe .fill-customer {
+  font-size: 14px;
+}
+.pdf-swe .fill-address,
+.pdf-swe .fill-project {
+  font-size: 12.5px;
+}
+.pdf-swe .fill-words {
+  font-size: 15px;
+  line-height: 1.05;
+}
+.pdf-swe .fill-net,
+.pdf-swe .fill-vat,
+.pdf-swe .fill-total {
+  font-size: 11px;
+  line-height: 1;
+  padding: 1px 2px 0;
+}
+.pdf-swe .fill-signature {
+  font-size: 11px;
+}
+.pdf-swe .fill-approver {
+  font-size: 12.5px;
+}
+.pdf-swe .fill-approver span {
+  font-size: 10.5px;
+}
+.pdf-sh .fill-no,
+.pdf-sh .fill-date,
+.pdf-sh .fill-customer,
+.pdf-sh .fill-address,
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery,
+.pdf-swe .fill-no,
+.pdf-swe .fill-date,
+.pdf-swe .fill-customer,
+.pdf-swe .fill-address {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.pdf-sh .fill-project,
+.pdf-swe .fill-project {
+  line-height: 1.2;
+}
+.pdf-clean-layer,
+.pdf-continuation-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+.pdf-sh .pdf-fill,
+.pdf-swe .pdf-fill {
+  background: transparent;
+  z-index: 2;
+  font-family: var(--quote-font);
+  font-synthesis: weight;
+  line-height: 1;
+}
+.pdf-bds .pdf-grid-clear,
+.pdf-sh .pdf-grid-clear,
+.pdf-swe .pdf-grid-clear,
+.pdf-bds .fill-items::after,
+.pdf-sh .fill-items::after,
+.pdf-swe .fill-items::after {
+  display: none;
+}
+.pdf-sh .fill-no,
+.pdf-sh .fill-date,
+.pdf-sh .fill-customer,
+.pdf-sh .fill-address,
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery,
+.pdf-swe .fill-no,
+.pdf-swe .fill-date,
+.pdf-swe .fill-customer,
+.pdf-swe .fill-address {
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pdf-sh .fill-project,
+.pdf-swe .fill-project {
+  padding: 2px;
+  line-height: 1.1;
+}
+.fill-vat-label {
+  display: none;
+}
+.pdf-sh .pdf-fill {
+  font-size: 20px;
+}
+.pdf-sh .fill-no,
+.pdf-sh .fill-date,
+.pdf-sh .fill-customer,
+.pdf-sh .fill-address,
+.pdf-sh .fill-project,
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery {
+  font-size: 20px;
+}
+.pdf-sh .fill-customer {
+  left: 11.45%;
+  top: 19.1%;
+  width: 84.06%;
+  height: 2.2%;
+  font-weight: 400;
+}
+.pdf-sh .fill-customer-title,
+.pdf-sh .fill-address-title {
+  left: 3.71%;
+  width: 7.4%;
+  height: 2.2%;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pdf-sh .fill-customer-title {
+  top: 19.1%;
+}
+.pdf-sh .fill-address-title {
+  top: 21.38%;
+}
+.pdf-sh .fill-validity-title,
+.pdf-sh .fill-delivery-title {
+  left: 68.05%;
+  width: 10.65%;
+  height: 2.15%;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pdf-sh .fill-validity-title {
+  top: 12.58%;
+}
+.pdf-sh .fill-delivery-title {
+  top: 14.79%;
+}
+.pdf-sh .fill-words,
+.pdf-sh .fill-net,
+.pdf-sh .fill-vat,
+.pdf-sh .fill-total,
+.pdf-sh .fill-signature,
+.pdf-sh .fill-approver {
+  font-size: 20px;
+  line-height: 0.9;
+}
+.pdf-sh .fill-vat-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  left: 67.962%;
+  top: 80.269%;
+  width: 14.076%;
+  height: 2.26%;
+  font-size: 20px;
+  line-height: 0.9;
+}
+.pdf-swe .pdf-fill {
+  font-size: 20px;
+}
+.pdf-swe .fill-no,
+.pdf-swe .fill-date,
+.pdf-swe .fill-customer,
+.pdf-swe .fill-address,
+.pdf-swe .fill-project {
+  font-size: 20px;
+}
+.pdf-swe .fill-words,
+.pdf-swe .fill-net,
+.pdf-swe .fill-vat,
+.pdf-swe .fill-total,
+.pdf-swe .fill-signature,
+.pdf-swe .fill-approver {
+  font-size: 20px;
+  line-height: 0.9;
+}
+.pdf-swe .fill-approver span {
+  font-size: 20px;
+}
+.pdf-swe .fill-vat-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  left: 71.722%;
+  top: 80.388%;
+  width: 10.948%;
+  height: 2.371%;
+  font-size: 17px;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+.multipage-paper {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.multipage-paper .pdf-sheet {
+  background: #fff;
+  border: 1px solid #d7dde6;
+  box-shadow: 0 10px 28px rgba(22, 38, 62, 0.1);
+  margin: 0 0 24px;
+  overflow: hidden;
+}
+.pdf-sei.has-next-page .fill-items {
+  height: 62.92%;
+}
+.pdf-bds.has-next-page .fill-items {
+  height: 66.584%;
+}
+.pdf-sh.has-next-page .fill-items {
+  height: 67.625%;
+}
+.pdf-swe.has-next-page .fill-items {
+  height: 60.251%;
+}
+.has-next-page .fill-words,
+.has-next-page .fill-net,
+.has-next-page .fill-vat-label,
+.has-next-page .fill-vat,
+.has-next-page .fill-total,
+.has-next-page .fill-stamp,
+.has-next-page .fill-signature,
+.has-next-page .fill-approver {
+  display: none;
+}
+.pdf-bds.has-next-page .fill-payment,
+.pdf-bds.has-next-page .fill-delivery,
+.pdf-bds.has-next-page .fill-validity {
+  display: none;
+}
+.pdf-page-badge {
+  position: absolute;
+  right: 2.5%;
+  bottom: 0.8%;
+  z-index: 6;
+  background: #fff;
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: #526277;
+  font-family: var(--quote-font);
+  font-size: 10px;
+}
+.pdf-sh .pdf-page-badge,
+.pdf-swe .pdf-page-badge {
+  font-size: 17px;
+}
+@media print {
+  .multipage-paper .pdf-sheet {
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    break-after: page;
+    page-break-after: always;
+  }
+}
+@media print {
+  .multipage-paper .pdf-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+.pdf-sei .fill-project,
+.pdf-bds .fill-project {
+  font-size: 10px;
+  line-height: 1.05;
+  white-space: normal;
+  overflow: hidden;
+}
+.pdf-sh .fill-project {
+  font-size: 13px;
+  line-height: 1.02;
+  white-space: normal;
+  overflow: hidden;
+}
+.pdf-swe .fill-project {
+  font-size: 16px;
+  line-height: 1.02;
+  white-space: normal;
+  overflow: hidden;
+}
+.exact-paper {
+  --preview-scale: 1;
+}
+@media screen {
+  .exact-paper .pdf-sheet {
+    width: 760px;
+    zoom: var(--preview-scale);
+  }
+}
+@media print {
+  .exact-paper {
+    --preview-scale: 1 !important;
+    width: 100% !important;
+  }
+}
+@media print {
+  .exact-paper .pdf-sheet {
+    width: 100%;
+    zoom: 1;
+  }
+}
+.pdf-sheet.pdf-sei {
+  aspect-ratio: 1308/1693;
+}
+.pdf-sheet.pdf-bds {
+  aspect-ratio: 1190/1540;
+}
+.pdf-sheet.pdf-sh {
+  aspect-ratio: 1158/1637;
+}
+.pdf-sheet.pdf-swe {
+  aspect-ratio: 1434/1856;
+}
+.pdf-sei .fill-customer,
+.pdf-sei .fill-address,
+.pdf-sei .fill-payment,
+.pdf-sei .fill-delivery,
+.pdf-sei .fill-validity,
+.pdf-bds .fill-customer,
+.pdf-bds .fill-address,
+.pdf-bds .fill-payment,
+.pdf-bds .fill-delivery,
+.pdf-bds .fill-validity {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.pdf-sei .fill-no,
+.pdf-bds .fill-no {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.fill-project {
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  word-break: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  text-rendering: optimizeLegibility;
+}
+.pdf-sei .fill-customer {
+  height: 1.85%;
+}
+.pdf-sei .fill-address {
+  top: 21.81%;
+  height: 1.54%;
+}
+.pdf-sei .fill-project {
+  top: 23.35%;
+  height: 4.45%;
+  padding: 1px 5px;
+  font-size: 14px;
+  line-height: 1.12;
+  --fit-min: 13;
+}
+.pdf-bds .fill-customer {
+  height: 1.8%;
+}
+.pdf-bds .fill-address {
+  top: 17.05%;
+  height: 2.15%;
+}
+.pdf-bds .fill-project {
+  top: 19.2%;
+  height: 4.25%;
+  padding: 1px 5px;
+  font-size: 14px;
+  line-height: 1.12;
+  --fit-min: 13;
+}
+.pdf-sh .fill-customer {
+  height: 1.75%;
+}
+.pdf-sh .fill-address {
+  top: 20.85%;
+  height: 1.3%;
+}
+.pdf-sh .fill-address-title {
+  top: 20.85%;
+  height: 1.3%;
+}
+.pdf-sh .fill-project {
+  top: 22.15%;
+  height: 3.27%;
+  padding: 1px 2px;
+  font-size: 19px;
+  line-height: 1.08;
+  --fit-min: 16;
+}
+.pdf-swe .fill-project {
+  padding: 1px 2px;
+  font-size: 18px;
+  line-height: 1.16;
+  --fit-min: 16;
+}
+.pdf-sheet .fill-signature {
+  position: absolute;
+}
+.document-signature-overlay {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+.document-signature-overlay img {
+  position: absolute;
+  display: block;
+  object-fit: contain;
+}
+.document-stamp {
+  opacity: 0.72;
+}
+.document-signature {
+  z-index: 2;
+}
+.signature-sei {
+  left: 67.5%;
+  top: 79.3%;
+  width: 26%;
+  height: 10.3%;
+}
+.signature-sei .document-stamp {
+  left: 2%;
+  top: 0;
+  width: 48%;
+  height: 95%;
+}
+.signature-sei .document-signature {
+  left: 28%;
+  top: 23%;
+  width: 68%;
+  height: 58%;
+}
+.signature-bds {
+  left: 51%;
+  top: 82.2%;
+  width: 28%;
+  height: 8.8%;
+}
+.signature-bds .document-stamp {
+  left: 0;
+  top: 0;
+  width: 48%;
+  height: 100%;
+}
+.signature-bds .document-signature {
+  left: 30%;
+  top: 28%;
+  width: 68%;
+  height: 48%;
+}
+.signature-sh {
+  left: 5.5%;
+  top: 86.4%;
+  width: 52%;
+  height: 8.5%;
+}
+.signature-sh .document-stamp {
+  left: 0;
+  top: 7%;
+  width: 48%;
+  height: 70%;
+}
+.signature-sh .document-signature {
+  left: 35%;
+  top: 0;
+  width: 28%;
+  height: 100%;
+}
+.signature-swe {
+  left: 34%;
+  top: 87.1%;
+  width: 59%;
+  height: 8.3%;
+}
+.signature-swe .document-stamp {
+  left: 0;
+  top: 8%;
+  width: 48%;
+  height: 65%;
+}
+.signature-swe .document-signature {
+  left: 38%;
+  top: 18%;
+  width: 58%;
+  height: 54%;
+}
+.signature-sei {
+  left: 62%;
+  top: 77.2%;
+  width: 34%;
+  height: 10%;
+}
+.signature-sei .document-stamp {
+  left: 0;
+  top: 0;
+  width: 55%;
+  height: 100%;
+}
+.signature-sei .document-signature {
+  left: 35%;
+  top: 22%;
+  width: 65%;
+  height: 62%;
+}
+.signature-bds {
+  left: 47%;
+  top: 79.8%;
+  width: 36%;
+  height: 10%;
+}
+.signature-bds .document-stamp {
+  left: 0;
+  top: 0;
+  width: 54%;
+  height: 100%;
+}
+.signature-bds .document-signature {
+  left: 34%;
+  top: 27%;
+  width: 66%;
+  height: 55%;
+}
+.signature-sh {
+  left: 3.5%;
+  top: 83.2%;
+  width: 57%;
+  height: 9%;
+}
+.signature-sh .document-stamp {
+  left: 0;
+  top: 6%;
+  width: 55%;
+  height: 76%;
+}
+.signature-sh .document-signature {
+  left: 39%;
+  top: 0;
+  width: 31%;
+  height: 100%;
+}
+.signature-swe {
+  left: 31%;
+  top: 83.8%;
+  width: 64%;
+  height: 9.5%;
+}
+.signature-swe .document-stamp {
+  left: 0;
+  top: 8%;
+  width: 54%;
+  height: 72%;
+}
+.signature-swe .document-signature {
+  left: 42%;
+  top: 20%;
+  width: 58%;
+  height: 60%;
+}
+.signature-sei,
+.signature-bds,
+.signature-sh,
+.signature-swe {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.signature-sei .document-stamp {
+  left: 52.5%;
+  top: 72.2%;
+  width: 37.5%;
+  height: 20%;
+}
+.signature-sei .document-signature {
+  left: 56%;
+  top: 75.8%;
+  width: 40%;
+  height: 12.4%;
+}
+.signature-bds .document-stamp {
+  left: 37.3%;
+  top: 74.8%;
+  width: 38.9%;
+  height: 20%;
+}
+.signature-bds .document-signature {
+  left: 43%;
+  top: 83%;
+  width: 40%;
+  height: 10.5%;
+}
+.signature-sh .document-stamp {
+  left: 19%;
+  top: 84%;
+  width: 62%;
+  height: 10%;
+}
+.signature-sh .document-signature {
+  left: 32%;
+  top: 82%;
+  width: 36%;
+  height: 14%;
+}
+.signature-swe .document-stamp {
+  left: 38%;
+  top: 84.8%;
+  width: 44%;
+  height: 10%;
+}
+.signature-swe .document-signature {
+  left: 46%;
+  top: 87.2%;
+  width: 50%;
+  height: 12%;
+}
+.fill-signature {
+  position: relative;
+}
+.pdf-sheet .fill-project {
+  display: none !important;
+}
+.pdf-sh .pdf-fill,
+.pdf-swe .pdf-fill {
+  font-size: 17px;
+}
+.pdf-sh .fill-no,
+.pdf-sh .fill-date,
+.pdf-sh .fill-customer,
+.pdf-sh .fill-address,
+.pdf-sh .fill-validity,
+.pdf-sh .fill-delivery,
+.pdf-sh .fill-customer-title,
+.pdf-sh .fill-address-title,
+.pdf-sh .fill-validity-title,
+.pdf-sh .fill-delivery-title,
+.pdf-swe .fill-no,
+.pdf-swe .fill-date,
+.pdf-swe .fill-customer,
+.pdf-swe .fill-address {
+  font-size: 17px;
+  line-height: 1;
+}
+.pdf-sh .fill-words,
+.pdf-sh .fill-net,
+.pdf-sh .fill-vat,
+.pdf-sh .fill-total,
+.pdf-sh .fill-signature,
+.pdf-sh .fill-approver,
+.pdf-swe .fill-words,
+.pdf-swe .fill-net,
+.pdf-swe .fill-vat,
+.pdf-swe .fill-total,
+.pdf-swe .fill-signature,
+.pdf-swe .fill-approver {
+  font-size: 17px;
+  line-height: 1;
+}
+.pdf-sh .fill-vat-label,
+.pdf-swe .fill-vat-label {
+  font-size: 16px;
+  line-height: 1;
+}
+.pdf-swe .fill-approver span {
+  font-size: 16px;
+}
+.pdf-sheet,
+.pdf-sheet * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ---------- from the old app: quotation-items.css ---------- */
+.pdf-sei {
+  --item-font-size: 17px;
+  --item-line-height: 16px;
+  --item-columns: 4.98% 54.11% 10.79% 15.1% 15.02%;
+}
+.pdf-bds {
+  --item-font-size: 17px;
+  --item-line-height: 16px;
+  --item-columns: 5.59% 50.725% 11.853% 16.149% 15.683%;
+}
+.pdf-sh {
+  --item-font-size: 18px;
+  --item-line-height: 16px;
+  --item-columns: 4.671% 53.013% 12.144% 15.274% 14.898%;
+}
+.pdf-swe {
+  --item-font-size: 18px;
+  --item-line-height: 16px;
+  --item-columns: 4.718% 58.145% 12.379% 12.661% 12.097%;
+}
+.pdf-sheet .qtn-item-list {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.pdf-sheet .qtn-item {
+  display: grid;
+  grid-template-columns: var(--item-columns);
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  color: #111;
+}
+.pdf-sheet .fill-items .qtn-cell {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 4px;
+  border: 0;
+  font-family: var(--quote-font);
+  font-size: var(--item-font-size);
+  line-height: var(--item-line-height);
+  font-weight: 400;
+  font-synthesis: weight;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow: visible;
+  text-align: left;
+}
+.pdf-sheet .fill-items .qtn-cell-0,
+.pdf-sheet .fill-items .qtn-cell-2,
+.pdf-sheet .fill-items .qtn-cell-3,
+.pdf-sheet .fill-items .qtn-cell-4 {
+  text-align: center;
+}
+.pdf-sheet .fill-items .qtn-project .qtn-cell-1 {
+  font-weight: 700;
+}
+.pdf-sei .fill-address {
+  top: 22.8%;
+  height: 3%;
+}
+.pdf-bds .fill-address {
+  top: 17.05%;
+  height: 3.6%;
+  z-index: 3;
+}
+.pdf-sheet.qtn-compact {
+  --item-line-height: 15px;
+}
+.pdf-sheet .fill-customer,
+.pdf-sheet .fill-address {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
+  padding-top: 0;
+  padding-bottom: 0;
+  min-height: 1.05em;
+  text-overflow: clip;
+}
+.pdf-sheet .qtn-header-detail .qtn-cell-1 {
+  white-space: pre-wrap;
+}
+.quotation-measure {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 760px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.quotation-measure .pdf-sheet,
+.exact-paper .pdf-sheet {
+  width: 760px;
+  border: 0;
+}
+.quotation-measure .pdf-sheet {
+  zoom: 1;
+}
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+@media print {
+  .exact-paper {
+    width: 760px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    zoom: 0.9448818898;
+  }
+}
+@media print {
+  .exact-paper .pdf-sheet {
+    width: 760px;
+    zoom: 1;
+    margin: 0;
+    break-inside: avoid;
+    break-after: page;
+  }
+}
+@media print {
+  .exact-paper .pdf-sheet:last-child {
+    break-after: auto;
+  }
+}
+
+/* ---------- from the old app: theme.css ---------- */
+.pdf-sheet .fill-phone {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  line-height: 1;
+}
+.pdf-sei .fill-phone {
+  left: 13.53%;
+  top: 25.85%;
+  width: 43.96%;
+  height: 1.6%;
+  font-size: 15.5px;
+  padding: 1px 2px;
+}
+.pdf-bds .fill-phone {
+  left: 16.47%;
+  top: 20.75%;
+  width: 44.54%;
+  height: 1.8%;
+  font-size: 15.5px;
+  padding: 1px 2px;
+}
+.pdf-sh .fill-phone {
+  left: 10.753%;
+  top: 22.2%;
+  width: 84.761%;
+  height: 1.6%;
+  font-size: 17px;
+  padding: 0 1px;
+  background: transparent;
+}
+.pdf-swe .fill-phone {
+  left: 14.647%;
+  top: 27.05%;
+  width: 78.253%;
+  height: 1.8%;
+  font-size: 17px;
+  padding: 0 2px;
+  background: transparent;
+}
+.pdf-bds .fill-cover {
+  left: 12.02%;
+  top: 19.2%;
+  width: 49.2%;
+  height: 1.5%;
+  background: #fff;
+  padding: 0;
+}
+.pdf-sei .fill-net-label,
+.pdf-sei .fill-total-label {
+  left: 68.5%;
+  width: 13.4%;
+  height: 3.3%;
+  padding: 0;
+  background: #fff;
+  color: #333399;
+  display: block;
+  overflow: hidden;
+}
+.pdf-sei .fill-net-label {
+  top: 66.6%;
+}
+.pdf-sei .fill-total-label {
+  top: 74.2%;
+}
+.pdf-sheet.pdf-sei .fill-net-label span,
+.pdf-sheet.pdf-sei .fill-total-label span {
+  position: absolute;
+  left: 3.4px;
+  white-space: nowrap;
+  font-family: "QTN Angsana Embedded", "QTN Angsana New", "Angsana New", serif;
+  font-size: 15.7px;
+  line-height: 1;
+  color: #333399;
+}
+.pdf-sheet.pdf-sei .fill-net-label span:first-child,
+.pdf-sheet.pdf-sei .fill-total-label span:first-child {
+  top: -1.7px;
+}
+.pdf-sheet.pdf-sei .fill-net-label span:last-child,
+.pdf-sheet.pdf-sei .fill-total-label span:last-child {
+  top: 16.9px;
+}
+.pdf-sei.has-next-page .fill-net-label,
+.pdf-sei.has-next-page .fill-total-label {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+}
+@media print {
+  .exact-paper {
+    width: 760px !important;
+    zoom: 1.0443 !important;
+    margin: 0 !important;
+  }
+}
+@media print {
+  .exact-paper .pdf-sheet {
+    width: 760px !important;
+    zoom: 1 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+}
+.exact-paper {
+  width: min(760px, 100%);
+}
+@media print {
+  .exact-paper {
+    zoom: 1.038 !important;
+  }
+}
+.pdf-sheet.pdf-sei .qtn-item {
+  color: #172a7b;
+}
+.pdf-sei {
+  --item-money-pad: 7.7px;
+}
+.pdf-bds {
+  --item-money-pad: 6px;
+}
+.pdf-sh {
+  --item-money-pad: 5px;
+}
+.pdf-swe {
+  --item-money-pad: 4px;
+}
+.pdf-sheet .fill-items .qtn-cell-3,
+.pdf-sheet .fill-items .qtn-cell-4 {
+  text-align: right;
+  padding-right: var(--item-money-pad, 6px);
+  white-space: nowrap;
+}
+.pdf-sheet .fill-items .qtn-cell-2 {
+  display: grid;
+  grid-template-columns: 36% 64%;
+  padding-left: 0;
+  padding-right: 0;
+  white-space: nowrap;
+}
+.pdf-sheet .fill-items .qtn-cell-2 .qtn-qty,
+.pdf-sheet .fill-items .qtn-cell-2 .qtn-unit {
+  display: block;
+  min-width: 0;
+  text-align: center;
+  font-size: inherit;
+  line-height: inherit;
+}
+.pdf-sheet .fill-items .qtn-cell-2 .qtn-unit.is-long {
+  font-size: 78%;
+}
+.pdf-sheet .fill-items .qtn-title .qtn-cell-1 {
+  font-weight: 700;
+}
+.pdf-swe .fill-validity,
+.pdf-swe .fill-delivery {
+  display: flex;
+  align-items: center;
+  left: 17.2%;
+  width: 14%;
+  height: 1.5%;
+  padding: 0 2px;
+  font-family: var(--quote-font);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #333;
+}
+.pdf-swe .fill-validity {
+  top: 85.4%;
+}
+.pdf-swe .fill-delivery {
+  top: 87%;
+}
+.pdf-swe .fill-validity-title,
+.pdf-swe .fill-delivery-title {
+  left: 6.744%;
+  width: 10.4%;
+  height: 1.5%;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  font-family: var(--quote-font);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #333;
+}
+.pdf-swe .fill-validity-title {
+  top: 85.4%;
+}
+.pdf-swe .fill-delivery-title {
+  top: 87%;
+}
+.pdf-swe.has-next-page .fill-validity,
+.pdf-swe.has-next-page .fill-delivery,
+.pdf-swe.has-next-page .fill-validity-title,
+.pdf-swe.has-next-page .fill-delivery-title {
+  display: none;
+}
+.pdf-block {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-block > * {
+  pointer-events: auto;
+}
+.pdf-block-copy,
+.pdf-sign-row {
+  display: none;
+}
+.pdf-sei.block-tight .fill-items {
+  height: 42%;
+}
+.pdf-sei.block-tight .pdf-block {
+  transform: translateY(8.8%);
+}
+.pdf-sei.block-tight .pdf-block-copy {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 66.2%;
+  width: 100%;
+  height: 12.7%;
+  overflow: hidden;
+  z-index: 0;
+}
+.pdf-sei.block-tight .pdf-block-copy img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+  transform: translateY(-66.2%);
+}
+.pdf-sei.block-tight .pdf-sign-row {
+  display: block;
+  position: absolute;
+  left: 3.82%;
+  top: 78.9%;
+  width: 92.15%;
+  height: 8.3%;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1.5px solid #1b2b8a;
+  border-top: 0;
+  z-index: 1;
+}
+.pdf-sei.block-tight .fill-proposer {
+  position: absolute;
+  left: 1%;
+  top: 3%;
+  width: 25.9%;
+  height: 88%;
+  box-sizing: border-box;
+  border: 1px solid #1b2b8a;
+  background: #fff;
+  color: #172a7b;
+  font-family: Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  padding-top: 3px;
+}
+.pdf-sei.block-tight .fill-proposer::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 19px;
+  border-top: 1px solid #1b2b8a;
+}
+.pdf-sei.block-tight .fill-stamp,
+.pdf-sei.block-tight .fill-signature {
+  top: 79.1%;
+  height: 7.5%;
+}
+.pdf-sei.block-tight .fill-approver {
+  top: 83.7%;
+}
+.pdf-sei.block-tight .document-stamp {
+  left: 57.5% !important;
+  top: 73.4% !important;
+  width: 27% !important;
+  height: 14% !important;
+}
+.pdf-sei.block-tight .document-signature {
+  left: 61% !important;
+  top: 75.4% !important;
+  width: 30% !important;
+  height: 9% !important;
+}
+
+/* ---------- from the old app: po.css ---------- */
+#po-paper {
+  margin: 16px auto;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  width: 760px;
+  min-height: 0;
+}
+#po-paper .po-sheet {
+  margin: 0 0 20px;
+}
+@media (max-width: 820px) {
+  #po-paper {
+    width: 100%;
+    overflow: auto;
+  }
+}
+.po-sheet {
+  --po-ink: #111;
+  position: relative;
+  width: 760px;
+  height: 1075px;
+  box-sizing: border-box;
+  padding: 30px 34px 24px;
+  background: #fff;
+  color: #111;
+  font-family: Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d7dde6;
+  box-shadow: 0 10px 28px rgba(22, 38, 62, 0.1);
+}
+.po-page {
+  position: absolute;
+  right: 34px;
+  bottom: 8px;
+  font-size: 9px;
+  color: #8a94a6;
+}
+.po-cont {
+  font-size: 11px;
+  color: #8a94a6;
+  text-align: right;
+  margin-top: 4px;
+}
+.po-measure {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 760px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.po-items-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1.5px solid #111;
+  border-top: 0;
+}
+.po-items-area .po-table {
+  position: relative;
+  z-index: 1;
+}
+.po-fill-cols {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.po-fill-cols i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #111;
+}
+.po-fill-cols i:nth-child(1) {
+  display: none;
+}
+.po-fill-cols i:nth-child(6) {
+  display: none;
+}
+.po-table {
+  width: 692px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  table-layout: fixed;
+}
+.po-table th {
+  border: 1.5px solid #111;
+  padding: 4px 6px;
+  font-weight: 700;
+  font-size: 12px;
+  background: #fff;
+}
+.po-table td {
+  border-left: 1px solid #111;
+  border-right: 1px solid #111;
+  padding: 3px 6px;
+  vertical-align: top;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.po-table td:first-child,
+.po-table td:last-child {
+  border-width: 0;
+}
+.po-sheet .po-table td {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+.po-sheet .po-table th {
+  border-bottom: 1.5px solid #111 !important;
+}
+.lay-sei .po-table th {
+  border-bottom-color: var(--po-ink) !important;
+}
+.po-table tbody tr:first-child td {
+  padding-top: 6px;
+}
+.po-table td.c {
+  text-align: center;
+  white-space: nowrap;
+}
+.po-table td.r {
+  text-align: right;
+  white-space: nowrap;
+}
+.po-table td.q {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+  border: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.po-table td.q span:last-child {
+  color: #111;
+}
+.std .po-fill-cols i:nth-child(2) {
+  left: 44px;
+}
+.std .po-fill-cols i:nth-child(3) {
+  left: 436px;
+}
+.std .po-fill-cols i:nth-child(4) {
+  left: 512px;
+}
+.std .po-fill-cols i:nth-child(5) {
+  left: 602px;
+}
+.po-std-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 118px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.po-std-head h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+.po-std-head .en {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.po-std-head .two {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 26px;
+}
+.po-std-head .two div:last-child {
+  max-width: 260px;
+  white-space: pre-line;
+}
+.po-std-logo {
+  width: 190px;
+  max-height: 112px;
+  object-fit: contain;
+}
+.po-std-head.swe {
+  display: block;
+  color: var(--po-ink);
+}
+.po-std-head.swe h2 {
+  font-size: 24px;
+  color: var(--po-ink);
+}
+.po-std-head.swe .en {
+  color: var(--po-ink);
+}
+.po-std-title {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 6px 0 4px;
+}
+.po-std-title small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #555;
+}
+.po-std-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 12px;
+}
+.po-std-meta .vbox,
+.po-std-meta .nbox {
+  border: 2px solid #111;
+  padding: 5px 7px;
+  min-height: 118px;
+  box-sizing: border-box;
+}
+.po-std-meta .vbox div,
+.po-std-meta .nbox div {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 6px;
+  line-height: 1.55;
+}
+.po-std-meta .nbox div {
+  grid-template-columns: 150px 1fr;
+}
+.po-std-meta .nbox span {
+  text-align: right;
+}
+.po-std-meta .nbox .no {
+  font-weight: 700;
+  font-size: 13px;
+}
+.po-std-meta b {
+  font-weight: 500;
+}
+.po-std-foot {
+  border: 1.5px solid #111;
+  border-top: 0;
+  display: grid;
+  grid-template-columns: 1fr 160px 160px;
+  font-size: 12.5px;
+}
+.po-std-foot .rows {
+  grid-column: 2 / 4;
+  display: grid;
+  grid-template-columns: 160px 160px;
+}
+.po-std-foot .rows div {
+  display: contents;
+}
+.po-std-foot .rows div span {
+  border-top: 1px solid #111;
+  padding: 4px 8px;
+  text-align: right;
+}
+.po-std-foot .rows div span:first-child {
+  border-left: 1px solid #111;
+  font-weight: 700;
+}
+.po-std-foot .rows div span:last-child {
+  border-left: 1px solid #111;
+}
+.po-std-foot .grand {
+  grid-column: 1 / 4;
+  display: grid;
+  grid-template-columns: 1fr 160px 160px;
+  border-top: 1.5px solid #111;
+}
+.po-std-foot .grand .words {
+  padding: 8px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 13.5px;
+  align-self: center;
+}
+.po-std-foot .grand .lab {
+  border-left: 1px solid #111;
+  padding: 8px;
+  font-weight: 700;
+  align-self: center;
+}
+.po-std-foot .grand .val {
+  padding: 8px;
+  text-align: right;
+  align-self: center;
+  font-weight: 700;
+  border-left: 1px solid #111;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.po-std-note {
+  border: 1.5px solid #111;
+  margin-top: 14px;
+  padding: 6px 8px;
+  min-height: 60px;
+  font-size: 12px;
+  white-space: pre-line;
+}
+.po-std-sign {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+  height: 156px;
+  font-size: 12px;
+}
+.po-std-sign .s {
+  text-align: center;
+  position: relative;
+  padding-top: 4px;
+}
+.po-std-sign .s .t {
+  font-weight: 600;
+}
+.po-std-sign .s .n {
+  margin-top: 6px;
+}
+.po-std-sign .s .line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  letter-spacing: 1px;
+  color: #333;
+}
+.po-std-sign .s .n:last-child {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+}
+.po-std-sign .s .sig {
+  position: absolute;
+  left: 4%;
+  width: 92%;
+  height: 92px;
+  bottom: 28px;
+  object-fit: contain;
+}
+.po-std-sign .stamp {
+  border: 1.5px solid #111;
+  position: relative;
+  padding: 4px 8px;
+}
+.po-std-sign .stamp span {
+  font-size: 12px;
+}
+.po-std-sign .stamp img {
+  position: absolute;
+  left: 8%;
+  top: 6px;
+  width: 84%;
+  height: 144px;
+  object-fit: contain;
+}
+.lay-sei {
+  color: var(--po-ink);
+}
+.lay-sei .po-items-area {
+  border-color: var(--po-ink);
+}
+.lay-sei .po-fill-cols i {
+  border-color: var(--po-ink);
+}
+.sei .po-fill-cols i:nth-child(2) {
+  left: 44px;
+}
+.sei .po-fill-cols i:nth-child(3) {
+  left: 422px;
+}
+.sei .po-fill-cols i:nth-child(4) {
+  left: 502px;
+}
+.sei .po-fill-cols i:nth-child(5) {
+  left: 592px;
+}
+.lay-sei .po-table th {
+  border-color: var(--po-ink);
+  background: #e9e9ee;
+  font-size: 11.5px;
+  line-height: 1.2;
+  padding: 3px 4px;
+}
+.lay-sei .po-table th small {
+  display: block;
+  font-weight: 400;
+  font-size: 10.5px;
+}
+.lay-sei .po-table td {
+  border-color: var(--po-ink);
+  color: var(--po-ink);
+}
+.po-sei-head {
+  display: grid;
+  grid-template-columns: 190px 1fr 150px;
+  gap: 10px;
+  align-items: start;
+  min-height: 120px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.po-sei-logo {
+  width: 190px;
+  height: 110px;
+  object-fit: contain;
+}
+.po-sei-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--po-ink);
+}
+.po-sei-head .side {
+  text-align: right;
+}
+.po-sei-head .tax {
+  font-size: 11px;
+  margin: 4px 0 18px;
+}
+.po-sei-head .nobox {
+  border: 1.5px solid var(--po-ink);
+  text-align: center;
+}
+.po-sei-head .nobox b {
+  display: block;
+  border-bottom: 1.5px solid var(--po-ink);
+  padding: 3px;
+  font-size: 12px;
+}
+.po-sei-head .nobox span {
+  display: block;
+  padding: 4px;
+  font-size: 13px;
+}
+.po-sei-title {
+  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  margin: 2px 0 2px;
+}
+.po-sei-title small {
+  font-size: 11px;
+  font-weight: 500;
+}
+.po-sei-meta {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 6px;
+  font-size: 12px;
+}
+.po-sei-meta .vbox {
+  border: 2px solid var(--po-ink);
+  padding: 4px 6px;
+  min-height: 100px;
+  box-sizing: border-box;
+}
+.po-sei-meta .vbox div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 6px;
+  line-height: 1.5;
+}
+.po-sei-meta .vbox .tel {
+  grid-template-columns: 96px 1fr 50px 1fr;
+}
+.po-sei-meta .vbox b {
+  font-weight: 700;
+}
+.po-sei-meta .kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border: 2px solid var(--po-ink);
+}
+.po-sei-meta .kv div {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--po-ink);
+  display: flex;
+  align-items: center;
+  min-height: 19px;
+}
+.po-sei-meta .kv div:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+.po-sei-meta .kv div:nth-child(even) {
+  justify-content: flex-end;
+  border-left: 1px solid var(--po-ink);
+  min-width: 150px;
+  text-align: right;
+}
+.po-sei-foot {
+  border: 2px solid var(--po-ink);
+  border-top: 0;
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  font-size: 12px;
+}
+.po-sei-foot .l {
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.po-sei-foot .pay {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.po-sei-foot .words {
+  border: 2px solid var(--po-ink);
+  border-radius: 14px;
+  padding: 6px 12px 14px;
+  margin-top: 8px;
+  min-height: 62px;
+  text-align: center;
+}
+.po-sei-foot .words small {
+  display: block;
+  text-align: left;
+  font-size: 11px;
+}
+.po-sei-foot .words div {
+  font-weight: 700;
+  font-size: 14px;
+  margin-top: 10px;
+}
+.po-sei-foot .r {
+  border-left: 2px solid var(--po-ink);
+}
+.po-sei-foot .r div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--po-ink);
+  padding: 3px 8px;
+  min-height: 30px;
+  box-sizing: border-box;
+}
+.po-sei-foot .r div:last-child {
+  border-bottom: 0;
+}
+.po-sei-foot .r span small {
+  display: block;
+  font-size: 10px;
+}
+.po-sei-foot .r span:last-child {
+  font-weight: 700;
+  font-size: 13px;
+}
+.po-sei-sign {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1.15fr;
+  border: 2px solid var(--po-ink);
+  border-top: 0;
+  height: 150px;
+  font-size: 12px;
+}
+.po-sei-sign > div {
+  border-right: 1.5px solid var(--po-ink);
+  position: relative;
+  text-align: center;
+}
+.po-sei-sign > div:last-child {
+  border-right: 0;
+}
+.po-sei-sign b {
+  display: block;
+  border-bottom: 1px solid var(--po-ink);
+  padding: 3px;
+  font-weight: 700;
+}
+.po-sei-sign i {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 8px;
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.po-sei-sign img {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+}
+.po-sei-sign .stamp {
+  left: 0;
+  top: 14px;
+  width: 58%;
+  height: 124px;
+  opacity: 0.75;
+}
+.po-sei-sign .sig {
+  left: 44%;
+  top: 26px;
+  width: 52%;
+  height: 84px;
+}
+.po-sei-note {
+  font-size: 11px;
+  margin-top: 6px;
+  white-space: pre-line;
+}
+@media print {
+  #po-paper {
+    margin: 0 !important;
+    width: 760px !important;
+  }
+}
+@media print {
+  #po-paper .po-sheet {
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    break-after: page;
+    page-break-after: always;
+  }
+}
+@media print {
+  #po-paper .po-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+@media print {
+  .po-sheet {
+    box-shadow: none;
+    border: 0;
+  }
+}
+
+/* ---------- ERP additions (not in the old app) ---------- */
+:host {
+  display: block;
+  color-scheme: light;
+}
+.qp-root {
+  font-family: Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 13px;
+}
+.qp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.qp-info {
+  color: inherit;
+  opacity: 0.85;
+}
+.qp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+.qp-btn {
+  font: inherit;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #c5ccd8;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+.qp-btn.qp-primary {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+  font-weight: 600;
+}
+.qp-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.qp-note {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+}
+.qp-error {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.qp-scroll {
+  overflow-x: auto;
+}
+.qp-ruler {
+  height: 0;
+  overflow: hidden;
+}
+.qp-root .paper {
+  margin: 12px auto 0;
+}
+.qp-root .paper .pdf-sheet:last-child {
+  margin-bottom: 0;
+}
+/* "Number not issued yet" mark; printed too, so that a provisional copy is recognisable on paper. */
+.qp-mark {
+  position: absolute;
+  left: 50%;
+  top: 0.45%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 1px 10px;
+  border: 1px solid #b91c1c;
+  border-radius: 3px;
+  background: #fff;
+  color: #b91c1c;
+  font-family: Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* A discount line in the item list (the old quotation forms had no discount). */
+.pdf-sheet .fill-items .qtn-discount .qtn-cell-1 {
+  text-align: right;
+}
+/* Print iframe: only the sheets exist there. */
+@media print {
+  html,
+  body {
+    display: block;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+  .exact-paper,
+  #po-paper {
+    margin: 0 !important;
+  }
+  /* The old narrow-screen rule makes the PO paper a scroll box, which adds a blank last page when printing. */
+  #po-paper {
+    overflow: visible !important;
+  }
+}
