@@ -9,7 +9,7 @@ export async function render(host, ctx = {}) {
     cards.push(
       [
         'มูลค่าใบเสนอราคารายเดือน',
-        'ตามปีเอกสารที่เลือก · รวม VAT แยกตามบริษัท',
+        'ตามปีเอกสารที่เลือก · รวม VAT ทุกสถานะรวมฉบับร่าง แยกตามบริษัท',
         async () => monthly(await rows(), env, await companies(env), (r) => amount(r.total), 'บาท'),
       ],
       [

@@ -1,4 +1,8 @@
-// Lightweight SVG charts. Specs use categories and series in the same order.
+// Lightweight charts. Specs use categories and series in the same order.
+// Every card reads without a legend lesson: a sentence computed from the data on top, one stated unit,
+// and the value written on or beside the bars. One-series charts ('horizontal', 'donut') are plain HTML bars
+// (the .hbars styles of core.css); months and multi-series charts stay SVG with the total above each column.
+import { chartUnit, plainMoney, count, decimal, scaleNote } from './exec-data.js';
 const NS = 'http://www.w3.org/2000/svg';
 let patternSerial = 0;
 const style = document.createElement('link');
@@ -62,14 +66,22 @@ function extent(values, stacked) {
     step,
   };
 }
-function legend(host, labels, palette, series) {
+// Lines differ by dash as well as by colour, in the chart and in its key.
+const DASHES = ['', '7 4', '2 4', '12 3 2 3'];
+function legend(host, labels, palette, series, lines = false) {
   const list = element('ul', null, 'chart-key');
   labels.forEach((label, i) => {
     if (label == null) return;
-    const li = element('li'),
+    const li = element('li');
+    let mark;
+    if (lines) {
+      mark = svg('svg', { viewBox: '0 0 26 8', width: 26, height: 8, class: 'chart-line-key' });
+      mark.append(svg('line', { x1: 1, y1: 4, x2: 25, y2: 4, stroke: palette[i % palette.length], 'stroke-width': 2.5, 'stroke-dasharray': DASHES[i % DASHES.length] }));
+    } else {
       mark = element('i');
-    mark.style.backgroundColor = palette[i % palette.length];
-    if (series[i]?.pattern === 'stripe') mark.className = 'chart-striped-key';
+      mark.style.backgroundColor = palette[i % palette.length];
+      if (series[i]?.pattern === 'stripe') mark.className = 'chart-striped-key';
+    }
     mark.setAttribute('aria-hidden', 'true');
     li.append(mark, document.createTextNode(label));
     list.append(li);
@@ -99,9 +111,63 @@ function table(spec) {
   reader.append(t);
   return reader;
 }
+const sum = (list) => list.reduce((s, v) => s + (numeric(v) ? v : 0), 0);
+const single = (spec) => spec.series.length === 1 && (spec.type === 'horizontal' || spec.type === 'donut');
+/** A value in words: '1.2 ล้านบาท', '12 ใบ', '8.5%'. */
+function worded(value, unit) {
+  if (unit === 'บาท') return (value < 0 ? '−' : '') + plainMoney(Math.abs(value));
+  if (unit === '%') return decimal(value) + '%';
+  return count(value) + (unit ? ' ' + unit : '');
+}
+/** The conclusion under the title, from the numbers of the chart (spec.say replaces it). */
+export function summary(spec) {
+  if (spec.say) return spec.say;
+  const { labels, series, unit = '', type } = spec;
+  const totals = labels.map((_, i) => sum(series.map((s) => s.values[i])));
+  const live = totals.map((v, i) => [v, i]).filter(([, i]) => series.some((s) => numeric(s.values[i])));
+  if (!live.length) return '';
+  const top = live.reduce((a, b) => (b[0] > a[0] ? b : a)), low = live.reduce((a, b) => (b[0] < a[0] ? b : a));
+  if (unit === '%')
+    return live.length > 1 && top[1] !== low[1]
+      ? `สูงสุดคือ ${labels[top[1]]} (${worded(top[0], unit)}) · ต่ำสุดคือ ${labels[low[1]]} (${worded(low[0], unit)})`
+      : `${labels[top[1]]} ${worded(top[0], unit)}`;
+  if (type === 'grouped' && series.length > 1) return series.map((s) => `${s.name} รวม ${worded(sum(s.values), unit)}`).join(' · ');
+  let text = `รวม ${worded(sum(totals), unit)}`;
+  if (live.filter(([v]) => v !== 0).length > 1 && top[0] > 0) text += ` · มากที่สุดคือ ${labels[top[1]]} (${worded(top[0], unit)})`;
+  return text;
+}
+/** One series as plain bars: name, bar, value. A 'donut' spec becomes bars too, with each part's share. */
+function plainBars(spec) {
+  const { labels, unit = '' } = spec, values = spec.series[0].values, parts = spec.type === 'donut';
+  const keep = labels.map((_, i) => i).filter((i) => numeric(values[i]) && (!parts || values[i] > 0));
+  const max = Math.max(...keep.map((i) => Math.abs(values[i])), 0) || 1, total = sum(keep.map((i) => values[i]));
+  const scale = unit === 'บาท' ? chartUnit(max) : null;
+  const text = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : worded(v, unit));
+  const top = keep.reduce((a, i) => (a < 0 || values[i] > values[a] ? i : a), -1);
+  const wrap = element('div', null, 'chart-plain');
+  if (scale) wrap.append(element('div', 'หน่วย: ' + scale.label, 'exec-unit'));
+  const list = element('div', null, 'hbars');
+  list.setAttribute('role', 'list');
+  for (const i of keep) {
+    const v = values[i], row = element('div', null, 'hbar' + (v < 0 ? ' neg' : '') + (!spec.colors && i === top && keep.length > 1 ? ' hi' : ''));
+    row.setAttribute('role', 'listitem');
+    const track = element('span', null, 'hbar-track'), fill = element('i');
+    track.setAttribute('aria-hidden', 'true');
+    fill.style.width = (v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0).toFixed(2) + '%';
+    if (spec.colors?.[i]) fill.style.background = 'var(' + spec.colors[i] + ')';
+    track.append(fill);
+    const val = element('span', text(v), 'hbar-val');
+    if (parts && total > 0) val.append(element('small', count(Math.round((v / total) * 100)) + '%'));
+    else if (spec.notes?.[i]) val.append(element('small', spec.notes[i]));
+    row.append(element('span', labels[i], 'hbar-name'), track, val);
+    list.append(row);
+  }
+  wrap.append(list);
+  return wrap;
+}
 function chartPicture(host, spec, width) {
   const { labels, series, type, unit = '' } = spec;
-  const palette = colors(host, spec.colors),
+  const palette = colors(host, series.length > 1 ? spec.colors : null),
     horizontal = type === 'horizontal',
     spark = type === 'sparkline',
     donut = type === 'donut';
@@ -213,9 +279,13 @@ function chartPicture(host, spec, width) {
   } else {
     const rows = labels.map((_, i) => series.map((s) => s.values[i]));
     const { lo, hi, step } = extent(rows, type === 'stacked');
-    const left = spark ? 8 : horizontal ? Math.min(155, width * 0.34) : Math.min(68, width / 5);
+    // one unit for the whole chart, named above it; the ticks and the labels are then short plain numbers
+    const scale = unit === 'บาท' ? chartUnit(Math.max(Math.abs(lo), Math.abs(hi))) : null;
+    const short = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : axis(v));
+    if (!spark && (scale || unit)) host.append(element('div', 'หน่วย: ' + (scale ? scale.label : unit), 'exec-unit'));
+    const left = spark ? 8 : horizontal ? Math.min(155, width * 0.34) : Math.min(56, width / 5);
     const right = width - (horizontal ? 28 : 12),
-      top = 14,
+      top = spark ? 14 : 24,
       bottom = height - (spark ? 12 : 32);
     const pos = (v) =>
       horizontal
@@ -229,10 +299,10 @@ function chartPicture(host, spec, width) {
           p = pos(v);
         if (horizontal) {
           line(p, top, p, bottom);
-          text(p, bottom + 19, axis(v));
+          text(p, bottom + 19, short(v));
         } else {
           line(left, p, right, p);
-          text(left - 7, p + 4, axis(v), 'end');
+          text(left - 7, p + 4, short(v), 'end');
         }
       }
       const stride = Math.max(1, Math.ceil(48 / band));
@@ -264,6 +334,7 @@ function chartPicture(host, spec, width) {
               stroke: color(j),
               'stroke-width': 2.5,
               'stroke-linejoin': 'round',
+              'stroke-dasharray': DASHES[j % DASHES.length],
             }),
           );
           points = [];
@@ -303,8 +374,10 @@ function chartPicture(host, spec, width) {
             if (v < 0) down += v;
             else up += v;
           }
-          const thickness = (band * 0.72) / (stack ? 1 : series.length);
-          const offset = middle(i) - band * 0.36 + (stack ? 0 : j * thickness);
+          // one or two categories must not become a slab: a column group is at most 64 px wide
+          const group = Math.min(band * 0.72, horizontal ? 36 : 64);
+          const thickness = group / (stack ? 1 : series.length);
+          const offset = middle(i) - group / 2 + (stack ? 0 : j * thickness);
           const p = Math.min(pos(start), pos(start + v)),
             length = Math.abs(pos(start) - pos(start + v));
           // a value far below the largest one still gets a visible sliver
@@ -323,6 +396,15 @@ function chartPicture(host, spec, width) {
           );
         });
       });
+      // the value above each column (stacks: the total); where columns are narrow only every n-th and always the largest
+      if (!horizontal && (type === 'stacked' || series.length === 1)) {
+        const totals = rows.map((row) => sum(row));
+        const best = totals.indexOf(Math.max(...totals)), every = Math.max(1, Math.ceil(34 / band));
+        totals.forEach((v, i) => {
+          if (!(v > 0) || (i !== best && (i % every !== 0 || Math.abs(i - best) < every))) return;
+          text(middle(i), pos(v) - 5, short(v).replace('น้อยกว่า ', '<'), 'middle', 'chart-value' + (i === best ? ' chart-value-top' : ''));
+        });
+      }
     }
   }
   plot.append(canvas, tip);
@@ -337,6 +419,7 @@ function chartPicture(host, spec, width) {
         : series.map((s) => s.name),
       palette.series,
       donut ? [] : series,
+      type === 'line' || type === 'area',
     );
 }
 
@@ -391,7 +474,19 @@ export function chartCard(host, title, caption = '') {
     card.classList.remove('chart-card-empty');
     if (!spec?.labels?.length || !spec.series?.some((s) => s.values.some(numeric))) {
       card.classList.add('chart-card-empty');
-      box.append(element('p', 'ยังไม่มีข้อมูล', 'chart-state'));
+      // Say what is missing and when the picture will appear, not just that the card is empty.
+      const state = element('p', 'ยังไม่มีข้อมูลสำหรับกราฟนี้', 'chart-state');
+      state.append(element('span', 'เมื่อมีรายการในช่วงที่เลือก กราฟจะแสดงที่นี่'));
+      box.append(state);
+      return;
+    }
+    const full = { ...spec, title };
+    const say = summary(full);
+    if (say && spec.type !== 'sparkline') box.append(element('p', say, 'chart-say'));
+    if (single(spec)) {
+      box.append(plainBars(full));
+      const note = scaleNote(spec.series[0].values.map((v) => (numeric(v) ? v : 0)), spec.labels.map((l) => `“${l}”`), 'รายการ');
+      if (note && spec.unit !== '%') box.append(element('p', note, 'chart-note'));
       return;
     }
     const graphic = element('erp-chart-graphic');
@@ -401,7 +496,7 @@ export function chartCard(host, title, caption = '') {
         element('strong', format(last, spec.unit) + (spec.unit ? ' ' + spec.unit : ''), 'chart-latest'),
       );
     }
-    graphic.spec = { ...spec, title };
-    box.append(graphic, table(graphic.spec));
+    graphic.spec = full;
+    box.append(graphic, table(full));
   };
 }
