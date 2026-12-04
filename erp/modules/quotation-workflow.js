@@ -291,7 +291,7 @@ async function transition(ctx, q, status) {
         .select('id'),
     ),
   );
-  toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว' : 'พร้อมส่ง'));
+  toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว · จบงาน' : 'เสร็จเรียบร้อย'));
   ctx.refresh();
 }
 async function trash(ctx, docs, remove) {

@@ -16,9 +16,9 @@ const MAX_YEAR = '2100';
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const QUOTE_STATUS = {
   draft: ['ฉบับร่าง', 'gray'],
-  ready: ['พร้อมส่ง', 'blue'],
+  ready: ['เสร็จเรียบร้อย', 'blue'],
   sent: ['ส่งแล้ว', 'blue'],
-  sent_line: ['ส่งลูกค้าแล้ว', 'green'],
+  sent_line: ['ส่งลูกค้าแล้ว · จบงาน', 'green'],
   won: ['ได้รับงาน', 'green'],
   lost: ['ไม่ได้งาน', 'amber'],
   cancelled: ['ยกเลิก', 'red'],
