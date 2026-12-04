@@ -15,6 +15,8 @@ import {
   statusChart,
   quoteNames,
   poNames,
+  quoteColors,
+  poColors,
 } from '../chart-data.js';
 import {typeNames} from '../purchase-type.js';
 import { groupVisible } from '../nav.js';
@@ -35,7 +37,7 @@ export async function render(host, ctx = {}) {
       [
         'สถานะใบเสนอราคา',
         'จำนวนใบทั้งหมดตามสถานะปัจจุบัน',
-        async () => statusChart(await rows(), quoteNames),
+        async () => statusChart(await rows(), quoteNames, quoteColors),
       ],
       [
         'ลูกค้าที่มีมูลค่าใบเสนอราคาสูงสุด',
@@ -60,12 +62,9 @@ export async function render(host, ctx = {}) {
     cards.push([
       'สถานะใบสั่งซื้อ',
       'จำนวนใบทั้งหมดตามสถานะปัจจุบัน',
-      async () => {
-        const rows=await orders(env,'status,purchase_type');
-        return rows.length?{type:'stacked',unit:'ใบ',labels:Object.values(poNames),series:Object.entries(typeNames).map(([type,name])=>({
-            name,pattern:type==='import'?'stripe':undefined,values:Object.keys(poNames).map(status=>rows.filter(r=>r.status===status && r.purchase_type===type).length)
-        }))}:null;
-      },
+      async () => statusChart(await orders(env, 'status,purchase_type'), poNames, poColors, {
+        field: 'purchase_type', groups: typeNames,
+      }),
     ]);
   if (visible('finance'))
     cards.push([
@@ -75,14 +74,38 @@ export async function render(host, ctx = {}) {
     ]);
   const work = [mount(host, cards)];
   if (visible('cost')) {
-    const section = document.createElement('section'),
-      title = document.createElement('h3');
+    // The four cost charts fold away: open on a wide screen, closed on a phone (the page was over five screens long).
+    // They are drawn the first time the section opens; the choice is kept for the next visit.
+    const section = document.createElement('details'),
+      title = document.createElement('summary'),
+      KEY = 'erp-home-cost-charts';
+    let saved = null,
+      cleanup = null,
+      started = false;
+    try {
+      saved = localStorage.getItem(KEY);
+    } catch {}
     section.className = 'charts-cost-section';
     title.textContent = 'สรุปต้นทุนนำเข้า';
     section.append(title);
+    section.open = saved ? saved === 'open' : !window.matchMedia('(max-width: 700px)').matches;
+    const draw = () => {
+      if (started || !section.open) return;
+      started = true;
+      costCharts(section, ctx)
+        .then((fn) => (cleanup = fn))
+        .catch(() => {});
+    };
+    section.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(KEY, section.open ? 'open' : 'closed');
+      } catch {}
+      draw();
+    });
     host.append(section);
+    draw();
     work.push(
-      costCharts(section, ctx).then((cleanup) => () => {
+      Promise.resolve(() => {
         cleanup?.();
         section.remove();
       }),

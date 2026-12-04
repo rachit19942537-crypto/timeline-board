@@ -81,7 +81,7 @@ function sources(today) {
       .in('status', ['issued', 'partial'])
       .order('due_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX)),
     shipments: once('shipments', () => sb.from('erp_shipments')
-      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders!erp_shipment_import_po_fk(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
+      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders!po_id(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
       .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
       .order('eta').order('ref_no').limit(FETCH_MAX)),
     quotations: once('quotations', () => sb.from('erp_quotations')
@@ -221,6 +221,10 @@ function mount(el, ctx) {
       k.load(src, range, today).then((res) => {
         if (!alive) return;
         value.replaceChildren(res.value, res.unit ? h('small', null, res.unit) : null);
+        // hundreds of millions do not fit a narrow card at full size: step the type down instead of breaking the number
+        const len = String(res.value).length;
+        value.classList.toggle('long', len > 11 && len <= 14);
+        value.classList.toggle('xlong', len > 14);
         if (res.hint) hint.textContent = res.hint;
         if (res.tone) card.classList.add(res.tone);
       }).catch((e) => {

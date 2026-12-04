@@ -28,11 +28,19 @@ function axis(value) {
   if (size >= 1e3) return number.format(value / 1e3) + ' พัน';
   return number.format(value);
 }
-const tokens = ['--primary', '--success', '--warning', '--danger', '--purple', '--info', '--dim'];
-function colors(host) {
+// --info is the same blue as --primary, so the sixth series colour is a cyan of its own (charts.css).
+const tokens = ['--primary', '--success', '--warning', '--danger', '--purple', '--chart-cyan', '--dim'];
+// custom: colour tokens per label (spec.colors), e.g. a status donut that follows the status badge colours.
+function colors(host, custom) {
   const css = getComputedStyle(host);
   const read = (key) => css.getPropertyValue(key).trim();
-  return { series: tokens.map(read), grid: read('--border'), axis: read('--dim'), panel: read('--panel') };
+  const series = tokens.map(read);
+  return {
+    series: Array.isArray(custom) ? custom.map((key, i) => (key && read(key)) || series[i % series.length]) : series,
+    grid: read('--border'),
+    axis: read('--dim'),
+    panel: read('--panel'),
+  };
 }
 function extent(values, stacked) {
   let bottom = 0,
@@ -93,7 +101,7 @@ function table(spec) {
 }
 function chartPicture(host, spec, width) {
   const { labels, series, type, unit = '' } = spec;
-  const palette = colors(host),
+  const palette = colors(host, spec.colors),
     horizontal = type === 'horizontal',
     spark = type === 'sparkline',
     donut = type === 'donut';
@@ -299,7 +307,8 @@ function chartPicture(host, spec, width) {
           const offset = middle(i) - band * 0.36 + (stack ? 0 : j * thickness);
           const p = Math.min(pos(start), pos(start + v)),
             length = Math.abs(pos(start) - pos(start + v));
-          const hit = v === 0 ? 3 : length;
+          // a value far below the largest one still gets a visible sliver
+          const hit = v === 0 ? 3 : Math.max(length, 2);
           const attrs = horizontal
             ? { x: p, y: offset, width: hit, height: thickness }
             : { x: offset, y: p, width: thickness, height: hit };
@@ -379,7 +388,9 @@ export function chartCard(host, title, caption = '') {
   return (spec) => {
     box.replaceChildren();
     box.setAttribute('aria-busy', 'false');
+    card.classList.remove('chart-card-empty');
     if (!spec?.labels?.length || !spec.series?.some((s) => s.values.some(numeric))) {
+      card.classList.add('chart-card-empty');
       box.append(element('p', 'ยังไม่มีข้อมูล', 'chart-state'));
       return;
     }

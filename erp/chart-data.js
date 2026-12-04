@@ -134,23 +134,55 @@ export const quoteNames = {
 };
 export const poNames = {
   draft: 'ฉบับร่าง',
-  issued: 'ออกใบสั่งซื้อแล้ว',
-  sent: 'ส่งผู้ขายแล้ว',
-  ordered: 'สั่งซื้อแล้ว',
-  partial: 'รับบางส่วน',
-  received: 'รับครบแล้ว',
+  issued: 'ออกแล้ว · รอส่งผู้ขาย',
+  sent: 'ส่งผู้ขายแล้ว · รอของ',
+  ordered: 'สั่งซื้อแล้ว · รอของ',
+  partial: 'รับของบางส่วน',
+  received: 'รับของครบแล้ว',
   cancelled: 'ยกเลิก',
 };
-export function statusChart(rows, names) {
+// One colour per status, the same family as the status badge in the lists (gray draft, green done, red lost/cancelled).
+export const quoteColors = {
+  draft: '--dim',
+  ready: '--primary',
+  sent: '--purple',
+  sent_line: '--success',
+  won: '--chart-cyan',
+  lost: '--danger',
+  cancelled: '--warning',
+};
+export const poColors = {
+  draft: '--dim',
+  issued: '--primary',
+  sent: '--warning',
+  ordered: '--purple',
+  partial: '--chart-cyan',
+  received: '--success',
+  cancelled: '--danger',
+};
+export function statusChart(rows, names, colors, split) {
   if (!rows.length) return null;
   const keys = [...new Set([...Object.keys(names), ...rows.map((r) => r.status)])];
-  return one(
+  if (split) {
+    const groups = Object.entries(split.groups);
+    return {
+      type: 'stacked', unit: 'ใบ', labels: groups.map(([,label]) => label),
+      colors: keys.map(key => colors[key] || ''),
+      series: keys.map(key => ({
+        name: names[key] || key || 'ไม่ระบุ',
+        values: groups.map(([group]) => rows.filter(row => row.status === key && row[split.field] === group).length),
+      })),
+    };
+  }
+  const spec = one(
     'donut',
     'ใบ',
     'จำนวนเอกสาร',
     keys.map((k) => names[k] || k || 'ไม่ระบุ'),
     keys.map((k) => rows.filter((r) => r.status === k).length),
   );
+  if (colors) spec.colors = keys.map((k) => colors[k] || '');
+  return spec;
 }
 export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
   const indices = new Map(env.months.map((m, i) => [m, i]));

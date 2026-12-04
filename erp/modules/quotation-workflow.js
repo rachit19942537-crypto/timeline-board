@@ -2,7 +2,7 @@ import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear} from '../chart-data.js';
 import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
-import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
 
@@ -279,7 +279,7 @@ async function transition(ctx, q, status) {
     status === 'sent_line'
       ? 'ยืนยันว่าได้ส่งเอกสาร ' + q.doc_no + ' ให้ลูกค้าแล้วและต้องการปิดงานหรือไม่?'
       : 'ยืนยันว่าทำใบเสนอราคา ' + q.doc_no + ' เสร็จแล้วหรือไม่?';
-  if (!(await confirmBox(message))) return;
+  if (!(await confirmBox(message, { okText: status === 'sent_line' ? 'ส่งแล้ว · ปิดงาน' : 'ทำเสร็จแล้ว' }))) return;
   ensureRow(
     await run(
       sb
@@ -291,13 +291,14 @@ async function transition(ctx, q, status) {
         .select('id'),
     ),
   );
+  toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว' : 'พร้อมส่ง'));
   ctx.refresh();
 }
 async function trash(ctx, docs, remove) {
   if (
     !(await confirmBox(
       (remove ? 'ย้ายไปถังขยะ' : 'กู้คืน') + ' ' + docs.map((q) => q.doc_no).join(', ') + ' หรือไม่?',
-      { danger: remove },
+      { okText: remove ? 'ย้ายไปถังขยะ' : 'กู้คืน', danger: remove },
     ))
   )
     return;
@@ -314,6 +315,7 @@ async function trash(ctx, docs, remove) {
       );
       completed++;
     }
+    toast(remove ? 'ย้ายไปถังขยะแล้ว' : 'กู้คืนแล้ว');
   } catch (e) {
     toast((completed ? 'สำเร็จ ' + completed + '/' + docs.length + ' ฉบับ · ' : '') + errorText(e), 'err');
   }
@@ -327,7 +329,7 @@ function actions(ctx, q) {
     can('write') && q.status === 'ready'
       ? typeof printing.sendQuotationToLine === 'function'
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
-            if (await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?')) {
+            if (await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?', { okText: 'ส่งเข้ากลุ่ม LINE' })) {
               await printing.sendQuotationToLine({ quotationId: q.id, expectedUpdatedAt: q.updated_at });
               ctx.refresh();
             }
@@ -450,6 +452,7 @@ function requestList(ctx, requests, quotes) {
     if (
       !(await confirmBox(
         done ? 'ทำคำขอนี้เรียบร้อยด้วยวิธีอื่นแล้วใช่หรือไม่?' : 'ยกเลิกเครื่องหมายทำแล้วหรือไม่?',
+        { okText: done ? 'ทำเครื่องหมายว่าทำแล้ว' : 'ยกเลิกเครื่องหมาย', cancelText: 'ปิด' },
       ))
     )
       return;
@@ -463,11 +466,12 @@ function requestList(ctx, requests, quotes) {
           .select('id'),
       ),
     );
+    toast(done ? 'ทำเครื่องหมายว่าทำแล้ว' : 'ยกเลิกเครื่องหมายทำแล้ว');
     ctx.refresh();
   }
   async function finish(r) {
     const ids = r.state.drafts.map((q) => q.id);
-    if (!(await confirmBox('ยืนยันว่าทำใบเสนอราคา ' + ids.length + ' ฉบับของคำขอนี้เสร็จแล้วหรือไม่?'))) return;
+    if (!(await confirmBox('ยืนยันว่าทำใบเสนอราคา ' + ids.length + ' ฉบับของคำขอนี้เสร็จแล้วหรือไม่?', { okText: 'ทำเสร็จแล้ว' }))) return;
     const changed = await run(
       sb
         .from(QT)
@@ -722,7 +726,7 @@ async function trashPage(ctx) {
   ]);
   async function change(table, r, purge) {
     if (
-      !(await confirmBox((purge ? 'ลบถาวร ' : 'กู้คืน ') + (r.doc_no || r.name) + ' หรือไม่?', { danger: purge }))
+      !(await confirmBox((purge ? 'ลบถาวร ' : 'กู้คืน ') + (r.doc_no || r.name) + ' หรือไม่?', { okText: purge ? 'ลบถาวร' : 'กู้คืน', danger: purge }))
     )
       return;
     const query = purge ? sb.from(table).delete() : sb.from(table).update({ deleted_at: null, active: true });
@@ -730,6 +734,7 @@ async function trashPage(ctx) {
       await run(query.eq('id', r.id).eq('updated_at', r.updated_at).not('deleted_at', 'is', null).select('id')),
     );
     if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
+    toast(purge ? 'ลบถาวรแล้ว' : 'กู้คืนแล้ว');
     ctx.refresh();
   }
   const host = box('qw-content',ctx.year.control,note(documentSummary(quotes,ctx.year.total)));
@@ -963,13 +968,25 @@ async function editor(ctx) {
         e.returnValue = '';
       }
     };
-  const leave = (e) => {
+  // Leaving through a link with unsaved input: hold the click, ask in the app's own dialog, then go.
+  let asking = false;
+  const leave = async (e) => {
     const a = e.target.closest?.('a[href]');
-    if (!dirty || !a || a.target === '_blank' || a.href === location.href) return;
-    if (!window.confirm('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?')) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
+    if (!dirty || !a || a.target === '_blank' || a.hasAttribute('download') || a.href === location.href) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (asking) return;
+    asking = true;
+    const ok = await confirmBox('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?', {
+      title: 'ยังไม่ได้บันทึก',
+      okText: 'ออกจากหน้านี้',
+      cancelText: 'กรอกต่อ',
+      danger: true,
+    });
+    asking = false;
+    if (!ok) return;
+    dirty = false;
+    location.href = a.href;
   };
   window.addEventListener('beforeunload', guard);
   document.addEventListener('click', leave, true);
@@ -1030,7 +1047,7 @@ async function editor(ctx) {
           h(
             'span',
             null,
-            separate.has(c.code) ? 'รายการต่างจากชุดนี้ · แก้แยก' : on ? '✓ เลือกแล้ว' : 'เลือกบริษัท',
+            separate.has(c.code) ? 'รายการต่างจากชุดนี้ · แก้แยก' : on ? [icon('check'), ' เลือกแล้ว'] : 'เลือกบริษัท',
           ),
         );
         b.setAttribute('aria-pressed', String(on));
@@ -1218,8 +1235,8 @@ async function editor(ctx) {
             ),
           ),
           strip(
-            btn('↑', () => move(i, i - 1)),
-            btn('↓', () => move(i, i + 1)),
+            Object.assign(btn(icon('sort-up'), () => move(i, i - 1)), { title: 'เลื่อนขึ้น', ariaLabel: 'เลื่อนขึ้น' }),
+            Object.assign(btn(icon('sort-down'), () => move(i, i + 1)), { title: 'เลื่อนลง', ariaLabel: 'เลื่อนลง' }),
             btn(
               'ลบรายการ',
               () => {
@@ -1427,6 +1444,7 @@ async function editor(ctx) {
         ) &&
         !(await confirmBox(
           'ยอดก่อนภาษีหรือ VAT ในต้นฉบับไม่ครบ การบันทึกครั้งนี้จะคิดยอดใหม่จากรายการที่แสดง ต้องการบันทึกหรือไม่?',
+          { okText: 'บันทึก' },
         ))
       )
         return;
@@ -1447,7 +1465,7 @@ async function editor(ctx) {
       }
       if (
         chosen.every((c) => amt(c).total <= 0) &&
-        !(await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการดูตัวอย่างต่อหรือไม่?'))
+        !(await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการดูตัวอย่างต่อหรือไม่?', { okText: 'ดูตัวอย่างต่อ' }))
       )
         return;
       const previews = packets.map((p, i) => ({
@@ -1515,7 +1533,7 @@ async function editor(ctx) {
     ),
     panel(
       'รายการสินค้าและบริการ',
-      btn('+ เพิ่มรายการ', () => {
+      btn([icon('plus'), 'เพิ่มรายการ'], () => {
         if (lines.length >= 300) throw new Error('รองรับไม่เกิน 300 รายการ');
         lines.push(blankLine());
         changed();
