@@ -59,6 +59,7 @@ h(tag, attrs, ...kids)   // element builder. attrs: { class, style, onclick, dat
 toast(message, type)     // type 'ok' (default) | 'err' | 'info'
 confirmBox(message, { okText, cancelText, danger, title })   // Promise<boolean>
 closeModals()            // the shell calls it on every route change: dialogs opened on the page the user left are closed (a confirm answers "no")
+setLeaveGuard(fn)        // a page with unsaved input registers `async () => boolean` (true = leave); the shell asks it before Back, a menu link or a typed address changes the page, and clears it on every page change. `openForm()` registers its own while it holds typed input
 pageHeader(el, { title, subtitle, actions }) // actions: [{ label, onClick, primary, danger }] — hide write actions when !can('write')
 dataTable(el, { columns, rows, onRow, empty, search, pageSize })
    // columns: [{ key, label, align: 'left'|'right'|'center', format: (value, row) => string|Node, width }]

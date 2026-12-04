@@ -340,6 +340,14 @@ export function closeModals(hash = location.hash) {
   for (const m of [...modalStack].reverse()) if (m.openedOn !== hash) (m.onLeave || m.requestClose)();
 }
 
+/**
+ * Unsaved input and the browser's Back button: a page (or an open form dialog) registers a question here and the shell
+ * asks it before the address changes. fn() resolves true when the user agrees to leave. Cleared on every page change.
+ */
+let leaveGuardFn = null;
+export function setLeaveGuard(fn) { leaveGuardFn = typeof fn === 'function' ? fn : null; }
+export function leaveGuard() { return leaveGuardFn; }
+
 function openModal({ title, size = '', onRequestClose, onLeave }) {
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
@@ -535,12 +543,17 @@ export function openForm({ title, fields = [], values = {}, onSubmit, submitText
     const ctl = {};
     const uid = 'f' + Math.random().toString(36).slice(2, 8);
 
-    const finish = (result) => { m.close(); resolve(result); };
+    const pageGuard = leaveGuardFn;
+    const finish = (result) => { if (leaveGuardFn === formGuard) leaveGuardFn = pageGuard; m.close(); resolve(result); };
+    const discard = () => confirmBox('ปิดหน้าต่างนี้โดยไม่บันทึก?\nข้อมูลที่กรอกไว้จะหายไป', { okText: 'ปิดโดยไม่บันทึก', cancelText: 'กลับไปแก้ไข', danger: true });
     const tryCancel = async () => {
       if (busy) return;
-      if (dirty && !(await confirmBox('ปิดหน้าต่างนี้โดยไม่บันทึก?\nข้อมูลที่กรอกไว้จะหายไป', { okText: 'ปิดโดยไม่บันทึก', cancelText: 'กลับไปแก้ไข', danger: true }))) return;
+      if (dirty && !(await discard())) return;
       finish(null);
     };
+    // Back with a filled dialog: the same question, then the page behind may ask its own. A save in flight may navigate.
+    const formGuard = async () => (busy || !dirty || (await discard())) && (!pageGuard || (await pageGuard()));
+    leaveGuardFn = formGuard;
     const m = openModal({ title, size: wide ? 'wide' : '', onRequestClose: tryCancel, onLeave: () => finish(null) });
 
     const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });

@@ -15,6 +15,7 @@ import {
   confirmBox,
   toast,
   lookup,
+  setLeaveGuard,
   company as companyInfo,
 } from '../core.js';
 import { renderPurchaseOrderPreview } from '../quotation-print.js';
@@ -312,7 +313,10 @@ async function trash(ctx, o, remove) {
     }),
   );
   toast(remove ? 'ย้ายไปถังขยะแล้ว' : 'กู้คืนใบสั่งซื้อแล้ว');
-  if (ctx.page === 'create') ctx.navigate(route('list'));
+  if (ctx.page === 'create') {
+    setLeaveGuard(null); // the document on this form is in the trash now: nothing left to ask about
+    ctx.navigate(route('list'));
+  }
   else await ctx.refresh();
 }
 function actions(ctx, o) {
@@ -836,6 +840,18 @@ function editor(ctx, original, vendors, projects) {
     };
   window.addEventListener('beforeunload', before);
   document.addEventListener('click', leave, true);
+  // The browser's Back button gets the same question (the shell asks it before the address changes).
+  setLeaveGuard(async () => {
+    if (!dirty) return true;
+    const ok = await confirmBox('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?', {
+      title: 'ยังไม่ได้บันทึก',
+      okText: 'ออกจากหน้านี้',
+      cancelText: 'กรอกต่อ',
+      danger: true,
+    });
+    if (ok) dirty = false;
+    return ok;
+  });
   ctx.cleanup = () => {
     window.removeEventListener('beforeunload', before);
     document.removeEventListener('click', leave, true);

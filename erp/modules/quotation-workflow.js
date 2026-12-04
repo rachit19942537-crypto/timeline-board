@@ -2,7 +2,7 @@ import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear} from '../chart-data.js';
 import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
-import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
 
@@ -990,6 +990,18 @@ async function editor(ctx) {
   };
   window.addEventListener('beforeunload', guard);
   document.addEventListener('click', leave, true);
+  // The browser's Back button gets the same question (the shell asks it before the address changes).
+  setLeaveGuard(async () => {
+    if (!dirty) return true;
+    const ok = await confirmBox('ออกจากหน้านี้และทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?', {
+      title: 'ยังไม่ได้บันทึก',
+      okText: 'ออกจากหน้านี้',
+      cancelText: 'กรอกต่อ',
+      danger: true,
+    });
+    if (ok) dirty = false;
+    return ok;
+  });
   ctx.cleanup = () => {
     window.removeEventListener('beforeunload', guard);
     document.removeEventListener('click', leave, true);
