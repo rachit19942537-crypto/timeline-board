@@ -1,6 +1,6 @@
 // Projects & Milestones module (erp/modules/projects.js)
 import {
-  sb,
+  icon, sb,
   can,
   h,
   toast,
@@ -332,7 +332,7 @@ function mountProjectsList(el, ctx) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายการโครงการได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
@@ -361,12 +361,12 @@ function mountProjectsList(el, ctx) {
 
   pageHeader(headHost, {
     title: 'รายการโครงการ',
-    subtitle: 'บริหารจัดการโครงการ สัญญา และผู้รับผิดชอบ',
+    subtitle: 'ติดตามสัญญา กำหนดส่งมอบ และผู้รับผิดชอบแต่ละโครงการ',
     actions: can('write')
       ? [
           {
             label: 'เพิ่มโครงการ',
-            icon: '＋',
+            icon: 'plus',
             primary: true,
             onClick: () =>
               openProjectForm(null, async (newId) => {
@@ -725,7 +725,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'ลิงก์นี้ไม่ถูกต้อง'),
             h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
@@ -806,7 +806,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายละเอียดโครงการได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('div', { class: 'row', style: 'justify-content:center; margin-top:12px' },
@@ -825,7 +825,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'โครงการนี้อาจถูกลบหรือรหัสไม่ถูกต้อง'),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
@@ -930,10 +930,10 @@ function mountProjectDetail(el, ctx, projectId) {
       statBox('มูลค่าสัญญา', fmt.money(contractVal), 'ไม่รวม VAT (ตามสัญญา)'),
       statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
       statBox('รับเงินแล้ว', fmt.money(cashReceived), `ยอดตัดชำระ (รวมภาษีหัก ณ ที่จ่าย) ${fmt.money(settled)}`),
-      statBox('ต้นทุนสั่งซื้อ (PO)', fmt.money(poCost), 'ยอด PO ที่สั่งแล้ว'),
+      statBox('ต้นทุนสั่งซื้อ', fmt.money(poCost), 'ยอดใบสั่งซื้อที่สั่งแล้ว'),
       statBox('ต้นทุนนำเข้า', fmt.money(importCost), 'ค่าระวาง/ภาษี/อื่นๆ'),
       statBox('ค่าใช้จ่ายอื่น', fmt.money(expenseCost), 'ค่าใช้จ่ายไม่ผูก PO'),
-      statBox('ต้นทุนรวม', fmt.money(totalCost), 'PO + นำเข้า + ค่าใช้จ่าย'),
+      statBox('ต้นทุนรวม', fmt.money(totalCost), 'ค่าสั่งซื้อ ค่านำเข้า และค่าใช้จ่าย'),
       statBox(
         'กำไรโครงการ (ประมาณการ)',
         fmt.money(profit),
@@ -959,7 +959,7 @@ function mountProjectDetail(el, ctx, projectId) {
   if (totalPercent > 100) {
     warnings.push(
       h('div', { class: 'pj-warn' },
-        h('span', null, '⚠️'),
+        h('span', null, icon('alert')),
         h('span', null, `คำเตือน: สัดส่วนงวดงานรวมเท่ากับ ${fmt.num(totalPercent, 2)}% ซึ่งเกิน 100%`),
       ),
     );
@@ -967,7 +967,7 @@ function mountProjectDetail(el, ctx, projectId) {
   if (totalMsAmount > round2(contractVal)) {
     warnings.push(
       h('div', { class: 'pj-warn' },
-        h('span', null, '⚠️'),
+        h('span', null, icon('alert')),
         h('span', null, `คำเตือน: ยอดเงินงวดงานรวม (${fmt.money(totalMsAmount)} บาท) เกินมูลค่าสัญญา (${fmt.money(contractVal)} บาท)`),
       ),
     );
@@ -980,8 +980,8 @@ function mountProjectDetail(el, ctx, projectId) {
   const msSection = h('div', { class: 'card stack' });
   const msHead = h(
     'div',
-    { class: 'pj-section-head' },
-    h('h3', null, `งวดงาน / การส่งมอบ (${milestones.length} งวด)`),
+    { class: 'section-head pj-section-head' },
+    h('h3', null, `งวดงานและส่งมอบ (${milestones.length} งวด)`),
     can('write')
       ? h(
           'button',
@@ -1156,7 +1156,7 @@ function mountProjectDetail(el, ctx, projectId) {
     const qtCard = h(
       'div',
       { class: 'card' },
-      h('div', { class: 'pj-section-head' },
+      h('div', { class: 'section-head pj-section-head' },
         h('h3', null, 'ใบเสนอราคาที่เชื่อมโยง (อ่านอย่างเดียว)'),
         h('button', { class: 'btn small', onclick: () => ctx.navigate(`sales/quotations/${quotation.id}`) }, 'เปิดใบเสนอราคา'),
       ),
@@ -1272,7 +1272,7 @@ function mountMilestones(el, ctx) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายการงวดงานได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
@@ -1307,7 +1307,7 @@ function mountMilestones(el, ctx) {
   const tableHost = h('div');
 
   pageHeader(headHost, {
-    title: 'งวดงาน / ส่งมอบ',
+    title: 'งวดงานและส่งมอบ',
     subtitle: 'ติดตามกำหนดส่งมอบทุกโครงการ เรียงตามกำหนดส่ง',
   });
 
@@ -1467,7 +1467,7 @@ function mountMilestones(el, ctx) {
 export default {
   id: 'projects',
   title: 'โครงการ',
-  icon: '📁',
+  icon: 'folder',
   order: 10,
   pages: [
     {
@@ -1482,7 +1482,7 @@ export default {
     },
     {
       id: 'milestones',
-      title: 'งวดงาน/ส่งมอบ',
+      title: 'งวดงานและส่งมอบ',
       mount: (el, ctx) => {
         ensureStyles();
         return mountMilestones(el, ctx);

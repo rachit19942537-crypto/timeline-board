@@ -1,8 +1,10 @@
 // Settings module: users, company info, my PIN.
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
+import { NAV_GROUPS } from '../nav.js';
+import { manageLink } from './module-layout.js';
 import {
-  sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
+  icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
   authCall, session, company, lookup, fmt, dbError, ROLE_LABEL,
 } from '../core.js';
 
@@ -29,11 +31,12 @@ async function auth(body) {
 
 /* ============================================================ users */
 async function mountUsers(el) {
+  el.classList.add('module-users');
   const isAdmin = can('admin');
   pageHeader(el, {
     title: 'ผู้ใช้ระบบ',
-    subtitle: isAdmin ? 'เพิ่มผู้ใช้ กำหนดสิทธิ์ ตั้ง PIN ใหม่ หรือปิดการใช้งาน' : 'รายชื่อผู้ใช้ของระบบ (แก้ไขได้เฉพาะผู้ดูแลระบบ)',
-    actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: '＋', primary: true, onClick: addUser }] : [],
+    subtitle: isAdmin ? 'จัดการบัญชี สิทธิ์ เมนูที่เห็นได้ และ PIN' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
+    actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: 'plus', primary: true, onClick: addUser }] : [],
   });
 
   const columns = [
@@ -44,9 +47,14 @@ async function mountUsers(el) {
   ];
   if (isAdmin) {
     columns.push({
+      key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false,
+      format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length + ' เมนู',
+    });
+    columns.push({
       label: '', align: 'right', sortable: false,
-      format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end;flex-wrap:nowrap' },
+      format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end' },
         h('button', { class: 'btn small', type: 'button', onclick: () => editUser(r) }, 'แก้ไข'),
+        r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r) }, 'เมนูที่เห็นได้') : null,
         h('button', { class: 'btn small', type: 'button', onclick: () => resetPin(r) }, 'ตั้ง PIN ใหม่')),
     });
   }
@@ -56,7 +64,7 @@ async function mountUsers(el) {
   });
 
   async function load() {
-    const { data, error } = await sb.from('erp_users').select('id,name,role,active,created_at').order('created_at').limit(500);
+    const { data, error } = await sb.from('erp_users').select(isAdmin ? 'id,name,role,active,created_at,menu_groups' : 'id,name,role,active,created_at').order('created_at').limit(500);
     if (error) { table.update([]); toast(dbError(error), 'err'); return; }
     table.update(data || []);
   }
@@ -112,6 +120,36 @@ async function mountUsers(el) {
     await changed(`บันทึกผู้ใช้ "${saved.name}" แล้ว`);
   }
 
+  async function editMenus(row) {
+    if (!isAdmin || row.role === 'admin') return;
+    const choices = NAV_GROUPS.filter(({ key }) => !['home', 'help'].includes(key));
+    const limited = Array.isArray(row.menu_groups);
+    const saved = await openForm({
+      title: 'เมนูที่เห็นได้ · ' + row.name,
+      fields: [
+        { key: 'mode', label: 'การแสดงเมนู', type: 'select', required: true, full: true,
+          options: [{ value: 'all', label: 'ทุกเมนูตามสิทธิ์' }, { value: 'selected', label: 'เลือกเมนู' }],
+          help: 'ผู้ใช้เปิดหน้าหลัก คู่มือ และเปลี่ยน PIN ของตนเองได้เสมอ' },
+        ...choices.map(({ key, label }) => ({ key, label, type: 'checkbox' })),
+      ],
+      values: { mode: limited ? 'selected' : 'all',
+        ...Object.fromEntries(choices.map(({ key }) => [key, !limited || row.menu_groups.includes(key)])) },
+      extra(_host, api) {
+        function toggle() {
+          for (const { key } of choices) api.field(key).closest('.field').hidden = api.field('mode').value !== 'selected';
+        }
+        toggle();
+        api.onChange(toggle);
+      },
+      async onSubmit(values) {
+        const selected = values.mode === 'all' ? null : choices.filter(({ key }) => values[key]).map(({ key }) => key);
+        const { error } = await sb.rpc('erp_set_user_menu_groups', { p_user: row.id, p_groups: selected });
+        if (error) throw new Error(dbError(error));
+      },
+    });
+    if (saved) await changed('บันทึกเมนูของ ' + row.name + ' แล้ว');
+  }
+
   async function resetPin(row) {
     const saved = await openForm({
       title: `ตั้ง PIN ใหม่ให้: ${row.name}`,
@@ -139,10 +177,11 @@ async function mountCompany(el) {
   function draw() {
     head.replaceChildren();
     pageHeader(head, {
-      title: 'ข้อมูลบริษัท',
+      title: 'บริษัท',
       subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่',
-      actions: canEdit && row ? [{ label: 'แก้ไข', icon: '✎', primary: true, onClick: edit }] : [],
+      actions: canEdit && row ? [{ label: 'แก้ไข', icon: 'edit', primary: true, onClick: edit }] : [],
     });
+    head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
     const line = (k, v, pre) => [h('dt', null, k), h('dd', pre ? { style: 'white-space:pre-line' } : null, v || h('span', { class: 'dim' }, '— ยังไม่ได้กรอก —'))];
     body.replaceChildren(h('div', { class: 'card' },
       h('dl', { class: 'kv', style: 'margin:0' },
@@ -166,8 +205,8 @@ async function mountCompany(el) {
       draw();
     } catch (e) {
       box.remove();
-      pageHeader(head, { title: 'ข้อมูลบริษัท' });
-      body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '⚠️'), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
+      pageHeader(head, { title: 'บริษัท' });
+      body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
         h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { head.replaceChildren(); body.replaceChildren(); load(); } }, 'ลองใหม่'))));
     }
   }
@@ -205,7 +244,7 @@ async function mountCompany(el) {
 
 /* ============================================================ my PIN */
 function mountMyPin(el) {
-  pageHeader(el, { title: 'เปลี่ยน PIN ของฉัน', subtitle: `บัญชี: ${user().name} · ${ROLE_LABEL[user().role] || user().role}` });
+  pageHeader(el, { title: 'เปลี่ยน PIN', subtitle: `บัญชี: ${user().name} · ${ROLE_LABEL[user().role] || user().role}` });
 
   const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const pinInput = (id, auto) => h('input', { id, type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: auto, placeholder: PIN_HELP });
@@ -244,14 +283,14 @@ function mountMyPin(el) {
 const BACKUP_TABLES = [
   ['erp_customers', 'ลูกค้า'],
   ['erp_suppliers', 'ผู้ขาย'],
-  ['erp_products', 'สินค้า/บริการ'],
+  ['erp_products', 'สินค้าและบริการ'],
   ['erp_quotations', 'ใบเสนอราคา'],
   ['erp_quotation_items', 'รายการในใบเสนอราคา'],
   ['erp_projects', 'โครงการ'],
   ['erp_milestones', 'งวดงาน'],
   ['erp_purchase_orders', 'ใบสั่งซื้อ'],
   ['erp_po_items', 'รายการในใบสั่งซื้อ'],
-  ['erp_shipments', 'การขนส่ง/นำเข้า'],
+  ['erp_shipments', 'การขนส่งนำเข้า'],
   ['erp_invoices', 'ใบแจ้งหนี้'],
   ['erp_invoice_items', 'รายการในใบแจ้งหนี้'],
   ['erp_receipts', 'รับชำระเงิน'],
@@ -322,22 +361,23 @@ function saveFile(name, text, type) {
 
 function mountBackup(el) {
   if (!can('admin')) {   // the page is hidden from other roles (visible()); this is a second lock
-    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '🔒'), h('div', { class: 't' }, 'คุณไม่มีสิทธิ์เปิดหน้านี้'), h('div', null, 'หน้าสำรองข้อมูลใช้ได้เฉพาะผู้ดูแลระบบ')));
+    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('lock')), h('div', { class: 't' }, 'คุณไม่มีสิทธิ์เปิดหน้านี้'), h('div', null, 'หน้าสำรองข้อมูลใช้ได้เฉพาะผู้ดูแลระบบ')));
     return undefined;
   }
   let alive = true, busy = false;
   const head = pageHeader(el, {
     title: 'สำรองข้อมูล',
     subtitle: 'ดาวน์โหลดข้อมูลทั้งหมดของระบบเก็บไว้เอง',
-    actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: '⬇', primary: true, onClick: backupAll }],
+    actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: 'download', primary: true, onClick: backupAll }],
   });
   const allBtn = head.querySelector('.actions .btn');
 
-  const status = h('div', { class: 'card', role: 'status', 'aria-live': 'polite', style: 'margin-bottom:14px;padding:12px 16px', hidden: true });
+  const status = h('div', { class: 'alert info', role: 'status', 'aria-live': 'polite', hidden: true });
   const setStatus = (kind, text) => {
     status.hidden = !text;
-    status.style.borderColor = kind === 'err' ? 'rgba(239,68,68,.55)' : kind === 'ok' ? 'rgba(16,185,129,.55)' : '';
-    status.replaceChildren(kind === 'busy' ? h('span', { class: 'spinner', style: 'margin-right:8px' }) : (kind === 'err' ? '⚠️ ' : kind === 'ok' ? '✅ ' : ''), text || '');
+    status.className = 'alert ' + (kind === 'ok' || kind === 'err' ? kind : 'info');
+    const marker = kind === 'busy' ? h('span', { class: 'spinner' }) : icon(kind === 'err' ? 'alert' : kind === 'ok' ? 'check' : 'info');
+    status.replaceChildren(marker, text || '');
   };
   el.append(
     h('div', { class: 'card', style: 'margin-bottom:14px' },
@@ -493,12 +533,12 @@ function mountBackup(el) {
 export default {
   id: 'admin',
   title: 'ตั้งค่า',
-  icon: '⚙️',
+  icon: 'settings',
   order: 90,
   pages: [
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
-    { id: 'company', title: 'ข้อมูลบริษัท', mount: mountCompany },
-    { id: 'pin', title: 'เปลี่ยน PIN ของฉัน', mount: mountMyPin },
+    { id: 'company', title: 'บริษัท', mount: mountCompany },
+    { id: 'pin', title: 'เปลี่ยน PIN', mount: mountMyPin },
     { id: 'backup', title: 'สำรองข้อมูล', mount: mountBackup, visible: () => can('admin') },
   ],
 };

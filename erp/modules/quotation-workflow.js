@@ -1,5 +1,6 @@
+import { heading, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
-import { sb, h, can, fmt, toast, dbError, confirmBox, lookup } from '../core.js';
+import { sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
 
@@ -11,8 +12,8 @@ const QT = 'erp_quotations';
 const REQUEST = 'erp_quotation_requests';
 const STATUS = {
   draft: 'ฉบับร่าง',
-  ready: 'เสร็จเรียบร้อย',
-  sent_line: 'ส่งลูกค้าแล้ว · จบงาน',
+  ready: 'พร้อมส่ง',
+  sent_line: 'ส่งลูกค้าแล้ว',
   cancelled: 'ยกเลิก',
   sent: 'ส่งแล้ว',
   won: 'ได้รับงาน',
@@ -30,18 +31,18 @@ const LIST_FIELDS =
   'id,doc_no,company_id,doc_date,date_label,title,status,total,created_at,updated_at,deleted_at,batch_id,request_id,party:form_data->>customer,customer:erp_customers(name),first_lines:erp_quotation_items(description,line_no)';
 const url = (page, ...parts) => '#/quotation/' + [page, ...parts.map(encodeURIComponent)].join('/');
 const link = (label, page, style, ...parts) =>
-  h('a', { class: 'qw-btn ' + (style || ''), href: url(page, ...parts) }, label);
+  h('a', { class: 'btn qw-btn ' + (style || ''), href: url(page, ...parts) }, label);
 const box = (cls, ...children) => h('div', { class: cls }, ...children);
 const txt = (value) => String(value ?? '').trim();
 const money = fmt.money;
-const search = (label, fn) => h('input', { type: 'search', placeholder: label, 'aria-label': label, oninput: fn });
+const search = (label, fn) => h('input', { class: 'input', type: 'search', placeholder: label, 'aria-label': label, oninput: fn });
 const field = (label, input, wide = false) =>
-  h('label', { class: 'qw-field' + (wide ? ' wide' : '') }, h('span', null, label), input);
+  h('label', { class: 'field qw-field' + (wide ? ' wide' : '') }, h('span', null, label), input);
 const option = (value, label) => h('option', { value }, label);
 const picker = (label, options, fn, value = '') => {
   const el = h(
     'select',
-    { 'aria-label': label, onchange: fn },
+    { class: 'input', 'aria-label': label, onchange: fn },
     options.map(([v, l]) => option(v, l)),
   );
   el.value = value;
@@ -57,7 +58,7 @@ function btn(label, action, style = '') {
     'button',
     {
       type: 'button',
-      class: 'qw-btn ' + style,
+      class: 'btn qw-btn ' + style,
       onclick: async (e) => {
         const b = e.currentTarget;
         if (b.disabled) return;
@@ -75,13 +76,13 @@ function btn(label, action, style = '') {
   );
 }
 function panel(title, actions, body) {
-  return h('section', { class: 'qw-panel' }, box('qw-head', h('h2', null, title), actions), body);
+  return h('section', { class: 'card pad-0 qw-panel' }, box('card-head qw-head', h('h3', null, title), actions), body);
 }
 function grid(headers, rows, empty) {
   if (!rows.length) return box('qw-empty', empty);
   return h(
     'table',
-    { class: 'qw-table' },
+    { class: 'dt qw-table' },
     h(
       'thead',
       null,
@@ -168,7 +169,7 @@ function groups(rows) {
   return [...batches.values()];
 }
 const badge = (s) =>
-  h('span', { class: 'qw-status qw-' + (Object.hasOwn(STATUS, s) ? s : 'other') }, STATUS[s] || s);
+  h('span', { class: 'badge ' + ({ draft: 'gray', ready: 'blue', sent: 'blue', sent_line: 'green', won: 'green', lost: 'red' }[s] || 'gray') }, STATUS[s] || s);
 const strip = (...kids) => box('qw-tools', ...kids);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
 function chip(ctx, id) {
@@ -189,7 +190,7 @@ async function detail(id) {
   return r;
 }
 async function preview(ctx, payloads, confirmSave) {
-  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
+  const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'ดูตัวอย่างใบเสนอราคา' });
   const close = () => dialog.close();
   const bodies = payloads.map(() => box('qw-preview'));
   function select(i) {
@@ -201,12 +202,12 @@ async function preview(ctx, payloads, confirmSave) {
   const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
   const warning = box('qw-error');
   dialog.append(
-    box('qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
+    box('card-head qw-head', h('h2', null, 'ดูตัวอย่างใบเสนอราคา'), btn('ปิด', close)),
     tabs,
     ...bodies,
     warning,
     strip(
-      btn(confirmSave ? 'กลับไปแก้ไข' : 'ปิดหน้าพรีวิว', close),
+      btn(confirmSave ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close),
       confirmSave
         ? btn(
             confirmSave.label,
@@ -257,12 +258,12 @@ async function viewQuote(ctx, q) {
         run(sb.from('erp_invoices').select('id,doc_no').eq('quotation_id', doc.id).order('doc_date')),
       ]);
       links.replaceChildren(
-        ...projects.map((p) => h('a', { class: 'qw-btn', href: '#/projects/list/' + p.id }, p.code)),
-        ...invoices.map((i) => h('a', { class: 'qw-btn', href: '#/finance/invoices/' + i.id }, i.doc_no)),
+        ...projects.map((p) => h('a', { class: 'btn qw-btn', href: '#/projects/list/' + p.id }, p.code)),
+        ...invoices.map((i) => h('a', { class: 'btn qw-btn', href: '#/finance/invoices/' + i.id }, i.doc_no)),
       );
       if (!projects.length && !invoices.length) links.append(note('ยังไม่มีเอกสารอ้างอิง'));
       if (can('write') && doc.status === 'won' && !projects.length && doc.subtotal != null && doc.title)
-        links.append(h('a', { class: 'qw-btn', href: '#/sales/quotations/' + doc.id }, 'สร้างโครงการใน ERP'));
+        links.append(h('a', { class: 'btn qw-btn', href: '#/sales/quotations/' + doc.id }, 'เปิดรายละเอียดโครงการ'));
     } catch (e) {
       loaded = false;
       links.textContent = errorText(e);
@@ -273,7 +274,7 @@ async function transition(ctx, q, status) {
   const message =
     status === 'sent_line'
       ? 'ยืนยันว่าได้ส่งเอกสาร ' + q.doc_no + ' ให้ลูกค้าแล้วและต้องการปิดงานหรือไม่?'
-      : 'เปลี่ยน ' + q.doc_no + ' เป็นเสร็จเรียบร้อยหรือไม่?';
+      : 'เปลี่ยน ' + q.doc_no + ' เป็นพร้อมส่งหรือไม่?';
   if (!(await confirmBox(message))) return;
   ensureRow(
     await run(
@@ -316,9 +317,9 @@ async function trash(ctx, docs, remove) {
 }
 function actions(ctx, q) {
   return strip(
-    btn('พรีวิว', () => viewQuote(ctx, q)),
+    btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
-    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
+    can('write') && q.status === 'draft' ? btn('พร้อมส่ง', () => transition(ctx, q, 'ready'), 'primary') : null,
     can('write') && q.status === 'ready'
       ? typeof printing.sendQuotationToLine === 'function'
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
@@ -354,8 +355,8 @@ function quoteList(ctx, rows, mode) {
           badge('draft'),
           strip(
             can('write')
-              ? link('แก้ร่างต่อ', 'create', 'primary', 'edit', q.id)
-              : btn('พรีวิว', () => viewQuote(ctx, q)),
+              ? link('แก้ไขร่าง', 'create', 'primary', 'edit', q.id)
+              : btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
             can('delete') ? btn('ลบ', () => trash(ctx, gs, true), 'danger') : null,
           ),
         ];
@@ -398,15 +399,13 @@ function quoteList(ctx, rows, mode) {
         })
       : null,
   );
+  filters.classList.add('filter-bar');
   draw();
-  return panel(
-    TITLES[mode],
-    strip(
-      can('write') ? link('+ สร้างใบเสนอราคา', 'create', 'primary') : null,
-      !drafts ? link('ถังขยะ', 'trash') : null,
-    ),
-    box('qw-inside', filters, host),
-  );
+  return box('qw-content',
+    heading(TITLES[mode], drafts ? 'เลือกฉบับร่างเพื่อกลับไปทำต่อ' : 'ค้นหาเอกสาร เปิดดูตัวอย่าง และติดตามสถานะ',
+      can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null, link('ถังขยะ', 'trash')),
+    box('card qw-inside', filters, host));
+
 }
 function requestState(r, quotes) {
   const linked = quotes.filter((q) => q.request_id === r.id);
@@ -464,7 +463,7 @@ function requestList(ctx, requests, quotes) {
   }
   async function finish(r) {
     const ids = r.state.drafts.map((q) => q.id);
-    if (!(await confirmBox('เปลี่ยนร่าง ' + ids.length + ' ฉบับของคำขอนี้เป็นเสร็จเรียบร้อยหรือไม่?'))) return;
+    if (!(await confirmBox('เปลี่ยนร่าง ' + ids.length + ' ฉบับของคำขอนี้เป็นพร้อมส่งหรือไม่?'))) return;
     const changed = await run(
       sb
         .from(QT)
@@ -509,8 +508,8 @@ function requestList(ctx, requests, quotes) {
         const ops =
           st.drafts.length && !st.finished.length && !r.done && !r.status
             ? strip(
-                link('แก้ร่างต่อ', 'create', 'primary', 'edit', st.drafts[0].id),
-                btn('ทำเสร็จแล้ว', () => finish(r)),
+                link('แก้ไขร่าง', 'create', 'primary', 'edit', st.drafts[0].id),
+                btn('พร้อมส่ง', () => finish(r)),
               )
             : strip(
                 btn(st.open ? 'สร้างใบจากคำขอ' : 'สร้างใบเพิ่ม', () => fromRequest(ctx, r, quotes), 'primary'),
@@ -541,10 +540,10 @@ function requestList(ctx, requests, quotes) {
   });
   draw();
   return panel(
-    'คำขอใบเสนอราคาที่ต้องทำ',
-    btn('โหลดใหม่', ctx.refresh),
+    'รายการคำขอ',
+    null,
     box(
-      'qw-inside',
+      'card-body qw-inside',
       strip(
         search('ค้นหาคำขอ', (e) => {
           term = e.target.value.trim().toLowerCase();
@@ -563,8 +562,8 @@ function dashboard(ctx, quotes, requests, legacy) {
     drafts = groups(quotes.filter((q) => q.status === 'draft'));
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
-    ['ใบเสนอราคาในระบบใหม่', quotes.length, 'quotes'],
-    ['เสร็จเรียบร้อย', quotes.filter((q) => q.status === 'ready').length, 'quotes'],
+    ['ใบเสนอราคาทั้งหมด', quotes.length, 'quotes'],
+    ['พร้อมส่ง', quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
       'มูลค่ารวมทุกใบที่ยังใช้งาน',
@@ -589,9 +588,9 @@ function dashboard(ctx, quotes, requests, legacy) {
     );
     paged(
       host,
-      ['ลำดับ', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'],
+      ['ลำดับ', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิเดิม', 'หมายเหตุ'],
       rows,
-      'ยังไม่มีแถวข้อมูลเดิม',
+      'ยังไม่มีประวัติใบเสนอราคาที่นำเข้า',
       (r) => [
         r.source_row,
         box('qw-job', r.doc_no || 'ไม่ระบุ', note(r.legacy_id || '')),
@@ -607,17 +606,15 @@ function dashboard(ctx, quotes, requests, legacy) {
   drawLegacy();
   return box(
     'qw-content',
+    heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
+      can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
     box(
-      'qw-hero',
-      box('qw-job', h('h2', null, 'ใบเสนอราคา 4 บริษัท'), note('SEI · BDS · SH · SWE')),
-      can('write') ? link('+ สร้างใบเสนอราคา', 'create', 'primary') : null,
-    ),
-    box(
-      'qw-metrics',
+      'kpi-grid qw-metrics',
       ...metrics.map(([label, value, page]) =>
-        h('a', { href: url(page) }, h('span', null, label), h('strong', null, value)),
+        h('a', { class: 'kpi', href: url(page) }, h('span', { class: 'kpi-label' }, label), h('strong', { class: 'kpi-value' }, value)),
       ),
     ),
+    chartSlot(() => import('./charts-quotation.js'), ctx),
     box(
       'qw-pair',
       panel(
@@ -641,7 +638,7 @@ function dashboard(ctx, quotes, requests, legacy) {
         ),
       ),
       panel(
-        'ฉบับร่างที่ยังไม่เสร็จ',
+        'ฉบับร่างล่าสุด',
         link('ดูทั้งหมด', 'drafts'),
         entries(
           drafts
@@ -654,7 +651,7 @@ function dashboard(ctx, quotes, requests, legacy) {
                   h('b', null, titleOf(gs[0]) || nameOf(gs[0])),
                   note(gs.map((q) => q.doc_no).join(' · ')),
                 ),
-                can('write') ? link('แก้ร่างต่อ', 'create', '', 'edit', gs[0].id) : null,
+                can('write') ? link('แก้ไขร่าง', 'create', '', 'edit', gs[0].id) : null,
               ),
             ),
           'ไม่มีฉบับร่างค้าง',
@@ -662,10 +659,10 @@ function dashboard(ctx, quotes, requests, legacy) {
       ),
     ),
     panel(
-      'ข้อมูลจากชีตเดิม — ดูอย่างเดียว',
+      'ประวัติใบเสนอราคาที่นำเข้า',
       null,
       box(
-        'qw-inside',
+        'card-body qw-inside',
         strip(
           search('ค้นหาข้อมูลเดิม', (e) => {
             term = e.target.value.trim().toLowerCase();
@@ -684,7 +681,7 @@ function dashboard(ctx, quotes, requests, legacy) {
       ),
     ),
     panel(
-      'ใบเสนอราคาล่าสุดในระบบใหม่',
+      'ใบเสนอราคาล่าสุด',
       link('ดูทั้งหมด', 'quotes'),
       grid(
         ['เลขที่', 'บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ'],
@@ -756,7 +753,8 @@ async function mountPage(root, route, page) {
   const ctx = { ...route, root, printCompany: companyForPreview(sb.storage), refresh: load };
   async function load() {
     const seq = ++revision;
-    root.replaceChildren(box('qw-empty', 'กำลังโหลด…'));
+    root.replaceChildren();
+    loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       let body;
@@ -778,23 +776,13 @@ async function mountPage(root, route, page) {
         body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, requests, legacy);
       } else {
         const list = await allQuotes(false);
-        body = box(
-          'qw-content',
-          page === 'quotes'
-            ? box(
-                'qw-flow',
-                h('b', null, 'ขั้นตอนใช้งาน'),
-                badge('draft'),
-                '→',
-                badge('ready'),
-                '→',
-                badge('sent_line'),
-              )
-            : null,
-          quoteList(ctx, list, page),
-        );
+        body = quoteList(ctx, list, page);
       }
-      if (revision === seq) root.replaceChildren(body);
+      if (revision === seq) {
+        root.replaceChildren(body);
+        if (page === 'requests') root.prepend(heading(TITLES.requests, 'เลือกคำขอเพื่อนำข้อมูลลูกค้าและสินค้ามาสร้างใบเสนอราคา', btn('โหลดใหม่', load)));
+        if (page === 'trash') root.prepend(heading(TITLES.trash, 'ตรวจและกู้คืนใบเสนอราคา ลูกค้า หรือสินค้าที่ลบ'));
+      }
     } catch (e) {
       if (revision === seq) root.replaceChildren(box('qw-error', errorText(e), ' ', btn('ลองใหม่', load)));
     }
@@ -807,8 +795,8 @@ async function mountPage(root, route, page) {
 }
 export default {
   id: 'quotation',
-  title: 'ใบเสนอราคา 4 บริษัท',
-  icon: '🧾',
+  title: 'ใบเสนอราคา',
+  icon: 'quote',
   order: 19,
   pages: [
     ...Object.entries(TITLES).map(([id, title]) => ({
@@ -943,11 +931,13 @@ async function editor(ctx) {
     ids.set(c.code, docs.get(c.code)?.id || crypto.randomUUID());
     modes.set(c.code, docs.get(c.code)?.vat_mode || c.vat_mode || 'exclusive');
   }
+  const customer = type === 'customer' ? customers.find((row) => row.id === id) : null;
+  if (type === 'customer' && !customer) return box('card', 'ไม่พบลูกค้าที่เปิดใช้งาน ', link('กลับไปเลือกลูกค้า', 'library'));
   const data = {
-    customerId: original?.customer_id || '',
-    customer: source.customer ?? original?.customer?.name ?? request?.customer ?? '',
-    address: source.address ?? original?.customer?.address ?? request?.address ?? '',
-    phone: source.phone ?? original?.customer?.phone ?? '',
+    customerId: original?.customer_id || customer?.id || '',
+    customer: source.customer ?? original?.customer?.name ?? request?.customer ?? customer?.name ?? '',
+    address: source.address ?? original?.customer?.address ?? request?.address ?? customer?.address ?? '',
+    phone: source.phone ?? original?.customer?.phone ?? customer?.phone ?? '',
     project: source.project ?? original?.title ?? '',
     date: original?.doc_date || fmt.today(),
     validity: source.validity ?? (original ? '' : '120'),
@@ -1451,7 +1441,7 @@ async function editor(ctx) {
       }
       if (
         chosen.every((c) => amt(c).total <= 0) &&
-        !(await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการพรีวิวต่อหรือไม่?'))
+        !(await confirmBox('ยอดรวมทุกบริษัทเป็น 0 บาท ต้องการดูตัวอย่างต่อหรือไม่?'))
       )
         return;
       const previews = packets.map((p, i) => ({
@@ -1479,6 +1469,7 @@ async function editor(ctx) {
     submit(false);
   });
   form.append(
+    heading(original ? 'แก้ไขใบเสนอราคา' : TITLES.create, 'เลือกบริษัท กรอกข้อมูลลูกค้า แล้วตรวจรายการก่อนออกใบเสนอราคา'),
     panel(
       'บริษัทผู้ออกใบเสนอราคา',
       strip(
@@ -1494,7 +1485,7 @@ async function editor(ctx) {
           renderSelection();
         }),
       ),
-      box('qw-inside', summary, cards, numbers),
+      box('card-body qw-inside', summary, cards, numbers),
     ),
     panel(
       'ข้อมูลลูกค้าและเงื่อนไข',
@@ -1502,7 +1493,7 @@ async function editor(ctx) {
       box(
         'qw-fields',
         field('เลือกลูกค้าที่บันทึกไว้', quick, true),
-        btn('บันทึกลูกค้าที่พิมพ์อยู่', async () => {
+        btn('บันทึกลูกค้าลงทะเบียน', async () => {
           await remember();
           toast('บันทึกข้อมูลลูกค้าแล้ว');
         }),
@@ -1524,13 +1515,13 @@ async function editor(ctx) {
         changed();
         renderLines();
       }),
-      box('qw-inside', assistant, items, vat, totals),
+      box('card-body qw-inside', assistant, items, vat, totals),
     ),
     errors,
     box(
-      'qw-savebar',
+      'action-bar qw-savebar',
       btn('บันทึกร่าง', () => submit(true)),
-      h('button', { class: 'qw-btn primary', type: 'submit' }, 'พรีวิวใบเสนอราคา'),
+      h('button', { class: 'btn qw-btn primary', type: 'submit' }, 'ดูตัวอย่างใบเสนอราคา'),
     ),
   );
   renderSelection();
