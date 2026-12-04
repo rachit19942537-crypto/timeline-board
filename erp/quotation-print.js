@@ -81,6 +81,34 @@ export function thaiBahtText(value) {
   return (Number(value) < 0 ? 'ลบ' : '') + thaiIntegerText(baht) + 'บาท' + (st ? thaiIntegerText(st) + 'สตางค์' : 'ถ้วน');
 }
 
+// ---- currency of a purchase order (quotations are always in baht: erp_quotations has no currency column)
+// Thai name of the unit and of its 1/100; one name only = the currency has no minor unit.
+const CURRENCIES = {
+  USD: ['ดอลลาร์สหรัฐ', 'เซนต์'], EUR: ['ยูโร', 'เซนต์'], GBP: ['ปอนด์สเตอร์ลิง', 'เพนนี'], CNY: ['หยวน', 'เฟิน'], JPY: ['เยน'], KRW: ['วอน'],
+  SGD: ['ดอลลาร์สิงคโปร์', 'เซนต์'], HKD: ['ดอลลาร์ฮ่องกง', 'เซนต์'], AUD: ['ดอลลาร์ออสเตรเลีย', 'เซนต์'], CAD: ['ดอลลาร์แคนาดา', 'เซนต์'], CHF: ['ฟรังก์สวิส', 'ซองตีม'], MYR: ['ริงกิต', 'เซ็น'],
+};
+// '' for baht (missing or THB): the baht paper stays exactly as it was. Anything else is printed as that currency.
+const currencyOf = (doc) => { const code = text(doc.currency).trim().toUpperCase().slice(0, 8); return code === 'THB' ? '' : code; };
+function currencyDigits(code) {
+  if (CURRENCIES[code]) return CURRENCIES[code][1] ? 2 : 0;
+  try { return Math.min(2, new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits); } catch (_) { return 2; }
+}
+// Amounts are stored with two decimals. A currency without a minor unit (JPY) prints whole numbers; a stored fraction is still shown.
+const moneyIn = (code) => (!code || currencyDigits(code) === 2 ? money
+  : (v) => (!known(v) ? '' : satang(v) % 100 ? fmt(Number(v)) : new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 }).format(Number(v))));
+// Amount in words in the document's own currency (Thai wording, as on the forms). Nothing is converted to baht.
+export function thaiAmountText(value, currency) {
+  const code = currencyOf({ currency });
+  if (!code) return thaiBahtText(value);
+  if (!known(value)) return '';
+  const cents = Math.abs(satang(value)), whole = Math.floor(cents / 100), part = cents % 100, [name, minor] = CURRENCIES[code] || [];
+  const sign = Number(value) < 0 ? 'ลบ' : '';
+  if (name && (minor || !part)) return sign + thaiIntegerText(whole) + name + (part ? thaiIntegerText(part) + minor : 'ถ้วน');
+  // No Thai name for the currency or for its minor unit: the decimals are read digit by digit.
+  const digits = String(part).padStart(2, '0').replace(/0$/, '').split('').map((d) => thaiIntegerText(Number(d))).join('');
+  return sign + thaiIntegerText(whole) + (part ? 'จุด' + digits : '') + (name || ` ${code}`);
+}
+
 // ---------------------------------------------------------------- stylesheet and fonts
 let sheetPromise = null;
 // One constructed stylesheet shared by every shadow root, so the old rules never touch the ERP page.
@@ -440,6 +468,7 @@ function poData(doc, issuer) {
     place: pick(f.place), payment: pick(f.payment), ref: pick(f.ref), refDate: isoDay(f.refDate), note: pick(doc.note, f.note),
     orderedBy: pick(f.orderedBy), approver: pick(f.approver, issuer.approver),
     vatMode: pick(doc.vat_mode, f.vatMode) || 'exclusive',
+    currency: currencyOf(doc),
   };
 }
 const poItem = (line) => {
@@ -469,7 +498,7 @@ function poFacts(c) {
     tax: c.tax && c.tax !== '-' ? c.tax : text(s.tax || f.tax), phone: text(s.phone || f.phone || c.phone), fax: text(s.fax || f.fax), email: text(c.email || s.email || f.email),
   };
 }
-function poRows(items, start) {
+function poRows(items, start, money) {
   return items.map((i, k) => `<tr><td class="c">${start + k + 1}</td><td>${esc(i.name)}</td><td class="q"><span>${nonZero(i.qty) ? esc(Number(i.qty)) : ''}</span><span>${esc(i.unit)}</span></td><td class="r">${nonZero(i.price) ? money(i.price) : ''}</td><td class="r">${nonZero(i.amount) ? money(i.amount) : ''}</td></tr>`).join('');
 }
 function poStdHead(p, pageIndex, pageCount) {
@@ -481,15 +510,15 @@ function poStdHead(p, pageIndex, pageCount) {
     <div class="po-std-meta"><div class="vbox"><div><b>บริษัทผู้ขาย</b><span>${esc(o.vendorName)}</span></div><div><b>ที่อยู่</b><span>${esc(o.vendorAddress)}</span></div><div><b>เลขผู้เสียภาษี :</b><span>${esc(o.vendorTax)}</span></div><div><b>โทร.</b><span>${esc(o.vendorPhone || o.vendorContact)}</span></div></div>
     <div class="nbox"><div><b>ใบสั่งซื้อเลขที่ :</b><span class="no">${esc(o.no)}</span></div><div><b>วันที่</b><span>${esc(thaiDateShort(o.date))}</span></div><div><b>อ้างถึงใบเสนอราคาเลขที่</b><span>${esc(o.ref)}</span></div><div><b>ลงวันที่</b><span>${esc(thaiDateShort(o.refDate))}</span></div><div><b>เงื่อนไขชำระเงิน</b><span>${esc(o.payment)}</span></div></div></div>`;
 }
-const poStdTable = (items, start) => `<div class="po-items-area std"><div class="po-fill-cols"><i></i><i></i><i></i><i></i><i></i><i></i></div><table class="po-table std"><colgroup><col style="width:44px"><col style="width:392px"><col style="width:76px"><col style="width:90px"><col style="width:90px"></colgroup><thead><tr><th>ลำดับ</th><th>รายการ</th><th>จำนวน</th><th>ราคาต่อหน่วย</th><th>ราคารวม</th></tr></thead><tbody>${poRows(items, start)}</tbody></table></div>`;
+const poStdTable = (p, items, start) => `<div class="po-items-area std"><div class="po-fill-cols"><i></i><i></i><i></i><i></i><i></i><i></i></div><table class="po-table std"><colgroup><col style="width:44px"><col style="width:392px"><col style="width:76px"><col style="width:90px"><col style="width:90px"></colgroup><thead><tr><th>ลำดับ</th><th>รายการ</th><th>จำนวน</th><th>ราคาต่อหน่วย${p.unitNote}</th><th>ราคารวม${p.unitNote}</th></tr></thead><tbody>${poRows(items, start, p.money)}</tbody></table></div>`;
 function poStdFoot(p) {
-  const { c, o, k, t, rate } = p, rows = [];
+  const { c, o, k, t, rate, money } = p, rows = [];
   rows.push(['รวมเงิน', money(t.subtotal)]);
   if (nonZero(t.discount)) { rows.push(['ส่วนลด', money(t.discount)]); rows.push(['คงเหลือ', money(t.after)]); }
   if (o.vatMode === 'inclusive') rows.push([`ภาษีมูลค่าเพิ่ม ${rate}% (รวมในราคา)`, money(t.vat)]);
   else rows.push([c.id === 'SWE' ? `Vat ${rate}%` : `ภาษีมูลค่าเพิ่ม ${rate}%`, o.vatMode === 'none' ? '-' : money(t.vat)]);
   if (nonZero(t.shipping)) rows.push(['ค่าจัดส่ง', money(t.shipping)]);
-  return `<div class="po-std-foot"><div class="rows">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div><div class="grand"><div class="words">${esc(thaiBahtText(t.total))}</div><div class="lab">จำนวนเงินทั้งสิ้น</div><div class="val">${money(t.total)}</div></div></div>
+  return `<div class="po-std-foot"><div class="rows">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div><div class="grand"><div class="words">${esc(thaiAmountText(t.total, o.currency))}</div><div class="lab">จำนวนเงินทั้งสิ้น</div><div class="val">${esc(p.total)}</div></div></div>
     <div class="po-std-note"><b>หมายเหตุ :</b> ${esc(o.note)}${o.deliveryDate || o.place ? `<br><b>Delivery :</b> ${esc(thaiDate(o.deliveryDate))}${o.place ? ` ${o.deliveryDate ? '· ' : ''}${esc(o.place)}` : ''}` : ''}</div>
     <div class="po-std-sign"><div class="s"><div class="t">ผู้สั่งซื้อ</div><div class="n">${esc(o.orderedBy)}</div><div class="line">................................................</div></div><div class="stamp"><span>ประทับตรา</span>${c.stamp ? `<img src="${esc(c.stamp)}" alt="">` : ''}</div><div class="s"><div class="t">${esc(k.signLabel)}</div>${c.signature ? `<img class="sig" src="${esc(c.signature)}" alt="">` : ''}<div class="line">.....................................................</div><div class="n">(${esc(o.approver)})</div></div></div>`;
 }
@@ -500,20 +529,20 @@ function poSeiHead(p, pageIndex, pageCount) {
     <div class="po-sei-meta"><div class="vbox"><div><b>ชื่อผู้ขาย :</b><span>${esc(o.vendorName)}</span></div><div><b>ที่อยู่ :</b><span>${esc(o.vendorAddress)}</span></div><div><b>เลขผู้เสียภาษี :</b><span>${esc(o.vendorTax)}</span></div><div class="tel"><b>โทร. TEL.</b><span>${esc(o.vendorPhone)}</span><b>Fax :</b><span></span></div></div>
     <div class="kv"><div>วันที่</div><div>${esc(thaiDate(o.date))}</div><div>วันที่ขอรับสินค้า</div><div>${esc(thaiDate(o.deliveryDate))}</div><div>เงื่อนไขการชำระเงิน</div><div>${esc(o.payment)}</div><div>ชื่อผู้ติดต่อ</div><div>${esc(o.vendorContact)}</div></div></div>`;
 }
-const poSeiTable = (items, start) => `<div class="po-items-area sei"><div class="po-fill-cols"><i></i><i></i><i></i><i></i><i></i><i></i></div><table class="po-table sei"><colgroup><col style="width:44px"><col style="width:378px"><col style="width:80px"><col style="width:90px"><col style="width:100px"></colgroup><thead><tr><th>ลำดับ<small>Item</small></th><th>รายการสินค้า<small>Description</small></th><th>จำนวน<small>Quantity</small></th><th>หน่วยละ<small>Unit</small></th><th>จำนวนเงิน<small>Amount</small></th></tr></thead><tbody>${poRows(items, start)}</tbody></table></div>`;
+const poSeiTable = (p, items, start) => `<div class="po-items-area sei"><div class="po-fill-cols"><i></i><i></i><i></i><i></i><i></i><i></i></div><table class="po-table sei"><colgroup><col style="width:44px"><col style="width:378px"><col style="width:80px"><col style="width:90px"><col style="width:100px"></colgroup><thead><tr><th>ลำดับ<small>Item</small></th><th>รายการสินค้า<small>Description</small></th><th>จำนวน<small>Quantity</small></th><th>หน่วยละ<small>Unit${p.unitTag}</small></th><th>จำนวนเงิน<small>Amount${p.unitTag}</small></th></tr></thead><tbody>${poRows(items, start, p.money)}</tbody></table></div>`;
 function poSeiFoot(p) {
-  const { c, o, t, rate } = p;
+  const { c, o, t, rate, money } = p;
   const r = (th, en, v) => `<div><span>${th}<small>${en}</small></span><span>${esc(v)}</span></div>`;
-  return `<div class="po-sei-foot"><div class="l"><div class="pay"><b>เงื่อนไขการชำระเงิน</b> ${esc(o.payment)}<br><b>Job No :</b> ${esc(o.ref)}${o.place ? `<br><b>สถานที่ส่งของ :</b> ${esc(o.place)}` : ''}</div><div class="words"><small>จำนวนเงิน (ตัวอักษร) : Amount</small><div>${esc(thaiBahtText(t.total))}</div></div></div>
-    <div class="r">${r('จำนวนเงิน', 'Sub Total', money(t.subtotal))}${r('ส่วนลด', 'Discount', nonZero(t.discount) ? money(t.discount) : '')}${r('รวมเงินทั้งสิ้น', 'Total', money(t.after))}${r(`ภาษีมูลค่าเพิ่ม ${esc(rate)} %`, 'Value Added Tax', o.vatMode === 'none' ? '' : money(t.vat))}${r('ค่าจัดส่ง', 'Shipping cost', nonZero(t.shipping) ? money(t.shipping) : '')}${r('จำนวนเงินสุทธิ', 'Net Total', money(t.total))}</div></div>
+  return `<div class="po-sei-foot"><div class="l"><div class="pay"><b>เงื่อนไขการชำระเงิน</b> ${esc(o.payment)}<br><b>Job No :</b> ${esc(o.ref)}${o.place ? `<br><b>สถานที่ส่งของ :</b> ${esc(o.place)}` : ''}</div><div class="words"><small>จำนวนเงิน (ตัวอักษร) : Amount</small><div>${esc(thaiAmountText(t.total, o.currency))}</div></div></div>
+    <div class="r">${r('จำนวนเงิน', 'Sub Total', money(t.subtotal))}${r('ส่วนลด', 'Discount', nonZero(t.discount) ? money(t.discount) : '')}${r('รวมเงินทั้งสิ้น', 'Total', money(t.after))}${r(`ภาษีมูลค่าเพิ่ม ${esc(rate)} %`, 'Value Added Tax', o.vatMode === 'none' ? '' : money(t.vat))}${r('ค่าจัดส่ง', 'Shipping cost', nonZero(t.shipping) ? money(t.shipping) : '')}${r('จำนวนเงินสุทธิ', 'Net Total', p.total)}</div></div>
     <div class="po-sei-sign"><div><b>ผู้สั่งซื้อ</b><i>${esc(o.orderedBy)}</i></div><div><b>ฝ่ายบัญชี</b><i>( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )<br>วันที่/Date……………………</i></div><div><b>ผู้มีอำนาจลงนาม : Authorized</b>${c.stamp ? `<img class="stamp" src="${esc(c.stamp)}" alt="">` : ''}${c.signature ? `<img class="sig" src="${esc(c.signature)}" alt="">` : ''}<i>(${esc(o.approver)})</i></div></div>
     ${o.note ? `<div class="po-sei-note">หมายเหตุ: ${esc(o.note)}</div>` : ''}`;
 }
-// One purchase-order sheet. `p` = { c, o, k, t, rate, mark }.
+// One purchase-order sheet. `p` = { c, o, k, t, rate, mark, money, total, unitNote, unitTag }.
 function poSheet(p, items, start, pageIndex, pageCount) {
   const last = pageIndex === pageCount - 1, sei = p.k.layout === 'sei';
   const head = sei ? poSeiHead(p, pageIndex, pageCount) : poStdHead(p, pageIndex, pageCount);
-  const table = sei ? poSeiTable(items, start) : poStdTable(items, start);
+  const table = sei ? poSeiTable(p, items, start) : poStdTable(p, items, start);
   const foot = last ? (sei ? poSeiFoot(p) : poStdFoot(p)) : '<div class="po-cont">มีต่อหน้าถัดไป →</div>';
   return `<div class="pdf-sheet po-sheet lay-${p.k.layout} co-${p.c.key} ${last ? 'is-last' : 'is-cont'}" style="--po-ink:${esc(p.k.ink)}">${markHtml(p)}${head}${table}${foot}<div class="po-page">${esc(p.o.no)} · หน้า ${pageIndex + 1} / ${pageCount}</div></div>`;
 }
@@ -527,7 +556,7 @@ function paginatePo(p, items, measure) {
     const budgetOf = (area) => area.clientHeight - area.querySelector('thead').getBoundingClientRect().height - 2;
     const lastBudget = budgetOf(lastArea), contBudget = budgetOf(contArea);
     if (contBudget <= 0) throw new Error('วัดพื้นที่เอกสารไม่สำเร็จ กรุณาเปิดพรีวิวอีกครั้ง');
-    const heights = items.map((it, k) => { lastBody.innerHTML = poRows([it], k); return lastBody.firstElementChild.getBoundingClientRect().height; });
+    const heights = items.map((it, k) => { lastBody.innerHTML = poRows([it], k, p.money); return lastBody.firstElementChild.getBoundingClientRect().height; });
     const pages = [];
     let i = 0;
     while (i < items.length) {
@@ -549,8 +578,11 @@ function paginatePo(p, items, measure) {
 function buildPurchaseOrder(payload, measure) {
   const doc = payload.document || {}, c = issuerOf(payload.company), o = poData(doc, c);
   const lines = (payload.items || []).map(poItem).filter((i) => i.name || known(i.amount));
+  // A foreign currency is named in the two price column headings and before the grand total; baht prints as before.
+  const code = esc(o.currency), money = moneyIn(o.currency), t = poTotals(doc, lines, o);
   const p = {
-    c, o, k: poFacts(c), t: poTotals(doc, lines, o), rate: rateText(doc.vat_rate),
+    c, o, k: poFacts(c), t, rate: rateText(doc.vat_rate), money,
+    total: code && known(t.total) ? `${o.currency} ${money(t.total)}` : money(t.total), unitNote: code ? `<br>(${code})` : '', unitTag: code ? ` (${code})` : '',
     mark: payload.provisional ? 'ตัวอย่าง · เลขที่เอกสารยังไม่ยืนยัน จะออกเมื่อบันทึก' : o.no ? '' : 'ตัวอย่าง · ยังไม่มีเลขที่เอกสาร',
   };
   const pages = paginatePo(p, lines, measure);
