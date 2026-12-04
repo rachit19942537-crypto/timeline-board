@@ -26,16 +26,17 @@ const SHIPMENT_STATUS = {
   delivered: ['ส่งมอบแล้ว', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
+// Next steps offered per status: [status, button label]. The first one is the main button.
 const ORDER_FLOW = {
-  draft: ['ordered', 'ยืนยันสั่งซื้อ'],
-  ordered: ['partial', 'บันทึกรับบางส่วน'],
-  partial: ['received', 'บันทึกรับครบ'],
+  draft: [['ordered', 'ยืนยันสั่งซื้อ']],
+  ordered: [['received', 'บันทึกรับครบ'], ['partial', 'บันทึกรับบางส่วน']],
+  partial: [['received', 'บันทึกรับครบ']],
 };
 const SHIPMENT_FLOW = {
-  booked: ['in_transit', 'เริ่มขนส่ง'],
-  in_transit: ['customs', 'เข้าศุลกากร'],
-  customs: ['arrived', 'บันทึกถึงปลายทาง'],
-  arrived: ['delivered', 'บันทึกส่งมอบ'],
+  booked: [['in_transit', 'เริ่มขนส่ง']],
+  in_transit: [['customs', 'เข้าศุลกากร']],
+  customs: [['arrived', 'บันทึกถึงปลายทาง']],
+  arrived: [['delivered', 'บันทึกส่งมอบ']],
 };
 const SUPPLIER_FIELDS = [
   { key: 'code', label: 'รหัสผู้ขาย' },
@@ -74,8 +75,9 @@ function display(value) {
 function dateField(key, label, required = false) {
   return {
     key, label, required, type: 'date',
-    validate: value => value && !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)
-      ? 'กรุณาระบุปี ค.ศ. 4 หลัก' : '',
+    // A Buddhist year typed by habit (2569) would be stored as the year 2569 A.D.
+    validate: value => value && !/^(20\d{2}|21\d{2})-\d{2}-\d{2}$/.test(value)
+      ? 'กรุณาตรวจปี: ใช้ปี ค.ศ. 4 หลัก เช่น 2026 (ไม่ใช่ พ.ศ.)' : '',
   };
 }
 
@@ -110,6 +112,9 @@ function errorText(error) {
   if (error?.message === 'conflict' || error?.code === '40001') {
     return 'รายการนี้ถูกเปลี่ยนระหว่างที่คุณเปิดอยู่ กรุณาเปิดข้อมูลล่าสุดก่อนแก้ไขอีกครั้ง';
   }
+  if (error?.code === '23505' && /erp_suppliers_code_key/.test(error.message || '')) {
+    return 'รหัสผู้ขายนี้มีผู้ขายรายอื่นใช้อยู่แล้ว กรุณาใช้รหัสอื่น';
+  }
   if (error?.message === 'locked_status') return 'สถานะปัจจุบันไม่อนุญาตให้แก้ไขใบสั่งซื้อ กรุณาเปิดข้อมูลล่าสุด';
   if (error?.code === 'PGRST202') return 'ระบบบันทึกใบสั่งซื้อยังไม่พร้อม กรุณาลองใหม่ภายหลัง';
   if (error?.code === '22003') return 'ตัวเลขสูงเกินกว่าที่ระบบรองรับ กรุณาตรวจยอดแล้วลองอีกครั้ง';
@@ -126,9 +131,8 @@ async function saveForm(save) {
   try {
     return await save();
   } catch (error) {
-    const message = errorText(error);
-    if (!(error instanceof PurchaseError)) toast(message, 'err');
-    throw new PurchaseError(message);
+    // The form dialog shows the message itself and keeps what was typed.
+    throw new PurchaseError(errorText(error));
   }
 }
 
@@ -238,18 +242,18 @@ async function insertRow(table, id, payload) {
   if (!error) return data;
   if (error.code === '23505') {
     const row = await request(sb.from(table).select('*').eq('id', id).maybeSingle());
-    const matches = row && Object.entries(payload).every(([key, value]) => {
-      const stored = row[key];
-      return typeof value === 'number' ? Number(stored) === value : stored === value;
-    });
-    if (matches) return row;
+    // Same id = an earlier try of this form did get through (its answer was lost): bring that row up to date.
+    if (row) {
+      const saved = await request(sb.from(table).update(payload).eq('id', id).select('*').maybeSingle());
+      if (saved) return saved;
+    }
   }
   throw error;
 }
 
 function statusActions(row, table, flow, statuses, refresh) {
   if (!can('write') || row.status === 'cancelled') return [];
-  const next = flow[row.status];
+  const steps = flow[row.status] || [];
   const change = async (status, label, danger = false) => {
     const accepted = await confirmBox(`เปลี่ยนสถานะเป็น “${statuses[status][0]}” ใช่ไหม?`, {
       okText: label, danger,
@@ -264,7 +268,7 @@ function statusActions(row, table, flow, statuses, refresh) {
     await refresh();
   };
   return [
-    next && action(next[1], () => change(...next), 'primary'),
+    ...steps.map(([status, label], index) => action(label, () => change(status, label), index ? '' : 'primary')),
     action('ยกเลิกรายการ', () => change('cancelled', 'ยืนยันยกเลิก', true), 'danger'),
   ];
 }
@@ -314,10 +318,10 @@ async function supplierUsed(id) {
 async function deleteSupplier(row, ctx, refresh) {
   const deactivate = async () => {
     if (!row.active) {
-      toast('ลบผู้ขายไม่ได้เพราะมีรายการอ้างอิง ผู้ขายรายนี้ปิดใช้งานอยู่แล้ว', 'info');
+      toast('ลบผู้ขายรายนี้ไม่ได้ เพราะมีใบสั่งซื้อ สินค้า หรือค่าใช้จ่ายอ้างถึงอยู่ (ปิดการใช้งานไว้แล้ว)', 'info');
       return;
     }
-    const agreed = await confirmBox('ลบผู้ขายไม่ได้เพราะมีรายการอ้างอิง ต้องการปิดการใช้งานแทนไหม?', {
+    const agreed = await confirmBox('ลบผู้ขายรายนี้ไม่ได้ เพราะมีใบสั่งซื้อ สินค้า หรือค่าใช้จ่ายอ้างถึงอยู่\nต้องการปิดการใช้งานแทนไหม? ข้อมูลเดิมยังอยู่ครบ แต่จะไม่ขึ้นให้เลือกในเอกสารใหม่', {
       okText: 'ปิดการใช้งาน',
     });
     if (!agreed) return;
@@ -465,7 +469,8 @@ function normalizedLines(lines) {
     const label = `รายการที่ ${index + 1}`;
     const description = clean(line.description);
     if (!description && !line.product_id) throw new PurchaseError(`${label} กรุณากรอกชื่อรายการ`);
-    const qty = validNumber(line.qty, -MAX_ORDER_QTY, MAX_ORDER_QTY, `${label} กรุณาตรวจจำนวนสินค้า`);
+    if (Number(line.qty) <= 0) throw new PurchaseError(`${label} จำนวนต้องมากกว่า 0 (ส่วนลดให้ใส่ราคาต่อหน่วยติดลบแทน)`);
+    const qty = validNumber(line.qty, 0, MAX_ORDER_QTY, `${label} กรุณาตรวจจำนวนสินค้า`);
     const unitPrice = validNumber(line.unit_price, -MAX_ORDER_PRICE, MAX_ORDER_PRICE, `${label} กรุณาตรวจราคาต่อหน่วย`);
     if (!hasValidLineNumbers(qty, unitPrice)) {
       throw new PurchaseError(`${label} จำนวนใช้ทศนิยมได้ 3 ตำแหน่ง และราคาต่อหน่วยใช้ได้ 2 ตำแหน่ง`);
@@ -611,6 +616,7 @@ async function orderForm(row, onSaved) {
       const vat_rate = Number(scale(vat, 2)) / 100;
       const lines = normalizedLines(editor.readLines());
       const totals = calcTotals(lines, vat_rate, exchange_rate);
+      if (totals.total < 0) throw new PurchaseError('ยอดรวมของใบสั่งซื้อต้องไม่ติดลบ');
       if (Math.abs(totals.total) > MAX_MONEY) throw new PurchaseError('ยอดรวมสูงเกินกว่าที่ระบบรองรับ');
       saved = await saveDocument('po', {
         id,
@@ -765,9 +771,10 @@ async function ordersPage(root, ctx, refresh) {
 
 async function shipmentForm(row, selectedOrder, onSaved) {
   if (!can('write') || row?.status === 'cancelled') return;
-  const orders = await request(sb.from(TABLE.orders).select('id,doc_no,status')
+  const orders = await request(sb.from(TABLE.orders).select('id,doc_no,status,supplier:erp_suppliers(name)')
     .neq('status', 'cancelled').order('doc_date', { ascending: false }).order('created_at', { ascending: false }).limit(500));
-  const options = optionsFor(withExisting(orders, selectedOrder || row?.purchase_order), order => order.doc_no);
+  const options = optionsFor(withExisting(orders, selectedOrder || row?.purchase_order),
+    order => (order.supplier?.name ? `${order.doc_no} · ${order.supplier.name}` : order.doc_no));
   const fields = [
     { key: 'po_id', label: 'ใบสั่งซื้อ', type: 'select', options, placeholder: 'ไม่ระบุใบสั่งซื้อ' },
     { key: 'forwarder', label: 'ผู้ให้บริการขนส่ง' },
@@ -916,6 +923,7 @@ function printOrder(row) {
   return printDoc({ title: 'Purchase Order', bodyHtml: `
     <style>
       .purchase-print .po-label { margin: 0 0 4px; font-weight: 700; }
+      .purchase-print table.doc th.right { text-align: right; }
       .purchase-print .po-address, .purchase-print .po-note { white-space: pre-line; overflow-wrap: anywhere; }
       .purchase-print .po-totals { width: auto; min-width: 215px; margin: 12px 0 20px auto; break-inside: avoid; }
       .purchase-print .po-totals td { padding: 3px 0 3px 14px; }
@@ -929,7 +937,7 @@ function printOrder(row) {
         <section>${terms}</section>
       </div>
       <table class="doc"><thead><tr>
-        <th>No.</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Amount</th>
+        <th class="right">No.</th><th>Description</th><th class="right">Qty</th><th>Unit</th><th class="right">Unit price</th><th class="right">Amount</th>
       </tr></thead><tbody>${lines}</tbody></table>
       <table class="po-totals"><tbody>${totals}</tbody></table>
       ${row.note ? `<section class="po-note"><div class="po-label">Notes</div>${esc(row.note)}</section>` : ''}

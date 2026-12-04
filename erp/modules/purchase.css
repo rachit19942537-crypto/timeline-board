@@ -136,8 +136,8 @@
   }
 }
 
-@media (max-width: 600px) {
-  body:has(.purchase):has(.modal-backdrop.show .form-error:not([hidden])) .toasts {
-    z-index: 90;
-  }
+/* a locked field (exchange rate of a THB order) must look locked */
+.modal .field input[readonly] {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

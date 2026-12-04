@@ -58,6 +58,19 @@ async function run(query) {
   return data;
 }
 
+/**
+ * Insert a row under an id chosen when the form opened. If an earlier try did reach the database (the answer was
+ * lost on the way back), the same row is updated instead, so pressing save again never creates a second row.
+ */
+async function insertOnce(table, id, rec, patch) {
+  const { data, error } = await sb.from(table).insert({ ...rec, id }).select('id').maybeSingle();
+  if (!error && data) return data.id;
+  if (error && error.code !== '23505') throw error;
+  const up = await run(sb.from(table).update(patch).eq('id', id).select('id'));
+  if (!up.length) throw error || new Error('บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+  return id;
+}
+
 /** Load every row of a query in pages of 1000 (reports). `make` must return a fresh, stably ordered query. */
 async function fetchAll(make, max = 20000) {
   const out = [];
@@ -293,7 +306,7 @@ async function receiptForm(invoiceId, receipt) {
     toast(inv.status === 'paid' ? 'ใบแจ้งหนี้นี้ชำระครบแล้ว' : 'รับชำระได้เฉพาะใบแจ้งหนี้ที่ออกแล้ว', 'info');
     return false;
   }
-  const state = { id: receipt?.id || null, docNo: receipt?.doc_no || null, touched: false };
+  const state = { id: receipt?.id || null, newId: receipt ? null : uuid(), docNo: receipt?.doc_no || null, touched: false };
   const full = () => ({ amount: round2(info.outstanding - info.whtLeft), wht_amount: info.whtLeft });
   const saved = await openForm({
     title: receipt ? `แก้ไขใบรับชำระ ${receipt.doc_no}` : `รับชำระเงิน · ${inv.doc_no}`,
@@ -336,7 +349,7 @@ async function receiptForm(invoiceId, receipt) {
       const amount = round2(v.amount), wht = round2(v.wht_amount);
       if (amount < 0 || wht < 0) throw new Error('จำนวนเงินต้องไม่ติดลบ');
       if (round2(amount + wht) <= 0) throw new Error('กรุณากรอกจำนวนเงินที่ได้รับ');
-      info = await receiptContext(invoiceId, state.id);   // fresh numbers: someone else may have recorded a receipt meanwhile
+      info = await receiptContext(invoiceId, state.id || state.newId);   // fresh numbers (not counting this receipt if an earlier try did get through): someone else may have recorded a receipt meanwhile
       if (!BILLED.includes(info.inv.status)) throw new Error('ใบแจ้งหนี้นี้ยังไม่ออกหรือถูกยกเลิก จึงรับชำระไม่ได้');
       if (round2(amount + wht) > info.outstanding) {
         throw new Error(`ยอดตัดชำระ ${fmt.money(amount + wht)} บาท เกินยอดค้างชำระ ${fmt.money(info.outstanding)} บาท`);
@@ -344,8 +357,7 @@ async function receiptForm(invoiceId, receipt) {
       const row = { doc_date: v.doc_date, amount, wht_amount: wht, method: v.method, bank_ref: text(v.bank_ref), note: text(v.note) };
       if (!state.id) {
         if (!state.docNo) state.docNo = await nextDocNo('RC');   // kept for a retry, so a failed save does not burn two numbers
-        const ins = await run(sb.from('erp_receipts').insert({ ...row, doc_no: state.docNo, invoice_id: invoiceId }).select('id').single());
-        state.id = ins.id;
+        state.id = await insertOnce('erp_receipts', state.newId, { ...row, doc_no: state.docNo, invoice_id: invoiceId }, row);
       } else {
         const up = await run(sb.from('erp_receipts').update(row).eq('id', state.id).select('id'));
         if (!up.length) throw new Error('แก้ไขไม่ได้: ไม่พบใบรับชำระนี้ หรือคุณไม่มีสิทธิ์');
@@ -613,7 +625,7 @@ async function invoiceDetail(el, ctx, scope, id) {
       actions.push({ label: 'ออกใบแจ้งหนี้', icon: '✔', primary: true, onClick: issue });
     }
     if (w && isOpen) actions.push({ label: 'รับชำระเงิน', icon: '＋', primary: true, onClick: async () => { if (await receiptForm(inv.id)) reload(); } });
-    actions.push({ label: 'พิมพ์', icon: '🖨', onClick: () => printInvoice(inv, items) });
+    actions.push({ label: 'พิมพ์', icon: '🖨️', onClick: () => printInvoice(inv, items) });
     if (w) actions.push({ label: 'คัดลอก', onClick: () => ctx.navigate('finance/invoices/new/' + inv.id) });
     // void: issued / partly paid documents (with receipts it explains why not); a draft is voided by staff, deleted by managers
     if (w && (isOpen || (inv.status === 'draft' && !can('delete')))) actions.push({ label: 'ยกเลิกเอกสาร', danger: true, onClick: voidIt });
@@ -710,9 +722,9 @@ async function invoiceDetail(el, ctx, scope, id) {
             text(rc.note) ? sub(rc.note) : null),
           h('div', { class: 'right nowrap' }, h('b', null, fmt.money(round2(num(rc.amount) + num(rc.wht_amount)))),
             h('div', { class: 'fin-row-acts' },
-              h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${rc.doc_no}`, onclick: () => printReceipt(rc) }, '🖨'),
+              h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${rc.doc_no}`, onclick: () => printReceipt(rc) }, '🖨️'),
               w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${rc.doc_no}`, onclick: async () => { if (await receiptForm(inv.id, rc)) reload(); } }, '✏️') : null,
-              can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${rc.doc_no}`, onclick: async () => { if (await deleteReceipt(rc, inv.doc_no, inv.milestone_id)) reload(); } }, '🗑') : null))));
+              can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${rc.doc_no}`, onclick: async () => { if (await deleteReceipt(rc, inv.doc_no, inv.milestone_id)) reload(); } }, '🗑️') : null))));
       }
       payCard.append(h('h3', { style: 'margin-top:16px' }, `ใบรับชำระ (${receipts.length})`), list);
       if (w && isOpen) payCard.append(h('button', { class: 'btn primary', type: 'button', style: 'margin-top:10px;width:100%', onclick: async () => { if (await receiptForm(inv.id)) reload(); } }, '＋ รับชำระเงิน'));
@@ -807,7 +819,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
 
   const errBox = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const showError = (msg) => { errBox.textContent = msg || ''; errBox.hidden = !msg; if (msg) errBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-  const markDirty = () => { st.dirty = true; };
+  const markDirty = () => { st.dirty = true; if (!errBox.hidden) showError(''); };   // an old message must not outlive the fix
 
   // ---- items + totals
   const itemsHost = h('div');
@@ -1156,9 +1168,9 @@ async function receiptsPage(el, ctx, scope) {
       statCard({ label: `ถูกหัก ณ ที่จ่าย ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.wht_amount)), detail: 'ตามใบรับชำระ' }));
     const tableHost = h('div');
     const acts = (r) => h('div', { class: 'row', style: 'justify-content:flex-end;flex-wrap:nowrap;gap:2px' },
-      h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${r.doc_no}`, onclick: () => printReceipt(r) }, '🖨'),
+      h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${r.doc_no}`, onclick: () => printReceipt(r) }, '🖨️'),
       w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${r.doc_no}`, onclick: async () => { if (await receiptForm(r.invoice_id, r)) await refresh(); } }, '✏️') : null,
-      can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no}`, onclick: async () => { if (await deleteReceipt(r, r.invoice_no, r.invoice?.milestone_id)) await refresh(); } }, '🗑') : null);
+      can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no}`, onclick: async () => { if (await deleteReceipt(r, r.invoice_no, r.invoice?.milestone_id)) await refresh(); } }, '🗑️') : null);
     function drawTable() {
       const narrow = mqNarrow.matches;
       tableHost.replaceChildren();
@@ -1238,7 +1250,7 @@ async function expensesPage(el, ctx, scope) {
   function drawTable() {
     const narrow = mqNarrow.matches;
     const paidBadge = (r) => (r.paid ? h('span', { class: 'badge green' }, 'จ่ายแล้ว') : h('span', { class: 'badge amber' }, 'ค้างจ่าย'));
-    const delBtn = (r) => (can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no || r.description}`, onclick: () => remove(r) }, '🗑') : null);
+    const delBtn = (r) => (can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no || r.description}`, onclick: () => remove(r) }, '🗑️') : null);
     const columns = narrow ? [
       { key: 'doc_date', label: 'รายการ', format: (v, r) => h('div', null, h('div', null, r.description || '—'), sub(fmt.date(v) + ' · ' + r.category), r.project_name ? sub(r.project_name) : null) },
       { key: 'amount', label: 'จำนวนเงิน', align: 'right', format: (v, r) => h('div', null, h('b', null, fmt.money(v)), h('div', { style: 'margin-top:3px' }, paidBadge(r)), delBtn(r)) },
@@ -1288,7 +1300,7 @@ async function expensesPage(el, ctx, scope) {
     try { pos = await loadPoList(); } catch (e) { toast(dbError(e), 'err'); return; }
     let vatRate = 7;
     try { vatRate = num((await company())?.vat_rate ?? 7); } catch { /* keep default */ }
-    const state = { id: row?.id || null, docNo: row?.doc_no || null };
+    const state = { id: row?.id || null, newId: row ? null : uuid(), docNo: row?.doc_no || null };
     const cats = [...new Set([...EXPENSE_CATEGORIES, ...rows.map((r) => r.category), row?.category].filter(Boolean))];
     const saved = await openForm({
       title: row ? `แก้ไขค่าใช้จ่าย ${row.doc_no || ''}` : 'เพิ่มค่าใช้จ่าย',
@@ -1335,8 +1347,7 @@ async function expensesPage(el, ctx, scope) {
         if (rec.vat_amount > rec.amount) throw new Error('VAT ต้องไม่มากกว่าจำนวนเงิน');
         if (!state.id) {
           if (!state.docNo) state.docNo = await nextDocNo('EX');   // kept for a retry
-          const ins = await run(sb.from('erp_expenses').insert({ ...rec, doc_no: state.docNo }).select('id').single());
-          state.id = ins.id;
+          state.id = await insertOnce('erp_expenses', state.newId, { ...rec, doc_no: state.docNo }, rec);
         } else {
           const up = await run(sb.from('erp_expenses').update(rec).eq('id', state.id).select('id'));
           if (!up.length) throw new Error('แก้ไขไม่ได้: ไม่พบรายการนี้ หรือคุณไม่มีสิทธิ์');
@@ -1392,7 +1403,7 @@ async function profitPage(el, ctx, scope) {
   if (tab === 'projects') {
     const raw = scope.live(await fetchAll(() => sb.from('erp_project_summary').select('*').order('code', { ascending: false }).order('project_id')));
     const base = raw.map((r) => {
-      const po = num(r.po_cost), imp = num(r.import_cost), exp = num(r.expense_cost);
+      const po = round2(r.po_cost), imp = num(r.import_cost), exp = num(r.expense_cost);   // po_cost = Σ subtotal × rate: up to 8 decimals
       return { ...r, contract_value: num(r.contract_value), invoiced: num(r.invoiced), received: num(r.received), po_cost: po, import_cost: imp, expense_cost: exp, cost: round2(po + imp + exp) };
     });
     let basis = 'invoiced', status = '', q = '';
