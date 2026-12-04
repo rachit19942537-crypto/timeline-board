@@ -938,11 +938,17 @@ table.doc tr { break-inside: avoid; }
 .note { margin-top: 12px; white-space: pre-line; }
 `;
 
+// The foot of every printed sheet: what the document is and which page of how many (CSS page-margin box).
+const cssText = (value) => String(value).replace(/[\\"]/g, (c) => '\\' + c).replace(/[\r\n<]+/g, ' ');
+const pageFoot = (label) => (label ? `
+@page { @bottom-right { content: "${cssText(label)} · หน้า " counter(page) " / " counter(pages); font-family: 'Sarabun', 'Leelawadee UI', sans-serif; font-size: 9pt; color: #555; } }` : '');
+
 /**
  * Print view (A4, Thai font) with the company header. bodyHtml is inserted as HTML: escape user text with esc().
  * Classes available inside bodyHtml: table.doc, .meta > .box (.k), table.totals (.grand), .sign > div > .line, .note, .right, .center, .muted.
+ * pageLabel (e.g. 'ใบแจ้งหนี้ INV-0022 · BDS'): printed at the foot of every sheet with 'หน้า x / y', so a loose continuation page can be identified.
  */
-export async function printDoc({ title = '', bodyHtml = '', issuer } = {}) {
+export async function printDoc({ title = '', bodyHtml = '', issuer, pageLabel = '' } = {}) {
   // issuer: the erp_company row of the company that issues this document. Omitted → company 1, as before.
   let co = issuer && typeof issuer === 'object' ? issuer : null;
   if (!co) { try { co = await company(); } catch (e) { console.warn('printDoc company', e); } }
@@ -951,7 +957,7 @@ export async function printDoc({ title = '', bodyHtml = '', issuer } = {}) {
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>${PRINT_CSS}</style></head><body>
+<style>${PRINT_CSS}${pageFoot(pageLabel)}</style></head><body>
 <div class="co"><div><div class="name">${esc(co?.name || '')}</div>${co?.name_en ? `<div class="en">${esc(co.name_en)}</div>` : ''}<div class="info">${lines}</div></div>
 <div class="doc"><h1>${esc(title)}</h1></div></div>
 ${bodyHtml}
