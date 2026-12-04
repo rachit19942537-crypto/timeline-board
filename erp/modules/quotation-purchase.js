@@ -1,3 +1,4 @@
+import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
@@ -444,6 +445,7 @@ function listPage(ctx, rows, receive) {
   return col(
     heading(pages[ctx.page], receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
       can('write') ? go('create', 'สร้างใบสั่งซื้อ', ctx.fixedType, true) : null),
+    receive && ctx.params[0] === 'waiting' ? overviewChip('ใบสั่งซื้อที่ยังรับของไม่ครบ ณ วันนี้', 'quotation-purchase/list/year/all') : null,
     ctx.year?.control,
     receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
       ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:'#/'+route(page),

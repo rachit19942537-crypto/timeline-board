@@ -416,7 +416,7 @@ function mountProjectsList(el, ctx) {
     {
       key: 'code',
       label: 'รหัส',
-      format: (v, row) => h('span', { class: 'pj-code-link nowrap' }, issuerBadge(row.company_id), ' ', v),
+      format: (v, row) => h('span', { class: 'pj-code-link pj-list-code' }, issuerBadge(row.company_id), ' ', v),
     },
     { key: 'name', label: 'ชื่อโครงการ', format: (v) => h('span', { class: 'pj-long' }, v) },
     { key: '_customerName', label: 'ลูกค้า', format: (v) => h('span', { class: 'pj-long' }, v) },
@@ -434,7 +434,7 @@ function mountProjectsList(el, ctx) {
     {
       key: 'start_date',
       label: 'ระยะเวลา',
-      format: (_v, row) => h('span', { class: 'nowrap' }, formatPeriod(row.start_date, row.end_date)),
+      format: (_v, row) => formatPeriod(row.start_date, row.end_date),
     },
     { key: '_managerName', label: 'ผู้รับผิดชอบ' },
   ];
