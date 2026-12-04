@@ -1339,7 +1339,7 @@ async function mount(root, routeCtx, page) {
 export default {
   id: BASE,
   title: 'ใบสั่งซื้อ',
-  icon: '🛒',
+  icon: 'cart',
   order: 29,
   pages: Object.entries(pages).map(([id, title]) => ({
     id,

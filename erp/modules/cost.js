@@ -38,7 +38,7 @@ function mountCost(view) {
 export default {
   id: 'cost',
   title: 'คิดต้นทุนนำเข้า',
-  icon: '🧮',
+  icon: 'calculator',
   order: 36,
   pages: [
     { id: 'calc', title: 'คิดต้นทุน', mount: mountCost('calc') },

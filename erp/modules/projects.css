@@ -90,10 +90,6 @@
   gap: 8px;
 }
 
-:root[data-theme="light"] .pj-warn {
-  color: var(--amber);
-  background: var(--warning-soft, var(--panel-strong));
-}
 
 .pj-section-head {
   display: flex;
@@ -127,9 +123,6 @@
   background: var(--danger-soft, var(--panel-strong));
 }
 
-:root[data-theme="light"] .pj-row-actions .btn.danger {
-  color: var(--rose);
-}
 
 /* long names wrap inside their cell instead of widening the table */
 .pj-long {
@@ -161,9 +154,6 @@
   font-weight: 600;
 }
 
-:root[data-theme="light"] .pj-overdue-text {
-  color: var(--rose);
-}
 
 table.dt tbody tr:has(.pj-overdue-mark) {
   background: var(--danger-soft, var(--panel-strong));

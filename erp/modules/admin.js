@@ -3,7 +3,7 @@
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
 import { manageLink } from './module-layout.js';
 import {
-  sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
+  icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
   authCall, session, company, lookup, fmt, dbError, ROLE_LABEL,
 } from '../core.js';
 
@@ -35,7 +35,7 @@ async function mountUsers(el) {
   pageHeader(el, {
     title: 'ผู้ใช้ระบบ',
     subtitle: isAdmin ? 'จัดการบัญชี สิทธิ์ เมนูที่เห็นได้ และ PIN' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
-    actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: '＋', primary: true, onClick: addUser }] : [],
+    actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: 'plus', primary: true, onClick: addUser }] : [],
   });
 
   const columns = [
@@ -188,7 +188,7 @@ async function mountCompany(el) {
     pageHeader(head, {
       title: 'บริษัท',
       subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่',
-      actions: canEdit && row ? [{ label: 'แก้ไข', icon: '✎', primary: true, onClick: edit }] : [],
+      actions: canEdit && row ? [{ label: 'แก้ไข', icon: 'edit', primary: true, onClick: edit }] : [],
     });
     head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
     const line = (k, v, pre) => [h('dt', null, k), h('dd', pre ? { style: 'white-space:pre-line' } : null, v || h('span', { class: 'dim' }, '— ยังไม่ได้กรอก —'))];
@@ -215,7 +215,7 @@ async function mountCompany(el) {
     } catch (e) {
       box.remove();
       pageHeader(head, { title: 'บริษัท' });
-      body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '⚠️'), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
+      body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
         h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { head.replaceChildren(); body.replaceChildren(); load(); } }, 'ลองใหม่'))));
     }
   }
@@ -370,22 +370,23 @@ function saveFile(name, text, type) {
 
 function mountBackup(el) {
   if (!can('admin')) {   // the page is hidden from other roles (visible()); this is a second lock
-    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, '🔒'), h('div', { class: 't' }, 'คุณไม่มีสิทธิ์เปิดหน้านี้'), h('div', null, 'หน้าสำรองข้อมูลใช้ได้เฉพาะผู้ดูแลระบบ')));
+    el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('lock')), h('div', { class: 't' }, 'คุณไม่มีสิทธิ์เปิดหน้านี้'), h('div', null, 'หน้าสำรองข้อมูลใช้ได้เฉพาะผู้ดูแลระบบ')));
     return undefined;
   }
   let alive = true, busy = false;
   const head = pageHeader(el, {
     title: 'สำรองข้อมูล',
     subtitle: 'ดาวน์โหลดข้อมูลทั้งหมดของระบบเก็บไว้เอง',
-    actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: '⬇', primary: true, onClick: backupAll }],
+    actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: 'download', primary: true, onClick: backupAll }],
   });
   const allBtn = head.querySelector('.actions .btn');
 
-  const status = h('div', { class: 'card', role: 'status', 'aria-live': 'polite', style: 'margin-bottom:14px;padding:12px 16px', hidden: true });
+  const status = h('div', { class: 'alert info', role: 'status', 'aria-live': 'polite', hidden: true });
   const setStatus = (kind, text) => {
     status.hidden = !text;
-    status.style.borderColor = kind === 'err' ? 'rgba(239,68,68,.55)' : kind === 'ok' ? 'rgba(16,185,129,.55)' : '';
-    status.replaceChildren(kind === 'busy' ? h('span', { class: 'spinner', style: 'margin-right:8px' }) : (kind === 'err' ? '⚠️ ' : kind === 'ok' ? '✅ ' : ''), text || '');
+    status.className = 'alert ' + (kind === 'ok' || kind === 'err' ? kind : 'info');
+    const marker = kind === 'busy' ? h('span', { class: 'spinner' }) : icon(kind === 'err' ? 'alert' : kind === 'ok' ? 'check' : 'info');
+    status.replaceChildren(marker, text || '');
   };
   el.append(
     h('div', { class: 'card', style: 'margin-bottom:14px' },
@@ -541,7 +542,7 @@ function mountBackup(el) {
 export default {
   id: 'admin',
   title: 'ตั้งค่า',
-  icon: '⚙️',
+  icon: 'settings',
   order: 90,
   pages: [
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },

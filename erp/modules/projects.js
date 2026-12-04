@@ -1,6 +1,6 @@
 // Projects & Milestones module (erp/modules/projects.js)
 import {
-  sb,
+  icon, sb,
   can,
   h,
   toast,
@@ -332,7 +332,7 @@ function mountProjectsList(el, ctx) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายการโครงการได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
@@ -366,7 +366,7 @@ function mountProjectsList(el, ctx) {
       ? [
           {
             label: 'เพิ่มโครงการ',
-            icon: '＋',
+            icon: 'plus',
             primary: true,
             onClick: () =>
               openProjectForm(null, async (newId) => {
@@ -725,7 +725,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'ลิงก์นี้ไม่ถูกต้อง'),
             h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
@@ -806,7 +806,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายละเอียดโครงการได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('div', { class: 'row', style: 'justify-content:center; margin-top:12px' },
@@ -825,7 +825,7 @@ function mountProjectDetail(el, ctx, projectId) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '📁'),
+            h('div', { class: 'big' }, icon('folder')),
             h('div', { class: 't' }, 'ไม่พบข้อมูลโครงการ'),
             h('p', { class: 'muted' }, 'โครงการนี้อาจถูกลบหรือรหัสไม่ถูกต้อง'),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => ctx.navigate('projects/list') }, '← กลับรายการโครงการ'),
@@ -959,7 +959,7 @@ function mountProjectDetail(el, ctx, projectId) {
   if (totalPercent > 100) {
     warnings.push(
       h('div', { class: 'pj-warn' },
-        h('span', null, '⚠️'),
+        h('span', null, icon('alert')),
         h('span', null, `คำเตือน: สัดส่วนงวดงานรวมเท่ากับ ${fmt.num(totalPercent, 2)}% ซึ่งเกิน 100%`),
       ),
     );
@@ -967,7 +967,7 @@ function mountProjectDetail(el, ctx, projectId) {
   if (totalMsAmount > round2(contractVal)) {
     warnings.push(
       h('div', { class: 'pj-warn' },
-        h('span', null, '⚠️'),
+        h('span', null, icon('alert')),
         h('span', null, `คำเตือน: ยอดเงินงวดงานรวม (${fmt.money(totalMsAmount)} บาท) เกินมูลค่าสัญญา (${fmt.money(contractVal)} บาท)`),
       ),
     );
@@ -1272,7 +1272,7 @@ function mountMilestones(el, ctx) {
       el.replaceChildren(
         h('div', { class: 'stack' },
           h('div', { class: 'card empty' },
-            h('div', { class: 'big' }, '⚠️'),
+            h('div', { class: 'big' }, icon('alert')),
             h('div', { class: 't' }, 'ไม่สามารถโหลดรายการงวดงานได้'),
             h('p', { class: 'muted' }, dbError(err)),
             h('button', { class: 'btn', style: 'margin-top:12px', onclick: load }, 'ลองใหม่'),
@@ -1467,7 +1467,7 @@ function mountMilestones(el, ctx) {
 export default {
   id: 'projects',
   title: 'โครงการ',
-  icon: '📁',
+  icon: 'folder',
   order: 10,
   pages: [
     {

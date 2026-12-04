@@ -677,7 +677,7 @@ async function shipmentsPage(root, ctx, refresh) {
 export default {
   id: 'purchase',
   title: 'จัดซื้อและนำเข้า',
-  icon: '🚢',
+  icon: 'truck',
   order: 30,
   pages: [
     { id: 'orders', title: 'ใบสั่งซื้อ', mount: mount(ordersPage) },

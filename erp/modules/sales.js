@@ -1,6 +1,6 @@
 import { labelResponsiveTables, manageLink } from './module-layout.js';
 import {
-  sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
+  icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   itemsEditor, lookup, nextDocNo, company, printDoc, fmt, statusBadge, dbError, esc, round2,
 } from '../core.js';
 
@@ -134,7 +134,7 @@ function loadPage(root, fn) {
   Promise.resolve().then(fn).catch(error => {
     if (!root.isConnected) return;
     root.replaceChildren(h('section', { class: 'card empty sales-load-error' },
-      h('div', { class: 'big' }, '⚠️'),
+      h('div', { class: 'big' }, icon('alert')),
       h('p', { class: 't', role: 'alert' }, reportError(error)),
       h('div', { class: 'sales-load-actions' },
         root.dataset.listRoute && location.hash !== `#/${root.dataset.listRoute}` ? h('a', { class: 'btn', href: `#/${root.dataset.listRoute}` }, 'กลับไปรายการ') : null,
@@ -399,7 +399,7 @@ async function renderMaster(root, ctx, config) {
     title: config === CUSTOMER ? 'ลูกค้า' : 'สินค้าและบริการ',
     subtitle: config === CUSTOMER ? 'ค้นหาและแก้ไขข้อมูลติดต่อสำหรับออกเอกสาร' : 'จัดการรหัสสินค้า หน่วย ต้นทุน และราคาขาย',
     actions: can('write') ? [{
-      label: `เพิ่ม${config.label}`, icon: '＋', primary: true,
+      label: `เพิ่ม${config.label}`, icon: 'plus', primary: true,
       onClick: guardedAction(() => editMaster(config, null, suppliers, refresh)),
     }] : [],
   });
@@ -447,7 +447,7 @@ async function renderQuotationList(root, ctx) {
   pageHeader(root, {
     title: 'ติดตามใบเสนอราคา',
     subtitle: 'ติดตามผลการขายและสร้างโครงการจากใบเสนอราคาที่ได้รับงาน',
-    actions: can('write') ? [{ label: 'สร้างใบเสนอราคา', icon: '＋', primary: true, onClick: () => ctx.navigate('quotation/create') }] : [],
+    actions: can('write') ? [{ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') }] : [],
   });
   root.append(manageLink('quotation/quotes', 'จัดการใบเสนอราคาทั้งหมด'));
   const options = [{ value: '', label: 'ทุกสถานะ' }, ...Object.entries(QUOTE_STATUS).map(([value, [label]]) => ({ value, label }))];
@@ -1142,7 +1142,7 @@ function printQuotation(quote, lines) {
 export default {
   id: 'sales',
   title: 'ขาย',
-  icon: '🧾',
+  icon: 'quote',
   order: 20,
   pages: [
     { id: 'quotations', title: 'ใบเสนอราคา', mount: (el, ctx) => pageMount(el, root => renderQuotations(root, ctx), QUOTATIONS) },

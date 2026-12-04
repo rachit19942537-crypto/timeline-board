@@ -26,7 +26,6 @@ table.dt td.right .fin-sub.fin-wrap { white-space: normal; font-weight: 400; }
 @media (width > 900px) { table.dt.fin-report td:first-child { min-width: 200px; } }
 .fin-note { font-size: var(--fs-sm, 13px); }
 .fin-overdue { color: var(--rose); display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-:root[data-theme="light"] .fin-overdue { color: var(--rose); }
 table.dt.fin-report tfoot td { font-weight: 700; border-top: 2px solid var(--border-strong); background: var(--panel); padding: 11px 14px; white-space: nowrap; }
 table.dt.fin-report td.right { white-space: nowrap; }
 .fin-mini-cell { min-width: 120px; width: 16%; }

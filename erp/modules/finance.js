@@ -4,7 +4,7 @@ import { chartSlot, labelResponsiveTables } from './module-layout.js';
 // receipts are plain rows (a database trigger keeps invoice.paid_amount / status), this module keeps the
 // milestone status in step (invoiced when issued, paid when fully paid, back when voided / receipt removed).
 import {
-  sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, itemsEditor, lookup, nextDocNo,
+  icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, itemsEditor, lookup, nextDocNo,
   company, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox, emptyBox, saveDocument,
 } from '../core.js';
 
@@ -303,7 +303,7 @@ function page(fn) {
         el.replaceChildren();
         pageHeader(el, { title: 'การเงิน' });
         el.append(h('div', { class: 'card empty' },
-          h('div', { class: 'big' }, '⚠️'), h('div', { class: 't' }, 'โหลดข้อมูลไม่สำเร็จ'), h('div', null, dbError(e)),
+          h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลไม่สำเร็จ'), h('div', null, dbError(e)),
           h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { el.replaceChildren(); start(); } }, 'ลองใหม่'))));
       });
     };
@@ -626,7 +626,7 @@ async function invoiceList(el, ctx, scope) {
   pageHeader(el, {
     title: 'ใบแจ้งหนี้',
     subtitle: 'ออกใบแจ้งหนี้ / ใบกำกับภาษี และติดตามยอดค้างชำระ',
-    actions: can('write') ? [{ label: 'สร้างใบแจ้งหนี้', icon: '＋', primary: true, onClick: () => ctx.navigate('finance/invoices/new') }] : [],
+    actions: can('write') ? [{ label: 'สร้างใบแจ้งหนี้', icon: 'plus', primary: true, onClick: () => ctx.navigate('finance/invoices/new') }] : [],
   });
   const body = h('div', { class: 'stack' });
   el.append(body);
@@ -702,7 +702,7 @@ async function invoiceList(el, ctx, scope) {
 
 /* ============================================================ invoices: detail */
 function notFound(el, ctx) {
-  emptyBox(el, { icon: '🧾', title: 'ไม่พบใบแจ้งหนี้นี้', text: 'อาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง', action: { label: 'กลับไปรายการใบแจ้งหนี้', onClick: () => ctx.navigate('finance/invoices') } });
+  emptyBox(el, { icon: 'quote', title: 'ไม่พบใบแจ้งหนี้นี้', text: 'อาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง', action: { label: 'กลับไปรายการใบแจ้งหนี้', onClick: () => ctx.navigate('finance/invoices') } });
 }
 
 async function invoiceDetail(el, ctx, scope, id) {
@@ -733,11 +733,11 @@ async function invoiceDetail(el, ctx, scope, id) {
 
     const actions = [{ label: '← รายการ', onClick: () => ctx.navigate('finance/invoices') }];
     if (w && inv.status === 'draft') {
-      actions.push({ label: 'แก้ไข', icon: '✏️', onClick: () => ctx.navigate(`finance/invoices/${inv.id}/edit`) });
-      actions.push({ label: 'ออกใบแจ้งหนี้', icon: '✔', primary: true, onClick: issue });
+      actions.push({ label: 'แก้ไข', icon: 'edit', onClick: () => ctx.navigate(`finance/invoices/${inv.id}/edit`) });
+      actions.push({ label: 'ออกใบแจ้งหนี้', icon: 'check', primary: true, onClick: issue });
     }
-    if (w && isOpen) actions.push({ label: 'รับชำระเงิน', icon: '＋', primary: true, onClick: async () => { if (await receiptForm(inv.id)) reload(); } });
-    actions.push({ label: 'พิมพ์', icon: '🖨️', onClick: () => printInvoice(inv, items) });
+    if (w && isOpen) actions.push({ label: 'รับชำระเงิน', icon: 'plus', primary: true, onClick: async () => { if (await receiptForm(inv.id)) reload(); } });
+    actions.push({ label: 'พิมพ์', icon: 'print', onClick: () => printInvoice(inv, items) });
     if (w) actions.push({ label: 'คัดลอก', onClick: () => ctx.navigate('finance/invoices/new/' + inv.id) });
     // void: issued / partly paid documents (with receipts it explains why not); a draft is voided by staff, deleted by managers
     if (w && (isOpen || (inv.status === 'draft' && !can('delete')))) actions.push({ label: 'ยกเลิกเอกสาร', danger: true, onClick: voidIt });
@@ -839,9 +839,9 @@ async function invoiceDetail(el, ctx, scope, id) {
             sub('หัก ณ ที่จ่าย ', h('span', { class: 'nowrap' }, fmt.money(withholding))),
             h('div', null, 'ยอดตัดชำระ ', h('b', { class: 'nowrap' }, fmt.money(round2(cash + withholding)))),
             h('div', { class: 'fin-row-acts' },
-              h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${rc.doc_no}`, onclick: () => printReceipt(rc) }, '🖨️'),
-              w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${rc.doc_no}`, onclick: async () => { if (await receiptForm(inv.id, rc)) reload(); } }, '✏️') : null,
-              can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${rc.doc_no}`, onclick: async () => { if (await deleteReceipt(rc, inv.doc_no, inv.milestone_id)) reload(); } }, '🗑️') : null))));
+              h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${rc.doc_no}`, onclick: () => printReceipt(rc) }, icon('print')),
+              w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${rc.doc_no}`, onclick: async () => { if (await receiptForm(inv.id, rc)) reload(); } }, icon('edit')) : null,
+              can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${rc.doc_no}`, onclick: async () => { if (await deleteReceipt(rc, inv.doc_no, inv.milestone_id)) reload(); } }, icon('trash')) : null))));
       }
       payCard.append(h('h3', { style: 'margin-top:16px' }, `ใบรับชำระ (${receipts.length})`), list);
       if (w && isOpen) payCard.append(h('button', { class: 'btn primary', type: 'button', style: 'margin-top:10px;width:100%', onclick: async () => { if (await receiptForm(inv.id)) reload(); } }, '＋ รับชำระเงิน'));
@@ -864,7 +864,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   });
   const body = h('div', { class: 'stack' });
   el.append(body);
-  if (!can('write')) { emptyBox(body, { icon: '🔒', title: 'คุณไม่มีสิทธิ์สร้างหรือแก้ไขใบแจ้งหนี้', text: 'บัญชีนี้ดูข้อมูลได้อย่างเดียว' }); return; }
+  if (!can('write')) { emptyBox(body, { icon: 'lock', title: 'คุณไม่มีสิทธิ์สร้างหรือแก้ไขใบแจ้งหนี้', text: 'บัญชีนี้ดูข้อมูลได้อย่างเดียว' }); return; }
   if ((id && !UUID_RE.test(id)) || (copyFrom && !UUID_RE.test(copyFrom))) { notFound(body, ctx); return; }
   loadingBox(body);
 
@@ -1114,7 +1114,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
       h('div', { class: 'fin-form' }, wrap.customer, wrap.date, wrap.due, wrap.project, wrap.milestone, wrap.vat, wrap.wht, wrap.note)),
     h('div', { class: 'card' },
       h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, 'รายการ'), quoteChip, h('span', { class: 'spacer' }),
-        h('button', { class: 'btn small', type: 'button', onclick: pullQuotation }, '📄 ดึงรายการจากใบเสนอราคา')),
+        h('button', { class: 'btn small', type: 'button', onclick: pullQuotation }, icon('quote'), 'ดึงรายการจากใบเสนอราคา')),
       itemsHost),
     h('div', { class: 'card stack' }, errBox, totalsEl,
       h('div', { class: 'action-bar fin-actions' }, cancelBtn, saveBtn)));
@@ -1142,7 +1142,7 @@ async function receiptsPage(el, ctx, scope) {
   pageHeader(el, {
     title: 'รับชำระเงิน',
     subtitle: 'ลูกหนี้ค้างชำระตามอายุหนี้ และประวัติการรับเงิน',
-    actions: w ? [{ label: 'บันทึกรับชำระ', icon: '＋', primary: true, onClick: pickAndReceive }] : [],
+    actions: w ? [{ label: 'บันทึกรับชำระ', icon: 'plus', primary: true, onClick: pickAndReceive }] : [],
   });
   if (tab === 'open') el.append(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'aging' }));
   el.append(tabBar([['open', 'ลูกหนี้ค้างชำระ'], ['history', 'ประวัติรับชำระ']], tab, (t) => ctx.navigate(t === 'history' ? 'finance/receipts/history' : 'finance/receipts')));
@@ -1185,7 +1185,7 @@ async function receiptsPage(el, ctx, scope) {
     const pick = (r) => (companyFilter === '' || String(r.company_id) === companyFilter) && (bucket === 'all' || r.bucket === bucket);
     const companySel = selectEl(companyOptions(), '', { 'aria-label': 'กรองตามบริษัท', class: 'input fin-filter' });
     const viewSel = selectEl([{ value: 'invoice', label: 'แสดงรายใบแจ้งหนี้' }, { value: 'customer', label: 'สรุปตามลูกค้า' }], view, { 'aria-label': 'มุมมอง', class: 'input fin-filter' });
-    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
+    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, icon('download'), 'ส่งออก CSV');
 
     function drawStats() {
       const all = sumBy(openRows, (r) => r.outstanding);
@@ -1237,7 +1237,7 @@ async function receiptsPage(el, ctx, scope) {
           ...(w ? [{ label: '', align: 'right', sortable: false, format: (_, r) => receiveBtn(r) }] : []),
         ];
       }
-      dataTable(tableHost, { columns, rows, search, onRow, empty: openRows.length ? 'ไม่มีรายการในช่วงอายุหนี้นี้' : 'ไม่มีลูกหนี้ค้างชำระ 🎉' });
+      dataTable(tableHost, { columns, rows, search, onRow, empty: openRows.length ? 'ไม่มีรายการในช่วงอายุหนี้นี้' : 'ไม่มีลูกหนี้ค้างชำระ' });
       const tools = tableHost.querySelector('.dt-tools');
       const box = tools?.querySelector('.dt-search');
       if (box) { box.placeholder = view === 'customer' ? 'ค้นหาลูกค้า…' : 'ค้นหาเลขที่ บริษัท ลูกค้า โครงการ…'; box.after(companySel, viewSel, csvBtn); } else tableHost.prepend(h('div', { class: 'dt-tools' }, companySel, viewSel, csvBtn));
@@ -1290,9 +1290,9 @@ async function receiptsPage(el, ctx, scope) {
       statCard({ label: `ถูกหัก ณ ที่จ่าย ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.wht_amount)), detail: 'ตามใบรับชำระ' }));
     const tableHost = h('div');
     const acts = (r) => h('div', { class: 'row', style: 'justify-content:flex-end;flex-wrap:nowrap;gap:2px' },
-      h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${r.doc_no}`, onclick: () => printReceipt(r) }, '🖨️'),
-      w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${r.doc_no}`, onclick: async () => { if (await receiptForm(r.invoice_id, r)) await refresh(); } }, '✏️') : null,
-      can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no}`, onclick: async () => { if (await deleteReceipt(r, r.invoice_no, r.invoice?.milestone_id)) await refresh(); } }, '🗑️') : null);
+      h('button', { class: 'icon-btn', type: 'button', title: 'พิมพ์ใบเสร็จรับเงิน', 'aria-label': `พิมพ์ใบเสร็จ ${r.doc_no}`, onclick: () => printReceipt(r) }, icon('print')),
+      w ? h('button', { class: 'icon-btn', type: 'button', title: 'แก้ไข', 'aria-label': `แก้ไข ${r.doc_no}`, onclick: async () => { if (await receiptForm(r.invoice_id, r)) await refresh(); } }, icon('edit')) : null,
+      can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no}`, onclick: async () => { if (await deleteReceipt(r, r.invoice_no, r.invoice?.milestone_id)) await refresh(); } }, icon('trash')) : null);
     function drawTable() {
       const narrow = mqNarrow.matches;
       tableHost.replaceChildren();
@@ -1336,7 +1336,7 @@ async function expensesPage(el, ctx, scope) {
   pageHeader(el, {
     title: 'ค่าใช้จ่าย',
     subtitle: 'ค่าใช้จ่ายของบริษัทและของโครงการ',
-    actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: '＋', primary: true, onClick: () => edit(null) }] : [],
+    actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: 'plus', primary: true, onClick: () => edit(null) }] : [],
   });
   const body = h('div', { class: 'stack' });
   el.append(body);
@@ -1353,7 +1353,7 @@ async function expensesPage(el, ctx, scope) {
   const paidSel = selectEl([{ value: '', label: 'จ่ายแล้ว + ค้างจ่าย' }, { value: 'paid', label: 'จ่ายแล้ว' }, { value: 'unpaid', label: 'ค้างจ่าย' }], '', { 'aria-label': 'กรองตามสถานะจ่าย', class: 'input fin-filter' });
   const companySel = selectEl(companyOptions(), '', { 'aria-label': 'กรองตามบริษัท', class: 'input fin-filter' });
   const searchBox = h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหารายละเอียด เลขที่ โครงการ ผู้ขาย…', 'aria-label': 'ค้นหา' });
-  const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
+  const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, icon('download'), 'ส่งออก CSV');
   const sumEl = h('div', { class: 'fin-stats' });
   const tableHost = h('div');
   let table = null;
@@ -1375,7 +1375,7 @@ async function expensesPage(el, ctx, scope) {
   function drawTable() {
     const narrow = mqNarrow.matches;
     const paidBadge = (r) => (r.paid ? h('span', { class: 'badge green' }, 'จ่ายแล้ว') : h('span', { class: 'badge amber' }, 'ค้างจ่าย'));
-    const delBtn = (r) => (can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no || r.description}`, onclick: () => remove(r) }, '🗑️') : null);
+    const delBtn = (r) => (can('delete') ? h('button', { class: 'icon-btn', type: 'button', title: 'ลบ', 'aria-label': `ลบ ${r.doc_no || r.description}`, onclick: () => remove(r) }, icon('trash')) : null);
     const columns = narrow ? [
       { key: 'doc_date', label: 'รายการ', format: (v, r) => h('div', null, h('div', null, issuerBadge(r.company_id), ' ', r.description || '—'), sub(fmt.date(v) + ' · ' + r.category), r.project_name ? sub(r.project_name) : null) },
       { key: 'amount', label: 'จำนวนเงิน', align: 'right', format: (v, r) => h('div', null, h('b', null, fmt.money(v)), h('div', { style: 'margin-top:3px' }, paidBadge(r)), delBtn(r)) },
@@ -1543,7 +1543,7 @@ async function profitPage(el, ctx, scope) {
     const statusSel = selectEl([{ value: '', label: 'ทุกสถานะโครงการ' }, ...Object.entries(PROJECT_STATUS).map(([value, [label]]) => ({ value, label }))], status, { 'aria-label': 'กรองตามสถานะโครงการ', class: 'input fin-filter' });
     const companySel = selectEl(companyOptions(), '', { 'aria-label': 'กรองตามบริษัท', class: 'input fin-filter' });
     const searchBox = h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหารหัสหรือชื่อโครงการ…', 'aria-label': 'ค้นหา' });
-    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, '⬇ ส่งออกไฟล์ Excel (CSV)');
+    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, icon('download'), 'ส่งออก CSV');
     const statsEl = h('div', { class: 'fin-stats' });
     const tableHost = h('div');
     const cashLabel = 'รับเงินแล้ว (รวม VAT)';
@@ -1588,7 +1588,7 @@ async function profitPage(el, ctx, scope) {
           h('td', { class: 'right' }, fmt.money(r.contract_value)), h('td', { class: 'right' }, fmt.money(r.invoiced)), h('td', { class: 'right' }, fmt.money(r.cashReceived)),
           h('td', { class: 'right' }, fmt.money(r.cost), costParts(r)), h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit))),
           h('td', { class: 'right ' + signClass(r.profit) }, marginText(r.margin)))))
-        : h('tr', null, h('td', { colspan: head.length }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📊'), h('div', null, base.length ? 'ไม่มีโครงการที่ตรงกับตัวกรอง' : 'ยังไม่มีโครงการ — เพิ่มโครงการที่เมนู โครงการ ก่อน')))));
+        : h('tr', null, h('td', { colspan: head.length }, h('div', { class: 'empty' }, h('div', { class: 'big' }, icon('chart')), h('div', null, base.length ? 'ไม่มีโครงการที่ตรงกับตัวกรอง' : 'ยังไม่มีโครงการ — เพิ่มโครงการที่เมนู โครงการ ก่อน')))));
       const tfoot = list.length ? h('tfoot', null, narrow
         ? h('tr', null, h('td', null, `รวม ${list.length} โครงการ`), h('td', { class: 'right' }, fmt.money(t.revenue), sub('ต้นทุน ' + fmt.money(t.cost)), cashDetail(t.cashReceived)), h('td', { class: 'right ' + signClass(t.profit) }, fmt.money(t.profit), sub(marginText(t.margin))))
         : h('tr', null, h('td', { colspan: 2 }, `รวม ${list.length} โครงการ`), tfootCell(fmt.money(t.contract_value)), tfootCell(fmt.money(t.invoiced)), tfootCell(fmt.money(t.cashReceived)),
@@ -1623,7 +1623,7 @@ async function profitPage(el, ctx, scope) {
   let year = /^\d{4}$/.test(ctx.params[1] || '') ? Number(ctx.params[1]) : thisYear;
   const yearSel = selectEl(Array.from({ length: 7 }, (_, i) => thisYear + 1 - i).map((y) => ({ value: y, label: `ปี ${y + 543} (${y})` })), year, { 'aria-label': 'เลือกปี', class: 'input fin-filter' });
   if (!yearSel.value || Number(yearSel.value) !== year) { year = thisYear; yearSel.value = String(year); }
-  const csvBtn = h('button', { class: 'btn', type: 'button' }, '⬇ ส่งออกไฟล์ Excel (CSV)');
+  const csvBtn = h('button', { class: 'btn', type: 'button' }, icon('download'), 'ส่งออก CSV');
   const statsEl = h('div', { class: 'fin-stats' });
   const tableHost = h('div');
   body.replaceChildren(statsEl, h('div', { class: 'dt-tools fin-tools' }, yearSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
@@ -1697,7 +1697,7 @@ async function profitPage(el, ctx, scope) {
 export default {
   id: 'finance',
   title: 'การเงิน',
-  icon: '💰',
+  icon: 'money',
   order: 40,
   pages: [
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },

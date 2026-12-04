@@ -796,7 +796,7 @@ async function mountPage(root, route, page) {
 export default {
   id: 'quotation',
   title: 'ใบเสนอราคา',
-  icon: '🧾',
+  icon: 'quote',
   order: 19,
   pages: [
     ...Object.entries(TITLES).map(([id, title]) => ({
