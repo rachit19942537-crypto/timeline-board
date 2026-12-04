@@ -2,7 +2,7 @@ import { overviewPeriod, periodChip } from '../overview-period.js';
 import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear, quoted} from '../chart-data.js';
-import { heading, chartSlot, loadFailed, savingNote } from './module-layout.js';
+import { heading, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
 import * as printing from '../quotation-print.js';
@@ -83,6 +83,7 @@ function panel(title, actions, body) {
   return h('section', { class: 'card pad-0 qw-panel' }, box('card-head qw-head', h('h3', null, title), actions), body);
 }
 function grid(headers, rows, empty) {
+  // amounts line up on the right in the wide table (module-layout.css); the phone cards keep them on the left
   if (!rows.length) return box('qw-empty', empty);
   return h(
     'table',
@@ -93,7 +94,7 @@ function grid(headers, rows, empty) {
       h(
         'tr',
         null,
-        headers.map((x) => h('th', { scope: 'col' }, x)),
+        headers.map((x) => h('th', { scope: 'col', class: amountColumn(x) }, x)),
       ),
     ),
     h(
@@ -103,7 +104,7 @@ function grid(headers, rows, empty) {
         h(
           'tr',
           null,
-          row.map((v, i) => h('td', { 'data-label': headers[i] }, v)),
+          row.map((v, i) => h('td', { 'data-label': headers[i], class: amountColumn(headers[i]) }, v)),
         ),
       ),
     ),

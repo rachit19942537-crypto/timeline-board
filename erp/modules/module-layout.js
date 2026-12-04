@@ -18,6 +18,8 @@ export function savingNote(form, on, text = 'กำลังบันทึก�
   if (on && !old && form.parentNode) form.after(h('div', { class: 'saving-note', role: 'status' }, h('span', { class: 'spinner' }), h('span', null, text)));
   if (!on && old) old.remove();
 }
+/** Class for a table column that holds amounts of money, from its header: right-aligned in the wide table (see module-layout.css). */
+export const amountColumn = (header) => (/^(ยอดรวม|มูลค่า|จำนวนเงิน)/.test(String(header)) ? 'amount-col' : null);
 /** A whole page could not load: what happened, why, and one button to try again. The same look in every module. */
 export function loadFailed(message, retry) {
   return h('div', { class: 'card empty', role: 'alert' },

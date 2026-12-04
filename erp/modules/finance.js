@@ -7,7 +7,7 @@ import { chartSlot, labelResponsiveTables } from './module-layout.js';
 // milestone status in step (invoiced when issued, paid when fully paid, back when voided / receipt removed).
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, itemsEditor, lookup, nextDocNo,
-  company, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox, emptyBox, saveDocument,
+  company, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox, emptyBox, saveDocument, setLeaveGuard,
 } from '../core.js';
 
 /* ============================================================ constants */
@@ -1112,6 +1112,12 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   };
   window.addEventListener('pagehide', saveStash);
   scope.off.push(() => { window.removeEventListener('pagehide', saveStash); saveStash(); });
+  setLeaveGuard(async () => {
+    if (!st.dirty || st.saved) return true;
+    return confirmBox('ออกจากหน้านี้โดยไม่บันทึก? สามารถนำข้อมูลที่กรอกไว้กลับมาใช้เมื่อเปิดฟอร์มอีกครั้ง', {
+      title: 'ยังไม่ได้บันทึก', okText: 'ออกจากหน้านี้', cancelText: 'กรอกต่อ', danger: true,
+    });
+  });
 
   const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: save }, isNew ? 'บันทึกร่าง' : 'บันทึกการแก้ไข');
   const cancelBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
