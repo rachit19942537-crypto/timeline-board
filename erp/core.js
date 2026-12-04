@@ -341,6 +341,37 @@ export function closeModals(hash = location.hash) {
 }
 
 /**
+ * Local draft of a long form: what the user typed survives a reload or an expired login on this computer.
+ * Kept per signed-in user (another user on the same machine never gets it), dropped after seven days, when the
+ * document changed meanwhile (version), on save and on sign-out. The form decides what the state is.
+ * formDraft(kind, key) → { read(version) → { at, state } | null, write(state, version), drop() }
+ */
+const DRAFT = 'erp-draft:';
+export function formDraft(kind, key) {
+  const owner = _user?.id || '';
+  const id = DRAFT + kind + ':' + owner + ':' + key;
+  return {
+    read(version = null) {
+      try {
+        const d = JSON.parse(localStorage.getItem(id) || 'null');
+        if (!d) return null;
+        if (!owner || d.user !== owner || d.version !== version || !(Date.now() - d.at < 7 * 864e5)) { localStorage.removeItem(id); return null; }
+        return d;
+      } catch { return null; }
+    },
+    write(state, version = null) {
+      if (!owner) return;
+      try { localStorage.setItem(id, JSON.stringify({ user: owner, at: Date.now(), version, state })); } catch { /* storage full or blocked */ }
+    },
+    drop() { try { localStorage.removeItem(id); } catch { /* storage blocked */ } },
+  };
+}
+/** Sign-out: nothing typed stays behind on this computer. */
+export function dropFormDrafts() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT)) localStorage.removeItem(k); } catch { /* storage blocked */ }
+}
+
+/**
  * Unsaved input and the browser's Back button: a page (or an open form dialog) registers a question here and the shell
  * asks it before the address changes. fn() resolves true when the user agrees to leave. Cleared on every page change.
  */

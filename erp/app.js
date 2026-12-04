@@ -1,6 +1,6 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, authCall, session, ROLE_LABEL, dbError } from './core.js';
+import { sb, user, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError } from './core.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 
@@ -377,6 +377,7 @@ async function logout() {
   if (!(await confirmBox('ออกจากระบบตอนนี้?', { okText: 'ออกจากระบบ' }))) return;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   setLeaveGuard(null);   // the user chose to sign out: no question about the form left behind after the next sign-in
+  dropFormDrafts();
   navToken++;
   await session.signOut();
   history.replaceState(null, '', location.pathname + location.search);

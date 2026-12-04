@@ -2,7 +2,7 @@ import {documentYear,documentSummary} from '../document-year.js';
 import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
-import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
 
@@ -1005,12 +1005,29 @@ async function editor(ctx) {
     if (ok) dirty = false;
     return ok;
   });
+  // Local draft: typed input survives a reload or an expired login on this computer (this user only; cleared on save).
+  const draft = formDraft('quotation', [type || 'new', id || ''].join(':')),
+    draftVersion = original?.updated_at || null;
+  let draftTimer = 0;
+  const keepDraft = () => {
+    if (dirty && !saving)
+      draft.write(
+        { data, lines, selected: [...selected], modes: [...modes], manual: [...manual], markups: [...markups], base, explicitMode },
+        draftVersion,
+      );
+  };
+  window.addEventListener('pagehide', keepDraft);
   ctx.cleanup = () => {
     window.removeEventListener('beforeunload', guard);
     document.removeEventListener('click', leave, true);
+    window.removeEventListener('pagehide', keepDraft);
+    clearTimeout(draftTimer);
+    if (!dirty) draft.drop(); // saved, or the user agreed to leave without saving
   };
   const changed = () => {
     dirty = true;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(keepDraft, 700);
   };
   form.addEventListener('input', changed);
   const selectedCompanies = () => companies.filter((c) => selected.has(c.code));
@@ -1507,8 +1524,39 @@ async function editor(ctx) {
     e.preventDefault();
     submit(false);
   });
+  // A draft left by a reload or an expired login comes back, with a line that says so and a way to drop it.
+  const kept = draft.read(draftVersion);
+  let restored = null;
+  if (kept?.state?.data && Array.isArray(kept.state.lines) && kept.state.lines.length) {
+    const st = kept.state,
+      codes = new Set(companies.map((c) => c.code));
+    Object.assign(data, st.data);
+    lines = st.lines.map((l) => ({ ...blankLine(), ...l, prices: { ...(l.prices || {}) } }));
+    const pick = (st.selected || []).filter((c) => codes.has(c) && !separate.has(c));
+    if (pick.length) {
+      selected.clear();
+      pick.forEach((c) => selected.add(c));
+      if (primary) selected.add(primary.code);
+    }
+    for (const [c, v] of st.modes || []) if (codes.has(c)) modes.set(c, v);
+    for (const [c, v] of st.manual || []) if (codes.has(c)) manual.set(c, v);
+    for (const [k, v] of st.markups || []) markups.set(k, v);
+    base = selected.has(st.base) ? st.base : [...selected][0];
+    explicitMode = st.explicitMode || '';
+    dirty = true;
+    restored = box(
+      'alert info qw-restored',
+      h('span', null, 'กู้คืนข้อมูลที่กรอกค้างไว้แล้ว (บันทึกอัตโนมัติบนเครื่องนี้เมื่อ ' + fmt.dateTime(new Date(kept.at).toISOString()) + ') ตรวจแล้วกดบันทึกเพื่อเก็บเข้าระบบ'),
+      btn('ทิ้งข้อมูลที่กู้คืน', async () => {
+        dirty = false;
+        draft.drop();
+        await ctx.refresh();
+      }),
+    );
+  }
   form.append(
     heading(original ? 'แก้ไขใบเสนอราคา' : TITLES.create, 'เลือกบริษัท กรอกข้อมูลลูกค้า แล้วตรวจรายการก่อนออกใบเสนอราคา'),
+    ...(restored ? [restored] : []),
     panel(
       'บริษัทผู้ออกใบเสนอราคา',
       strip(
