@@ -217,7 +217,7 @@
   .filter-item .cat-btn:hover { background: var(--panel-strong); color: var(--text); }
   .filter-item .cat-btn.del:hover { color: var(--rose); }
   .filter-item .cat-name { flex: 1; min-width: 0; white-space: normal; word-break: break-word; line-height: 1.3; }
-  .filter-item .cat-name[contenteditable="true"] {
+  .filter-item .cat-name[contenteditable="plaintext-only"] {
     outline: none; border-bottom: 1px solid var(--primary); padding: 0 2px;
     background: transparent; color: var(--text);
     white-space: nowrap; overflow: visible;
@@ -706,7 +706,7 @@
     cursor: text; outline: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .subtask.done .st-title { text-decoration: line-through; color: var(--muted); }
-  .subtask .st-title[contenteditable="true"] {
+  .subtask .st-title[contenteditable="plaintext-only"] {
     background: var(--panel-strong); padding: 2px 6px; border-radius: 4px; overflow: visible;
   }
   .subtask .st-del {
@@ -1057,6 +1057,21 @@ function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate()+n); return
 function diffDays(a, b) { return Math.round((b - a) / 86400000); }
 function startOfDay(d) { const r = new Date(d); r.setHours(0,0,0,0); return r; }
 function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function safeColor(c) {
+  return typeof c === 'string' && HEX_COLOR_RE.test(c) ? c : '#60a5fa';
+}
+function safeISO(s) {
+  if (typeof s !== 'string' || !ISO_DATE_RE.test(s)) return '';
+  const date = toDate(s);
+  // Date rolls some impossible days into the following month.
+  return date.getFullYear() > 0 && date.getDate() === Number(s.slice(8)) ? s : '';
+}
+
+function hasTaskDates(task) {
+  return Boolean(safeISO(task.start_date) && safeISO(task.end_date));
+}
 
 function toast(msg, type='') {
   const el = $('#toast');
@@ -1163,7 +1178,7 @@ async function createCategory() {
   render();
   // auto focus rename on the new one
   setTimeout(() => {
-    const el = document.querySelector(`.filter-item[data-cat="${data.id}"] .cat-name`);
+    const el = document.querySelector(`.filter-item[data-cat="${CSS.escape(String(data.id))}"] .cat-name`);
     if (el) startRenameCategory(el, data);
   }, 50);
   return data;
@@ -1237,6 +1252,7 @@ function recomputeRange() {
 
   let min = today, max = addDays(today, z.days);
   STATE.tasks.forEach(t => {
+    if (!hasTaskDates(t)) return;
     const s = toDate(t.start_date), e = toDate(t.end_date);
     if (s < min) min = s;
     if (e > max) max = e;
@@ -1295,8 +1311,8 @@ function renderSidebar() {
     const count = STATE.tasks.filter(t => cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id).length;
     const isReal = cat.id !== UNCATEGORIZED.id;
     item.innerHTML = `
-      <span class="dot cat-dot" style="color:${cat.color}; cursor:${isReal ? 'pointer' : 'default'};" title="${isReal ? 'เปลี่ยนสี' : ''}"></span>
-      <span class="cat-name">${escapeHTML(cat.name)}</span>
+      <span class="dot cat-dot" style="cursor:${isReal ? 'pointer' : 'default'};" title="${isReal ? 'เปลี่ยนสี' : ''}"></span>
+      <span class="cat-name"></span>
       <span class="count">${count}</span>
       ${isReal ? `
       <span class="cat-actions">
@@ -1308,15 +1324,17 @@ function renderSidebar() {
         </button>
       </span>` : ''}
     `;
+    item.querySelector('.cat-name').textContent = cat.name;
+    item.querySelector('.cat-dot').style.color = safeColor(cat.color);
     container.appendChild(item);
   });
 
   // populate modal category select (บังคับเลือก - ไม่มีตัวเลือกว่าง)
   const sel = $('#fCategory');
   if (sel) {
-    sel.innerHTML = STATE.categories.length === 0
-      ? '<option value="">— ยังไม่มีงาน (สร้างในแถบซ้าย) —</option>'
-      : STATE.categories.map(c => `<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('');
+    const options = STATE.categories.map(c => new Option(c.name, c.id));
+    if (!options.length) options.push(new Option('— ยังไม่มีงาน (สร้างในแถบซ้าย) —', ''));
+    sel.replaceChildren(...options);
   }
 }
 
@@ -1385,7 +1403,7 @@ function renderTimeline() {
   grid.style.backgroundSize = STATE.dayWidth + 'px 100%';
   grid.style.backgroundPosition = '190px 0';
 
-  const tasks = filteredTasks();
+  const tasks = filteredTasks().filter(hasTaskDates);
   const lanes = lanesForRender();
 
   const PARENT_H = 38, SUB_H = 18, SUB_GAP = 3, ROW_GAP = 10, ROW_TOP = 10;
@@ -1415,13 +1433,17 @@ function renderTimeline() {
       `;
     }
     label.innerHTML = `
-      <span class="lane-icon" style="background:${cat.color}; color:${cat.color};"></span>
-      <span class="lane-name">${escapeHTML(cat.name)}</span>
+      <span class="lane-icon"></span>
+      <span class="lane-name"></span>
       ${canAdd ? `<button class="lane-add" title="เพิ่มงานในหมวดนี้">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>` : ''}
       ${summaryHTML}
     `;
+    const icon = label.querySelector('.lane-icon');
+    icon.style.color = safeColor(cat.color);
+    icon.style.backgroundColor = icon.style.color;
+    label.querySelector('.lane-name').textContent = cat.name;
     if (canAdd) {
       label.querySelector('.lane-add').onclick = e => {
         e.stopPropagation();
@@ -1510,7 +1532,8 @@ function renderTimeline() {
             subLbl.className = 'subtask-label' + (sub.done ? ' done' : '');
             subLbl.style.left = (subS + 190 + subW + 8) + 'px';
             subLbl.style.top = (subY + 2) + 'px';
-            subLbl.innerHTML = `<span>${escapeHTML(sub.title)}</span><span class="tl-days sm">${subDays} วัน</span>`;
+            subLbl.innerHTML = `<span></span><span class="tl-days sm">${subDays} วัน</span>`;
+            subLbl.firstElementChild.textContent = sub.title;
             subLbl.onclick = e => { e.stopPropagation(); openModal(t); };
             track.appendChild(subLbl);
           });
@@ -1555,7 +1578,7 @@ function makeTaskBar(t, x, w, y) {
 
   const fill = document.createElement('div');
   fill.className = 'progress-fill';
-  fill.style.width = (t.progress || 0) + '%';
+  fill.style.width = clamp(+t.progress || 0, 0, 100) + '%';
   bar.appendChild(fill);
 
   if (isDone) {
@@ -1665,7 +1688,7 @@ function attachDragSub(bar, parent, sub) {
     const pIdx = STATE.tasks.findIndex(x => x.id === parent.id);
     if (pIdx < 0) return;
     const curSubs = Array.isArray(STATE.tasks[pIdx].subtasks) ? STATE.tasks[pIdx].subtasks : [];
-    const newSubs = curSubs.map(s => s.id === sub.id
+    const newSubs = curSubs.map(s => s && s.id === sub.id
       ? { ...s, start_date: toISO(newStart), end_date: toISO(newEnd) }
       : s
     );
@@ -1688,10 +1711,11 @@ function attachDragSub(bar, parent, sub) {
 
 function shade(hex, amt) {
   // amt: -100..100 (percent)
-  const h = hex.replace('#','');
-  const r = parseInt(h.substr(0,2),16);
-  const g = parseInt(h.substr(2,2),16);
-  const b = parseInt(h.substr(4,2),16);
+  let h = safeColor(hex).slice(1);
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const r = parseInt(h.slice(0,2),16);
+  const g = parseInt(h.slice(2,4),16);
+  const b = parseInt(h.slice(4,6),16);
   const adj = c => clamp(Math.round(c + (amt/100)*255), 0, 255);
   return `rgb(${adj(r)},${adj(g)},${adj(b)})`;
 }
@@ -1799,7 +1823,7 @@ function renderCalendar() {
   const totalDays = Math.ceil((startWeekday + lastOfMonth.getDate()) / 7) * 7;
   const today = startOfDay(new Date());
 
-  const tasks = filteredTasks();
+  const tasks = filteredTasks().filter(hasTaskDates);
   const grid = $('#calGrid');
   grid.innerHTML = '';
 
@@ -1870,19 +1894,17 @@ function renderCalendar() {
 }
 
 function fmtDatePill(iso) {
-  if (!iso) return '<span style="color:var(--dim);">เลือกวัน</span>';
-  const d = toDate(iso);
+  const clean = safeISO(iso);
+  if (!clean) return '<span style="color:var(--dim);">เลือกวัน</span>';
+  const d = toDate(clean);
   return `${d.getDate()} ${TH_MONTHS[d.getMonth()]}`;
 }
 
 function fmtDateShort(iso) {
-  if (!iso) return '—';
-  const d = toDate(iso);
+  const clean = safeISO(iso);
+  if (!clean) return '—';
+  const d = toDate(clean);
   return `${d.getDate()} ${TH_MONTHS[d.getMonth()]}`;
-}
-
-function escapeHTML(s='') {
-  return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
 /* =========================================================
@@ -1898,15 +1920,16 @@ function openModal(task=null, defaultCategoryId=null) {
   const tmr = toISO(addDays(new Date(), 2));
   $('#fTitle').value = task?.title || '';
   $('#fDesc').value = task?.description || '';
-  $('#fStart').value = task?.start_date || today;
-  $('#fEnd').value = task?.end_date || tmr;
+  $('#fStart').value = safeISO(task?.start_date) || today;
+  $('#fEnd').value = safeISO(task?.end_date) || tmr;
   $('#fDone').checked = task?.status === 'done';
   updateDateRangeLabel();
   const defaultCatId = defaultCategoryId || STATE.categories[0]?.id || '';
   $('#fCategory').value = task?.category_id || defaultCatId;
-  $('#fProgress').value = task?.progress || 0;
-  $('#progressLabel').textContent = task?.progress || 0;
-  STATE.selectedColor = task?.color || '#60a5fa';
+  const prog = clamp(+task?.progress || 0, 0, 100);
+  $('#fProgress').value = prog;
+  $('#progressLabel').textContent = prog;
+  STATE.selectedColor = safeColor(task?.color);
   $$('.color-dot').forEach(d => d.classList.toggle('selected', d.dataset.color === STATE.selectedColor));
   $('#subtaskInput').value = '';
   renderSubtasks();
@@ -1915,10 +1938,11 @@ function openModal(task=null, defaultCategoryId=null) {
 }
 
 function normalizeSubtask(s, parentStart, parentEnd) {
+  s = s && typeof s === 'object' ? s : {};
   // backward compat: migrate `due_date` → start_date/end_date
-  const start = s.start_date || parentStart;
-  const end   = s.end_date || s.due_date || parentEnd;
-  return { id: s.id, title: s.title, done: !!s.done, start_date: start, end_date: end };
+  const start = safeISO(s.start_date) || safeISO(parentStart);
+  const end   = safeISO(s.end_date) || safeISO(s.due_date) || safeISO(parentEnd);
+  return { id: s.id, title: typeof s.title === 'string' ? s.title : '', done: !!s.done, start_date: start, end_date: end };
 }
 
 /* ขยายช่วงงานหลักให้ครอบคลุมงานย่อย (expand-only — ไม่หด) */
@@ -1946,24 +1970,25 @@ function renderSubtasks() {
     const item = document.createElement('div');
     item.className = 'subtask' + (s.done ? ' done' : '');
     const calSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
-    const subDays = (s.start_date && s.end_date)
-      ? (diffDays(toDate(s.start_date), toDate(s.end_date)) + 1)
+    const sStart = safeISO(s.start_date), sEnd = safeISO(s.end_date);
+    const subDays = (sStart && sEnd)
+      ? (diffDays(toDate(sStart), toDate(sEnd)) + 1)
       : null;
     const daysHTML = subDays != null && subDays > 0
       ? `<span class="st-days">(${subDays} วัน)</span>` : '';
     item.innerHTML = `
       <input type="checkbox" ${s.done ? 'checked' : ''}>
-      <span class="st-title">${escapeHTML(s.title)}</span>
+      <span class="st-title"></span>
       <button class="st-del" title="ลบ">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>
       </button>
       <span class="st-dates">
-        <button type="button" class="st-date-pill" data-k="start_date">${calSvg}${fmtDatePill(s.start_date)}</button>
+        <button type="button" class="st-date-pill" data-k="start_date">${calSvg}${fmtDatePill(sStart)}</button>
         <span class="st-arrow">→</span>
-        <button type="button" class="st-date-pill" data-k="end_date">${calSvg}${fmtDatePill(s.end_date)}</button>
+        <button type="button" class="st-date-pill" data-k="end_date">${calSvg}${fmtDatePill(sEnd)}</button>
         ${daysHTML}
-        <input type="date" class="st-date-hidden" data-k="start_date" value="${s.start_date || ''}">
-        <input type="date" class="st-date-hidden" data-k="end_date"   value="${s.end_date || ''}">
+        <input type="date" class="st-date-hidden" data-k="start_date">
+        <input type="date" class="st-date-hidden" data-k="end_date">
       </span>
     `;
     item.querySelector('input[type="checkbox"]').onchange = e => {
@@ -1983,6 +2008,7 @@ function renderSubtasks() {
       };
     });
     item.querySelectorAll('.st-date-hidden').forEach(hidden => {
+      hidden.value = hidden.dataset.k === 'start_date' ? sStart : sEnd;
       hidden.onchange = e => {
         STATE.editingSubtasks[i][e.target.dataset.k] = e.target.value || null;
         renderSubtasks();
@@ -1993,8 +2019,9 @@ function renderSubtasks() {
       renderSubtasks();
     };
     const titleEl = item.querySelector('.st-title');
+    titleEl.textContent = s.title;
     titleEl.ondblclick = () => {
-      titleEl.contentEditable = 'true';
+      titleEl.contentEditable = 'plaintext-only';
       titleEl.focus();
       const range = document.createRange();
       range.selectNodeContents(titleEl);
@@ -2168,7 +2195,7 @@ $('#filterCategory').addEventListener('click', e => {
 });
 
 function startRenameCategory(nameEl, cat) {
-  nameEl.contentEditable = 'true';
+  nameEl.contentEditable = 'plaintext-only';
   nameEl.focus();
   const range = document.createRange();
   range.selectNodeContents(nameEl);

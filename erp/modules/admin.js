@@ -289,8 +289,12 @@ async function readWholeTable(name, onProgress) {
 /** One CSV field: nested values as JSON text; quoted when it holds a comma, quote, line break or outer space. */
 function csvCell(v) {
   if (v == null) return '';
-  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-  return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  const quote = /[",\r\n]|^\s|\s$/.test(s);
+  // Spreadsheet importers may trim leading whitespace before recognizing a formula.
+  if (/^[\t\r\n]/.test(s) || /^[=+@-]/.test(s.trimStart())) s = "'" + s;
+  return quote ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 /** Rows → CSV text for Excel: UTF-8 with BOM (Thai shows correctly), CRLF lines, columns = every key seen, in first-seen order. */
 function toCsv(rows) {
