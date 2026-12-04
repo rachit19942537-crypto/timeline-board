@@ -81,7 +81,7 @@ function sources(today) {
       .in('status', ['issued', 'partial'])
       .order('due_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX)),
     shipments: once('shipments', () => sb.from('erp_shipments')
-      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
+      .select('id,ref_no,eta,status,forwarder,po:erp_purchase_orders!erp_shipment_import_po_fk(company_id,doc_no,deleted_at,supplier:erp_suppliers(name))')
       .in('status', ['booked', 'in_transit', 'customs']).lte('eta', addDays(today, 7))
       .order('eta').order('ref_no').limit(FETCH_MAX)),
     quotations: once('quotations', () => sb.from('erp_quotations')

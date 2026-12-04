@@ -47,7 +47,8 @@ const MENU = {
   purchase: [
     { route: 'quotation-purchase/dashboard', label: 'ภาพรวมจัดซื้อ' },
     { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
-    { route: 'quotation-purchase/list', label: 'ใบสั่งซื้อทั้งหมด' },
+    { route: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อในประเทศ' },
+    { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
     { route: 'quotation-purchase/receive', label: 'รอรับของ' },
     { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
     { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
@@ -82,6 +83,7 @@ const MENU = {
 // group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
 const OFF_MENU = {
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
+  'quotation-purchase/list': { group: 'purchase', under: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อทั้งหมด' },
   'purchase/orders': { group: 'purchase', under: 'quotation-purchase/list', label: 'ใบสั่งซื้อ (รายการเดิม)' },
   'quotation/library': { group: 'master', under: 'sales/customers', label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
   'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
