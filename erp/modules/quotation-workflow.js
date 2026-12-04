@@ -1,6 +1,7 @@
 import { companyForPreview } from '../quotation-company-images.js';
 import { sb, h, can, fmt, toast, dbError, confirmBox, lookup } from '../core.js';
 import * as printing from '../quotation-print.js';
+import { libraryPages } from './quotation-library.js';
 
 const sheet = new URL('./quotation-workflow.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === sheet)) {
@@ -809,12 +810,15 @@ export default {
   title: 'ใบเสนอราคา 4 บริษัท',
   icon: '🧾',
   order: 19,
-  pages: Object.entries(TITLES).map(([id, title]) => ({
-    id,
-    title,
-    visible: id === 'create' ? () => can('write') : undefined,
-    mount: (root, route) => mountPage(root, route, id),
-  })),
+  pages: [
+    ...Object.entries(TITLES).map(([id, title]) => ({
+      id,
+      title,
+      visible: id === 'create' ? () => can('write') : undefined,
+      mount: (root, route) => mountPage(root, route, id),
+    })),
+    ...libraryPages(),
+  ],
 };
 
 const blankLine = () => ({ name: '', qty: 1, unit: '', prices: {} });
