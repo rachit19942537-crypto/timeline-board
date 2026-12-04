@@ -179,3 +179,5 @@ Saved jobs are rows in `erp_cost_reports` (`supabase/migrations/0008_erp_cost_re
 The shell keeps one `page.frame` iframe and does not change its address after Timeline has used it, so this module mounts its own iframe and clears the page padding instead of setting `frame`.
 
 The quotation AI button still posts `action: "extract"` to the existing Apps Script web app. The OpenAI key stays in that script (`OPENAI_API_KEY`), not in this page. Attaching a file posts `action: "uploadFile"` to the same URL. History list, load, save and delete do not call it.
+
+`supabase/import/cost_history_import.mjs` copies an old snapshot into `erp_cost_reports`. The folder holds `list.json` (the old list response) and `records/<id>.json` (each old load response). It reads `ERP_IMPORT_DATABASE_URL`, stores the old id in `state.legacy_id`, and skips an id that is already stored. `--dry-run` prints counts only.
