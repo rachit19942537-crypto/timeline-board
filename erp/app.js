@@ -405,6 +405,7 @@ function setActive(routeKey, title) {
     g.classList.toggle('current', g === activeGroup);
     showGroup(g, g === activeGroup || pinned.has(g.dataset.group));
   }
+  ui.nav.querySelector('a.active')?.scrollIntoView({ block: 'nearest' });
 
   ui.active = { routeKey, title };
   const withGroup = info.groupLabel && info.groupLabel !== title;

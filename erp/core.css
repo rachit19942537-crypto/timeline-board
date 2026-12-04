@@ -494,7 +494,7 @@ table.dt .center, table.table .center { text-align: center; }
 .field .req { color: var(--rose); margin-left: 2px; }
 .field .help { font-size: var(--fs-sm); color: var(--dim); }
 .field .err { font-size: var(--fs-sm); color: var(--danger-text); }
-.field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--danger); }
+.field.invalid input:not([type=checkbox]):not([type=radio]), .field.invalid select, .field.invalid textarea { border-color: var(--danger); }
 .field.check { flex-direction: row; align-items: center; gap: 9px; }
 .field.check input { width: 18px; height: 18px; }
 .field.check label { font-size: var(--fs-md); color: var(--text); font-weight: 500; }
