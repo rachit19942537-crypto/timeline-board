@@ -843,6 +843,7 @@ function mountLegacy(root) {
     if (!queue.length || importButton.disabled) return;
     importButton.disabled = true;
     let done = 0;
+    let skipped = 0;
     try {
       for (const file of [...queue]) {
         if (closed) return;
@@ -852,6 +853,7 @@ function mountLegacy(root) {
         const docNo = guessNo(file.name, parsed.issuer.code);
         const byHash = await query(sb.from('erp_quotation_archives').select('id,doc_no').eq('sha256', hash).limit(1));
         if (byHash?.length) {
+          skipped += 1;
           toast(`${file.name} เคยนำเข้าแล้ว (เลขที่ ${byHash[0].doc_no || 'รอตรวจสอบ'}) จึงไม่สร้างซ้ำ`, 'info');
           queue.splice(queue.indexOf(file), 1);
           continue;
@@ -859,6 +861,7 @@ function mountLegacy(root) {
         if (docNo !== 'รอตรวจสอบ') {
           const byNo = await query(sb.from('erp_quotation_archives').select('id').eq('company_id', parsed.issuer.id).eq('doc_no', docNo).limit(1));
           if (byNo?.length) {
+            skipped += 1;
             toast(`${file.name} เลขที่ ${docNo} มีในคลังแล้ว จึงไม่สร้างซ้ำ`, 'info');
             queue.splice(queue.indexOf(file), 1);
             continue;
@@ -884,7 +887,8 @@ function mountLegacy(root) {
         queue.splice(queue.indexOf(file), 1);
         done += 1;
       }
-      if (!closed) toast(done ? `นำเข้า ${done} ไฟล์แล้ว` : 'ไม่มีไฟล์ใหม่');
+      if (!closed && done) toast(`นำเข้า ${done} ไฟล์แล้ว`);
+      else if (!closed && !skipped) toast('ไม่มีไฟล์ใหม่');
     } catch (error) {
       if (!closed) toast(shown(error), 'err');
     } finally {

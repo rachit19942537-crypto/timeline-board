@@ -12,10 +12,11 @@
 .ql-note { color: var(--muted); font-size: 13px; line-height: 1.45; }
 .ql-tabs { margin-bottom: 2px; }
 .ql-tabs button[aria-selected="true"] { background: var(--panel-strong); color: var(--text); border-color: var(--border-strong); }
-.ql-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ql-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .ql-form .wide { grid-column: 1 / -1; }
+.ql .card, .ql-wrap { min-width: 0; }
 .ql-wrap { overflow-x: auto; max-width: 100%; }
-.ql-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ql-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 14px; }
 .ql-table th, .ql-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .ql-table th { font-size: 13px; color: var(--muted); font-weight: 650; white-space: nowrap; }
 .ql-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
