@@ -8,7 +8,7 @@ const P = (k, y) => X.makePeriod(k, TODAY, y);
 
 // periods
 eq('month period', [P('month').from, P('month').to, P('month').prevFrom, P('month').prevTo], ['2026-12-01', '2027-01-01', '2026-11-01', '2026-12-01']);
-eq('year period', [P('year').from, P('year').to, P('year').prevFrom, P('year').prevTo], ['2026-01-01', '2026-12-06', '2025-01-01', '2025-12-06']);
+eq('year period', [P('year').from, P('year').to, P('year').prevFrom, P('year').prevTo], ['2026-01-01', '2027-01-01', '2025-01-01', '2025-12-06']);
 eq('lastyear period', [P('lastyear').from, P('lastyear').to, P('lastyear').prevFrom, P('lastyear').prevTo, P('lastyear').label], ['2025-01-01', '2026-01-01', '2024-01-01', '2025-01-01', 'ปี 2568']);
 eq('pick 2024', [P('pick', 2024).from, P('pick', 2024).to, P('pick', 2024).prevPhrase], ['2024-01-01', '2025-01-01', 'ปี 2566']);
 eq('january month', [X.makePeriod('month', '2027-01-10').prevFrom, X.makePeriod('month', '2027-01-10').prevTo], ['2026-12-01', '2027-01-01']);
@@ -32,7 +32,7 @@ a = X.agingStory([{ due: '2026-12-05', out: 1 }, { due: '2026-12-04', out: 2 }, 
 eq('aging boundaries', a.values, [1, 6, 8, 16, 32]);
 let c = X.cashStory([{ d: '2026-12-02', v: 1070000 }], [{ d: '2026-12-03', v: 800000 }, { d: '2026-11-15', v: 400000 }], [{ d: '2026-12-04', v: 250000 }], P('month'));
 eq('normal cash say', c.say, 'เดือนนี้รับเงินแล้ว 800,000 บาท จ่ายค่าใช้จ่าย 250,000 บาท · เงินเข้ามากกว่าเงินออก 550,000 บาท');
-eq('normal cash cmp', [c.cmpRec.text, c.cmpRec.word, c.cmpExp.text, c.cmpExp.word, c.cmpInv.text, c.values], ['เพิ่มขึ้น 100% จากเดือนก่อน', 'ดีขึ้น', 'เดือนก่อนไม่มียอด', 'เริ่มมีรายจ่าย', 'เดือนก่อนไม่มียอด', [1070000, 800000, 250000]]);
+eq('normal cash cmp', [c.cmpRec.text, c.cmpRec.word, c.cmpExp.text, c.cmpExp.word, c.cmpInv.text, c.values], ['เพิ่มขึ้น 100% จากเดือนก่อน', 'ดีขึ้น', 'เดือนก่อนไม่มีรายจ่าย', 'เริ่มมีรายจ่าย', 'เดือนก่อนไม่มียอด', [1070000, 800000, 250000]]);
 c = X.cashStory([], [{ d: '2026-12-03', v: 100000 }], [{ d: '2026-12-04', v: 350000 }], P('month'));
 eq('cash negative say', [c.say, c.tone], ['เดือนนี้รับเงินแล้ว 100,000 บาท จ่ายค่าใช้จ่าย 350,000 บาท · เงินออกมากกว่าเงินเข้า 250,000 บาท — ควรติดตาม', 'warn']);
 let p = X.poStory([{ status: 'issued', baht: 2641405.28, due: '2026-12-25' }, { status: 'sent', baht: 212998.94, due: '2026-12-01' }, { status: 'partial', baht: null, due: null }, { status: 'received', baht: 5, due: '2026-01-01' }], TODAY);
@@ -74,7 +74,10 @@ eq('unit baht', [X.chartUnit(9999).label, X.chartUnit(9999).text(1234.56)], ['�
 eq('compare down', X.compare(50, 100, 'เดือนก่อน'), { dir: 'down', text: 'ลดลง 50% จากเดือนก่อน', word: 'ลดลง', tone: 'warn' });
 eq('compare flat', X.compare(1004, 1000, 'เดือนก่อน').text, 'ใกล้เคียงกับเดือนก่อน');
 eq('compare to zero', X.compare(0, 100, 'ปี 2567').text, 'ลดลง 100% จากปี 2567');
-eq('compare expense down', X.compare(50, 100, 'เดือนก่อน', 'expense'), { dir: 'down', text: 'ลดลง 50% จากเดือนก่อน', word: 'จ่ายน้อยลง', tone: 'ok' });
+// money going out: arrow, colour and word tell one story
+eq('compare expense up', X.compare(150, 100, 'เดือนก่อน', 'expense'), { dir: 'up', text: 'จ่ายเพิ่มขึ้น 50% จากเดือนก่อน', word: 'ต้องติดตาม', tone: 'warn' });
+eq('compare expense starts', X.compare(150, 0, 'เดือนก่อน', 'expense'), { dir: 'none', text: 'เดือนก่อนไม่มีรายจ่าย', word: 'เริ่มมีรายจ่าย', tone: '' });
+eq('compare expense down', X.compare(50, 100, 'เดือนก่อน', 'expense'), { dir: 'down', text: 'จ่ายลดลง 50% จากเดือนก่อน', word: 'จ่ายน้อยลง', tone: 'ok' });
 a = X.agingStory([{ due: '2020-01-01', out: 899999999.99 }, { due: '2026-12-30', out: 100 }], TODAY);
 eq('extreme aging', [a.say, a.note], ['ลูกค้าค้างจ่ายรวม 900 ล้านบาท จาก 2 ใบ · ค้างเกิน 90 วัน 1 ใบ รวม 900 ล้านบาท — ควรติดตาม', 'ช่วง “เกิน 90 วัน” สูงกว่าช่วงอื่นมาก แท่งอื่นจึงดูสั้น ให้อ่านตัวเลขที่กำกับแต่ละแท่ง']);
 // 500 documents of 0.10 baht: float sums would drift, satang sums do not

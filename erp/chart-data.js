@@ -101,6 +101,9 @@ export const quotes = (env, fields = '') =>
     'doc_date,date_label,company_id,status,total' + (fields ? ',' + fields : ''),
     (q) => filterYear(q.is('deleted_at', null),env.year),
   );
+// "Quoted value" means the same on every page: documents not in the trash, without drafts and cancelled ones.
+// Counts that include drafts are shown separately and labelled.
+export const quoted = (row) => row.status !== 'draft' && row.status !== 'cancelled';
 export const orders = (env, fields = '') =>
   env.rows('erp_purchase_orders', fields, (q) => filterYear(q.is('deleted_at', null),env.year));
 // Requests without a dated quotation appear under “ไม่ระบุปี”. A request can have documents in multiple years.

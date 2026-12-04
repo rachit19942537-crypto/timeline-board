@@ -1,21 +1,29 @@
-import { context, quotes, companies, monthly, amount, one, mount, requestsForYear } from '../chart-data.js';
+import { context, quotes, quoted, companies, monthly, amount, one, mount, requestsForYear } from '../chart-data.js';
+import { summary } from '../charts.js';
 
 export async function render(host, ctx = {}) {
   const env = context(ctx),
     cards = [],
     include = (part) => !ctx.part || ctx.part === part;
   const rows = () => quotes(env, 'request_id');
+  // value and count charts follow the shared definition; drafts are named beside the total, not added to it
+  const issued = async (value, unit, type) => {
+    const all = await rows(), drafts = all.filter((r) => r.status === 'draft').length;
+    const spec = monthly(all.filter(quoted), env, await companies(env), value, unit, type);
+    if (spec && drafts) spec.say = summary(spec) + ' · ฉบับร่าง ' + drafts + ' ใบ (ไม่นับรวม)';
+    return spec;
+  };
   if (include('month')) {
     cards.push(
       [
         'มูลค่าใบเสนอราคารายเดือน',
-        'ตามปีเอกสารที่เลือก · รวม VAT ทุกสถานะรวมฉบับร่าง แยกตามบริษัท',
-        async () => monthly(await rows(), env, await companies(env), (r) => amount(r.total), 'บาท'),
+        'ตามปีเอกสารที่เลือก · รวม VAT · ไม่นับฉบับร่างและที่ยกเลิก · แยกตามบริษัท',
+        async () => issued((r) => amount(r.total), 'บาท'),
       ],
       [
         'จำนวนใบเสนอราคารายเดือน',
-        'ตามปีเอกสารที่เลือก · แยกตามบริษัทผู้ออกเอกสาร',
-        async () => monthly(await rows(), env, await companies(env), () => 1, 'ใบ', 'line'),
+        'ตามปีเอกสารที่เลือก · ไม่นับฉบับร่างและที่ยกเลิก · แยกตามบริษัทผู้ออกเอกสาร',
+        async () => issued(() => 1, 'ใบ', 'line'),
       ],
     );
   }

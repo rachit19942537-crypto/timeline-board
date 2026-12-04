@@ -1,5 +1,5 @@
 import {documentYear,documentSummary} from '../document-year.js';
-import {requestsForYear} from '../chart-data.js';
+import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard } from '../core.js';
@@ -568,14 +568,17 @@ function requestList(ctx, requests, quotes) {
 function dashboard(ctx, quotes, requests, legacy) {
   const open = requests.filter((r) => requestState(r, quotes).open),
     drafts = groups(quotes.filter((q) => q.status === 'draft'));
+  // One definition of "quoted" on every page: not in the trash, without drafts and cancelled. Drafts get their own card.
+  const issued = quotes.filter(quoted);
   const metrics = [
     ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
-    ['ใบเสนอราคาทั้งหมด', quotes.length, 'quotes'],
+    ['ใบเสนอราคา (ไม่นับฉบับร่าง)', issued.length + ' ใบ', 'quotes'],
+    ['ฉบับร่าง', quotes.filter((q) => q.status === 'draft').length + ' ใบ', 'drafts'],
     [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
     ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
     [
-      'มูลค่ารวมทุกใบที่ยังใช้งาน',
-      money(quotes.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
+      'มูลค่าที่เสนอราคา (ไม่นับฉบับร่างและที่ยกเลิก)',
+      money(issued.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
       'quotes',
     ],
   ];

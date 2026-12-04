@@ -83,8 +83,21 @@ export function mountExec(el, { today, groupVisible }) {
   /* --- period switch: one choice for the numbers and the charts */
   const segButtons = KINDS.map(([k, label]) => h('button', { type: 'button', class: 'seg-btn', 'data-kind': k, onclick: () => choose(k, null) }, label));
   const yearSel = h('select', { class: 'input seg-year', 'aria-label': 'เลือกปีอื่น', onchange: () => { if (yearSel.value) choose('pick', Number(yearSel.value)); } },
-    h('option', { value: '' }, 'เลือกปี…'),
-    Array.from({ length: 8 }, (_, i) => thisYear - 2 - i).map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
+    h('option', { value: '' }, 'เลือกปี…'));
+  yearSel.hidden = true;
+  // Older years are offered only when the data has them (this year and last year have their own buttons).
+  async function fillYears() {
+    const lists = await Promise.allSettled([show.quotation && src.quotes(), show.finance && src.invoices(), show.finance && src.receipts(),
+      show.finance && src.expenses(), show.cost && src.jobs()]);
+    if (!alive) return;
+    const years = new Set(kind === 'pick' && pickYear ? [pickYear] : []);
+    for (const r of lists) if (r.status === 'fulfilled' && Array.isArray(r.value))
+      for (const row of r.value) { const y = Number(String(row.d || row.doc_date || '').slice(0, 4)); if (y > 1990 && y < thisYear - 1) years.add(y); }
+    const list = [...years].sort((a, b) => b - a);
+    yearSel.replaceChildren(h('option', { value: '' }, 'เลือกปี…'), ...list.map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
+    yearSel.hidden = !list.length;
+    yearSel.value = kind === 'pick' ? String(pickYear) : '';
+  }
   const now = h('span', { class: 'exec-period-now', role: 'status' });
   const kpiHost = h('div', { class: 'kpi-grid exec-kpis' });
   const grid = h('div', { class: 'exec-grid' });
@@ -242,5 +255,6 @@ export function mountExec(el, { today, groupVisible }) {
     grid.replaceChildren(...cards);
   }
   draw();
+  fillYears();
   return () => { alive = false; };
 }
