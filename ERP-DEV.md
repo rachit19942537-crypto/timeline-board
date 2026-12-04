@@ -169,3 +169,13 @@ const { data, error } = await sb.rpc('erp_save_document', {
 4. Viewer role sees no write buttons; staff sees no delete buttons.
 5. Usable at 390 px and 1440 px width; consistent with `admin.js` look and feel.
 6. Report: what you built, files, what you tested and how, known gaps, proposed schema changes, test rows left behind.
+
+## Module: cost (import cost and profit)
+
+`cost.html` is the owner's import-cost page, unchanged in look and calculation. `erp/modules/cost.js` shows it in an iframe. Sidebar group **คิดต้นทุนนำเข้า**. Routes: `#/cost/calc` (the tool) and `#/cost/history` (same page, saved-jobs view). Opened on its own, `cost.html` goes to `#/cost/calc`. **เมนูหลัก** goes to `#/home`.
+
+Saved jobs are rows in `erp_cost_reports` (`supabase/migrations/0008_erp_cost_reports.sql`), not a Google Sheet. `company` is a text code (SEI, BDS, SH, SWE; the old form also lists PC) with no foreign key, because migration 0007 is adding companies. `state` (jsonb) is the whole form. The other columns are for the history list. Read: any active ERP user. Insert and update: admin, manager, staff. Delete: admin, manager. A viewer can calculate and open a saved job, and cannot save or delete. Staff cannot delete.
+
+The shell keeps one `page.frame` iframe and does not change its address after Timeline has used it, so this module mounts its own iframe and clears the page padding instead of setting `frame`.
+
+The quotation AI button still posts `action: "extract"` to the existing Apps Script web app. The OpenAI key stays in that script (`OPENAI_API_KEY`), not in this page. Attaching a file posts `action: "uploadFile"` to the same URL. History list, load, save and delete do not call it.
