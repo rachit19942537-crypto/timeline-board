@@ -174,6 +174,9 @@ const ICONS = {
   filter: '<path d="M4 5.5h16l-6 7.5v5.5l-4 1.5v-7z"/>',
   'sort-up': '<path d="m7 14 5-5 5 5"/>',
   'sort-down': '<path d="m7 10 5 5 5-5"/>',
+  'trend-up': '<path d="M3.5 17 9.5 11l4 4 7-7.5"/><path d="M15.5 7.5h5v5"/>',
+  'trend-down': '<path d="M3.5 7 9.5 13l4-4 7 7.5"/><path d="M15.5 16.5h5v-5"/>',
+  minus: '<path d="M5 12h14"/>',
   dot: '<circle cx="12" cy="12" r="2.5"/>',
 };
 
