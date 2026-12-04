@@ -86,7 +86,7 @@ export function mountExec(el, { today, groupVisible }) {
     h('option', { value: '' }, 'เลือกปี…'),
     Array.from({ length: 8 }, (_, i) => thisYear - 2 - i).map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
   const now = h('span', { class: 'exec-period-now', role: 'status' });
-  const kpiHost = h('div', { class: 'kpi-grid' });
+  const kpiHost = h('div', { class: 'kpi-grid exec-kpis' });
   const grid = h('div', { class: 'exec-grid' });
   el.append(
     h('div', { class: 'exec-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
