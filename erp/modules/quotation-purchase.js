@@ -1,3 +1,6 @@
+import { documentYear, yearParams, documentSummary } from '../document-year.js';
+import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
+import { poBaht } from '../chart-data.js';
 import { heading, manageLink, chartSlot } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import {
@@ -26,6 +29,8 @@ const pages = {
   dashboard: 'ภาพรวมจัดซื้อ',
   create: 'สร้างใบสั่งซื้อ',
   list: 'ใบสั่งซื้อทั้งหมด',
+  domestic: 'ใบสั่งซื้อในประเทศ',
+  import: 'ใบสั่งซื้อต่างประเทศ',
   receive: 'รอรับของ',
   vendors: 'ผู้ขาย',
   settings: 'ตั้งค่าใบสั่งซื้อ',
@@ -42,6 +47,7 @@ const statusText = {
 };
 const waiting = ['issued', 'sent', 'ordered', 'partial'];
 const vendorKeys = {
+  vendorCountry: 'country',
   vendorName: 'name',
   vendorAddress: 'address',
   vendorTax: 'tax_id',
@@ -55,6 +61,7 @@ const vendorLabels = {
   contact_name: 'ผู้ติดต่อ',
   phone: 'โทรศัพท์',
   email: 'อีเมล',
+  country: 'ประเทศ',
 };
 const group = (...kids) => h('div', { class: 'qpo-group' }, ...kids);
 const col = (...kids) => h('div', { class: 'qpo-stack' }, ...kids);
@@ -85,7 +92,7 @@ function panel(title, tools, ...body) {
 }
 const pad = (...kids) => h('div', { class: 'card-body qpo-pad' }, ...kids);
 const message = (e) =>
-  e?.code === '23505'
+  e?.message?.includes('erp_shipment_import_po_fk') ? 'ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้' : e?.code === '23505'
     ? 'เลขที่หรือรหัสนี้ถูกใช้แล้ว กรุณาตรวจบริษัทและถังขยะ'
     : e?.code || e?.details != null
       ? dbError(e)
@@ -150,11 +157,14 @@ const loadCounters = () =>
 const currentVendors = () =>
   all(() => sb.from(VENDORS).select('*').is('deleted_at', null).order('name').order('id'));
 const listCols =
-  'id,company_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
-async function orders(trashed = false) {
+  'id,purchase_type,company_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
+async function orders(ctx, trashed = false) {
   const list = await all(() => {
     let q = sb.from(PO).select(listCols);
     q = trashed ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    if (ctx.year) q = ctx.year.apply(q);
+    if (ctx.fixedType) q = q.eq('purchase_type', ctx.fixedType);
+    if (ctx.page === 'receive') q = q.in('status', waiting);
     return q.order('updated_at', { ascending: false }).order('id');
   });
   list.forEach((o) => o.items.sort((a, b) => a.line_no - b.line_no));
@@ -328,7 +338,7 @@ function actions(ctx, o) {
       ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
       : null,
     can('delete') ? button('ลบ', () => trash(ctx, o, true), 'danger') : null,
-    h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, 'ขนส่ง / ต้นทุน'),
+    h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, o.purchase_type==='import'?'ขนส่ง / ต้นทุนนำเข้า':'รายละเอียดต้นทุน'),
   );
 }
 function listPage(ctx, rows, receive) {
@@ -342,8 +352,9 @@ function listPage(ctx, rows, receive) {
   ];
   const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
     co = select('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])]),
+    types = typeSelector(),
     results = h('div'),
-    count = hint('');
+    count = h('small', {class: 'qpo-hint', role: 'status'});
   let filter = 'all';
   const tabs = group(
     ...filters.map(([k, l]) =>
@@ -356,7 +367,8 @@ function listPage(ctx, rows, receive) {
   function draw() {
     const term = search.value.trim().toLowerCase();
     let visible = rows.filter((o) => {
-      if (receive) return waiting.includes(o.status);
+      if (receive && !waiting.includes(o.status)) return false;
+      if (types.value && o.purchase_type !== types.value) return false;
       if (co.value && Number(co.value) !== o.company_id) return false;
       if (filter === 'open' && !['draft', ...waiting].includes(o.status)) return false;
       if (filter === 'sent' && !['sent', 'ordered', 'partial'].includes(o.status)) return false;
@@ -373,14 +385,14 @@ function listPage(ctx, rows, receive) {
         .includes(term);
     });
     if (receive) visible.sort((a, b) => (a.expected_date || '9999').localeCompare(b.expected_date || '9999'));
-    count.textContent = 'แสดง ' + visible.length + ' จากทั้งหมด ' + rows.length + ' ใบ';
+    count.textContent = documentSummary(visible, ctx.year.total, poBaht);
     [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(filters[i][0] === filter)));
     results.replaceChildren(
       table(
         ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'อ้างอิง', 'วันที่', 'กำหนดส่ง', 'ยอดรวม', 'สถานะ', 'จัดการ'],
         visible,
         (o) => [
-          h('b', null, o.doc_no),
+          col(h('b', null, o.doc_no), typeBadge(o.purchase_type)),
           issuer(ctx, o.company_id)?.code,
           vendorCell(o),
           o.form_data?.ref || '—',
@@ -395,31 +407,36 @@ function listPage(ctx, rows, receive) {
     );
   }
   search.oninput = draw;
-  co.onchange = draw;
+  co.onchange = types.onchange = draw;
   draw();
   return col(
-    heading(receive ? pages.receive : pages.list, receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
-      can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
-    h('section', { class: 'card pad-0 qpo-panel' }, receive ? null : pad(group(search, co, count), tabs), results));
+    heading(pages[ctx.page], receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
+      can('write') ? go('create', 'สร้างใบสั่งซื้อ', ctx.fixedType, true) : null),
+    ctx.year?.control,
+    receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
+      ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:'#/'+route(page),
+        'aria-current':page===ctx.page?'page':null},pages[page]))),
+    h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
+      ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
 }
 function dashboard(ctx, rows) {
-  const open = rows.filter((o) => waiting.includes(o.status)),
-    known = open.every((o) => o.total != null && Number(o.exchange_rate) > 0);
+  const open = rows.filter((o) => waiting.includes(o.status));
   const metrics = [
-    ['ใบสั่งซื้อทั้งหมด', rows.length, 'list'],
+    ...Object.entries(typeNames).map(([type,label]) => [label, rows.filter(o=>o.purchase_type===type).length, type]),
+    ...Object.entries(typeNames).map(([type,label]) => {
+      const values=open.filter(o=>o.purchase_type===type).map(poBaht);
+      return ['รอของ · '+label, values.includes(null)?'ยอดต้นฉบับไม่ครบ':money(values.reduce((a,b)=>a+b,0))+' บาท',type];
+    }),
     ['ฉบับร่าง', rows.filter((o) => o.status === 'draft').length, 'list'],
     ['ออกแล้ว · รอของ', open.length, 'receive'],
     ['รับของครบแล้ว', rows.filter((o) => o.status === 'received').length, 'list'],
-    [
-      'มูลค่าสั่งซื้อที่ยังรอของ',
-      known ? money(open.reduce((n, o) => n + o.total * o.exchange_rate, 0)) + ' บาท' : 'ยอดต้นฉบับไม่ครบ',
-      'receive',
-    ],
+
   ];
   return col(
     heading(pages.dashboard, 'ติดตามยอดสั่งซื้อและเอกสารที่รอรับสินค้า',
       go('receive', 'ดูรายการรอรับของ'), can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
+    ctx.year.control,
     h('div', { class: 'kpi-grid qpo-metrics' },
       metrics.map(([l, v, p]) => h('a', { class: 'kpi', href: '#/' + route(p) }, h('span', { class: 'kpi-label' }, l), h('strong', { class: 'kpi-value' }, v)))),
     chartSlot(() => import('./charts-purchase.js'), ctx),
@@ -430,7 +447,7 @@ function dashboard(ctx, rows) {
         ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่', 'ยอดรวม', 'สถานะ'],
         rows.slice(0, 8),
         (o) => [
-          button(o.doc_no, () => savedPreview(ctx, o.id)),
+          col(button(o.doc_no, () => savedPreview(ctx, o.id)),typeBadge(o.purchase_type)),
           issuer(ctx, o.company_id)?.code,
           vendorCell(o),
           date(o.doc_date),
@@ -542,7 +559,7 @@ function vendorPage(ctx, vendors, docs) {
     }
   };
   const search = input('vendorSearch', 'search', '', { placeholder: 'ค้นหาผู้ขาย', 'aria-label': 'ค้นหาผู้ขาย' }),
-    list = h('div');
+    origin = typeSelector('ประเทศผู้ขาย',true), list = h('div');
   const counts = new Map();
   for (const d of docs) counts.set(d.supplier_id, (counts.get(d.supplier_id) || 0) + 1);
   function draw() {
@@ -550,7 +567,7 @@ function vendorPage(ctx, vendors, docs) {
     list.replaceChildren(
       table(
         ['ผู้ขาย', 'ที่อยู่', 'เลขภาษี', 'ผู้ติดต่อ', 'จำนวนใบสั่งซื้อ', 'จัดการ'],
-        vendors.filter((v) =>
+        vendors.filter((v) => (!origin.value || supplierType(v.country)===origin.value) &&
           Object.keys(vendorLabels).some((k) =>
             String(v[k] || '')
               .toLowerCase()
@@ -558,7 +575,7 @@ function vendorPage(ctx, vendors, docs) {
           ),
         ),
         (v) => [
-          col(h('b', null, v.name), hint(v.email)),
+          col(h('b', null, v.name), typeBadge(supplierType(v.country),true),hint(v.email)),
           v.address || '—',
           v.tax_id || '—',
           col(v.contact_name || '—', hint(v.phone)),
@@ -572,15 +589,15 @@ function vendorPage(ctx, vendors, docs) {
       ),
     );
   }
-  search.oninput = draw;
+  search.oninput = origin.onchange = draw;
   draw();
   return col(
     write ? h('section', { class: 'card pad-0 qpo-panel' }, h('header', { class: 'card-head qpo-head' }, heading), pad(form)) : null,
-    panel('รายชื่อผู้ขาย', search, list),
+    panel('รายชื่อผู้ขาย', group(field('ค้นหา',search), field('ประเทศผู้ขาย',origin)), list),
   );
 }
 function trashPage(ctx, docs, vendors) {
-  return col(
+  return col(ctx.year.control, hint(documentSummary(docs,ctx.year.total,poBaht)),
     panel(
       'ใบสั่งซื้อที่ลบ',
       hint('กู้คืนได้ตลอด'),
@@ -588,7 +605,7 @@ function trashPage(ctx, docs, vendors) {
         ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่ลบ', 'จัดการ'],
         docs,
         (o) => [
-          o.doc_no,
+          col(o.doc_no,typeBadge(o.purchase_type)),
           issuer(ctx, o.company_id)?.code,
           vendorCell(o),
           fmt.dateTime(o.deleted_at),
@@ -717,6 +734,7 @@ function settingsPage(ctx) {
 }
 
 const textFields = {
+  vendorCountry:'ประเทศผู้ขาย',
   vendorName: 'ชื่อผู้ขาย',
   vendorAddress: 'ที่อยู่ผู้ขาย',
   vendorTax: 'เลขประจำตัวผู้เสียภาษีผู้ขาย',
@@ -923,16 +941,55 @@ function editor(ctx, original, vendors, projects) {
   );
   const active = vendors.filter((v) => v.active || v.id === supplierId);
   if (original?.supplier && !active.some((v) => v.id === supplierId)) active.push(original.supplier);
+  active.sort((a,b)=>Number(supplierType(a.country)==='import')-Number(supplierType(b.country)==='import') || a.name.localeCompare(b.name,'th'));
   const pick = select(
     'vendor_id',
     [['', '— เลือกผู้ขายที่บันทึกไว้ —'], ...active.map((v) => [v.id, v.name])],
     supplierId,
   );
+  let purchaseType=original?.purchase_type || (ctx.params[0]==='import'?'import':'domestic');
+  let manualType=!!original || Object.hasOwn(typeNames,ctx.params[0]);
+  let importCurrency=original?.purchase_type==='import'?currency.value:'', importRate=original?.purchase_type==='import'?fx.value:'';
+  const typeButtons=h('div',{class:'seg po-type-choice',role:'radiogroup','aria-label':'ประเภทการซื้อ'});
+  const currencyField = field('สกุลเงิน', currency);
+  const rateField = field('อัตราแลกเปลี่ยนเป็นบาท', fx);
+  const importLinks = group(h('a',{href:'#/purchase/simulate'},'จำลองค่าขนส่ง'),
+    h('a',{href:original?'#/purchase/orders/'+id:'#/purchase/shipments'},'การขนส่งนำเข้า'));
+  const projectDetails = h('details', {class: 'qpo-extra', open: !!original?.project_id},
+    h('summary', null, 'โครงการและสกุลเงิน'),
+    h('div', {class:'qpo-grid'}, field('โครงการ', projectSelect), currencyField, rateField, field('อัตรา VAT (%)', rate)),
+    importLinks);
+  function selectType(type) {
+    if(purchaseType==='import' && type!==purchaseType){ importCurrency=currency.value; importRate=fx.value; }
+    purchaseType=type;
+    const imported=type==='import';
+    currency.value=imported?importCurrency:'THB';
+    fx.value=imported?importRate:'1';
+    currency.disabled=fx.disabled=!imported;
+    for (const node of [currencyField, rateField, importLinks]) node.hidden = !imported;
+    if (imported) projectDetails.open = true;
+    for(const radio of typeButtons.querySelectorAll('input')) radio.checked=radio.value===type;
+    totals();
+  }
+  for(const [key,label] of Object.entries(typeNames)){
+    typeButtons.append(h('label',{class:'chip'},h('input',{type:'radio',name:'purchase_type',value:key,
+      checked:key===purchaseType, disabled:!!original?.shipmentLocked,onchange:()=>{manualType=true;selectType(key);}}),label));
+  }
   pick.onchange = () => {
     supplierId = pick.value;
     const v = active.find((x) => x.id === supplierId);
+    if (v && !manualType) {
+      const inferred=supplierType(v.country);
+      if(inferred==='import' && v.currency && !importCurrency){
+        importCurrency=v.currency.toUpperCase();
+        importRate=importCurrency==='THB'?'1':'';
+      }
+      selectType(inferred);
+    }
     if (v) for (const [key, k] of Object.entries(vendorKeys)) fields[key].value = v[k] || '';
   };
+  fields.vendorCountry.addEventListener('change',()=>{if(!manualType)selectType(supplierType(fields.vendorCountry.value));});
+  fx.addEventListener('input',()=>{importRate=fx.value;});
   fields.vendorName.addEventListener('input', () => {
     const v = active.find((x) => x.id === supplierId);
     if (v && fields.vendorName.value.trim() !== v.name) {
@@ -1086,6 +1143,8 @@ function editor(ctx, original, vendors, projects) {
   discount.oninput = shipping.oninput = totals;
   currency.oninput = () => {
     if (currency.value.toUpperCase() === 'THB') fx.value = 1;
+    else if (importCurrency==='THB') fx.value='';
+    importCurrency=currency.value.toUpperCase();
     drawItems();
   };
   function collect(status) {
@@ -1108,6 +1167,7 @@ function editor(ctx, original, vendors, projects) {
       expected_date: data.deliveryDate || null,
       supplier_id: supplierId || null,
       project_id: projectSelect.value || null,
+      purchase_type: purchaseType,
       currency: currency.value.trim().toUpperCase(),
       exchange_rate: currency.value.toUpperCase() === 'THB' ? 1 : fx.value,
       vat_mode: mode,
@@ -1197,6 +1257,7 @@ function editor(ctx, original, vendors, projects) {
     );
   form.append(
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
+    panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
     panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick)),
     panel(
       'ผู้ขายและเงื่อนไข',
@@ -1209,6 +1270,7 @@ function editor(ctx, original, vendors, projects) {
         fieldSet([
           'vendorName',
           'vendorAddress',
+          'vendorCountry',
           'vendorTax',
           'vendorPhone',
           'vendorContact',
@@ -1241,22 +1303,7 @@ function editor(ctx, original, vendors, projects) {
       null,
       pad(
         fieldSet(['orderedBy', 'approver', 'approverRole', 'note']),
-        h(
-          'details',
-          {
-            class: 'qpo-extra',
-            open: !!original?.project_id || (original?.currency && original.currency !== 'THB'),
-          },
-          h('summary', null, 'โครงการและสกุลเงิน'),
-          h(
-            'div',
-            { class: 'qpo-grid' },
-            field('โครงการ', projectSelect),
-            field('สกุลเงิน', currency),
-            field('อัตราแลกเปลี่ยนเป็นบาท', fx),
-            field('อัตรา VAT (%)', rate),
-          ),
-        ),
+        projectDetails,
       ),
     ),
     error,
@@ -1272,6 +1319,7 @@ function editor(ctx, original, vendors, projects) {
       original && can('delete') ? button('ย้ายไปถังขยะ', () => trash(ctx, original, true), 'danger') : null,
     ),
   );
+  selectType(purchaseType);
   redrawVat();
   drawItems();
   return form;
@@ -1280,7 +1328,7 @@ function editor(ctx, original, vendors, projects) {
 async function mount(root, routeCtx, page) {
   root.classList.add('qpo');
   let revision = 0;
-  const ctx = { ...routeCtx, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
+  const ctx = { ...routeCtx, params:yearParams(routeCtx.params),fixedType:Object.hasOwn(typeNames,page)?page:null, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
   async function load() {
     ctx.cleanup?.();
     ctx.cleanup = null;
@@ -1289,16 +1337,19 @@ async function mount(root, routeCtx, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
+      if (['list','domestic','import','trash','receive','dashboard'].includes(page))
+        ctx.year=await documentYear(BASE+'/'+page,'po',{scope:page==='trash'?'trash':page==='receive'?'waiting':'live',type:ctx.fixedType});
       let result;
       if (page === 'create') {
         const [doc, vendors, projects, counters] = await Promise.all([
-          ctx.params[0] ? detail(ctx.params[0]) : null,
+          ctx.params[0] && !Object.hasOwn(typeNames,ctx.params[0]) ? detail(ctx.params[0]) : null,
           currentVendors(),
           all(() => sb.from('erp_projects').select('id,code,name,company_id').order('id')),
           loadCounters(),
         ]);
         if (rev !== revision || !root.isConnected) return;
         ctx.counters = counters;
+        if(doc) doc.shipmentLocked=(await run(sb.from('erp_shipments').select('id').eq('po_id',doc.id).limit(1))).length>0;
         if (doc && !['draft', 'issued', 'ordered'].includes(doc.status)) {
           result = panel(
             doc.doc_no,
@@ -1311,7 +1362,7 @@ async function mount(root, routeCtx, page) {
         result = settingsPage(ctx);
       } else if (page === 'trash') {
         const [docs, vendors] = await Promise.all([
-          orders(true),
+          orders(ctx,true),
           all(() => sb.from(VENDORS).select('*').not('deleted_at', 'is', null).order('id')),
         ]);
         result = trashPage(ctx, docs, vendors);
@@ -1322,7 +1373,7 @@ async function mount(root, routeCtx, page) {
         ]);
         result = vendorPage(ctx, vs, docs);
       } else {
-        const docs = await orders();
+        const docs = await orders(ctx);
         result = page === 'dashboard' ? dashboard(ctx, docs) : listPage(ctx, docs, page === 'receive');
       }
       if (rev === revision && root.isConnected) {

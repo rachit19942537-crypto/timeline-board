@@ -1,3 +1,6 @@
+import { documentYear, yearParams, documentSummary } from '../document-year.js';
+import { supplierType, typeBadge, typeSelector } from '../purchase-type.js';
+import { poBaht } from '../chart-data.js';
 import { manageLink } from './module-layout.js';
 import {
   icon, sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
@@ -10,9 +13,9 @@ const TABLE = {
   orders: 'erp_purchase_orders',
   shipments: 'erp_shipments',
 };
-const ORDER_IDENTITY = 'id,doc_no,issuer:erp_company(code)';
+const ORDER_IDENTITY = 'id,purchase_type,doc_no,issuer:erp_company(code)';
 const ORDER_SELECT = '*, issuer:erp_company(code), supplier:erp_suppliers(*), project:erp_projects(id,code,name)';
-const ORDER_LIST_SELECT = ORDER_IDENTITY + ',doc_date,status,currency,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
+const ORDER_LIST_SELECT = ORDER_IDENTITY + ',doc_date,status,currency,exchange_rate,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
 const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders!po_id(' + ORDER_IDENTITY + ',deleted_at,status)';
 const ORDER_STATUS = {
   draft: ['ฉบับร่าง', 'gray'],
@@ -206,7 +209,7 @@ function tableContainer(root, columns) {
   return host;
 }
 
-function listing(root, { columns, rows, search, filter, empty, onRow }) {
+function listing(root, { columns, rows, search, filter, empty, onRow, typeOf, origin, sum, total=rows.length }) {
   let filterControl;
   if (filter) {
     filterControl = h('select', { class: 'input', style: 'width:auto', 'aria-label': 'กรองตามสถานะ' },
@@ -215,10 +218,23 @@ function listing(root, { columns, rows, search, filter, empty, onRow }) {
     );
     root.append(h('label', { class: 'purchase-filter' }, h('span', {}, 'สถานะ'), filterControl));
   }
+  const types = typeOf && typeSelector(origin?'ประเทศผู้ขาย':'ประเภทการซื้อ',origin);
+  const summary = sum && h('p',{class:'muted',role:'status'});
+  if(types)root.append(h('label',{class:'purchase-filter'},h('span',{},types.getAttribute('aria-label')),types));
+  if(summary)root.append(summary);
   const table = dataTable(tableContainer(root, columns), { columns, rows, search, empty, onRow, pageSize: 15 });
-  filterControl?.addEventListener('change', () => {
-    table.update(rows.filter(row => !filterControl.value || row.status === filterControl.value));
-  });
+  const searchBox=table.el.querySelector('.dt-search');
+  function update(){
+    const visible=rows.filter(row=>(!filterControl?.value || row.status===filterControl.value)&&(!types?.value || typeOf(row)===types.value));
+    table.update(visible);
+    if(summary){
+      const term=(searchBox?.value||'').trim().toLowerCase();
+      summary.textContent=documentSummary(visible.filter(r=>search.some(key=>String(r[key]??'').toLowerCase().includes(term))),total,sum);
+    }
+  }
+  filterControl?.addEventListener('change',update);
+  types?.addEventListener('change',update);
+  if(summary){searchBox?.addEventListener('input',update);update();}
 }
 
 function mount(view) {
@@ -374,13 +390,13 @@ async function suppliersPage(root, ctx, refresh) {
     columns: [
       { key: 'code', label: 'รหัส', format: display },
       { key: 'name', label: 'ชื่อผู้ขาย' },
-      { key: 'country', label: 'ประเทศ', format: display },
+      { key: 'country', label: 'ประเทศ', format: value => h('span',{},display(value),' ',typeBadge(supplierType(value),true)) },
       { key: 'currency', label: 'สกุลเงิน' },
       { key: 'contact_name', label: 'ผู้ติดต่อ', format: display },
       { key: 'phone', label: 'โทรศัพท์', format: display },
       { key: 'active', label: 'สถานะ', format: supplierState },
     ],
-    rows, search: ['name', 'code', 'country', 'contact_name', 'phone', 'email'],
+    rows, typeOf:row=>supplierType(row.country), origin:true, search: ['name', 'code', 'country', 'contact_name', 'phone', 'email'],
     empty: 'ยังไม่มีผู้ขาย', onRow: row => ctx.navigate(`purchase/suppliers/${row.id}`),
   });
 }
@@ -445,7 +461,7 @@ function overdue(row) {
 function shipmentColumns(includePO = true) {
   return [
     { key: 'ref_no', label: 'เลขที่รายการขนส่ง' },
-    ...(includePO ? [{ key: 'poNo', label: 'ใบสั่งซื้อ', format: display }] : []),
+    ...(includePO ? [{ key: 'poNo', label: 'ใบสั่งซื้อ', format: (v,r)=>h('span',{},display(v),' ',r.purchase_order?typeBadge(r.purchase_order.purchase_type):null) }] : []),
     { key: 'forwarder', label: 'ผู้ขนส่ง', format: display },
     { key: 'tracking_no', label: 'เลขติดตาม', format: display },
     { key: 'eta', label: 'กำหนดถึง', format: (value, row) => overdue(row)
@@ -474,6 +490,7 @@ async function orderDetail(root, ctx, id, refresh) {
   root.append(overview);
   section(overview, 'รายละเอียดใบสั่งซื้อ').append(details([
     ['สถานะ', row.deleted_at ? 'อยู่ในถังขยะ · ' + ORDER_STATUS[row.status][0] : statusBadge(row.status, ORDER_STATUS)],
+    ['ประเภทการซื้อ',typeBadge(row.purchase_type)],
     ['วันที่เอกสาร', fmt.date(row.doc_date)],
     ['ผู้ขาย', row.supplier && !row.supplier.deleted_at ? link('suppliers/' + row.supplier_id, vendorName(row)) : vendorName(row)],
     ['ที่อยู่ผู้ขาย', row.form_data?.vendorAddress ?? row.supplier?.address],
@@ -483,13 +500,14 @@ async function orderDetail(root, ctx, id, refresh) {
     ['โครงการ', row.project ? identity(row.project) : '—'],
     ['กำหนดรับสินค้า', row.expected_date ? fmt.date(row.expected_date) : '—'],
     ['สกุลเงิน', row.currency],
-    ['อัตราแลกเปลี่ยนเป็นบาท', fmt.num(row.exchange_rate, 6)],
+    ...(row.purchase_type==='import'?[['อัตราแลกเปลี่ยนเป็นบาท', fmt.num(row.exchange_rate, 6)]]:[]),
     ['การคิด VAT', { inclusive: 'ราคารวม VAT', exclusive: 'บวก VAT ต่างหาก', none: 'ไม่มี VAT' }[row.vat_mode]],
     ['ภาษีมูลค่าเพิ่ม', row.vat_rate == null ? 'ไม่มีข้อมูล' : `${fmt.num(row.vat_rate, 2)}%`],
     ['หมายเหตุ', row.note],
   ]));
-  section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
+  if(row.purchase_type==='import') section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
     h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
+  else section(overview,'ต้นทุนตามใบสั่งซื้อ').append(details(landedCost(row,[]).slice(0,3)));
   const items = section(root, 'รายการสั่งซื้อ');
   dataTable(tableContainer(items, ITEM_COLUMNS), { columns: ITEM_COLUMNS, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
   items.append(details([
@@ -501,6 +519,7 @@ async function orderDetail(root, ctx, id, refresh) {
     ['ยอดรวม', money(row.total, row.currency)],
     ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate))],
   ]));
+  if(row.purchase_type!=='import')return;
   const related = section(root, 'การขนส่งนำเข้า');
   if (can('write') && !row.deleted_at && row.status !== 'cancelled') {
     related.append(h('div', { class: 'purchase-actions' },
@@ -518,9 +537,10 @@ async function orderDetail(root, ctx, id, refresh) {
 }
 
 async function ordersPage(root, ctx, refresh) {
-  const id = ctx.params[0];
+  const id = yearParams(ctx.params)[0];
   if (id) return orderDetail(root, ctx, id, refresh);
-  const raw = await readPages(() => sb.from(TABLE.orders).select(ORDER_LIST_SELECT).is('deleted_at', null)
+  const year=await documentYear('purchase/orders','po');
+  const raw = await readPages(() => year.apply(sb.from(TABLE.orders).select(ORDER_LIST_SELECT).is('deleted_at', null))
     .order('doc_date', { ascending: false }).order('created_at', { ascending: false }).order('id'));
   if (!root.isConnected) return;
   root.replaceChildren();
@@ -533,20 +553,20 @@ async function ordersPage(root, ctx, refresh) {
       onClick: () => ctx.navigate('quotation-purchase/create'),
     }] : [],
   });
-  root.append(manageLink('quotation-purchase/list', 'จัดการใบสั่งซื้อทั้งหมด'));
+  root.append(manageLink('quotation-purchase/list', 'จัดการใบสั่งซื้อทั้งหมด'),year.control);
   const rows = raw.map(row => ({
     ...row, poNo: orderNumber(row), supplierName: vendorName(row), projectName: row.project ? identity(row.project) : '',
   }));
   listing(root, {
     columns: [
-      { key: 'poNo', label: 'บริษัท · เลขที่ใบสั่งซื้อ' },
+      { key: 'poNo', label: 'บริษัท · เลขที่ใบสั่งซื้อ',format:(v,r)=>h('span',{},v,' ',typeBadge(r.purchase_type)) },
       { key: 'doc_date', label: 'วันที่', format: value => fmt.date(value) },
       { key: 'supplierName', label: 'ผู้ขาย', format: display },
       { key: 'projectName', label: 'โครงการ', format: display },
       { key: 'total', label: 'ยอดรวม', align: 'right', format: (value, row) => money(value, row.currency) },
       { key: 'status', label: 'สถานะ', format: value => statusBadge(value, ORDER_STATUS) },
     ],
-    rows, filter: ORDER_STATUS, search: ['poNo', 'supplierName', 'projectName', 'currency'],
+    rows, filter: ORDER_STATUS,typeOf:r=>r.purchase_type,sum:poBaht,total:year.total, search: ['poNo', 'supplierName', 'projectName', 'currency'],
     empty: 'ยังไม่มีใบสั่งซื้อ',
     onRow: row => ctx.navigate(`purchase/orders/${row.id}`),
   });
@@ -556,13 +576,18 @@ async function shipmentForm(row, selectedOrder, onSaved) {
   if (!can('write') || row?.status === 'cancelled') return;
   const orders = await readPages(() => sb.from(TABLE.orders)
     .select(ORDER_IDENTITY + ',storedVendor:form_data->>vendorName,supplier:erp_suppliers(name)')
-    .is('deleted_at', null).neq('status', 'cancelled').order('doc_date', { ascending: false }).order('id'));
+    .is('deleted_at', null).eq('purchase_type','import').neq('status', 'cancelled').order('doc_date', { ascending: false }).order('id'));
+  if(!row && !orders.length) throw new PurchaseError('กรุณาสร้างใบสั่งซื้อต่างประเทศก่อนเพิ่มรายการขนส่ง');
   const options = optionsFor(orders, order => [orderNumber(order), vendorName(order)].filter(Boolean).join(' · '));
   const keepExisting = row?.po_id && !orders.some(order => order.id === row.po_id);
   if (keepExisting) options.unshift({ value: 'keep', label: 'คงใบสั่งซื้อเดิมที่อ้างอิง' });
   if (selectedOrder && !orders.some(order => order.id === selectedOrder.id)) throw new PurchaseError('ใบสั่งซื้อนี้ไม่พร้อมใช้แล้ว กรุณาเปิดข้อมูลล่าสุด');
   const fields = [
-    { key: 'po_id', label: 'ใบสั่งซื้อ', type: 'select', options, placeholder: 'ไม่ระบุใบสั่งซื้อ' },
+    {
+      key: 'po_id', label: 'ใบสั่งซื้อต่างประเทศ', type: 'select', options,
+      required: !row || !!row.po_id, placeholder: 'เลือกใบสั่งซื้อต่างประเทศ',
+      help: row && !row.po_id ? 'รายการเดิมนี้ยังไม่ผูกใบสั่งซื้อ' : 'รายการขนส่งต้องอ้างอิงใบสั่งซื้อนำเข้าที่ใช้งานอยู่',
+    },
     { key: 'forwarder', label: 'ผู้ให้บริการขนส่ง' },
     { key: 'incoterm', label: 'เงื่อนไขการส่งมอบ (Incoterm)', placeholder: 'เช่น EXW, FOB หรือ DAP' },
     { key: 'tracking_no', label: 'เลขติดตาม' },
@@ -587,7 +612,7 @@ async function shipmentForm(row, selectedOrder, onSaved) {
       const poId = keepExisting && values.po_id === 'keep' ? row.po_id : values.po_id || null;
       if (poId && poId !== row?.po_id) {
         const current = await request(sb.from(TABLE.orders).select('id').eq('id', poId)
-          .is('deleted_at', null).neq('status','cancelled').maybeSingle());
+          .is('deleted_at', null).eq('purchase_type','import').neq('status','cancelled').maybeSingle());
         if (!current) throw new PurchaseError('ใบสั่งซื้อนี้ไม่พร้อมใช้แล้ว กรุณาเลือกใบอื่น');
       }
       const patch = {
@@ -631,6 +656,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
   section(overview, 'รายละเอียดการขนส่ง').append(details([
     ['สถานะ', statusBadge(row.status, SHIPMENT_STATUS)],
     ['ใบสั่งซื้อ', row.purchase_order ? link(`orders/${row.po_id}`, orderNumber(row.purchase_order) + (row.purchase_order.deleted_at ? ' (อยู่ในถังขยะ)' : '')) : '—'],
+    ...(row.purchase_order?[['ประเภทการซื้อ',typeBadge(row.purchase_order.purchase_type)]]:[]),
     ['ผู้ให้บริการขนส่ง', row.forwarder],
     ['เงื่อนไขการส่งมอบ (Incoterm)', row.incoterm],
     ['เลขติดตาม', row.tracking_no],
