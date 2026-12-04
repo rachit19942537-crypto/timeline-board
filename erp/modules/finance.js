@@ -591,7 +591,7 @@ async function printInvoice(inv, items) {
     async onSubmit(v) {
       try { localStorage.setItem('erp-fin-print-title', v.title); } catch { /* storage blocked */ }
       if (!inv.issuer) throw new Error('ไม่พบข้อมูลบริษัทผู้ออกใบแจ้งหนี้');
-      await printDoc({ issuer: inv.issuer, title: v.title, bodyHtml: invoicePrintHtml(inv, items, { copyLabel: v.copy }) });
+      await printDoc({ issuer: inv.issuer, title: v.title, pageLabel: [v.title, inv.doc_no, '·', issuerCode(inv.company_id)].filter(Boolean).join(' '), bodyHtml: invoicePrintHtml(inv, items, { copyLabel: v.copy }) });
     },
   });
 }

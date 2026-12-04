@@ -25,6 +25,8 @@
 .qw-inside,
 .qw-preview {
   display: grid;
+  /* the column may be narrower than the A4 sheet: the preview then scales the paper and its toolbar stays in view */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   min-width: 0;
 }
@@ -54,6 +56,8 @@
 .qw-tools > .input { flex: 0 1 auto; width: auto; }
 .qw-tools > input[type=search] { flex: 1 1 15rem; }
 .qw-issuer[aria-pressed=true] { border-color: var(--primary); }
+/* company tabs of the preview: the one on screen is marked, not only announced */
+.qw-dialog .qw-btn[aria-pressed='true'] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
 .qw textarea {
   resize: vertical;
 }
