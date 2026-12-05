@@ -125,11 +125,11 @@
     --bar-bg:#1b5e99;background:var(--bar-bg);color:#fff;font-size:12px;font-weight:650;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;
     border:1px solid rgb(30 60 95 / .32);box-shadow:inset 3px 0 var(--chosen,transparent);z-index:1}
   .task-bar.next {--bar-bg:#d6eaf9;color:#173f65}
-  .task-bar.done,.subtask-bar.done {--bar-bg:var(--good-bg);color:var(--emerald)}
+  .task-bar.done,.subtask-bar.done {--bar-bg:var(--good-bg);color:var(--emerald);border-color:currentColor}
   .task-bar.late {--bar-bg:var(--bad-bg);color:var(--rose);border-color:currentColor}
   .task-bar.late:before {content:'!';font-weight:800}
   .task-bar[data-narrow=true],.subtask-bar {padding:0 2px;min-width:0}
-  [data-narrow=true] .bar-name,.task-bar[data-narrow=true]:before,.task-bar[data-narrow=true] .done-mark {display:none}
+  [data-narrow=true] .bar-name,.task-bar[data-narrow=true]:before,.done[data-callout] .done-mark {display:none}
   .task-bar[data-narrow=true].late {border-style:dashed}
   .bar-name {min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
   .bar-days {flex:none;font-variant-numeric:tabular-nums}
@@ -140,11 +140,21 @@
     border:1px solid currentColor;border-radius:4px;background:var(--bar-bg);pointer-events:none
   }
   [data-callout=before] .bar-days {left:auto;right:calc(100% + 3px)}
+  .done[data-callout] .bar-days::after {content:' ✓'}
   [data-callout][data-hairline] {padding:0;border-inline-width:0}
   .percent {margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums}
   .progress-fill {position:absolute;bottom:0;left:0;height:3px;background:currentColor;opacity:.8;pointer-events:none}
-  .done-mark {display:inline-flex;flex:none} .done-mark svg {width:13px;height:13px}
+  .done-mark {flex:none;font-weight:800;line-height:1}
   .subtask-bar {height:15px;border-radius:4px;--bar-bg:var(--soft);border-color:var(--blue);color:var(--text);font-size:10px}
+  .track-hint {
+    position:absolute;top:50%;transform:translateY(-50%);z-index:2;display:flex;align-items:center;gap:4px;
+    max-width:calc(var(--hint-width) - 10px);min-height:24px;padding:0 6px;border-radius:7px;
+    border:1px solid currentColor;background:var(--panel);color:var(--blue);font-size:11px;font-weight:650
+  }
+  .track-hint[data-side="left"] {left:calc(var(--hint-left) + 5px)}
+  .track-hint[data-side="right"] {left:calc(var(--hint-right) - 5px);transform:translate(-100%,-50%)}
+  .track-hint .hint-period {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-hint.done {color:var(--emerald);background:var(--good-bg)}
   .handle {position:absolute;top:0;bottom:0;width:min(7px,24%);cursor:ew-resize}
   .handle.l {left:0}.handle.r {right:0}.task-bar.dragging,.subtask-bar.dragging {outline:2px solid var(--blue);z-index:5}
   .empty,.loader {position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--panel);color:var(--muted);z-index:7}
@@ -174,6 +184,8 @@
   .cal-count {display:none}
   #calDetail {grid-row:2;background:var(--soft);padding:10px;margin-bottom:8px;border-radius:8px;display:grid;gap:4px}
   #calDetail .cal-task {white-space:normal;background:var(--panel)}
+  #calUndated {grid-row:5;display:grid;gap:5px;padding:10px;margin-top:8px;border:1px solid var(--border);border-radius:8px}
+  #calUndated h3 {margin:0;font-size:14px}
   .detail-head {justify-content:space-between}
   .agenda {padding:0 12px 14px;background:var(--bg-0)}
   .agenda-head {margin:14px 0 7px;display:flex;align-items:center;gap:7px;font-size:15px}
@@ -414,8 +426,9 @@
     .topbar-actions > div:first-child {font-size:11px!important}
     #btnToday {width:34px;height:34px}
     .topbar > div:nth-child(2) {order:3}
-    .board-summary {gap:5px;padding-bottom:8px;flex-wrap:nowrap}
-    .board-summary button {font-size:11px;padding:3px 5px;flex:1;gap:3px;justify-content:center;min-height:35px}
+    .board-summary {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding-bottom:8px}
+    .board-summary button {grid-column:span 2;font-size:11px;padding:3px 5px;gap:3px;justify-content:center;min-height:35px}
+    .board-summary :is([data-scope="done"],[data-scope="all"]) {grid-column:span 3}
     .board-summary strong {font-size:14px}
     .board-tools {gap:5px;flex-wrap:wrap;padding-block:5px}
     .range-label {display:none}
@@ -449,7 +462,8 @@
   :root[data-theme=dark] :is(.view-toggle .active,.zoom-row .active,.btn.primary) {background:color-mix(in srgb,var(--blue) 40%,#102b49)}
   .board-summary button {padding:5px 11px;gap:7px;background:var(--soft);border-color:transparent;color:var(--text)}
   .board-summary button[data-scope="late"] {background:var(--bad-bg);color:var(--rose)}
-  .board-summary button[data-scope="late"] strong {color:inherit}
+  .board-summary button[data-scope="done"] {background:var(--good-bg);color:var(--emerald)}
+  .board-summary button[data-scope="done"] i,.board-summary :is([data-scope="late"],[data-scope="done"]) strong {color:inherit}
   .board-summary strong {font-size:19px;line-height:1.2}
   @media (max-width:620px) {
     .board-summary button {padding:4px;gap:3px}
@@ -503,6 +517,8 @@
     <button data-scope="active" title="งานที่ยังไม่เสร็จและวันนี้อยู่ระหว่างวันเริ่มกับวันสิ้นสุด"><i aria-hidden="true">▶</i> งานวันนี้ <strong>0</strong></button>
     <button data-scope="late" title="งานที่พ้นวันสิ้นสุดและยังไม่ได้ทำเครื่องหมายเสร็จแล้ว"><i aria-hidden="true">!</i> เลยกำหนด <strong>0</strong></button>
     <button data-scope="next" title="งานที่เริ่มตั้งแต่พรุ่งนี้ถึงอีก 7 วัน"><i aria-hidden="true">↗</i> เริ่มใน 7 วัน <strong>0</strong></button>
+    <button data-scope="done" title="แสดงงานที่เสร็จแล้ว"><i aria-hidden="true">✓</i> เสร็จแล้ว <strong>0</strong></button>
+    <button data-scope="all" title="แสดงงานทุกสถานะในหมวดที่เลือก">ทั้งหมด <strong>0</strong></button>
   </div>
   <main>
     <div class="board-tools">
@@ -563,6 +579,7 @@
         </div>
         <div class="cal-grid" id="calGrid"></div>
         <div id="calDetail" hidden></div>
+        <section id="calUndated" aria-label="งานไม่ระบุวันที่" hidden></section>
       </div>
 
       <div class="loader" id="loader"><div class="spinner"></div><div>กำลังโหลด…</div></div>
@@ -944,15 +961,16 @@ function recomputeRange() {
   const z = ZOOM[STATE.zoom];
 
   let min = today, max = addDays(today, z.days);
+  const include = task => {
+    if (!calendarDays(task.start_date,task.end_date)) return;
+    const start = toDate(task.start_date), end = toDate(task.end_date);
+    if (start < min) min = start;
+    if (end > max) max = end;
+  };
   STATE.tasks.forEach(t => {
-    if (!hasTaskDates(t)) return;
-    const s = toDate(t.start_date), e = toDate(t.end_date);
-    if (s < min) min = s;
-    if (e > max) max = e;
+    include(t);
     for (const raw of Array.isArray(t.subtasks) ? t.subtasks : []) {
-      const sub = normalizeSubtask(raw,t.start_date,t.end_date);
-      if (sub.start_date && toDate(sub.start_date) < min) min = toDate(sub.start_date);
-      if (sub.end_date && toDate(sub.end_date) > max) max = toDate(sub.end_date);
+      include(normalizeSubtask(raw,t.start_date,t.end_date));
     }
   });
   // padding
@@ -1022,13 +1040,18 @@ function taskState(t, today = toISO(new Date())) {
 }
 const statusText = { done:'เสร็จแล้ว', late:'เลยกำหนด', next:'รอเริ่ม', active:'กำลังทำ', undated:'ไม่ระบุวันที่' };
 function inScope(t, scope, today, weekEnd) {
-  if (!scope) return true;
+  if (!scope || scope === 'all') return true;
   const state = taskState(t, today);
   return state === scope && (scope !== 'next' || t.start_date <= weekEnd);
 }
 function filteredTasks() {
   const today = new Date();
   return categoryTasks().filter(t => inScope(t, STATE.filter.scope, toISO(today), toISO(addDays(today, 7))));
+}
+
+function latestFinished(tasks) {
+  return tasks.filter(t => t.status === 'done' && calendarDays(t.start_date,t.end_date))
+    .sort((a,b) => b.end_date.localeCompare(a.end_date) || b.start_date.localeCompare(a.start_date))[0];
 }
 function catOfTask(t) {
   return STATE.categories.find(c => c.id === t.category_id) || null;
@@ -1123,7 +1146,7 @@ function updateCounts() {
   for (const btn of $$('.board-summary button')) {
     const count = rows.filter(t => inScope(t, btn.dataset.scope, toISO(today), toISO(addDays(today, 7)))).length;
     btn.querySelector('strong').textContent = count;
-    btn.setAttribute('aria-pressed', String(STATE.filter.scope === btn.dataset.scope));
+    btn.setAttribute('aria-pressed', String((STATE.filter.scope || 'all') === btn.dataset.scope));
   }
   for (const item of $$('.filter-item')) {
     item.classList.toggle('active', item.dataset.cat === STATE.filter.catId);
@@ -1179,7 +1202,7 @@ function stateBadge(task) {
 function renderAgenda(tasks) {
   const list = $('#agendaView');
   list.replaceChildren();
-  const titles = {late:'เลยกำหนด', active:'งานวันนี้', next:'งานถัดไป', done:'เสร็จแล้ว', undated:'ไม่ระบุวันที่'};
+  const titles = {late:'เลยกำหนด', active:'งานวันนี้', next:'งานถัดไป', undated:'ไม่ระบุวันที่', done:'เสร็จแล้ว'};
   for (const [state, title] of Object.entries(titles)) {
     const group = tasks.filter(t => taskState(t) === state).sort((a,b) => (state === 'next' ? a.start_date : a.end_date)?.localeCompare(state === 'next' ? b.start_date : b.end_date) || a.title.localeCompare(b.title,'th'));
     if (!group.length) continue;
@@ -1198,9 +1221,7 @@ function renderAgenda(tasks) {
         btn.append(node('span','agenda-subs','งานย่อย ' + t.subtasks.filter(s => s?.done).length + '/' + t.subtasks.length + ' เสร็จแล้ว'));
         for (const raw of t.subtasks) {
           const sub = normalizeSubtask(raw, t.start_date, t.end_date);
-          if (calendarDays(sub.start_date, sub.end_date)) {
-            btn.append(node('span','agenda-sub',(sub.done ? '✓ ' : '↳ ') + sub.title + ' · ' + periodWithDays(sub.start_date,sub.end_date)));
-          }
+          btn.append(node('span','agenda-sub',(sub.done ? '✓ ' : '↳ ') + sub.title + ' · ' + periodWithDays(sub.start_date,sub.end_date)));
         }
       }
       section.append(btn);
@@ -1214,6 +1235,83 @@ function scrollToToday() {
   if (!STATE.startDate || !body.clientWidth) return;
   const visibleDates = body.clientWidth - $('.head-name').offsetWidth;
   body.scrollLeft = Math.max(0, dayX(startOfDay(new Date())) + STATE.dayWidth / 2 - visibleDates * .37);
+}
+
+function scrollToBar(bar, moveFocus = false) {
+  const body = $('#timelineBody'), width = gridWidth();
+  const start = parseFloat(bar.style.left), span = parseFloat(bar.style.width);
+  body.scrollLeft = start - (width - Math.min(span,width)) / 2;
+  if (moveFocus) bar.focus({ preventScroll:true });
+  queueTrackHints();
+}
+
+function scrollToLatestFinished() {
+  const task = latestFinished(filteredTasks());
+  if (!task || !gridWidth()) return;
+  const bar = $('.task-bar[data-id="' + CSS.escape(String(task.id)) + '"]');
+  if (!bar) return;
+  const body = $('#timelineBody');
+  const row = bar.closest('.board-row').getBoundingClientRect();
+  const headerBottom = $('.timeline-header').getBoundingClientRect().bottom;
+  const bodyBottom = body.getBoundingClientRect().top + body.clientHeight;
+  if (row.top < headerBottom) body.scrollTop += row.top - headerBottom;
+  else if (row.bottom > bodyBottom) body.scrollTop += row.bottom - bodyBottom;
+  scrollToBar(bar);
+}
+
+function positionTimeline() {
+  if (STATE.filter.scope === 'done') scrollToLatestFinished();
+  else scrollToToday();
+}
+
+function positionFinishedCalendar() {
+  if (STATE.view !== 'calendar' || STATE.filter.scope !== 'done') return;
+  const task = latestFinished(filteredTasks());
+  if (!task) return;
+  STATE.calMonth = toDate(task.end_date);
+  STATE.calDay = task.end_date;
+}
+
+const trackHints = [];
+let hintFrame = 0;
+
+function queueTrackHints() {
+  if (!hintFrame) hintFrame = requestAnimationFrame(updateTrackHints);
+}
+
+function updateTrackHints() {
+  hintFrame = 0;
+  const width = gridWidth();
+  if (!width) return;
+  const left = $('#timelineBody').scrollLeft, right = left + width;
+  const style = $('#timelineGrid').style;
+  style.setProperty('--hint-left',left + 'px');
+  style.setProperty('--hint-right',right + 'px');
+  style.setProperty('--hint-width',width + 'px');
+  for (const { bar,hint,arrow,period } of trackHints) {
+    const start = parseFloat(bar.style.left);
+    const end = start + parseFloat(bar.style.width);
+    const side = end <= left ? 'left' : start >= right ? 'right' : '';
+    hint.hidden = !side || bar.classList.contains('dragging');
+    if (hint.hidden) continue;
+    hint.dataset.side = side;
+    arrow.textContent = side === 'left' ? '←' : '→';
+    period.textContent = bar.dataset.period;
+    hint.setAttribute('aria-label','เลื่อนไปที่ ' + bar.getAttribute('aria-label'));
+  }
+}
+
+function appendTrackBar(track,bar) {
+  const done = bar.classList.contains('done');
+  const hint = node('button','track-hint' + (done ? ' done' : ''));
+  const arrow = node('span',''), period = node('span','hint-period');
+  hint.type = 'button';
+  hint.hidden = true;
+  hint.append(arrow,period);
+  if (done) hint.append(node('span','','✓'));
+  hint.onclick = () => scrollToBar(bar,true);
+  trackHints.push({bar,hint,arrow,period});
+  track.append(bar,hint);
 }
 
 function renderTimeline() {
@@ -1230,6 +1328,7 @@ function renderTimeline() {
   // In each row the date track starts immediately after the same sticky name column.
   header.replaceChildren();
   grid.replaceChildren();
+  trackHints.length = 0;
   const today = startOfDay(new Date());
   const center = dayX(today) + dayWidth / 2;
   const level = zoomLevel();
@@ -1317,7 +1416,7 @@ function renderTimeline() {
       meta.append(stateBadge(t),node('span','row-period',periodWithDays(t.start_date,t.end_date)));
       label.append(meta);
       const track = node('div','lane-track');
-      if (calendarDays(t.start_date,t.end_date)) track.append(makeTaskBar(t));
+      if (calendarDays(t.start_date,t.end_date)) appendTrackBar(track,makeTaskBar(t));
       row.append(label,track);
       grid.append(row);
       for (const raw of Array.isArray(t.subtasks) ? t.subtasks : []) {
@@ -1328,10 +1427,10 @@ function renderTimeline() {
         n.title = sub.title;
         const info = node('span','');
         info.append(node('span','task-name',sub.title));
-        if (calendarDays(sub.start_date,sub.end_date)) info.append(node('span','row-period',periodWithDays(sub.start_date,sub.end_date)));
+        info.append(node('span','row-period',periodWithDays(sub.start_date,sub.end_date)));
         n.replaceChildren(node('span','sub-symbol',sub.done ? '✓' : '↳'),info);
         const st = node('div','lane-track');
-        if (calendarDays(sub.start_date,sub.end_date)) st.append(makeSubtaskBar(t,sub));
+        if (calendarDays(sub.start_date,sub.end_date)) appendTrackBar(st,makeSubtaskBar(t,sub));
         r.append(n,st); grid.append(r);
       }
     }
@@ -1341,6 +1440,7 @@ function renderTimeline() {
   backdrop.append(line);
   body.scrollLeft = left;
   body.scrollTop = top;
+  queueTrackHints();
 }
 
 function paintBarDates(bar, item, start, end) {
@@ -1351,11 +1451,13 @@ function paintBarDates(bar, item, start, end) {
   const progress = clamp(+item.progress || 0,0,100);
   const percent = bar.querySelector('.percent');
   const narrow = width < (isSub ? 76 : 86);
-  const compactProgress = percent && width >= 32 && width < 86 && (done || progress > 0);
-  const callout = width < (isSub ? 30 : 34) || (compactProgress && width < 67);
+  const compactProgress = percent && width >= 32 && width < 86 && !done && progress > 0;
+  const labelWidth = done ? (isSub ? 39 : 54) : (isSub ? 30 : 34);
+  const callout = width < labelWidth || (compactProgress && width < 67);
   const period = periodWithDays(start,end);
   bar.style.left = left + 'px';
   bar.style.width = width + 'px';
+  bar.dataset.period = period;
   bar.dataset.narrow = String(narrow);
   bar.toggleAttribute('data-hairline',width < 12);
   if (callout) {
@@ -1363,16 +1465,24 @@ function paintBarDates(bar, item, start, end) {
     bar.dataset.callout = remaining < 58 && left >= 58 ? 'before' : 'after';
   } else delete bar.dataset.callout;
   if (percent) {
-    percent.hidden = width < 104 && !compactProgress;
-    percent.textContent = done ? (compactProgress ? '✓' : 'เสร็จแล้ว') : progress + '%';
+    percent.hidden = done ? width < 136 : width < 104 && !compactProgress;
+    percent.textContent = done ? 'เสร็จแล้ว' : progress + '%';
   }
   bar.querySelector('.bar-days').textContent = daysText(days);
-  const detail = isSub ? period : taskStatusLabel(item) + ' · ' + period + ' · ' + progress + '%';
+  const status = isSub ? (done ? 'เสร็จแล้ว · ' : '') : taskStatusLabel(item) + ' · ';
+  const detail = status + period + (isSub ? '' : ' · ' + progress + '%');
   const tooltip = start + ' → ' + end + ' · ' + daysText(days);
-  bar.title = item.title + '\n' + (isSub ? tooltip : taskStatusLabel(item) + ' · ' + tooltip + ' · ' + progress + '%');
+  bar.title = item.title + '\n' + status + tooltip + (isSub ? '' : ' · ' + progress + '%');
   bar.setAttribute('aria-label',(isSub ? 'งานย่อย ' : '') + item.title + ' · ' + detail);
   const rowPeriod = bar.closest('.board-row')?.querySelector('.row-period');
   if (rowPeriod) rowPeriod.textContent = period;
+  if (bar.classList.contains('dragging')) queueTrackHints();
+}
+
+function appendDoneMark(bar) {
+  const mark = node('span','done-mark','✓');
+  mark.setAttribute('aria-hidden','true');
+  bar.append(mark);
 }
 
 function makeTaskBar(t) {
@@ -1390,12 +1500,7 @@ function makeTaskBar(t) {
   fill.style.width = clamp(+t.progress || 0, 0, 100) + '%';
   bar.appendChild(fill);
 
-  if (isDone) {
-    const mark = document.createElement('span');
-    mark.className = 'done-mark';
-    mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-    bar.appendChild(mark);
-  }
+  if (isDone) appendDoneMark(bar);
 
   bar.append(node('span','bar-name',t.title),node('span','bar-days'),node('span','percent'));
 
@@ -1416,7 +1521,8 @@ function makeSubtaskBar(parent, sub) {
   bar.tabIndex = 0; bar.setAttribute('role','button');
   bar.onkeydown = e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); openModal(parent); } };
 
-  bar.append(node('span','bar-name',(sub.done ? '✓ ' : '') + sub.title),node('span','bar-days'));
+  if (sub.done) appendDoneMark(bar);
+  bar.append(node('span','bar-name',sub.title),node('span','bar-days'));
 
   const hl = document.createElement('div'); hl.className = 'handle l'; bar.appendChild(hl);
   const hr = document.createElement('div'); hr.className = 'handle r'; bar.appendChild(hr);
@@ -1577,7 +1683,33 @@ function renderCalendar() {
   const selected = STATE.calDay || (phoneWidth.matches && m === today.getMonth() && y === today.getFullYear() ? toISO(today) : '');
   const detail = $('#calDetail');
   detail.hidden = true; detail.replaceChildren();
-  const tasks = filteredTasks().filter(hasTaskDates);
+  const dated = [], undated = [];
+  for (const task of filteredTasks()) {
+    const add = (schedule, sub = false) => (calendarDays(schedule.start_date,schedule.end_date) ? dated : undated)
+      .push({task,schedule,sub});
+    add(task);
+    for (const raw of Array.isArray(task.subtasks) ? task.subtasks : []) {
+      add(normalizeSubtask(raw,task.start_date,task.end_date),true);
+    }
+  }
+  function itemButton({task,schedule,sub}) {
+    const state = sub ? (schedule.done ? 'done sub' : 'sub') : taskState(task);
+    const prefix = sub ? (schedule.done ? '✓ ' : '↳ ') : ({done:'✓ ',late:'! ',active:'',next:'↗ '}[state] || '');
+    const el = taskButton(task,'cal-task ' + state);
+    const dates = node('span','cal-task-meta');
+    const days = calendarDays(schedule.start_date,schedule.end_date);
+    if (days) {
+      dates.append(node('span','cal-task-range',periodText(schedule.start_date,schedule.end_date)),
+        node('span','',' · ' + daysText(days)));
+    } else dates.textContent = 'ไม่ระบุวันที่';
+    el.title = schedule.title + ' · ' + periodWithDays(schedule.start_date,schedule.end_date);
+    el.replaceChildren(node('span','cal-task-name',prefix + schedule.title),dates);
+    return el;
+  }
+  const undatedList = $('#calUndated');
+  undatedList.hidden = !undated.length;
+  undatedList.replaceChildren();
+  if (undated.length) undatedList.append(node('h3','','งานไม่ระบุวันที่'),...undated.map(itemButton));
   const grid = $('#calGrid');
   grid.innerHTML = '';
 
@@ -1596,25 +1728,10 @@ function renderCalendar() {
     const taskList = document.createElement('div');
     taskList.className = 'cal-tasks';
 
-    // find tasks (main) overlapping this day
     const dayISO = toISO(d);
-    const dayHits = tasks.filter(t => t.start_date <= dayISO && t.end_date >= dayISO);
-    const subHits = [];
-    tasks.forEach(parent => {
-      const subs = Array.isArray(parent.subtasks) ? parent.subtasks : [];
-      subs.forEach(raw => {
-        const sub = normalizeSubtask(raw, parent.start_date, parent.end_date);
-        if (sub.start_date <= dayISO && sub.end_date >= dayISO) {
-          subHits.push({ parent, sub });
-        }
-      });
-    });
-
     const SHOW_MAX = 4;
-    const allItems = [
-      ...dayHits.map(t => ({ kind:'main', t })),
-      ...subHits.map(x => ({ kind:'sub', ...x }))
-    ];
+    const hits = dated.filter(({schedule}) => schedule.start_date <= dayISO && schedule.end_date >= dayISO);
+    const allItems = [...hits.filter(item => !item.sub), ...hits.filter(item => item.sub)];
     const isSelected = dayISO === selected;
     cell.classList.toggle('selected',isSelected);
     const selectDay = () => { STATE.calDay = dayISO; renderCalendar(); };
@@ -1623,18 +1740,6 @@ function renderCalendar() {
     dateButton.setAttribute('aria-pressed',String(isSelected));
     dateButton.onclick = selectDay;
     dayNum.replaceChildren(dateButton);
-    function itemButton(item) {
-      const sub = item.kind === 'sub', task = sub ? item.parent : item.t;
-      const el = taskButton(task,'cal-task ' + (sub ? (item.sub.done ? 'done sub' : 'sub') : taskState(task)));
-      const schedule = sub ? item.sub : task;
-      const prefix = sub ? (schedule.done ? '✓ ' : '↳ ') : ({done:'✓ ',late:'! ',active:'',next:'↗ '}[taskState(task)] || '');
-      const dates = node('span','cal-task-meta');
-      dates.append(node('span','cal-task-range',periodText(schedule.start_date,schedule.end_date)),
-        node('span','',' · ' + daysText(calendarDays(schedule.start_date,schedule.end_date))));
-      el.title = schedule.title + ' · ' + periodWithDays(schedule.start_date,schedule.end_date);
-      el.replaceChildren(node('span','cal-task-name',prefix + schedule.title), dates);
-      return el;
-    }
     for (const item of allItems.slice(0, SHOW_MAX)) taskList.append(itemButton(item));
     if (allItems.length > SHOW_MAX) {
       const more = node('button','cal-more','+ อีก ' + (allItems.length-SHOW_MAX));
@@ -1688,8 +1793,8 @@ function openModal(task=null, defaultCategoryId=null, initialDate=null) {
   const tmr = toISO(addDays(new Date(), 2));
   $('#fTitle').value = task?.title || '';
   $('#fDesc').value = task?.description || '';
-  $('#fStart').value = safeISO(task?.start_date) || initialDate || today;
-  $('#fEnd').value = safeISO(task?.end_date) || initialDate || tmr;
+  $('#fStart').value = task ? safeISO(task.start_date) : initialDate || today;
+  $('#fEnd').value = task ? safeISO(task.end_date) : initialDate || tmr;
   $('#fDone').checked = task?.status === 'done';
   updateDateRangeLabel();
   const filteredCat = STATE.categories.find(c => c.id === STATE.filter.catId);
@@ -1924,8 +2029,9 @@ $('#viewToggle').addEventListener('click', e => {
   if (!btn) return;
   $$('#viewToggle button').forEach(b => b.classList.toggle('active', b === btn));
   STATE.view = btn.dataset.view;
+  positionFinishedCalendar();
   render();
-  if (STATE.view === 'timeline') scrollToToday();
+  if (STATE.view === 'timeline') positionTimeline();
 });
 
 $('#zoomRow').addEventListener('click', e => {
@@ -1935,17 +2041,18 @@ $('#zoomRow').addEventListener('click', e => {
   STATE.zoom = btn.dataset.zoom;
   recomputeRange();
   render();
-  scrollToToday();
+  positionTimeline();
 });
 
 $('#zoomOut').onclick = () => stepTimelineZoom(-1);
 $('#zoomIn').onclick = () => stepTimelineZoom(1);
 $('#zoomFit').onclick = () => setTimelineZoom('fit');
 const timelineBody = $('#timelineBody');
+timelineBody.addEventListener('scroll',queueTrackHints,{ passive:true });
 if (editable) {
   timelineBody.setAttribute('aria-label',timelineBody.getAttribute('aria-label') + ' ดับเบิลคลิกช่องว่างเพื่อเพิ่มงาน');
   $('#timelineGrid').addEventListener('dblclick', e => {
-    if (e.target.closest('.task-bar,.subtask-bar')) return;
+    if (e.target.closest('.task-bar,.subtask-bar,.track-hint')) return;
     const track = e.target.closest('.lane-track,.lane-rule');
     if (!track) return;
     const offset = Math.floor((e.clientX - track.getBoundingClientRect().left) / STATE.dayWidth);
@@ -1996,6 +2103,7 @@ timelineBody.addEventListener('gestureend', e => {
 }, { passive: false });
 let fitFrame = 0;
 new ResizeObserver(() => {
+  queueTrackHints();
   if (fitFrame || STATE.zoomLevels[STATE.zoom] !== 'fit') return;
   fitFrame = requestAnimationFrame(() => {
     fitFrame = 0;
@@ -2033,7 +2141,9 @@ $('#filterCategory').addEventListener('click', e => {
   $$('#filterCategory .filter-item').forEach(x => x.classList.toggle('active', x === item));
   STATE.filter.catId = catId;
   showPanel(false);
+  positionFinishedCalendar();
   render();
+  if (STATE.filter.scope === 'done') scrollToLatestFinished();
 });
 
 function startRenameCategory(nameEl, cat) {
@@ -2116,7 +2226,7 @@ $('#btnTheme').onclick = () => {
 };
 
 const phoneWidth = matchMedia('(max-width: 620px)');
-phoneWidth.addEventListener('change', () => { if (STATE.startDate) { render(); scrollToToday(); } });
+phoneWidth.addEventListener('change', () => { if (STATE.startDate) { render(); positionTimeline(); } });
 function showPanel(open) {
   $('#categoryPanel').hidden = !open;
   $('#btnSidebar').setAttribute('aria-expanded', String(open));
@@ -2143,9 +2253,14 @@ $('#filterCategory').addEventListener('keydown', e => {
 });
 $('.board-summary').onclick = e => {
   const btn = e.target.closest('[data-scope]');
-  if (btn) { STATE.filter.scope = STATE.filter.scope === btn.dataset.scope ? null : btn.dataset.scope; render(); }
+  if (!btn) return;
+  const scope = btn.dataset.scope;
+  STATE.filter.scope = scope === 'all' || STATE.filter.scope === scope ? null : scope;
+  positionFinishedCalendar();
+  render();
+  if (STATE.filter.scope === 'done') scrollToLatestFinished();
 };
-$('#agendaToggle').onclick = () => { STATE.phoneList = !STATE.phoneList; render(); scrollToToday(); };
+$('#agendaToggle').onclick = () => { STATE.phoneList = !STATE.phoneList; render(); positionTimeline(); };
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); showPanel(false); }
