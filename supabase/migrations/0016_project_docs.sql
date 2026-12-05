@@ -4,33 +4,20 @@
 --                   Read: active ERP users. Add / rename / reorder / hide: admin only (hidden types keep their files).
 --   erp_files     : metadata for files stored in the company Google Drive (owner_type + owner_id).
 --                   Read: active ERP users with menu access to that domain.
---                   Insert / edit note: staff+. Trash (deleted_at) / delete: admin + manager only.
+--                   Edge-only attachment registration and trash; staff+ may edit the note.
 
 begin;
 
--- Ensure menu-group helper from 0013 exists even if applied standalone in a test setup.
-create or replace function public.erp_my_menu_group(p_group text) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select coalesce((
-    select u.role = 'admin' or u.menu_groups is null or p_group = any (u.menu_groups)
-    from public.erp_users u where u.auth_user_id = (select auth.uid()) and u.active), false)
+-- Only projects have an attachment UI and an authorized edge-function path today.
+create or replace function public.erp_can_read_project_files() returns boolean
+language sql stable security invoker set search_path = '' as $$
+  select exists (select 1 from public.erp_users u where u.auth_user_id = (select auth.uid())
+    and u.active and (u.role = 'admin' or
+      ((u.menu_groups is null or 'projects' = any(u.menu_groups))
+       and not ('projects/list' = any(coalesce(u.menu_hidden,'{}'::text[]))))));
 $$;
-revoke all on function public.erp_my_menu_group(text) from public, anon;
-grant execute on function public.erp_my_menu_group(text) to authenticated, service_role;
-
-create or replace function public.erp_owner_menu_group(p_owner_type text) returns text
-language sql immutable parallel safe set search_path = '' as $$
-  select case p_owner_type
-    when 'project' then 'projects'
-    when 'bid' then 'projects'
-    when 'quotation' then 'quotation'
-    when 'po' then 'purchase'
-    when 'guarantee' then 'finance'
-    else ''
-  end
-$$;
-revoke all on function public.erp_owner_menu_group(text) from public, anon;
-grant execute on function public.erp_owner_menu_group(text) to authenticated, service_role;
+revoke all on function public.erp_can_read_project_files() from public, anon;
+grant execute on function public.erp_can_read_project_files() to authenticated;
 
 -- ============================================================ 1. Document types (data-driven)
 create table if not exists public.erp_doc_types (
@@ -59,7 +46,9 @@ create index if not exists erp_doc_types_scope_sort_idx
 
 alter table public.erp_doc_types enable row level security;
 revoke all on table public.erp_doc_types from public, anon, authenticated;
-grant select, insert, update on table public.erp_doc_types to authenticated;
+grant select, insert (scope,name,hint,sort_order,active), update (name,hint,sort_order,active) on table public.erp_doc_types to authenticated;
+grant select on public.erp_doc_types to service_role;
+create unique index if not exists erp_doc_types_scope_id on public.erp_doc_types(scope,id);
 
 drop policy if exists "erp read" on public.erp_doc_types;
 drop policy if exists "erp insert" on public.erp_doc_types;
@@ -100,7 +89,8 @@ create table if not exists public.erp_files (
   owner_type       text not null default 'project'
                    check (owner_type in ('project', 'quotation', 'po', 'bid', 'guarantee')),
   owner_id         uuid not null,
-  type_id          uuid not null references public.erp_doc_types(id) on delete restrict,
+  type_id          uuid not null,
+  foreign key(owner_type,type_id) references public.erp_doc_types(scope,id) on delete restrict,
   drive_file_id    text not null check (drive_file_id ~ '^[A-Za-z0-9_-]{5,128}$'),
   drive_folder_id  text check (drive_folder_id is null or drive_folder_id ~ '^[A-Za-z0-9_-]{10,128}$'),
   drive_url        text check (drive_url is null or (char_length(drive_url) <= 500 and drive_url ~ '^https://(drive|docs)\.google\.com/')),
@@ -121,180 +111,79 @@ create index if not exists erp_files_owner_idx
   where deleted_at is null;
 
 create unique index if not exists erp_files_drive_file_uidx
-  on public.erp_files (drive_file_id)
-  where deleted_at is null;
+  on public.erp_files (drive_file_id);
 
 create index if not exists erp_files_type_idx
   on public.erp_files (type_id);
 
--- Enforce owner existence, matching type scope, uploader stamp, immutable Drive IDs, and admin/manager-only trash.
-create or replace function public.erp_files_guard() returns trigger
+-- Check at the time of attachment; prevent project deletion from orphaning live files.
+create or replace function public.erp_check_project_attachment() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare
-  v_role text := public.erp_my_role();
-  v_uid  uuid := public.erp_my_id();
-  v_name text;
-  v_type_scope text;
-  v_owner_ok boolean := false;
 begin
-  select scope into v_type_scope from public.erp_doc_types where id = new.type_id;
-  if v_type_scope is distinct from new.owner_type then
-    raise exception 'bad_request' using errcode = '22023';
-  end if;
-
-  if tg_op = 'INSERT' then
-    case new.owner_type
-      when 'project' then select exists(select 1 from public.erp_projects where id = new.owner_id) into v_owner_ok;
-      when 'quotation' then select exists(select 1 from public.erp_quotations where id = new.owner_id) into v_owner_ok;
-      when 'po' then select exists(select 1 from public.erp_purchase_orders where id = new.owner_id) into v_owner_ok;
-      when 'bid' then select exists(select 1 from public.erp_bids where id = new.owner_id) into v_owner_ok;
-      when 'guarantee' then select exists(select 1 from public.erp_guarantees where id = new.owner_id) into v_owner_ok;
-      else v_owner_ok := false;
-    end case;
-    if not v_owner_ok then
-      raise exception 'not_found' using errcode = '23503';
-    end if;
-
-    if new.deleted_at is not null and coalesce(v_role, '') not in ('admin', 'manager') then
-      raise exception 'not_allowed' using errcode = '42501';
-    end if;
-
-    if v_uid is not null then
-      select u.name into v_name from public.erp_users u where u.id = v_uid;
-      new.uploaded_by := v_uid;
-      new.uploaded_by_name := coalesce(v_name, '');
-    end if;
-    return new;
-  end if;
-
-  -- UPDATE
-  if (new.owner_type, new.owner_id, new.drive_file_id, new.uploaded_by, new.created_at)
-     is distinct from
-     (old.owner_type, old.owner_id, old.drive_file_id, old.uploaded_by, old.created_at) then
-    raise exception 'not_allowed' using errcode = '42501';
-  end if;
-
-  if new.deleted_at is distinct from old.deleted_at then
-    if coalesce(v_role, '') not in ('admin', 'manager') then
-      raise exception 'not_allowed' using errcode = '42501';
-    end if;
-    new.deleted_by := case when new.deleted_at is not null then v_uid else null end;
-    return new;
-  end if;
-
-  if old.deleted_at is not null then
-    raise exception 'locked_status' using errcode = '42501';
-  end if;
-
+  if new.owner_type <> 'project' then raise exception 'unsupported_owner'; end if;
+  perform 1 from public.erp_projects where id=new.owner_id for key share;
+  if not found then raise exception 'not_found' using errcode='23503'; end if;
+  perform 1 from public.erp_doc_types where id=new.type_id and scope=new.owner_type and active for share;
+  if not found then raise exception 'type_inactive'; end if;
   return new;
 end $$;
-revoke all on function public.erp_files_guard() from public, anon, authenticated;
+drop trigger if exists erp_files_check_project on public.erp_files;
+create trigger erp_files_check_project before insert on public.erp_files
+for each row execute function public.erp_check_project_attachment();
 
-drop trigger if exists erp_files_guard on public.erp_files;
-create trigger erp_files_guard
-  before insert or update on public.erp_files
-  for each row execute function public.erp_files_guard();
-
-drop trigger if exists erp_files_updated_at on public.erp_files;
-create trigger erp_files_updated_at
-  before update on public.erp_files
-  for each row execute function public.set_updated_at();
-
--- Clean up project file metadata rows if a project itself is deleted.
-create or replace function public.erp_projects_cleanup_files() returns trigger
+create or replace function public.erp_protect_attached_project() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from public.erp_files where owner_type = 'project' and owner_id = old.id;
+  if exists(select 1 from public.erp_files where owner_type='project' and owner_id=old.id and deleted_at is null)
+    then raise exception 'project_has_files' using errcode='23503'; end if;
   return old;
 end $$;
-revoke all on function public.erp_projects_cleanup_files() from public, anon, authenticated;
-
-drop trigger if exists erp_projects_cleanup_files on public.erp_projects;
-create trigger erp_projects_cleanup_files
-  after delete on public.erp_projects
-  for each row execute function public.erp_projects_cleanup_files();
+drop trigger if exists erp_protect_attached_project on public.erp_projects;
+create trigger erp_protect_attached_project before delete on public.erp_projects
+for each row execute function public.erp_protect_attached_project();
+revoke all on function public.erp_protect_attached_project(), public.erp_check_project_attachment() from public, anon, authenticated;
+drop trigger if exists erp_files_timestamp on public.erp_files;
+create trigger erp_files_timestamp before update on public.erp_files for each row execute function public.set_updated_at();
 
 alter table public.erp_files enable row level security;
-revoke all on table public.erp_files from public, anon, authenticated;
-grant select, insert, update, delete on table public.erp_files to authenticated;
+revoke all on public.erp_files from public,anon,authenticated;
+grant select, update(note) on public.erp_files to authenticated;
+grant select,insert,update(deleted_at,deleted_by) on public.erp_files to service_role;
+drop policy if exists files_read on public.erp_files;
+create policy files_read on public.erp_files for select to authenticated using
+  (owner_type='project' and deleted_at is null and (select public.erp_can_read_project_files()));
+drop policy if exists files_note on public.erp_files;
+create policy files_note on public.erp_files for update to authenticated using
+  (owner_type='project' and deleted_at is null and (select public.erp_can_read_project_files())
+   and (select public.erp_my_role()) in ('admin','manager','staff'))
+  with check (owner_type='project' and deleted_at is null and (select public.erp_can_read_project_files()));
 
-drop policy if exists "erp read" on public.erp_files;
-drop policy if exists "erp insert" on public.erp_files;
-drop policy if exists "erp update" on public.erp_files;
-drop policy if exists "erp delete" on public.erp_files;
+-- Pre-allocate one Google-generated ID per folder. Concurrent first uploads reuse it.
+create table if not exists public.erp_drive_folders (
+  folder_key text primary key,
+  drive_id text not null unique check(drive_id ~ '^[A-Za-z0-9_-]{10,128}$')
+);
+alter table public.erp_drive_folders enable row level security;
+revoke all on public.erp_drive_folders from public,anon,authenticated;
+grant select,insert on public.erp_drive_folders to service_role;
 
-create policy "erp read" on public.erp_files
-  for select to authenticated
-  using (
-    (select public.erp_my_role()) is not null
-    and public.erp_my_menu_group(public.erp_owner_menu_group(owner_type))
-  );
-
-create policy "erp insert" on public.erp_files
-  for insert to authenticated
-  with check (
-    (select public.erp_my_role()) in ('admin', 'manager', 'staff')
-    and public.erp_my_menu_group(public.erp_owner_menu_group(owner_type))
-  );
-
-create policy "erp update" on public.erp_files
-  for update to authenticated
-  using (
-    (select public.erp_my_role()) in ('admin', 'manager', 'staff')
-    and public.erp_my_menu_group(public.erp_owner_menu_group(owner_type))
-  )
-  with check (
-    (select public.erp_my_role()) in ('admin', 'manager', 'staff')
-    and public.erp_my_menu_group(public.erp_owner_menu_group(owner_type))
-  );
-
-create policy "erp delete" on public.erp_files
-  for delete to authenticated
-  using (
-    (select public.erp_my_role()) in ('admin', 'manager')
-    and public.erp_my_menu_group(public.erp_owner_menu_group(owner_type))
-  );
-
--- Convenience read view for project documents (for chatbot / reporting queries).
-create or replace view public.erp_project_files with (security_invoker = true) as
-select
-  f.id,
-  f.owner_id as project_id,
-  f.type_id,
-  t.code as type_code,
-  t.name as type_name,
-  t.sort_order as type_sort_order,
-  f.drive_file_id,
-  f.drive_folder_id,
-  f.drive_url,
-  f.name,
-  f.size_bytes,
-  f.mime_type,
-  f.note,
-  f.uploaded_by,
-  f.uploaded_by_name,
-  f.created_at,
-  f.updated_at,
-  f.deleted_at
-from public.erp_files f
-join public.erp_doc_types t on t.id = f.type_id
-where f.owner_type = 'project';
-
-revoke all on public.erp_project_files from public, anon;
-grant select on public.erp_project_files to authenticated;
-
-notify pgrst, 'reload schema';
-
+create or replace function public.erp_reorder_doc_types(p_scope text, p_before uuid[], p_after uuid[]) returns void
+language plpgsql security definer set search_path='' as $$
+declare current_ids uuid[];
+begin
+  if public.erp_my_role() is distinct from 'admin' then raise exception 'not_allowed' using errcode='42501'; end if;
+  lock table public.erp_doc_types in share row exclusive mode;
+  select array_agg(id order by sort_order,created_at,id) into current_ids from public.erp_doc_types where scope=p_scope;
+  if current_ids is distinct from p_before then raise exception 'conflict'; end if;
+  if current_ids is null or (select array_agg(i order by i) from unnest(current_ids) i)
+    is distinct from (select array_agg(i order by i) from unnest(p_after) i) then raise exception 'bad_request'; end if;
+  update public.erp_doc_types t set sort_order=o.n*10 from unnest(p_after) with ordinality as o(id,n)
+    where t.id=o.id and t.sort_order <> o.n*10;
+end $$;
+revoke all on function public.erp_reorder_doc_types(text,uuid[],uuid[]) from public, anon;
+grant execute on function public.erp_reorder_doc_types(text,uuid[],uuid[]) to authenticated;
+notify pgrst,'reload schema';
 commit;
-
--- Rollback (drops document type definitions and attached Drive file metadata; files in Google Drive are untouched):
--- begin;
--- drop view if exists public.erp_project_files;
--- drop trigger if exists erp_projects_cleanup_files on public.erp_projects;
--- drop function if exists public.erp_projects_cleanup_files();
--- drop table if exists public.erp_files;
--- drop function if exists public.erp_files_guard();
--- drop table if exists public.erp_doc_types;
--- drop function if exists public.erp_owner_menu_group(text);
--- notify pgrst, 'reload schema';
--- commit;
+-- Rollback before use: drop erp_protect_attached_project trigger on erp_projects,
+-- then erp_files, erp_drive_folders, erp_doc_types and the three new functions.
+-- Once populated, export and reconcile the metadata with Drive before reverting.
