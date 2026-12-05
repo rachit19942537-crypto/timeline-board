@@ -46,6 +46,7 @@ const pages = {
   vendors: 'ผู้ขาย',
   settings: 'ตั้งค่าใบสั่งซื้อ',
   trash: 'ถังขยะ',
+  history: 'ประวัติการสั่งซื้อ',
 };
 const statusText = {
   draft: 'ฉบับร่าง',
@@ -1426,6 +1427,11 @@ function editor(ctx, original, vendors, projects) {
 }
 
 async function mount(root, routeCtx, page) {
+  // menu entry 'quotation-purchase/history' opens the same imported-history screen
+  if (page === 'history') {
+    const { mountHistory } = await import('./purchase-history.js');
+    return mountHistory(root, routeCtx.params);
+  }
   if (page === 'domestic' && routeCtx.params[0] === 'history') {
     const { mountHistory } = await import('./purchase-history.js');
     return mountHistory(root, routeCtx.params.slice(1));
