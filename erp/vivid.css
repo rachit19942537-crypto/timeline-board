@@ -59,6 +59,35 @@
 :is([data-area="cost"], .nav [data-group="cost"]) { --area: var(--royal); }
 :is([data-area="timeline"], .nav [data-group="timeline"]) { --area: var(--ocean); }
 :is([data-area="settings"], .nav [data-group="settings"], [data-area="help"], .nav [data-group="help"]) { --area: var(--slate-blue); }
+/* Menu colours. The page body stays blue and white (--area above); the side menu and the icon tile of a page
+   (top bar crumb, page title) carry one hue per main group so the groups are told apart at a glance.
+   --m-* are tile colours: white (dark theme: night) on them and their ink on their tint keep 4.5:1.
+   They are identity colours for icon tiles, never status colours: badges keep green, amber and red. */
+:root {
+  --m-home: #2257d1; --m-timeline: #0679b8; --m-quotation: #6d3fd4; --m-purchase: #c2410c; --m-projects: #0f766e;
+  --m-finance: #1b7f3b; --m-cost: #a16207; --m-master: #b4237a; --m-settings: #475569; --m-help: #4d7c0f;
+  --m-on: #fff; --m-tint: 15%;
+}
+:root[data-theme="dark"] {
+  --m-home: #9dbcff; --m-timeline: #7dd3fc; --m-quotation: #c4b5fd; --m-purchase: #fdba74; --m-projects: #5eead4;
+  --m-finance: #86efac; --m-cost: #fcd34d; --m-master: #f9a8d4; --m-settings: #cbd5e1; --m-help: #bef264;
+  --m-on: var(--night); --m-tint: 16%;
+}
+.shell[data-area], .nav [data-group] {
+  --hue: var(--m-home);
+  --hue-ink: color-mix(in srgb, var(--hue) 85%, #0a1020);
+  --hue-wash: color-mix(in srgb, var(--hue) var(--m-tint), var(--panel));
+}
+:root[data-theme="dark"] :is(.shell[data-area], .nav [data-group]) { --hue-ink: var(--hue); }
+:is(.shell[data-area="timeline"], .nav [data-group="timeline"]) { --hue: var(--m-timeline); }
+:is(.shell[data-area="quotation"], .nav [data-group="quotation"]) { --hue: var(--m-quotation); }
+:is(.shell[data-area="purchase"], .nav [data-group="purchase"]) { --hue: var(--m-purchase); }
+:is(.shell[data-area="projects"], .nav [data-group="projects"]) { --hue: var(--m-projects); }
+:is(.shell[data-area="finance"], .nav [data-group="finance"]) { --hue: var(--m-finance); }
+:is(.shell[data-area="cost"], .nav [data-group="cost"]) { --hue: var(--m-cost); }
+:is(.shell[data-area="master"], .nav [data-group="master"]) { --hue: var(--m-master); }
+:is(.shell[data-area="settings"], .nav [data-group="settings"]) { --hue: var(--m-settings); }
+:is(.shell[data-area="help"], .nav [data-group="help"]) { --hue: var(--m-help); }
 .shell {
   --primary: var(--area); --primary-text: var(--area-ink); --primary-soft: var(--area-wash);
   --btn-primary-bg: var(--area); --btn-primary-hover: color-mix(in srgb, var(--area) 80%, #0a1638);
@@ -83,19 +112,30 @@
 .nav { padding: 16px 12px; gap: 4px; }
 .nav > a, .nav-title { min-height: 44px; gap: 12px; font-weight: 600; color: var(--text); }
 .nav .ico, .nav a:hover .ico, .nav-title:hover .ico, .nav-group.current > .nav-title .ico, .nav a.active .ico {
-  height: 30px; width: 30px; border-radius: 9px; color: var(--area); background: var(--area-wash);
+  height: 30px; width: 30px; border-radius: 9px; color: var(--hue); background: var(--hue-wash);
 }
 .nav .ico .icon { height: 17px; width: 17px; stroke-width: 2; }
-.nav-group.current > .nav-title, .nav a.active { background: var(--area-wash); color: var(--area); }
-.nav-group.current > .nav-title .ico, .nav > a.active .ico { color: #fff; background: var(--area); }
-:root[data-theme="dark"] :is(.nav-group.current > .nav-title .ico,.nav > a.active .ico) {color: var(--night);}
-.nav .nav-sub { margin-left: 22px; border-color: color-mix(in srgb,var(--area) 30%,var(--border)); }
+.nav-group.current > .nav-title, .nav a.active { background-color: var(--hue-wash); color: var(--hue-ink); }
+.nav-group.open:not(.current) > .nav-title { background-color: color-mix(in srgb, var(--hue) 6%, var(--panel)); }
+/* the left mark of the page you are on and of every open group */
+.nav-group.current > .nav-title, .nav-group.open > .nav-title, .nav > a.active {
+  background-image: linear-gradient(var(--hue), var(--hue)); background-repeat: no-repeat;
+  background-size: 3px 58%; background-position: left center;
+}
+.nav-group.current > .nav-title .ico, .nav > a.active .ico { color: var(--m-on); background: var(--hue); }
+.nav .nav-sub { margin-left: 22px; border-color: color-mix(in srgb,var(--hue) 30%,var(--border)); }
+.nav .nav-sub a::before { background: color-mix(in srgb, var(--hue) 34%, var(--border)); }
+.nav .nav-sub a.active::before { background: var(--hue); }
+.nav .nav-count { color: var(--hue-ink); background: color-mix(in srgb, var(--hue) 14%, var(--panel)); }
+.nav a.active .nav-count { background: var(--panel); }
+.nav .nav-count.zero { color: var(--muted); background: var(--bg-2); }
 .topbar { border-top: 3px solid var(--area); background: var(--panel); }
 .crumbs { gap: 8px; align-items: center; }
 .crumb-symbol, .question-symbol {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: 32px; height: 32px; border-radius: 10px; background: var(--area-wash); color: var(--area);
 }
+.crumb-symbol { background: var(--hue-wash); color: var(--hue); }
 .crumb-symbol .icon { width: 17px; height: 17px; }
 .user-btn .avatar { background: var(--primary-soft); color: var(--area); border-radius: 10px; }
 .page { scrollbar-color: var(--border-strong) transparent; }
@@ -263,7 +303,7 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .shell:not([data-area="home"]) .page-head .subtitle {color:#eef4ff;}
 .shell:not([data-area="home"]) .page-head .page-symbol {
   display:inline-flex;align-items:center;justify-content:center;flex:none;height:46px;width:46px;border-radius:14px;
-  color:#fff;background:#ffffff16;border:1px solid #ffffff61;
+  color:var(--m-on);background:var(--hue);border:1px solid #ffffff8c;box-shadow:0 3px 10px #0a163847;
 }
 .page-symbol .icon {width:25px;height:25px;}
 .shell:not([data-area="home"]) .page-head .btn {color:#fff;background:var(--banner);border-color:#ffffff85;}
