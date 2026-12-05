@@ -563,6 +563,7 @@ export function mountGuarantees(el, ctx) {
     nav.replaceChildren();
     filters.replaceChildren();
     body.replaceChildren();
+    nav.hidden = filters.hidden = Boolean(detailId);
     if (detailId) {
       const found = data.find((r) => r.id === detailId);
       if (found) detail(found);
