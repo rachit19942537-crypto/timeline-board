@@ -23,7 +23,7 @@ export async function render(host, ctx = {}) {
     cards.push([
       'มูลค่าใบสั่งซื้อรายเดือน · '+label,
       'ตามปีเอกสารที่เลือก · แยกตามบริษัท แปลงเป็นบาทตามอัตราในใบสั่งซื้อ',
-      async () => monthly((await rows()).filter(r=>r.purchase_type===type), env, await companies(env), poBaht, 'บาท'),
+      async () => monthly((await rows()).filter(r=>r.purchase_type===type), env, await companies(env), poBaht, 'บาท', 'stacked', { companyIdentity: true }),
     ]);
   if (include('supplier'))
     cards.push([

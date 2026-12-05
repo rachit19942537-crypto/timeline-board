@@ -32,8 +32,7 @@ function axis(value) {
   if (size >= 1e3) return number.format(value / 1e3) + ' พัน';
   return number.format(value);
 }
-// One blue family (charts.css): neighbours differ in depth, not in hue. Green, amber and red are not series colours;
-// a chart asks for them by name (spec.colors) only where the colour means done, waiting or wrong.
+// Status colours (spec.colors) and company identity colours are supplied only by the charts that use them.
 const tokens = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--dim'];
 // custom: colour tokens per label (spec.colors), e.g. a status donut that follows the status badge colours.
 function colors(host, custom) {
@@ -44,6 +43,7 @@ function colors(host, custom) {
     series: Array.isArray(custom) ? custom.map((key, i) => (key && read(key)) || series[i % series.length]) : series,
     grid: read('--border'),
     axis: read('--dim'),
+    ink: read('--text'),
     panel: read('--panel'),
   };
 }
@@ -223,6 +223,24 @@ function plainBars(spec) {
   if (scale) barTips(wrap);
   return wrap;
 }
+function labelCompanySeries(canvas, ends, series, palette, right, top, bottom) {
+  const gap = 15;
+  const labels = [...ends].map(([index, point]) => ({ index, ...point })).sort((a,b) => a.y - b.y);
+  labels.forEach((label,i) => {
+    label.position = Math.max(label.y, i ? labels[i-1].position + gap : top + 5);
+  });
+  for (let i = labels.length - 1; i >= 0; i--) {
+    labels[i].position = Math.min(labels[i].position, i === labels.length - 1 ? bottom : labels[i+1].position - gap);
+  }
+  for (const {index,x,y,position} of labels) {
+    const {name,companyColour} = series[index];
+    canvas.append(
+      svg('path', { d: `M ${x} ${y} L ${right + 2} ${position} h 4`, fill: 'none', stroke: companyColour.colour, 'stroke-width': 1.5, 'aria-hidden': 'true' }),
+      svg('text', { x: right + 9, y: position + 4, fill: palette.ink, 'font-size': 11, 'font-weight': 700, class: 'chart-company-label' }, name),
+    );
+  }
+}
+
 function chartPicture(host, spec, width) {
   const { labels, series, type, unit = '' } = spec;
   const palette = colors(host, series.length > 1 ? spec.colors : null),
@@ -275,7 +293,9 @@ function chartPicture(host, spec, width) {
     });
     canvas.append(node);
   };
-  const color = (i) => palette.series[i % palette.series.length];
+  const companyChart = series.some(s => s.companyColour);
+  const companyEnds = new Map();
+  const color = (i) => series[i]?.companyColour?.colour || palette.series[i % palette.series.length];
   // Local SVG paint servers need unique IDs when several cards are on the page.
   const barFills = series.map((s, i) => {
     if (s.pattern !== 'stripe') return color(i);
@@ -343,7 +363,7 @@ function chartPicture(host, spec, width) {
     const short = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : axis(v));
     if (!spark && (scale || unit)) host.append(element('div', 'หน่วย: ' + (scale ? scale.label : unit), 'exec-unit'));
     const left = spark ? 8 : horizontal ? Math.min(155, width * 0.34) : Math.min(56, width / 5);
-    const right = width - (horizontal ? 28 : 12),
+    const right = width - (companyChart ? 43 : horizontal ? 28 : 12),
       top = spark ? 14 : 24,
       bottom = height - (spark ? 12 : 32);
     const pos = (v) =>
@@ -399,7 +419,10 @@ function chartPicture(host, spec, width) {
           points = [];
         };
         s.values.forEach((v, i) => {
-          if (numeric(v)) points.push([middle(i), pos(v)]);
+          if (numeric(v)) {
+            points.push([middle(i), pos(v)]);
+            if (s.companyColour && v !== 0) companyEnds.set(j, {x: middle(i), y: pos(v)});
+          }
           else draw();
         });
         draw();
@@ -448,11 +471,13 @@ function chartPicture(host, spec, width) {
             svg('rect', {
               ...attrs,
               fill: v === 0 ? 'transparent' : barFills[j],
+              ...(v !== 0 && series[j].companyColour ? { stroke: palette.axis, 'stroke-width': .6 } : {}),
               rx: Math.min(2, thickness / 3),
             }),
             i,
             j,
           );
+          if (v !== 0 && series[j].companyColour) companyEnds.set(j, {x: offset + thickness / 2, y: p + hit / 2});
         });
       });
       // the value above each column (stacks: the total); where columns are narrow only every n-th and always the largest
@@ -465,6 +490,7 @@ function chartPicture(host, spec, width) {
         });
       }
     }
+    if (companyChart) labelCompanySeries(canvas, companyEnds, series, palette, right, top, bottom);
   }
   plot.append(canvas, tip);
   host.append(plot);
@@ -476,7 +502,7 @@ function chartPicture(host, spec, width) {
             series[0].values[i] > 0 ? s + ' · ' + format(series[0].values[i], unit) : null,
           )
         : series.map((s) => s.name),
-      palette.series,
+      companyChart ? series.map((_, i) => color(i)) : palette.series,
       donut ? [] : series,
       type === 'line' || type === 'area',
     );
