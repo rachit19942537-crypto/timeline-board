@@ -496,7 +496,8 @@ function listPage(ctx, rows, receive) {
     drillLabel ? group(h('span', {class:'chip'}, drillLabel), h('a',{href:purchaseHref(ctx.page,ctx.year.value,{company:co.value})},'ล้างตัวกรองจากภาพรวม')) : null,
     receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
       ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:purchaseHref(page,ctx.year.value,{company:co.value}),
-        'aria-current':page===ctx.page?'page':null},pages[page]))),
+        'aria-current':page===ctx.page?'page':null},pages[page])),
+      ctx.page==='domestic' && h('a',{class:'btn qpo-btn',href:'#/quotation-purchase/domestic/history'},'ประวัติการสั่งซื้อ')),
     h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
       ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
@@ -1425,6 +1426,10 @@ function editor(ctx, original, vendors, projects) {
 }
 
 async function mount(root, routeCtx, page) {
+  if (page === 'domestic' && routeCtx.params[0] === 'history') {
+    const { mountHistory } = await import('./purchase-history.js');
+    return mountHistory(root, routeCtx.params.slice(1));
+  }
   root.classList.add('qpo');
   let revision = 0;
   const ctx = { ...routeCtx, params:yearParams(routeCtx.params),fixedType:Object.hasOwn(typeNames,page)?page:null, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
