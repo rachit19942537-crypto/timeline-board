@@ -82,7 +82,7 @@
 .lg-print {
   display: none;
 }
-@media (max-width: 800px) {
+@media screen and (max-width: 800px) {
   .lg-register .lg-filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -159,6 +159,29 @@
   .lg-print {
     display: block;
   }
+  .lg-print .table-wrap {
+    border: 0;
+    border-radius: 0;
+  }
+  .lg-print .lg-table {
+    table-layout: fixed;
+    font-size: 9pt;
+  }
+  .lg-print .lg-table :is(th, td) {
+    padding: 4pt;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .lg-print th:nth-child(1) { width: 24%; }
+  .lg-print th:nth-child(2) { width: 9%; }
+  .lg-print th:nth-child(3) { width: 14%; }
+  .lg-print th:nth-child(4) { width: 7%; }
+  .lg-print th:nth-child(5) { width: 13%; }
+  .lg-print th:nth-child(6) { width: 16%; text-align: right; }
+  .lg-print th:nth-child(7) { width: 17%; }
+  .lg-print .pst-mini-text {
+    white-space: normal;
+  }
   .lg-print tr {
     break-inside: avoid;
   }
@@ -170,9 +193,6 @@
     overflow: visible;
     height: auto;
     box-shadow: none;
-  }
-  .lg-register .lg-table td {
-    font-size: 9pt;
   }
   .lg-register .lg-month {
     break-inside: avoid;
