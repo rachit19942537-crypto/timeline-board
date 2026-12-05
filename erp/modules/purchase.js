@@ -8,6 +8,8 @@ import {
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
 } from '../core.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
+import { poStations } from '../project-stations.js';
+import { stationStrip, PO_STATION_RULE } from './project-stations-view.js';
 
 const TABLE = {
   suppliers: 'erp_suppliers',
@@ -497,6 +499,11 @@ async function orderDetail(root, ctx, id, refresh) {
     !row.deleted_at && action('พิมพ์ใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/list/' + row.id)),
     ...statusActions(row, TABLE.orders, ORDER_FLOW, ORDER_STATUS, refresh),
   ]);
+  // where the order is: worked out from its status and its shipments, read-only (erp/project-stations.js)
+  if (!row.deleted_at) root.append(stationStrip(poStations({ order: row, shipments, today: fmt.today() }), {
+    title: 'สถานะใบสั่งซื้อ', rules: PO_STATION_RULE,
+    href: doc => doc.kind === 'shipment' ? `#/purchase/shipments/${doc.id}` : null,
+  }));
   const overview = h('div', { class: 'purchase-overview' });
   root.append(overview);
   section(overview, 'รายละเอียดใบสั่งซื้อ').append(details([

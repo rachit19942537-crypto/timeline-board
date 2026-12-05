@@ -22,6 +22,8 @@ import {
   company as companyInfo,
 } from '../core.js';
 import { renderPurchaseOrderPreview } from '../quotation-print.js';
+import { poStations } from '../project-stations.js';
+import { miniStrip } from './project-stations-view.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -137,6 +139,20 @@ const date = (v) => (v ? fmt.date(v) : '—');
 const status = (o) =>
   h('span', { class: 'badge ' + ({ draft: 'gray', issued: 'blue', sent: 'amber', ordered: 'blue', partial: 'amber', received: 'green' }[o.status] || 'gray'), dataset: { status: o.status } }, statusText[o.status] || o.status);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
+// the status badge, and under it the station dots of the order (read-only, erp/project-stations.js)
+const statusCell = (ctx, o) =>
+  col(status(o), miniStrip(poStations({ order: o, shipments: ctx.shipments?.get(o.id) || [], today: today() })));
+// Shipments per order, for the station dots of import orders. The lists still open when these cannot be read.
+async function shipmentsByOrder() {
+  const map = new Map();
+  try {
+    for (const s of await all(() => sb.from('erp_shipments').select('id,po_id,ref_no,status,etd,eta,arrived_date').order('id')))
+      (map.get(s.po_id) || map.set(s.po_id, []).get(s.po_id)).push(s);
+  } catch (error) {
+    console.warn('po stations: shipments', error);
+  }
+  return map;
+}
 const vendorName = (o) => o.form_data?.vendorName || o.supplier?.name || '—';
 const job = (o) => (o.items || []).find((i) => i.description?.trim())?.description.split(/\r?\n/)[0] || '';
 const vendorCell = (o) => col(h('b', null, vendorName(o)), hint(job(o)));
@@ -441,7 +457,7 @@ function listPage(ctx, rows, receive) {
           date(o.doc_date),
           date(o.expected_date),
           money(o.total, o.currency),
-          status(o),
+          statusCell(ctx, o),
           actions(ctx, o),
         ],
         receive ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
@@ -1437,7 +1453,8 @@ async function mount(root, routeCtx, page) {
         ]);
         result = vendorPage(ctx, vs, docs);
       } else {
-        const docs = await orders(ctx);
+        const [docs, shipments] = await Promise.all([orders(ctx), page === 'dashboard' ? null : shipmentsByOrder()]);
+        ctx.shipments = shipments;
         result = page === 'dashboard' ? dashboard(ctx, docs) : listPage(ctx, docs, page === 'receive');
       }
       if (rev === revision && root.isConnected) {
