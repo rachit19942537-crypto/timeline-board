@@ -1,5 +1,6 @@
-// Bidding records ("งานประมูล"): pure rules shared by the screens (erp/modules/bids.js) and the importer
-// (tools/import-bids.mjs). No DOM, no network. Tests: node erp/bids-data.test.mjs
+// The bidding side of a project ("โครงการ" and "งานประมูล" are one record, erp_projects, since migration 0017):
+// pure rules shared by the project screens (erp/modules/projects.js, project-analysis.js), the chatbot and the
+// importer of the old sheet (tools/import-bids.mjs). No DOM, no network. Tests: node erp/bids-data.test.mjs
 // The rules follow the old bidding dashboard: text is trimmed and single-spaced, department and company names are
 // compared in upper case ("Rid " = "RID"), and the fiscal year is grouped by its whole text ("70" and
 // "70 / งบกองทุน 69" are two groups).
@@ -35,12 +36,50 @@ export function yearLabel(label) {
   return /^\d+$/.test(text) ? `ปีงบ ${text}` : text;
 }
 
+// The outcome of the offer or tender for us (erp_projects.bid_result), in the words of the station sign.
 export const RESULTS = [
-  { key: 'won', label: 'เราชนะ', tone: 'green' },
-  { key: 'lost', label: 'เราแพ้', tone: 'red' },
+  { key: 'won', label: 'ได้รับงาน', tone: 'green' },
+  { key: 'lost', label: 'ไม่ได้งาน', tone: 'red' },
   { key: 'not_joined', label: 'ไม่ได้เข้าร่วม', tone: 'gray' },
 ];
-export const RESULT_LABEL = Object.fromEntries(RESULTS.map((r) => [r.key, r.label]));
+// a job with no outcome recorded that has not started yet
+export const PENDING = { key: 'pending', label: 'รอผล', tone: 'amber' };
+export const RESULT_LABEL = Object.fromEntries([...RESULTS, PENDING].map((r) => [r.key, r.label]));
+
+/**
+ * The outcome of one project for the analysis. The recorded one wins. Without one: a job that runs or is finished,
+ * or whose quotation was won, counts as won; a job still in planning or on hold is 'pending'; a job cancelled by
+ * hand has no outcome (null) and stays out of the analysis.
+ */
+export function jobResult(project, quotationStatus = '') {
+  const recorded = project?.bid_result;
+  if (RESULTS.some((r) => r.key === recorded)) return recorded;
+  const status = project?.status || 'planning';
+  if (status === 'cancelled') return null;
+  return status === 'active' || status === 'done' || quotationStatus === 'won' ? 'won' : 'pending';
+}
+
+/**
+ * One project row (erp_projects) → the row the analysis, the filters and the CSV read: job_title is the project
+ * name, total the contract value, winner the code of our company when the job is ours, else the recorded winner.
+ */
+export function projectJob(project, { companyCode = '', quotationStatus = '' } = {}) {
+  const result = jobResult(project, quotationStatus);
+  const amount = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  return {
+    id: project.id, code: project.code || '', status: project.status || 'planning', company_id: project.company_id ?? null, company: norm(companyCode),
+    fiscal_year_label: tidy(project.fiscal_year_label), budget_source: tidy(project.budget_source),
+    dept_code: norm(project.dept_code), dept_name: tidy(project.dept_name), job_title: tidy(project.name), product: tidy(project.product),
+    quantity: amount(project.quantity), unit_price: amount(project.unit_price), total: round2(project.contract_value),
+    winner: result === 'won' ? norm(companyCode) : norm(project.winner), runner_up: norm(project.runner_up),
+    result, bid_date: project.bid_date || null, note: project.note ?? '',
+  };
+}
+
+/** Projects → analysis rows. companyCode(project) and quotationStatus(project) look the two facts up. */
+export function projectJobs(projects, { companyCode = () => '', quotationStatus = () => '' } = {}) {
+  return projects.map((p) => projectJob(p, { companyCode: companyCode(p), quotationStatus: quotationStatus(p) })).filter((job) => job.result);
+}
 
 /**
  * The result for us when nobody chose it by hand: the winner is one of our companies → won, the runner-up is one
@@ -168,11 +207,15 @@ export function deptOptions(bids) {
     .sort((a, b) => a.value.localeCompare(b.value, 'th'));
 }
 
-/** year / dept: undefined or null = all; '' = the rows without one. search looks in job, product, department, winner. */
-export function filterBids(bids, { year = null, dept = null, search = '' } = {}) {
+/**
+ * year / dept: undefined or null = all; '' = the rows without one. company: code of our company (rows of projects).
+ * search looks in job, product, department, winner and the project number.
+ */
+export function filterBids(bids, { year = null, dept = null, company = null, search = '' } = {}) {
   const q = tidy(search).toLowerCase();
   return bids.filter((b) => (year == null || F.year(b) === tidy(year)) && (dept == null || F.dept(b) === norm(dept))
-    && (!q || [b.job_title ?? b.job, b.product, b.dept_code ?? b.dept, b.dept_name, b.winner, b.runner_up ?? b.runnerUp]
+    && (company == null || norm(b.company) === norm(company))
+    && (!q || [b.job_title ?? b.job, b.product, b.dept_code ?? b.dept, b.dept_name, b.winner, b.runner_up ?? b.runnerUp, b.code]
       .some((v) => String(v ?? '').toLowerCase().includes(q))));
 }
 
@@ -191,13 +234,14 @@ function group(bids, keyOf) {
  * Everything the analysis page draws.
  * → { count, total, byYear, byDept, byWinner, byProduct, results: { won, lost, not_joined: { count, total } },
  *     joined, winRate (won ÷ joined jobs, null when we joined none), valueRate (value won ÷ value of joined jobs) }
+ * Jobs whose outcome is not known yet (result 'pending') add results.pending and count in neither rate.
  */
 export function summarise(bids) {
   const results = { won: { count: 0, total: 0 }, lost: { count: 0, total: 0 }, not_joined: { count: 0, total: 0 } };
   let total = 0;
   for (const b of bids) {
     total = round2(total + F.total(b));
-    const r = results[b.result] || results.not_joined;
+    const r = b.result === 'pending' ? (results.pending ||= { count: 0, total: 0 }) : results[b.result] || results.not_joined;
     r.count += 1; r.total = round2(r.total + F.total(b));
   }
   const joined = results.won.count + results.lost.count;
@@ -227,12 +271,13 @@ const csvCell = (value) => {
 };
 
 /**
- * Bids as the screens read them → CSV text in the layout of the sheet (plus the result for us and the note), for
- * Excel: UTF-8 with BOM, CRLF. The file can be read back by rowsToBids().
+ * Jobs as the screens read them → CSV text in the layout of the old sheet (plus the result for us, the note and,
+ * for projects, the project number), for Excel: UTF-8 with BOM, CRLF. The file can be read back by rowsToBids().
  */
 export function toCsv(bids) {
-  const head = ['ปีงบประมาณ', 'กรม', 'งาน', 'จำนวน', 'สินค้า', 'ราคาต่อหน่วย', 'ราคารวม', 'บริษัทชนะ', 'คู่เทียบ', 'ผลของเรา', 'หมายเหตุ'];
+  const coded = bids.some((b) => b.code);
+  const head = ['ปีงบประมาณ', 'กรม', 'งาน', 'จำนวน', 'สินค้า', 'ราคาต่อหน่วย', 'ราคารวม', 'บริษัทชนะ', 'คู่เทียบ', 'ผลของเรา', 'หมายเหตุ', ...(coded ? ['เลขที่โครงการ'] : [])];
   const lines = bids.map((b) => [b.fiscal_year_label, b.dept_code, b.job_title, b.quantity, b.product, b.unit_price, b.total, b.winner, b.runner_up,
-    RESULT_LABEL[b.result] || '', b.note]);
+    RESULT_LABEL[b.result] || '', b.note, ...(coded ? [b.code] : [])]);
   return '﻿' + [head, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

@@ -117,6 +117,7 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
 .pst-chip.ok b { background: var(--success-soft); color: var(--success-text); }
 .pst-chip.warn b { background: var(--warning-soft); color: var(--warning-text); }
 .pst-chip.bad b { background: var(--danger-soft); color: var(--danger-text); }
+.pst-chip.off b { background: var(--bg-2); color: var(--muted); }
 .pst-chip[aria-pressed="true"] { border-color: var(--st); background: var(--st-wash); color: var(--st-ink); font-weight: var(--fw-semibold); box-shadow: inset 0 0 0 1px var(--st); }
 
 /* dots only: a table row or a card */
@@ -136,6 +137,29 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
 .pst-mini-text { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: var(--fs-sm); line-height: 1.35; white-space: nowrap; }
 .pst-mini-text small { color: var(--muted); white-space: nowrap; }
 .pj-status-cell, .pst-cell { display: grid; gap: 6px; justify-items: start; }
+
+/* A job that was offered and not won ends at its first station. It is an ending, not a pause: that station carries
+   a cross in the colour of its badge (red: ไม่ได้งาน, grey: ไม่ได้เข้าร่วม) and the line beyond it is dashed, because
+   the job never travels it. The cross and the words say it too, so the colour does not stand alone. */
+.pst.ended { --end: var(--danger); --end-ink: var(--danger-text); --end-wash: var(--danger-soft); --st: var(--end); }
+.pst.ended-not_joined { --end: var(--muted); --end-ink: var(--text); --end-wash: var(--bg-2); }
+.pst.ended .pst-st.current { --st: var(--end); --st-ink: var(--end-ink); }
+.pst.ended .pst-st.current .pst-dot { background: var(--end); border-color: var(--panel); box-shadow: 0 0 0 3px var(--end), 0 0 0 7px var(--panel); color: #fff; }
+.pst.ended .pst-st.current .pst-dot .icon { width: 16px; height: 16px; }
+.pst.ended .pst-here { background: var(--end); color: #fff; }
+.pst.ended .pst-st.next .pst-dot { width: 14px; height: 14px; border: 2px dashed var(--border-strong); }
+.pst.ended .pst-st.next .pst-name { color: var(--dim); }
+.pst.ended .pst-st::before { background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 12px); height: 2px; top: 47px; }
+.pst.ended .pst-wait { --w: var(--end); background: var(--end-wash); }
+.pst.ended .pst-wait-ico { color: var(--end-ink); }
+.pst-mini.ended .pst-mini-dots i.current { background: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
+.pst-mini.ended-not_joined .pst-mini-dots i.current { background: var(--muted); box-shadow: 0 0 0 2px var(--muted); }
+.pst-mini.ended .pst-mini-dots i.next { border-style: dashed; border-width: 1px; }
+.pst-mini.ended .pst-mini-dots i::before { background: none; border-top: 1px dashed var(--border-strong); height: 0; margin: 0; }
+@media (max-width: 720px) {
+  .pst.ended:not(.pst-count) .pst-st::before { background: repeating-linear-gradient(180deg, var(--border-strong) 0 6px, transparent 6px 12px); width: 2px; height: auto; top: 24px; left: 21px; }
+  .pst.ended:not(.pst-count) .pst-st.next .pst-dot { margin-top: 11px; }
+}
 
 /* a narrow screen: the strip stands upright, one station per row */
 @media (max-width: 720px) {

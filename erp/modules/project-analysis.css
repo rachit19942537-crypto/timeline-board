@@ -1,8 +1,8 @@
-/* Bidding records (erp/modules/bids.js). Layout only: colours come from core.css / vivid.css and the company colours. */
+/* ภาพรวมโครงการ (erp/modules/project-analysis.js): the bidding analysis, now of projects. Layout only: colours come
+   from core.css / vivid.css and the company colours. The class names keep the prefix bid- of the old bidding screens. */
 :root { --bid-other-bar: #94a3b8; }
 :root[data-theme="dark"] { --bid-other-bar: #64748b; }
 
-.bid-tabs .tab { display: inline-flex; align-items: center; gap: 6px; }
 .bid-filters { align-items: end; }
 .bid-filter { display: flex; flex-direction: column; gap: 4px; flex: 0 1 240px; min-width: 160px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
 .bid-filter > select { width: 100%; }
@@ -35,6 +35,9 @@
 .bid-matrix-card .seg > button { min-height: 34px; padding: 0 14px; }
 .bid-matrix-body { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
 .bid-matrix-body .chart-say { margin: 0; }
+/* the screen-reader words of the empty cells are absolutely placed: keep them inside the scrolling box, or the
+   ones scrolled out to the right make the whole page wider than a phone screen */
+.bid-matrix-body .dt-scroll { position: relative; }
 .bid-matrix { width: 100%; min-width: calc(150px + var(--cols, 4) * 92px); table-layout: fixed; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
 .bid-matrix thead th:first-child { width: 142px; }
 .bid-matrix th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); padding: 4px 6px; text-align: right; white-space: nowrap; }
@@ -69,12 +72,6 @@
 .bid-job { display: inline-block; min-width: 160px; max-width: 460px; overflow-wrap: anywhere; }
 .bid-job small { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .bid-other { color: var(--muted); }
-.bid-acts { display: inline-flex; gap: 2px; justify-content: flex-end; }
-.bid-trash { display: inline-flex; align-items: center; gap: 6px; }
-
-.bid-form-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 4px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--bg-2); font-size: var(--fs-sm); }
-.bid-form-link:empty { display: none; }
-.bid-form-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; flex: 1 1 320px; }
 
 @media (max-width: 900px) {
   .bid-grid { grid-template-columns: minmax(0, 1fr); }
@@ -91,9 +88,9 @@
     & td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
-    & td[data-label="งาน"] { order: -3; font-weight: 600; }
-    & td[data-label="ราคารวม"] { order: -2; }
-    & td[data-label="บริษัทชนะ"] { order: -1; }
+    & td[data-label="โครงการ"] { order: -3; font-weight: 600; }
+    & td[data-label="มูลค่ารวม"] { order: -2; }
+    & td[data-label="บริษัทที่ได้งาน"] { order: -1; }
     & table.dt td[data-label=""] { display: flex; justify-content: flex-end; }
     & td[data-label=""]::before { content: none; }
     & .bid-job { min-width: 0; }
@@ -107,10 +104,9 @@
   .bid-matrix-card .seg > button { min-height: 44px; }
   .bid-matrix-by { margin-left: 0; }
   .bid-table-head .note { margin-left: 0; flex-basis: 100%; }
-  .bid-acts .icon-btn { width: 44px; height: 44px; }
 }
 @media print {
-  .bid-tabs, .bid-filters, .bid-matrix-card .seg, .bid-matrix-by, .bid-pick, .bid-table-card .dt-tools, .bid-table-card .dt-pager { display: none !important; }
+  .bid-filters, .bid-matrix-card .seg, .bid-matrix-by, .bid-pick, .bid-table-card .dt-tools, .bid-table-card .dt-pager { display: none !important; }
   .bid-view { font-weight: 600; color: #000; }
   .bid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .bid-chart > .chart-card, .bid-matrix-card, .bid-kpis .kpi { break-inside: avoid; box-shadow: none; }

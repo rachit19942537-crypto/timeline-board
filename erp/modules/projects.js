@@ -17,7 +17,9 @@ import {
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
 import { projectStations, stationCounts } from '../project-stations.js';
-import { stationStrip, miniStrip, stationCountLine } from './project-stations-view.js';
+import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-stations-view.js';
+import { RESULTS, tidy, norm, splitYear, yearLabel, yearOptions, deptOptions } from '../bids-data.js';
+import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { ensureDriveStyles, DRIVE_LINK_FIELD, driveFolderPatch, driveOpenButton, projectDocumentsSection } from './project-drive-view.js';
 
@@ -30,6 +32,18 @@ const PROJECT_STATUS = {
   done: ['เสร็จสิ้น', 'green'],
   cancelled: ['ยกเลิก', 'red'],
 };
+
+// The outcome of the offer or tender recorded on the project (erp_projects.bid_result, migration 0017). A job that
+// was not won is kept as a stopped project (the database sets status cancelled); the screens say why it stopped.
+const BID_RESULT = Object.fromEntries(RESULTS.map((r) => [r.key, [r.label, r.tone]]));
+const NOT_WON = { lost: BID_RESULT.lost, not_joined: BID_RESULT.not_joined };
+const PROJECT_STATE = { ...PROJECT_STATUS, ...NOT_WON };
+/** What the status badge and the status filter go by: the status, or lost / not_joined for a job that was not won. */
+const projectState = (p) => (NOT_WON[p?.bid_result] ? p.bid_result : p?.status || 'planning');
+const projectBadge = (p) => statusBadge(projectState(p), PROJECT_STATE);
+const hasBidFacts = (p) => Boolean(p.fiscal_year_label || p.dept_code || p.dept_name || p.product || p.quantity != null || p.unit_price != null
+  || p.bid_result || p.winner || p.runner_up || p.bid_date || p.source_ref);
+const MAX_UNIT_PRICE = 99999999999999.99; // numeric(16,2)
 
 const MILESTONE_STATUS = {
   pending: ['รอส่งมอบ', 'gray'],
@@ -165,18 +179,31 @@ function stopClick(fn) {
 }
 
 // ---------- Add / Edit Project Form
-// preset: values for a new project that starts from another record (a won bid: erp/modules/bids.js). The form, its
-// checks and the save are the same; preset.company_id is the company that won the job.
+// One form for every job: an ordinary project and a bidding job are the same record, so the bidding fields (fiscal
+// year, department, product, quantity, unit price, outcome, winner, runner-up) are part of it and all optional.
+// preset: values for a new project that starts from another record; preset.company_id is the company of the job.
 export async function openProjectForm(project, onSaved, preset = null) {
   const isEdit = Boolean(project);
   let customers = [];
   let users = [];
+  let companies = [];
+  let known = [];
   try {
-    [customers, users] = await Promise.all([lookup('customers'), lookup('users')]);
+    const [custList, userList, coRes, knownRes] = await Promise.all([
+      lookup('customers'), lookup('users'),
+      sb.from('erp_company').select('id,code,short_name,name').order('id'),
+      sb.from('erp_projects').select('fiscal_year_label,dept_code,product,winner,runner_up').order('created_at', { ascending: false }).limit(1000),
+    ]);
+    if (coRes.error) throw coRes.error;
+    customers = custList; users = userList; companies = coRes.data || [];
+    known = knownRes.error ? [] : knownRes.data || []; // only suggestions for the text boxes: the form opens without them
   } catch (err) {
     toast(dbError(err), 'err');
     return;
   }
+  const companyOpts = companies.map((c) => ({ value: c.id, label: [c.code, [c.name, c.short_name].find((n) => n && n !== c.code)].filter(Boolean).join(' — ') }));
+  const text = (key, label, extra = {}) => ({ key, label, type: 'text', maxlength: 300, ...extra });
+  const isNotWon = (result) => result === 'lost' || result === 'not_joined';
 
   const customerOpts = customers
     .filter((c) => c.active !== false || c.id === project?.customer_id)
@@ -193,6 +220,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
   await openForm({
     title: isEdit ? `แก้ไขโครงการ ${project.code}` : preset?.title || 'เพิ่มโครงการใหม่',
     submitText: isEdit ? 'บันทึกการแก้ไข' : 'สร้างโครงการ',
+    wide: true,
     fields: [
       {
         key: 'name',
@@ -200,8 +228,9 @@ export async function openProjectForm(project, onSaved, preset = null) {
         type: 'text',
         required: true,
         full: true,
-        placeholder: 'เช่น โครงการสำรวจรังวัด...',
+        placeholder: 'เช่น โครงการสำรวจรังวัด... หรือชื่องานประมูล',
       },
+      { key: 'company_id', label: 'บริษัท', type: 'select', required: true, options: companyOpts, help: 'บริษัทของเราที่รับงานนี้ หรือที่เข้าเสนอราคา' },
       {
         key: 'customer_id',
         label: 'ลูกค้า',
@@ -210,7 +239,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
         options: customerOpts,
       },
       { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(PROJECT_STATUS) },
-      { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, max: MAX_MONEY, step: '0.01', help: 'ไม่รวมภาษีมูลค่าเพิ่ม' },
+      { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, max: MAX_MONEY, step: '0.01', help: 'ไม่รวมภาษีมูลค่าเพิ่ม · ถ้ายังเป็น 0 ระบบคิดจาก จำนวน × ราคาต่อหน่วย ให้ และแก้เองได้' },
       {
         key: 'manager_id',
         label: 'ผู้จัดการโครงการ',
@@ -227,10 +256,33 @@ export async function openProjectForm(project, onSaved, preset = null) {
           dateProblem(v, 'วันที่สิ้นสุด') || (v && all.start_date && v < all.start_date ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : ''),
       },
       DRIVE_LINK_FIELD,
+      // ---- the bidding side of the job (a heading is put above these in `extra`)
+      { key: 'bid_result', label: 'ผลการเสนองาน', type: 'select', placeholder: '— ยังไม่ระบุ —', options: RESULTS.map((r) => ({ value: r.key, label: r.label })),
+        help: '“ไม่ได้งาน” และ “ไม่ได้เข้าร่วม” เก็บเป็นงานที่จบแล้ว ไม่นับในยอดของโครงการที่ดำเนินอยู่' },
+      text('fiscal_year_label', 'ปีงบประมาณ', { maxlength: 60, placeholder: 'เช่น 70', help: 'พิมพ์ตามที่ใช้เรียก เช่น 70 หรือ 70 / งบกองทุน 69' }),
+      text('dept_code', 'กรม / หน่วยงาน (ชื่อย่อ)', { maxlength: 60, placeholder: 'เช่น DGR', help: 'ระบบเก็บเป็นตัวพิมพ์ใหญ่ เพื่อให้ “Rid” กับ “RID” นับรวมกัน' }),
+      text('dept_name', 'ชื่อเต็มหน่วยงาน', { placeholder: 'ไม่บังคับ' }),
+      text('product', 'สินค้า', { placeholder: 'ไม่บังคับ' }),
+      { key: 'quantity', label: 'จำนวน', type: 'number', min: 0, max: 999999999999 },
+      { key: 'unit_price', label: 'ราคาต่อหน่วย (บาท)', type: 'money', min: 0, max: MAX_UNIT_PRICE },
+      text('winner', 'ผู้ได้งาน (เมื่อไม่ใช่บริษัทของเรา)', { maxlength: 200, help: 'กรอกได้เมื่อผลเป็น “ไม่ได้งาน” หรือ “ไม่ได้เข้าร่วม”' }),
+      text('runner_up', 'คู่เทียบ', { maxlength: 200, placeholder: 'ไม่บังคับ' }),
+      { key: 'bid_date', label: 'วันที่เสนอราคา / ประมูล', type: 'date', validate: (v) => dateProblem(v, 'วันที่เสนอราคา / ประมูล') },
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true, placeholder: 'รายละเอียดเพิ่มเติม...' },
     ],
     values: {
       name: project?.name || preset?.name || '',
+      company_id: project?.company_id || preset?.company_id || '',
+      bid_result: project?.bid_result || '',
+      fiscal_year_label: project?.fiscal_year_label || '',
+      dept_code: project?.dept_code || '',
+      dept_name: project?.dept_name || '',
+      product: project?.product || '',
+      quantity: project?.quantity ?? '',
+      unit_price: project?.unit_price ?? '',
+      winner: project?.winner || '',
+      runner_up: project?.runner_up || '',
+      bid_date: project?.bid_date ? fmt.dateInput(project.bid_date) : '',
       customer_id: project?.customer_id || '',
       status: project?.status || 'planning',
       contract_value: project?.contract_value ?? preset?.contract_value ?? 0,
@@ -240,9 +292,56 @@ export async function openProjectForm(project, onSaved, preset = null) {
       drive_folder_url: project?.drive_folder_url || '',
       note: project?.note || preset?.note || '',
     },
+    extra: (host, api) => {
+      api.field('bid_result')?.closest('.field')?.before(h('div', { class: 'pj-form-heading' },
+        h('b', null, 'งานประมูล / การเสนองาน'), h('span', null, 'ไม่บังคับ: กรอกเมื่อเป็นงานประมูลหรืองานที่เสนอราคา')));
+      // suggestions from the jobs already in the list, so the same department is not written two ways
+      const suggest = (key, values) => {
+        const id = `pj-dl-${key}-${draftId.slice(0, 6)}`;
+        host.append(h('datalist', { id }, [...new Set(values.map(tidy).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th')).map((v) => h('option', { value: v }))));
+        api.field(key)?.setAttribute('list', id);
+      };
+      suggest('fiscal_year_label', known.map((p) => p.fiscal_year_label));
+      suggest('dept_code', known.map((p) => p.dept_code));
+      suggest('product', known.map((p) => p.product));
+      suggest('winner', known.map((p) => p.winner));
+      suggest('runner_up', known.flatMap((p) => [p.winner, p.runner_up]));
+
+      // a job that was not won is a stopped job: the status follows the outcome and cannot be chosen
+      const statusEl = api.field('status'), winnerEl = api.field('winner');
+      const stopNote = h('div', { class: 'help', hidden: true }, 'งานที่ไม่ได้ เก็บเป็นงานที่จบแล้ว จึงเลือกสถานะไม่ได้');
+      statusEl?.after(stopNote);
+      let chosenStatus = isNotWon(project?.bid_result) ? 'planning' : statusEl?.value || 'planning';
+      const follow = (result) => {
+        const stopped = isNotWon(result);
+        if (statusEl) {
+          if (stopped) { if (!statusEl.disabled) chosenStatus = statusEl.value || 'planning'; statusEl.value = 'cancelled'; }
+          else if (statusEl.disabled) statusEl.value = chosenStatus;
+          statusEl.disabled = stopped;
+        }
+        if (winnerEl) winnerEl.disabled = !stopped;
+        stopNote.hidden = !stopped;
+      };
+      follow(project?.bid_result || '');
+      let valueTyped = isEdit || Number(preset?.contract_value) > 0;
+      api.onChange((key, vals) => {
+        if (key === 'bid_result') follow(vals.bid_result || '');
+        if (key === 'contract_value') valueTyped = true;
+        if ((key === 'quantity' || key === 'unit_price') && !valueTyped && vals.quantity != null && vals.unit_price != null) {
+          api.setValue('contract_value', Math.min(MAX_MONEY, round2(vals.quantity * vals.unit_price)));
+        }
+      });
+    },
     onSubmit: async (values) => {
       const name = String(values.name || '').trim();
       if (!name) throw new Error('กรุณาระบุชื่อโครงการ');
+      const companyId = Number(values.company_id);
+      if (!companies.some((c) => c.id === companyId)) throw new Error('กรุณาเลือกบริษัท');
+      const bidResult = RESULTS.some((r) => r.key === values.bid_result) ? values.bid_result : null;
+      const stopped = isNotWon(bidResult);
+      const year = splitYear(values.fiscal_year_label);
+      const bidDate = cleanVal(values.bid_date);
+      assertValidDate(bidDate, 'วันที่เสนอราคา / ประมูล');
 
       const startDate = cleanVal(values.start_date);
       const endDate = cleanVal(values.end_date);
@@ -259,9 +358,21 @@ export async function openProjectForm(project, onSaved, preset = null) {
 
       const payload = {
         name,
+        company_id: companyId,
         customer_id: cleanVal(values.customer_id),
-        status: values.status || 'planning',
+        status: stopped ? 'cancelled' : values.status || 'planning',
         contract_value: contractValue,
+        bid_result: bidResult,
+        fiscal_year_label: year.label,
+        budget_source: year.source,
+        dept_code: norm(values.dept_code),
+        dept_name: tidy(values.dept_name),
+        product: tidy(values.product),
+        quantity: values.quantity ?? null,
+        unit_price: values.unit_price ?? null,
+        winner: stopped ? norm(values.winner) : '',
+        runner_up: norm(values.runner_up),
+        bid_date: bidDate,
         manager_id: cleanVal(values.manager_id),
         start_date: startDate,
         end_date: endDate,
@@ -272,6 +383,9 @@ export async function openProjectForm(project, onSaved, preset = null) {
       // Errors are thrown: openForm shows them inside the dialog and keeps everything that was typed.
       if (isEdit) {
         const { data, error } = await sb.from('erp_projects').update(payload).eq('id', project.id).select('id').maybeSingle();
+        if (error?.code === '23503' && companyId !== Number(project.company_id)) {
+          throw new Error('เปลี่ยนบริษัทไม่ได้: โครงการนี้มีเอกสารของบริษัทเดิมแล้ว (ใบเสนอราคา ใบสั่งซื้อ ใบแจ้งหนี้ หรือค่าใช้จ่าย)');
+        }
         if (error) throw error;
         if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้ (อาจถูกลบไปแล้ว) หรือคุณไม่มีสิทธิ์แก้ไข');
         lookup.clear('projects');
@@ -280,7 +394,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
       } else {
         // The PJ number is issued on the first real save and reused when the user has to press save again.
         if (!draftCode) draftCode = await nextDocNo('PJ');
-        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode, ...(preset?.company_id ? { company_id: preset.company_id } : {}) });
+        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode });
         lookup.clear('projects');
         toast(`สร้างโครงการ ${draftCode} แล้ว`, 'ok');
         await onSaved(saved.id);
@@ -351,6 +465,18 @@ async function loadStations(projects, today) {
     console.warn('project stations', err);
     return null;
   }
+}
+
+// The bidding side of a job in one line under its name: fiscal year, department, product, quantity × unit price,
+// runner-up. Nothing is drawn for a project without those fields.
+function bidLine(p) {
+  const qty = p.quantity != null ? fmt.num(p.quantity) + (p.unit_price != null ? ` × ${fmt.money(p.unit_price)}` : '') : p.unit_price != null ? `หน่วยละ ${fmt.money(p.unit_price)}` : '';
+  const words = [p.product, qty, p.runner_up ? `คู่เทียบ ${p.runner_up}` : ''].filter(Boolean).join(' · ');
+  if (!p.fiscal_year_label && !p.dept_code && !words) return null;
+  return h('small', { class: 'pj-bid-line' },
+    p.fiscal_year_label ? h('span', { class: 'pj-tag', title: 'ปีงบประมาณ' }, yearLabel(p.fiscal_year_label)) : null,
+    p.dept_code ? h('span', { class: 'pj-tag', title: p.dept_name || 'กรม / หน่วยงาน' }, p.dept_code) : null,
+    words ? h('span', null, words) : null);
 }
 
 // ---------- Page 1: Projects List (#/projects/list)
@@ -433,10 +559,13 @@ function mountProjectsList(el, ctx) {
       : [],
   });
 
-  let statusFilter = '';
+  let statusFilter = '';    // a project status, or lost / not_joined (projectState)
   let companyFilter = '';
-  let stationFilter = '';   // a station key, or finished / on_hold / cancelled
+  let yearFilter = null;    // fiscal year text; '' = the jobs without one; null = all
+  let deptFilter = null;
+  let stationFilter = '';   // a station key, or finished / on_hold / cancelled / lost / not_joined
   const summaryPill = h('span', { class: 'pj-summary-pill' });
+  const hasNotWon = enriched.some((r) => NOT_WON[r.bid_result]);
 
   const statusSelect = h(
     'select',
@@ -448,7 +577,7 @@ function mountProjectsList(el, ctx) {
         applyFilter();
       },
     },
-    statusOptions(PROJECT_STATUS, true).map((o) => h('option', { value: o.value }, o.label)),
+    statusOptions(hasNotWon ? PROJECT_STATE : PROJECT_STATUS, true).map((o) => h('option', { value: o.value }, o.label)),
   );
 
   const companySelect = h(
@@ -464,7 +593,15 @@ function mountProjectsList(el, ctx) {
     [{ value: '', label: 'ทุกบริษัท' }, ...[...ISSUER_CODES].map(([value, label]) => ({ value: String(value), label }))].map((o) => h('option', { value: o.value }, o.label)),
   );
 
-  toolbarHost.append(statusSelect, companySelect, summaryPill);
+  // fiscal year and department: only when some job has them (the bidding side of a project)
+  const pickSelect = (label, all, options, set) => h('select', { class: 'input pj-filter', 'aria-label': label,
+    onchange: (e) => { set(e.target.value === 'all' ? null : e.target.value.slice(2)); applyFilter(); } },
+  h('option', { value: 'all' }, all), options.map((o) => h('option', { value: 'v:' + o.value }, `${o.label} (${o.count})`)));
+  const years = yearOptions(enriched), depts = deptOptions(enriched);
+  const yearSelect = years.some((y) => y.value) ? pickSelect('กรองตามปีงบประมาณ', 'ทุกปีงบ', years, (v) => { yearFilter = v; }) : null;
+  const deptSelect = depts.some((d) => d.value) ? pickSelect('กรองตามกรม', 'ทุกกรม', depts, (v) => { deptFilter = v; }) : null;
+
+  toolbarHost.append(statusSelect, companySelect, ...[yearSelect, deptSelect].filter(Boolean), summaryPill);
   root.append(headHost, stationHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -474,13 +611,14 @@ function mountProjectsList(el, ctx) {
       label: 'รหัส',
       format: (v, row) => h('span', { class: 'pj-code-link pj-list-code' }, issuerBadge(row.company_id), ' ', v),
     },
-    { key: 'name', label: 'ชื่อโครงการ', format: (v) => h('span', { class: 'pj-long' }, v) },
+    { key: 'name', label: 'ชื่อโครงการ', format: (v, row) => h('span', { class: 'pj-long' }, v, bidLine(row)) },
     { key: '_customerName', label: 'ลูกค้า', format: (v) => h('span', { class: 'pj-long' }, v) },
     {
-      // the status someone set, and under it the station the documents put the job at
+      // the status someone set (or the outcome, for a job that was not won), and under it the station of the job
       key: 'status',
       label: stations ? 'สถานะ · สถานี' : 'สถานะ',
-      format: (v, row) => (row._station ? h('div', { class: 'pj-status-cell' }, statusBadge(v, PROJECT_STATUS), miniStrip(row._station)) : statusBadge(v, PROJECT_STATUS)),
+      format: (_v, row) => h('div', { class: 'pj-status-cell' }, projectBadge(row), row._station ? miniStrip(row._station) : null,
+        NOT_WON[row.bid_result] && row.winner ? h('small', { class: 'pj-winner' }, 'ผู้ได้งาน: ' + row.winner) : null),
     },
     {
       key: 'contract_value',
@@ -537,7 +675,7 @@ function mountProjectsList(el, ctx) {
   const dt = dataTable(tableHost, {
     columns,
     rows: enriched,
-    search: ['code', '_company', 'name', '_customerName', '_managerName', '_stationName', 'note'],
+    search: ['code', '_company', 'name', '_customerName', '_managerName', '_stationName', 'note', 'fiscal_year_label', 'dept_code', 'dept_name', 'product', 'winner', 'runner_up'],
     pageSize: 25,
     onRow: (row) => ctx.navigate(`projects/list/${row.id}`),
     empty: enriched.length
@@ -548,20 +686,27 @@ function mountProjectsList(el, ctx) {
   });
 
   function applyFilter() {
-    // the numbers on the station line follow the status and company filters; the station picked narrows the table
-    const scoped = enriched.filter((r) => (!statusFilter || r.status === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter));
+    // the numbers on the station line follow the filters above the table; the station picked narrows the table
+    const scoped = enriched.filter((r) => (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
+      && (yearFilter == null || tidy(r.fiscal_year_label) === yearFilter) && (deptFilter == null || norm(r.dept_code) === deptFilter));
     const at = (r) => (r._station ? r._station.hold || r._station.currentKey : '');
     const filtered = stationFilter ? scoped.filter((r) => at(r) === stationFilter) : scoped;
     if (stations) {
       const keepFocus = stationHost.contains(document.activeElement);
-      stationHost.replaceChildren(stationCountLine(stationCounts(scoped.map((r) => r._station).filter(Boolean)), {
-        selected: stationFilter, total: scoped.length,
+      const counts = stationCounts(scoped.map((r) => r._station).filter(Boolean));
+      stationHost.replaceChildren(stationCountLine(counts, {
+        selected: stationFilter, total: scoped.length, chips: jobChips(counts),
         onPick: (key) => { stationFilter = key; applyFilter(); },
       }));
       if (keepFocus) stationHost.querySelector('[aria-pressed="true"]')?.focus();
     }
-    const totalValue = filtered.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
-    summaryPill.textContent = `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท`;
+    // a job that was not won has no contract: its value stays out of the sum unless the view is of such jobs only
+    const notWon = filtered.filter((r) => NOT_WON[r.bid_result]);
+    const counted = notWon.length === filtered.length ? filtered : filtered.filter((r) => !NOT_WON[r.bid_result]);
+    const totalValue = counted.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
+    summaryPill.textContent = notWon.length === filtered.length && notWon.length
+      ? `${filtered.length} งานที่ไม่ได้ · มูลค่างานรวม ${fmt.money(totalValue)} บาท`
+      : `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท` + (notWon.length ? ` (ไม่นับงานที่ไม่ได้ ${notWon.length} งาน)` : '');
     dt.update(filtered);
   }
 
@@ -820,7 +965,7 @@ function mountProjectDetail(el, ctx, projectId) {
     let invoices = [];
     let shipments = [];
     let receipts = [];
-    let bids = [];
+    let companies = [];
     let customers = [];
     let users = [];
     let suppliers = [];
@@ -862,6 +1007,14 @@ function mountProjectDetail(el, ctx, projectId) {
       if (invRes.error) throw invRes.error;
 
       project = projRes.data;
+      if (!project) {
+        // an old link to a bidding job (#/bids/list/<bid id>): open the project that was made from that bid
+        const byBid = await sb.from('erp_projects').select('id').eq('bid_id', projectId).maybeSingle();
+        if (byBid.data?.id) {
+          if (alive) ctx.navigate(`projects/list/${byBid.data.id}`);
+          return;
+        }
+      }
       summary = sumRes.data;
       cashReceived = cashByProject.get(projectId) ?? 0;
       milestones = msRes.data || [];
@@ -892,10 +1045,10 @@ function mountProjectDetail(el, ctx, projectId) {
       if (rcRes.error) console.warn('project stations: receipts', rcRes.error);
       shipments = shipRes.data || [];
       receipts = rcRes.data || [];
-      // where the job came from (erp_bids, migration 0013): a database without the table just shows no card
-      const bidRes = await sb.from('erp_bids').select('id, fiscal_year_label, dept_code, job_title, product, total, winner').eq('project_id', projectId).is('deleted_at', null).order('total', { ascending: false }).limit(20);
-      if (bidRes.error) console.warn('project origin: bids', bidRes.error);
-      bids = bidRes.data || [];
+      // only for the company chip of the bidding card: the page still opens without it
+      const coRes = await sb.from('erp_company').select('id,code,short_name,name,color').order('id');
+      if (coRes.error) console.warn('project: companies', coRes.error);
+      companies = coRes.data || [];
     } catch (err) {
       if (!alive) return;
       el.replaceChildren(
@@ -978,7 +1131,7 @@ function mountProjectDetail(el, ctx, projectId) {
       h('dt', null, 'ชื่อโครงการ'),
       h('dd', null, project.name),
       h('dt', null, 'สถานะ'),
-      h('dd', null, statusBadge(project.status, PROJECT_STATUS)),
+      h('dd', null, projectBadge(project)),
       h('dt', null, 'ลูกค้า'),
       h('dd', null, project.customer_id ? custMap.get(project.customer_id) || '—' : '—'),
       h('dt', null, 'ผู้จัดการโครงการ'),
@@ -1345,19 +1498,32 @@ function mountProjectDetail(el, ctx, projectId) {
     },
   );
 
-  // The bid a job came from is shown as its origin, not as a station: the eight stations are worked out from the
-  // job's own documents, and most jobs never had a bid.
-  const originCard = bids.length
-    ? h('section', { class: 'card pj-origin', 'aria-label': 'ที่มาของโครงการ' },
-      h('span', { class: 'pj-origin-ico', 'aria-hidden': 'true' }, icon('flag')),
-      h('div', { class: 'pj-origin-body' },
-        h('b', null, 'ที่มา: งานประมูล'),
-        bids.map((b) => h('a', { class: 'pj-origin-row', href: `#/bids/list/${b.id}` },
-          h('span', null, [b.fiscal_year_label ? (/^[0-9]+$/.test(b.fiscal_year_label) ? 'ปีงบ ' : '') + b.fiscal_year_label : '', b.dept_code, b.job_title, b.product].filter(Boolean).join(' · ')),
-          h('span', { class: 'pj-origin-meta' }, [`${fmt.money(b.total)} บาท`, b.winner ? `บริษัทชนะ ${b.winner}` : ''].filter(Boolean).join(' · '))))))
+  // The bidding side of the job (the fields of the old bidding sheet, now on the project itself). Shown only when
+  // something of it is recorded: most ordinary projects have none.
+  const ourCompany = companies.find((c) => c.id === project.company_id);
+  const fact = (label, value) => (value == null || value === '' ? null : h('div', { class: 'pj-bid-fact' }, h('dt', null, label), h('dd', null, value)));
+  const bidCard = hasBidFacts(project)
+    ? h('section', { class: 'card pj-bid', 'aria-label': 'ข้อมูลงานประมูล' },
+      h('div', { class: 'pj-bid-head' },
+        h('span', { class: 'pj-origin-ico', 'aria-hidden': 'true' }, icon('flag')),
+        h('h3', null, 'ข้อมูลงานประมูล'),
+        project.bid_result ? statusBadge(project.bid_result, BID_RESULT) : h('span', { class: 'badge gray' }, 'ยังไม่ระบุผล'),
+        project.source_ref ? h('span', { class: 'pj-bid-source' }, 'นำเข้าจากชีตงานประมูลเดิม') : null),
+      h('dl', { class: 'pj-bid-facts' },
+        fact('ปีงบประมาณ', project.budget_source && project.fiscal_year ? `ปีงบ ${project.fiscal_year}` : project.fiscal_year_label ? yearLabel(project.fiscal_year_label) : ''),
+        fact('แหล่งงบ', project.budget_source),
+        fact('กรม / หน่วยงาน', [project.dept_code, project.dept_name].filter(Boolean).join(' · ')),
+        fact('สินค้า', project.product),
+        fact('จำนวน', project.quantity == null ? '' : fmt.num(project.quantity)),
+        fact('ราคาต่อหน่วย', project.unit_price == null ? '' : `${fmt.money(project.unit_price)} บาท`),
+        fact('มูลค่ารวม', `${fmt.money(project.contract_value)} บาท`),
+        fact('บริษัทที่ได้งาน', project.bid_result === 'won' ? (ourCompany ? companyChip(ourCompany) : issuerBadge(project.company_id))
+          : NOT_WON[project.bid_result] ? project.winner || 'ไม่ได้บันทึก' : ''),
+        fact('คู่เทียบ', project.runner_up),
+        fact('วันที่เสนอราคา / ประมูล', project.bid_date ? fmt.date(project.bid_date) : '')))
     : null;
 
-  root.append(headHost, stationCard, ...(originCard ? [originCard] : []), overviewCard, docsSection.el, moneyCard, msSection, ...relatedBlocks);
+  root.append(headHost, stationCard, ...(bidCard ? [bidCard] : []), overviewCard, docsSection.el, moneyCard, msSection, ...relatedBlocks);
   if (routeAllowed(user(), 'finance/guarantees')) {
     const lgBody = h('div', { class: 'card-body' }, 'กำลังโหลด…');
     root.append(h('section', { class: 'card pad-0' },
@@ -1625,6 +1791,16 @@ export default {
         const projectId = ctx.params?.[0];
         if (projectId) return mountProjectDetail(el, ctx, projectId);
         return mountProjectsList(el, ctx);
+      },
+    },
+    {
+      // the bidding analysis, now of projects; loaded on first use (it brings the chart helpers)
+      id: 'analysis',
+      title: 'ภาพรวมโครงการ',
+      mount: async (el, ctx) => {
+        ensureStyles();
+        const { mountProjectAnalysis } = await import('./project-analysis.js');
+        return mountProjectAnalysis(el, ctx, { openProjectForm });
       },
     },
     {
