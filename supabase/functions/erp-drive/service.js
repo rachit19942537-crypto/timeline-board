@@ -7,7 +7,6 @@ import {
   MAX_DRIVE_UPLOAD_BYTES,
   MAX_DRIVE_DOWNLOAD_BYTES,
   DEFAULT_ROOT_FOLDER_NAME,
-  ALLOWED_OWNER_TYPES,
   DRIVE_ID_RE,
   extractDriveFolderId,
   buildProjectFolderName,
@@ -202,7 +201,9 @@ async function parseRequest(req) {
     const raw = await readStreamBounded(req.body, MAX_MULTIPART_BYTES);
     let form;
     try {
-      form = await new Response(raw, { headers: { 'content-type': req.headers.get('content-type') } }).formData();
+      form = await new Response(raw, {
+        headers: { 'content-type': req.headers.get('content-type') },
+      }).formData();
     } catch {
       throw Error('bad_request');
     }
@@ -211,12 +212,13 @@ async function parseRequest(req) {
     const ownerId = String(form.get('owner_id') || form.get('project_id') || '').trim();
     const typeIdRaw = String(form.get('type_id') || '').trim();
     const note = String(form.get('note') || '').trim();
-    const forceManaged = String(form.get('force_managed_folder') || '') === '1';
+    const attachmentId = String(form.get('attachment_id') || crypto.randomUUID());
+    if (!UUID_RE.test(attachmentId)) throw Error('bad_request');
 
-    if (action !== 'upload' || !ALLOWED_OWNER_TYPES.includes(ownerType) || !UUID_RE.test(ownerId)) {
+    if (action !== 'upload' || ownerType !== 'project' || !UUID_RE.test(ownerId)) {
       throw Error('bad_request');
     }
-    if (typeIdRaw && !UUID_RE.test(typeIdRaw)) throw Error('bad_request');
+    if (!UUID_RE.test(typeIdRaw)) throw Error('bad_request');
     if (note.length > 500) throw Error('bad_request');
 
     const file = form.get('file');
@@ -227,7 +229,10 @@ async function parseRequest(req) {
     if (file.size > MAX_DRIVE_UPLOAD_BYTES) throw Error('too_large');
     const fileName = sanitizeUploadFileName(form.get('file_name') || file.name || '');
     if (!fileName) throw Error('bad_filename');
-    const mimeType = String(file.type || 'application/octet-stream').trim().slice(0, 160) || 'application/octet-stream';
+    const mimeType =
+      String(file.type || 'application/octet-stream')
+        .trim()
+        .slice(0, 160) || 'application/octet-stream';
     const bytes = new Uint8Array(await file.arrayBuffer());
     return {
       action: 'upload',
@@ -236,7 +241,7 @@ async function parseRequest(req) {
       projectId: ownerId,
       typeId: typeIdRaw || null,
       note,
-      forceManaged,
+      attachmentId,
       fileName,
       mimeType,
       bytes,
@@ -253,21 +258,21 @@ async function parseRequest(req) {
   }
   const action = String(body?.action || '').trim();
   if (action === 'status') {
-    return { action: 'status', ownerType: 'project' };
+    if (body.project_id && !UUID_RE.test(body.project_id)) throw Error('bad_request');
+    return { action: 'status', ownerType: 'project', projectId: body.project_id };
   }
   if (!['list', 'ensure_folder', 'download', 'trash'].includes(action)) {
     throw Error('bad_request');
   }
   const ownerType = String(body?.owner_type || 'project').trim();
   const ownerId = String(body?.owner_id || body?.project_id || '').trim();
-  if (!ALLOWED_OWNER_TYPES.includes(ownerType) || !UUID_RE.test(ownerId)) {
+  if (ownerType !== 'project' || !UUID_RE.test(ownerId)) {
     throw Error('bad_request');
   }
   if (action === 'download' || action === 'trash') {
     const fileId = String(body?.file_id || '').trim();
-    // Accept either erp_files.id (UUID) or legacy direct Drive file ID
-    if (!UUID_RE.test(fileId) && !DRIVE_ID_RE.test(fileId)) throw Error('bad_request');
-    return { action, ownerType, ownerId, projectId: ownerId, fileId, isDbUuid: UUID_RE.test(fileId) };
+    if (!UUID_RE.test(fileId)) throw Error('bad_request');
+    return { action, ownerType, ownerId, projectId: ownerId, fileId };
   }
   return { action, ownerType, ownerId, projectId: ownerId };
 }
@@ -300,7 +305,9 @@ async function driveJson(fetchImpl, url, { method = 'GET', token, body, headers 
   let payload = null;
   try {
     payload = await res.json();
-  } catch { /* non-JSON error body */ }
+  } catch {
+    /* non-JSON error body */
+  }
 
   if (!res.ok) {
     const reason = payload?.error?.errors?.[0]?.reason || '';
@@ -326,46 +333,171 @@ function mapDriveFile(f) {
   };
 }
 
-async function getActiveFolder(fetchImpl, token, folderId, signal) {
-  if (!folderId || !DRIVE_ID_RE.test(folderId)) return null;
-  const u = `${DRIVE_FILES_URL}/${encodeURIComponent(folderId)}?fields=id,name,mimeType,trashed,webViewLink,parents`;
-  const res = await driveJson(fetchImpl, u, { token, signal });
-  if (!res.ok || !res.data) return null;
-  if (res.data.trashed || res.data.mimeType !== FOLDER_MIME) return null;
-  return res.data;
-}
+const FOLDER_FIELDS = 'id,name,mimeType,trashed,parents,appProperties,permissions(type)';
 
-async function resolveRootFolderId(fetchImpl, token, config, signal) {
-  if (config.rootFolderId) {
-    const root = await getActiveFolder(fetchImpl, token, config.rootFolderId, signal);
-    if (!root) throw Error('root_inaccessible');
-    return root.id;
+async function metadata(fetchImpl, token, id, signal, fields = FOLDER_FIELDS) {
+  const result = await driveJson(fetchImpl, tokenUrl(id, fields), { token, signal });
+  if (result.status === 404) return null;
+  if (!result.ok || result.data?.id !== id) throw Error('drive_error');
+  return result.data;
+}
+function tokenUrl(id, fields) {
+  return DRIVE_FILES_URL + '/' + encodeURIComponent(id) + '?fields=' + encodeURIComponent(fields);
+}
+function checkFolder(item, parent, tags) {
+  if (
+    !item ||
+    item.trashed ||
+    item.mimeType !== FOLDER_MIME ||
+    (parent && !item.parents?.includes(parent)) ||
+    Object.entries(tags).some(([key, value]) => item.appProperties?.[key] !== value) ||
+    item.permissions?.some((p) => p.type === 'anyone')
+  )
+    throw Error('folder_inaccessible');
+}
+async function mappedId(writer, key, signal) {
+  const { data, error } = await writer
+    .from('erp_drive_folders')
+    .select('drive_id')
+    .eq('folder_key', key)
+    .abortSignal(signal)
+    .maybeSingle();
+  if (error) throw Error('read_failed');
+  return data?.drive_id || null;
+}
+// Choose an ID before creating a folder. A unique SQL key elects the same ID across workers;
+// after a timeout the next request can finish creating the reserved ID.
+async function managedFolder(ctx, key, name, parent, tags, configuredId = null) {
+  const { writer, fetchImpl, token, signal } = ctx;
+  let id = await mappedId(writer, key, signal);
+  if (!id) {
+    let candidate = configuredId;
+    if (configuredId) {
+      // A typo in a secret must not permanently reserve an inaccessible root.
+      checkFolder(await metadata(fetchImpl, token, configuredId, signal), null, {});
+    } else {
+      const terms = ['trashed = false', "mimeType = '" + FOLDER_MIME + "'"];
+      if (parent) terms.push("'" + parent + "' in parents");
+      for (const [k, v] of Object.entries(tags))
+        terms.push("appProperties has { key='" + k + "' and value='" + v + "' }");
+      const url =
+        DRIVE_FILES_URL + '?q=' + encodeURIComponent(terms.join(' and ')) + '&fields=files(id)&pageSize=2';
+      const found = await driveJson(fetchImpl, url, { token, signal });
+      if (!found.ok || !Array.isArray(found.data?.files) || found.data.files.length > 1)
+        throw Error('folder_inaccessible');
+      candidate = found.data.files[0]?.id;
+      if (candidate) {
+        checkFolder(await metadata(fetchImpl, token, candidate, signal), parent, tags);
+      } else {
+        const generated = await driveJson(fetchImpl, DRIVE_FILES_URL + '/generateIds?count=1&space=drive', {
+          token,
+          signal,
+        });
+        candidate = generated.data?.ids?.[0];
+      }
+    }
+    if (!DRIVE_ID_RE.test(candidate || '')) throw Error('drive_error');
+    const { error } = await writer
+      .from('erp_drive_folders')
+      .insert({ folder_key: key, drive_id: candidate })
+      .abortSignal(signal);
+    if (error && error.code !== '23505') throw Error('write_failed');
+    id = await mappedId(writer, key, signal);
+    if (!id) throw Error('write_failed');
   }
-  const q = `mimeType = '${FOLDER_MIME}' and trashed = false and appProperties has { key='erpRole' and value='root' }`;
-  const searchUrl = `${DRIVE_FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`;
-  const found = await driveJson(fetchImpl, searchUrl, { token, signal });
-  if (!found.ok) throw Error('drive_error');
-  if (Array.isArray(found.data?.files) && found.data.files.length > 0 && DRIVE_ID_RE.test(found.data.files[0].id)) {
-    return found.data.files[0].id;
+  if (configuredId && configuredId !== id) throw Error('root_inaccessible');
+  let folder = await metadata(fetchImpl, token, id, signal);
+  let created = false;
+  if (!folder && !configuredId) {
+    const response = await driveJson(fetchImpl, DRIVE_FILES_URL + '?fields=id', {
+      method: 'POST',
+      token,
+      signal,
+      body: {
+        id,
+        name,
+        mimeType: FOLDER_MIME,
+        ...(parent ? { parents: [parent] } : {}),
+        appProperties: tags,
+      },
+    });
+    if (!response.ok && response.status !== 409) throw Error('drive_error');
+    created = response.ok;
+    folder = await metadata(fetchImpl, token, id, signal);
   }
-  const created = await driveJson(fetchImpl, `${DRIVE_FILES_URL}?fields=id,name,webViewLink`, {
-    method: 'POST',
-    token,
-    body: {
-      name: DEFAULT_ROOT_FOLDER_NAME,
-      mimeType: FOLDER_MIME,
-      appProperties: { erpRole: 'root' },
-    },
-    signal,
+  checkFolder(folder, parent, configuredId ? {} : tags);
+  if (parent && folder.name !== name) {
+    const renamed = await driveJson(fetchImpl, tokenUrl(id, 'id'), {
+      method: 'PATCH',
+      token,
+      signal,
+      body: { name },
+    });
+    if (!renamed.ok) throw Error('drive_error');
+  }
+  return { id, created };
+}
+async function projectFolders(ctx, project, type = null) {
+  const root = await managedFolder(
+    ctx,
+    'root',
+    DEFAULT_ROOT_FOLDER_NAME,
+    null,
+    { erpRole: 'root' },
+    ctx.config.rootFolderId,
+  );
+  const folder = await managedFolder(ctx, 'project:' + project.id, buildProjectFolderName(project), root.id, {
+    erpProjectId: project.id,
   });
-  if (!created.ok || !DRIVE_ID_RE.test(created.data?.id || '')) throw Error('drive_error');
-  return created.data.id;
+  const child = type
+    ? await managedFolder(
+        ctx,
+        'type:' + project.id + ':' + type.id,
+        buildTypeFolderName(type.name),
+        folder.id,
+        { erpProjectId: project.id, erpTypeId: type.id },
+      )
+    : null;
+  return { folder, child, url: 'https://drive.google.com/drive/folders/' + folder.id };
 }
-
+async function checkedAttachment(ctx, file, project) {
+  const { writer, fetchImpl, token, signal, config } = ctx;
+  const [root, projectId, typeId] = await Promise.all(
+    ['root', 'project:' + project.id, 'type:' + project.id + ':' + file.type_id].map((key) =>
+      mappedId(writer, key, signal),
+    ),
+  );
+  if (
+    !root ||
+    !projectId ||
+    !typeId ||
+    typeId !== file.drive_folder_id ||
+    (config.rootFolderId && root !== config.rootFolderId)
+  )
+    throw Error('not_allowed');
+  const [rootMeta, projectMeta, typeMeta, item] = await Promise.all(
+    [root, projectId, typeId, file.drive_file_id].map((id) =>
+      metadata(fetchImpl, token, id, signal, FOLDER_FIELDS + ',size'),
+    ),
+  );
+  checkFolder(rootMeta, null, config.rootFolderId ? {} : { erpRole: 'root' });
+  checkFolder(projectMeta, root, { erpProjectId: project.id });
+  checkFolder(typeMeta, projectId, { erpProjectId: project.id, erpTypeId: file.type_id });
+  if (!item) throw Error('not_found');
+  if (item.permissions?.some((p) => p.type === 'anyone')) throw Error('not_allowed');
+  if (
+    item.mimeType === FOLDER_MIME ||
+    !item.parents?.includes(typeId) ||
+    item.appProperties?.erpProjectId !== project.id ||
+    item.appProperties?.erpTypeId !== file.type_id
+  )
+    throw Error('not_allowed');
+  return item;
+}
 async function readProjectRow(db, projectId, signal) {
   const { data, error } = await db
     .from('erp_projects')
-    .select('*')
+    .select('id,code,name,drive_folder_id,drive_folder_url')
     .eq('id', projectId)
     .abortSignal(signal)
     .maybeSingle();
@@ -399,150 +531,18 @@ async function readFileRow(db, fileId, ownerType, ownerId, signal) {
   return data;
 }
 
-async function saveProjectDriveColumns(db, projectId, folderId, folderUrl, signal) {
-  const { data, error } = await db
-    .from('erp_projects')
-    .update({ drive_folder_id: folderId, drive_folder_url: folderUrl })
-    .eq('id', projectId)
-    .abortSignal(signal)
-    .select('id')
-    .maybeSingle();
-  if (error) throw Error('write_failed');
-  if (!data) throw Error('not_allowed');
-}
-
-async function ensureProjectFolder({ db, fetchImpl, token, config, project, signal }) {
-  const existingId = project.drive_folder_id && DRIVE_ID_RE.test(project.drive_folder_id)
-    ? project.drive_folder_id
-    : extractDriveFolderId(project.drive_folder_url);
-
-  if (existingId) {
-    const folder = await getActiveFolder(fetchImpl, token, existingId, signal);
-    if (folder) {
-      const folderUrl = `https://drive.google.com/drive/folders/${folder.id}`;
-      if (project.drive_folder_id !== folder.id || project.drive_folder_url !== folderUrl) {
-        await saveProjectDriveColumns(db, project.id, folder.id, folderUrl, signal);
-      }
-      return { folderId: folder.id, folderUrl, folderName: folder.name, created: false };
-    }
-  }
-
-  const rootId = await resolveRootFolderId(fetchImpl, token, config, signal);
-
-  const q = `mimeType = '${FOLDER_MIME}' and trashed = false and '${rootId}' in parents and appProperties has { key='erpProjectId' and value='${project.id}' }`;
-  const found = await driveJson(fetchImpl, `${DRIVE_FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id,name,webViewLink)&pageSize=1`, {
-    token,
-    signal,
-  });
-  if (!found.ok) throw Error('drive_error');
-
-  let folder = Array.isArray(found.data?.files) && found.data.files[0] ? found.data.files[0] : null;
-  let created = false;
-  if (!folder || !DRIVE_ID_RE.test(folder.id || '')) {
-    const folderName = buildProjectFolderName(project);
-    const createRes = await driveJson(fetchImpl, `${DRIVE_FILES_URL}?fields=id,name,webViewLink`, {
-      method: 'POST',
-      token,
-      body: {
-        name: folderName,
-        mimeType: FOLDER_MIME,
-        parents: [rootId],
-        appProperties: {
-          erpProjectId: String(project.id),
-          erpProjectCode: String(project.code || '').slice(0, 40),
-        },
-      },
-      signal,
-    });
-    if (!createRes.ok || !DRIVE_ID_RE.test(createRes.data?.id || '')) throw Error('drive_error');
-    folder = createRes.data;
-    created = true;
-  }
-
-  const folderUrl = `https://drive.google.com/drive/folders/${folder.id}`;
-  await saveProjectDriveColumns(db, project.id, folder.id, folderUrl, signal);
-  return { folderId: folder.id, folderUrl, folderName: folder.name, created };
-}
-
-/**
- * Ensure the document-type subfolder exists on demand:
- *   root / <project code — project name> / <type name> /
- * Keyed by erpTypeId in appProperties so renaming a type in ERP settings renames the same Drive subfolder cleanly.
- */
-async function ensureTypeSubfolder({ fetchImpl, token, projectFolderId, projectId, docType, signal }) {
-  const desiredName = buildTypeFolderName(docType.name);
-  const q = `mimeType = '${FOLDER_MIME}' and trashed = false and '${projectFolderId}' in parents and appProperties has { key='erpTypeId' and value='${docType.id}' }`;
-  const found = await driveJson(
-    fetchImpl,
-    `${DRIVE_FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id,name,webViewLink)&pageSize=1`,
-    { token, signal },
-  );
-  if (!found.ok) throw Error('drive_error');
-
-  const existing = Array.isArray(found.data?.files) && found.data.files[0] ? found.data.files[0] : null;
-  if (existing && DRIVE_ID_RE.test(existing.id || '')) {
-    if (existing.name !== desiredName) {
-      // Keep Drive subfolder name in sync when admin renames a document type.
-      await driveJson(fetchImpl, `${DRIVE_FILES_URL}/${encodeURIComponent(existing.id)}?fields=id,name`, {
-        method: 'PATCH',
-        token,
-        body: { name: desiredName },
-        signal,
-      });
-    }
-    return existing.id;
-  }
-
-  const created = await driveJson(fetchImpl, `${DRIVE_FILES_URL}?fields=id,name,webViewLink`, {
-    method: 'POST',
-    token,
-    body: {
-      name: desiredName,
-      mimeType: FOLDER_MIME,
-      parents: [projectFolderId],
-      appProperties: {
-        erpProjectId: String(projectId),
-        erpTypeId: String(docType.id),
-      },
-    },
-    signal,
-  });
-  if (!created.ok || !DRIVE_ID_RE.test(created.data?.id || '')) throw Error('drive_error');
-  return created.data.id;
-}
-
-/**
- * Verify that `driveFileId` is a non-folder file residing either directly inside `projectFolderId`
- * or inside a non-trashed type subfolder whose parent is `projectFolderId`.
- */
-async function verifyDriveFileInProject({ fetchImpl, token, projectFolderId, driveFileId, signal }) {
-  if (!projectFolderId || !DRIVE_ID_RE.test(projectFolderId) || !DRIVE_ID_RE.test(driveFileId)) {
-    throw Error('not_allowed');
-  }
-  const metaUrl = `${DRIVE_FILES_URL}/${encodeURIComponent(driveFileId)}?fields=id,name,mimeType,size,parents,trashed`;
-  const metaRes = await driveJson(fetchImpl, metaUrl, { token, signal });
-  if (!metaRes.ok || !metaRes.data) {
-    return { exists: false, meta: null };
-  }
-  const meta = metaRes.data;
-  if (meta.mimeType === FOLDER_MIME) throw Error('not_allowed');
-
-  const parents = Array.isArray(meta.parents) ? meta.parents : [];
-  if (parents.includes(projectFolderId)) {
-    return { exists: true, meta };
-  }
-
-  for (const parentId of parents) {
-    if (!DRIVE_ID_RE.test(parentId)) continue;
-    const parentFolder = await getActiveFolder(fetchImpl, token, parentId, signal);
-    if (parentFolder && Array.isArray(parentFolder.parents) && parentFolder.parents.includes(projectFolderId)) {
-      return { exists: true, meta };
-    }
-  }
-  throw Error('not_allowed');
-}
-
-async function uploadResumable({ fetchImpl, token, parentFolderId, project, typeId, caller, fileName, mimeType, bytes, signal }) {
+async function uploadResumable({
+  fetchImpl,
+  token,
+  parentFolderId,
+  project,
+  typeId,
+  caller,
+  fileName,
+  mimeType,
+  bytes,
+  signal,
+}) {
   const initRes = await fetchImpl(
     `${DRIVE_UPLOAD_URL}?uploadType=resumable&fields=id,name,mimeType,size,createdTime,modifiedTime,webViewLink,owners(displayName),appProperties`,
     {
@@ -559,7 +559,6 @@ async function uploadResumable({ fetchImpl, token, parentFolderId, project, type
         appProperties: {
           erpProjectId: String(project.id),
           ...(typeId ? { erpTypeId: String(typeId) } : {}),
-          erpUploadedBy: String(caller.name || '').slice(0, 80),
           erpUploaderId: String(caller.id || ''),
         },
       }),
@@ -593,7 +592,9 @@ async function uploadResumable({ fetchImpl, token, parentFolderId, project, type
   let payload = null;
   try {
     payload = await putRes.json();
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   if (!putRes.ok) {
     const reason = payload?.error?.errors?.[0]?.reason || '';
     if (putRes.status === 401) throw Error('drive_auth_failed');
@@ -633,13 +634,18 @@ function createBoundedDownloadStream(sourceStream, maxBytes, onDone) {
     },
     async cancel(reason) {
       onDone?.();
-      try { await reader.cancel(reason); } catch { /* ignore */ }
+      try {
+        await reader.cancel(reason);
+      } catch {
+        /* ignore */
+      }
     },
   });
 }
 
 export function handler({
   client,
+  writeClient,
   env,
   fetchImpl = fetch,
   gate = rateGate(),
@@ -673,18 +679,14 @@ export function handler({
 
         const { data: erpUser, error: userErr } = await db
           .from('erp_users')
-          .select('*')
+          .select('id,name,active,role,menu_groups,menu_hidden')
           .eq('auth_user_id', identity.user.id)
           .abortSignal(controller.signal)
           .maybeSingle();
         if (userErr) throw Error('read_failed');
 
         const parsed = await parseRequest(req);
-        if (parsed.action === 'status') {
-          if (!erpUser?.active || !ROLES_READ.has(erpUser.role)) throw Error('not_allowed');
-        } else if (!canAccessDomain(erpUser, parsed.ownerType)) {
-          throw Error('not_allowed');
-        }
+        if (!canAccessDomain(erpUser, parsed.ownerType)) throw Error('not_allowed');
 
         if (!gate(identity.user.id)) throw Error('rate_limit');
 
@@ -695,139 +697,95 @@ export function handler({
         }
 
         const config = parseDriveConfig(env);
-        if (!config.configured) {
-          if (parsed.action === 'status') {
-            return response({ ok: true, connected: false });
-          }
-          if (parsed.action === 'list') {
-            const project = await readProjectRow(db, parsed.projectId, controller.signal);
-            return response({
-              ok: true,
-              connected: false,
-              has_folder: false,
-              folder_url: project.drive_folder_url || null,
-              files: [],
-            });
-          }
-          throw Error('no_drive');
-        }
-
         if (parsed.action === 'status') {
-          return response({ ok: true, connected: true });
+          if (!config.configured || !parsed.projectId)
+            return response({ ok: true, connected: config.configured });
+          await readProjectRow(db, parsed.projectId, controller.signal);
+          const id = await mappedId(
+            writeClient(controller.signal),
+            'project:' + parsed.projectId,
+            controller.signal,
+          );
+          return response({
+            ok: true,
+            connected: true,
+            folder_url: id ? 'https://drive.google.com/drive/folders/' + id : null,
+          });
         }
 
+        if (!config.configured && parsed.action !== 'list') throw Error('no_drive');
         const project = await readProjectRow(db, parsed.projectId, controller.signal);
-        const token = await tokenProvider(config, controller.signal);
-
-        if (parsed.action === 'ensure_folder') {
-          const ensured = await ensureProjectFolder({
-            db,
-            fetchImpl,
-            token,
-            config,
-            project,
-            signal: controller.signal,
-          });
-          return response({
-            ok: true,
-            connected: true,
-            has_folder: true,
-            created: ensured.created,
-            folder_id: ensured.folderId,
-            folder_url: ensured.folderUrl,
-            folder_name: ensured.folderName,
-          });
-        }
-
+        const writer = writeClient(controller.signal);
         if (parsed.action === 'list') {
-          const candidateId = project.drive_folder_id && DRIVE_ID_RE.test(project.drive_folder_id)
-            ? project.drive_folder_id
-            : extractDriveFolderId(project.drive_folder_url);
-          if (!candidateId) {
-            return response({
-              ok: true,
-              connected: true,
-              has_folder: false,
-              external_link_only: false,
-              folder_url: null,
-              files: [],
-            });
+          const folderId = await mappedId(writer, 'project:' + project.id, controller.signal);
+          const files = [];
+          for (let offset = 0; ; offset += 200) {
+            const { data, error } = await db
+              .from('erp_files')
+              .select('*')
+              .eq('owner_type', 'project')
+              .eq('owner_id', project.id)
+              .is('deleted_at', null)
+              .order('created_at', { ascending: false })
+              .order('id')
+              .range(offset, offset + 199)
+              .abortSignal(controller.signal);
+            if (error) throw Error('read_failed');
+            files.push(...data);
+            if (data.length < 200) break;
           }
-          const folder = await getActiveFolder(fetchImpl, token, candidateId, controller.signal);
-          if (!folder) {
-            return response({
-              ok: true,
-              connected: true,
-              has_folder: false,
-              external_link_only: Boolean(project.drive_folder_url),
-              folder_url: project.drive_folder_url || null,
-              files: [],
-            });
-          }
-          const folderUrl = `https://drive.google.com/drive/folders/${folder.id}`;
+          return response({
+            ok: true,
+            connected: config.configured,
+            has_folder: Boolean(folderId),
+            folder_id: folderId,
+            folder_url: folderId
+              ? 'https://drive.google.com/drive/folders/' + folderId
+              : project.drive_folder_url,
+            files,
+          });
+        }
+        const token = await tokenProvider(config, controller.signal);
+        const ctx = { writer, fetchImpl, token, signal: controller.signal, config };
+        if (parsed.action === 'ensure_folder') {
+          const { folder, url } = await projectFolders(ctx, project);
           return response({
             ok: true,
             connected: true,
             has_folder: true,
-            external_link_only: false,
+            created: folder.created,
             folder_id: folder.id,
-            folder_url: folderUrl,
-            folder_name: folder.name,
-            files: [],
+            folder_url: url,
           });
         }
-
         if (parsed.action === 'upload') {
-          let docType = null;
-          if (parsed.typeId) {
-            docType = await readDocTypeRow(db, parsed.typeId, parsed.ownerType, controller.signal);
-            if (docType.active === false) throw Error('type_inactive');
+          const docType = await readDocTypeRow(db, parsed.typeId, 'project', controller.signal);
+          if (!docType.active) throw Error('type_inactive');
+          const matchesRequest = (row) =>
+            row &&
+            !row.deleted_at &&
+            row.owner_type === 'project' &&
+            row.owner_id === project.id &&
+            row.type_id === docType.id &&
+            row.uploaded_by === erpUser.id &&
+            row.name === parsed.fileName &&
+            Number(row.size_bytes) === parsed.bytes.byteLength &&
+            row.note === parsed.note;
+          const prior = await db
+            .from('erp_files')
+            .select('*')
+            .eq('id', parsed.attachmentId)
+            .abortSignal(controller.signal)
+            .maybeSingle();
+          if (prior.error) throw Error('read_failed');
+          if (prior.data) {
+            if (!matchesRequest(prior.data)) throw Error('bad_request');
+            return response({ ok: true, connected: true, file: prior.data });
           }
-
-          let projectFolderId = null;
-          let projectFolderUrl = null;
-          if (project.drive_folder_id && DRIVE_ID_RE.test(project.drive_folder_id)) {
-            const active = await getActiveFolder(fetchImpl, token, project.drive_folder_id, controller.signal);
-            if (active) {
-              projectFolderId = active.id;
-              projectFolderUrl = `https://drive.google.com/drive/folders/${active.id}`;
-            }
-          }
-          if (!projectFolderId && project.drive_folder_url && !parsed.forceManaged) {
-            const fromUrl = extractDriveFolderId(project.drive_folder_url);
-            const active = fromUrl ? await getActiveFolder(fetchImpl, token, fromUrl, controller.signal) : null;
-            if (active) {
-              projectFolderId = active.id;
-              projectFolderUrl = `https://drive.google.com/drive/folders/${active.id}`;
-              await saveProjectDriveColumns(db, project.id, active.id, projectFolderUrl, controller.signal);
-            } else {
-              throw Error('folder_inaccessible');
-            }
-          }
-          if (!projectFolderId) {
-            const ensured = await ensureProjectFolder({
-              db,
-              fetchImpl,
-              token,
-              config,
-              project: parsed.forceManaged ? { ...project, drive_folder_id: null, drive_folder_url: null } : project,
-              signal: controller.signal,
-            });
-            projectFolderId = ensured.folderId;
-            projectFolderUrl = ensured.folderUrl;
-          }
-
-          const targetFolderId = docType
-            ? await ensureTypeSubfolder({
-                fetchImpl,
-                token,
-                projectFolderId,
-                projectId: project.id,
-                docType,
-                signal: controller.signal,
-              })
-            : projectFolderId;
-
+          const { folder, child, url } = await projectFolders(ctx, project, docType);
+          const projectFolderId = folder.id,
+            targetFolderId = child.id,
+            projectFolderUrl = url;
           const uploaded = await uploadResumable({
             fetchImpl,
             token,
@@ -841,19 +799,10 @@ export function handler({
             signal: controller.signal,
           });
 
-          if (!docType) {
-            return response({
-              ok: true,
-              connected: true,
-              folder_id: projectFolderId,
-              folder_url: projectFolderUrl,
-              file: uploaded,
-            });
-          }
-
-          const { data: savedRow, error: insErr } = await db
+          const { data: savedRow, error: insErr } = await writer
             .from('erp_files')
             .insert({
+              id: parsed.attachmentId,
               owner_type: parsed.ownerType,
               owner_id: project.id,
               type_id: docType.id,
@@ -872,15 +821,34 @@ export function handler({
             .maybeSingle();
 
           if (insErr || !savedRow) {
-            // Roll back orphan Drive file best-effort if database metadata save failed
-            try {
-              await driveJson(fetchImpl, `${DRIVE_FILES_URL}/${encodeURIComponent(uploaded.id)}?fields=id`, {
+            // A transport error can arrive after a committed insert. Verify by the request's
+            // stable UUID before trashing any bytes, using a fresh bounded cleanup request.
+            const retrySignal = AbortSignal.timeout(6000);
+            const check = await writer
+              .from('erp_files')
+              .select('*')
+              .eq('id', parsed.attachmentId)
+              .abortSignal(retrySignal)
+              .maybeSingle();
+            if (!check.error && check.data?.drive_file_id === uploaded.id) {
+              return response({
+                ok: true,
+                connected: true,
+                folder_id: projectFolderId,
+                folder_url: projectFolderUrl,
+                type_folder_id: targetFolderId,
+                file: check.data,
+              });
+            }
+            if (!check.error)
+              await driveJson(fetchImpl, tokenUrl(uploaded.id, 'id'), {
                 method: 'PATCH',
                 token,
                 body: { trashed: true },
-                signal: controller.signal,
+                signal: retrySignal,
               });
-            } catch { /* ignore cleanup failure */ }
+            if (!check.error && matchesRequest(check.data))
+              return response({ ok: true, connected: true, file: check.data });
             throw Error('write_failed');
           }
 
@@ -895,31 +863,13 @@ export function handler({
         }
 
         if (parsed.action === 'download') {
-          const projectFolderId = project.drive_folder_id && DRIVE_ID_RE.test(project.drive_folder_id)
-            ? project.drive_folder_id
-            : extractDriveFolderId(project.drive_folder_url);
-          if (!projectFolderId) throw Error('not_found');
-
-          let driveFileId = parsed.fileId;
-          let displayFileName = '';
-          let storedMime = 'application/octet-stream';
-          if (parsed.isDbUuid) {
-            const fileRow = await readFileRow(db, parsed.fileId, parsed.ownerType, project.id, controller.signal);
-            driveFileId = fileRow.drive_file_id;
-            displayFileName = fileRow.name;
-            storedMime = fileRow.mime_type || 'application/octet-stream';
-          }
-
-          const checked = await verifyDriveFileInProject({
-            fetchImpl,
-            token,
-            projectFolderId,
-            driveFileId,
-            signal: controller.signal,
-          });
-          if (!checked.exists || checked.meta?.trashed) throw Error('not_found');
-
-          const metaSize = Number(checked.meta.size || 0);
+          const fileRow = await readFileRow(db, parsed.fileId, 'project', project.id, controller.signal);
+          const item = await checkedAttachment(ctx, fileRow, project);
+          if (item.trashed) throw Error('not_found');
+          const driveFileId = fileRow.drive_file_id,
+            displayFileName = fileRow.name,
+            storedMime = fileRow.mime_type;
+          const metaSize = Number(item.size ?? fileRow.size_bytes);
           if (Number.isFinite(metaSize) && metaSize > MAX_DRIVE_DOWNLOAD_BYTES) {
             throw Error('download_too_large');
           }
@@ -936,8 +886,11 @@ export function handler({
             throw Error('drive_error');
           }
 
-          const finalName = sanitizeUploadFileName(displayFileName || checked.meta.name || 'document') || 'document';
-          const safeMime = String(storedMime || checked.meta.mimeType || 'application/octet-stream').replace(/[\r\n]+/g, '');
+          const finalName = sanitizeUploadFileName(displayFileName || item.name || 'document') || 'document';
+          const safeMime = String(storedMime || item.mimeType || 'application/octet-stream').replace(
+            /[\r\n]+/g,
+            '',
+          );
           const dlHeaders = {
             ...CORS,
             'Content-Type': 'application/octet-stream',
@@ -947,38 +900,28 @@ export function handler({
             'X-Content-Type-Options': 'nosniff',
           };
           const upstreamLen = mediaRes.headers.get('content-length');
-          if (upstreamLen && Number(upstreamLen) <= MAX_DRIVE_DOWNLOAD_BYTES) {
+          if (Number(upstreamLen) > MAX_DRIVE_DOWNLOAD_BYTES) {
+            await mediaRes.body.cancel();
+            throw Error('download_too_large');
+          }
+          if (upstreamLen && /^\d+$/.test(upstreamLen)) {
             dlHeaders['Content-Length'] = upstreamLen;
           }
 
           streamingResponse = true;
-          const boundedStream = createBoundedDownloadStream(mediaRes.body, MAX_DRIVE_DOWNLOAD_BYTES, cleanupTimer);
+          const boundedStream = createBoundedDownloadStream(
+            mediaRes.body,
+            MAX_DRIVE_DOWNLOAD_BYTES,
+            cleanupTimer,
+          );
           return new Response(boundedStream, { status: 200, headers: dlHeaders });
         }
 
         if (parsed.action === 'trash') {
-          const projectFolderId = project.drive_folder_id && DRIVE_ID_RE.test(project.drive_folder_id)
-            ? project.drive_folder_id
-            : extractDriveFolderId(project.drive_folder_url);
-          if (!projectFolderId) throw Error('not_found');
-
-          let fileRow = null;
-          let driveFileId = parsed.fileId;
-          if (parsed.isDbUuid) {
-            fileRow = await readFileRow(db, parsed.fileId, parsed.ownerType, project.id, controller.signal);
-            driveFileId = fileRow.drive_file_id;
-          }
-
-          const checked = await verifyDriveFileInProject({
-            fetchImpl,
-            token,
-            projectFolderId,
-            driveFileId,
-            signal: controller.signal,
-          });
-          if (!fileRow && !checked.exists) throw Error('not_found');
-
-          if (checked.exists && !checked.meta?.trashed) {
+          const fileRow = await readFileRow(db, parsed.fileId, 'project', project.id, controller.signal);
+          const item = await checkedAttachment(ctx, fileRow, project);
+          const driveFileId = fileRow.drive_file_id;
+          if (!item.trashed) {
             const trashRes = await driveJson(
               fetchImpl,
               `${DRIVE_FILES_URL}/${encodeURIComponent(driveFileId)}?fields=id,trashed`,
@@ -987,8 +930,8 @@ export function handler({
             if (!trashRes.ok) throw Error('drive_error');
           }
 
-          if (fileRow) {
-            const { data: updated, error: updErr } = await db
+          {
+            const { data: updated, error: updErr } = await writer
               .from('erp_files')
               .update({ deleted_at: new Date().toISOString(), deleted_by: erpUser.id })
               .eq('id', fileRow.id)
@@ -999,7 +942,12 @@ export function handler({
             if (!updated) throw Error('not_allowed');
           }
 
-          return response({ ok: true, id: fileRow ? fileRow.id : driveFileId, drive_file_id: driveFileId, trashed: true });
+          return response({
+            ok: true,
+            id: fileRow ? fileRow.id : driveFileId,
+            drive_file_id: driveFileId,
+            trashed: true,
+          });
         }
 
         throw Error('bad_request');
@@ -1011,11 +959,7 @@ export function handler({
       });
       return await Promise.race([go(), deadline]);
     } catch (e) {
-      const code = controller.signal.aborted
-        ? 'timeout'
-        : KNOWN.has(e?.message)
-          ? e.message
-          : 'drive_error';
+      const code = controller.signal.aborted ? 'timeout' : KNOWN.has(e?.message) ? e.message : 'drive_error';
       return response({ ok: false, code }, STATUS[code] || 502);
     } finally {
       if (!streamingResponse) cleanupTimer();
