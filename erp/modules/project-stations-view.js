@@ -30,6 +30,16 @@ export const PO_STATION_RULE = {
   received: 'ผ่านเมื่อบันทึกรับของครบ',
 };
 
+// The colour of each station (tokens in project-stations.css). A job goes once round the colour wheel; a purchase
+// order follows the colours its status badges already use (draft grey, issued blue, sent amber, received green).
+const STATION_TONE = {
+  quote: 'violet', won: 'pink', order: 'orange', receive: 'gold', deliver: 'green', invoice: 'teal', paid: 'sky', closed: 'blue',
+  draft: 'slate', issued: 'blue', sent: 'orange', shipping: 'sky', customs: 'gold', received: 'green',
+};
+const tone = (station) => (station ? `var(--s-${STATION_TONE[station.key] || 'teal'})` : '');
+// the inline custom properties of station i: its own colour and those of its neighbours (for the gradient of the line)
+const toneStyle = (list, i) => `--i:${i};--c:${tone(list[i])};--p:${tone(list[i - 1] || list[i])};--nx:${tone(list[i + 1] || list[i])}`;
+
 function docLine(doc, href) {
   const link = href?.(doc);
   const name = [doc.no, doc.title].filter(Boolean).join(' · ');
@@ -68,7 +78,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       h('span', { class: 'pst-name' }, s.name),
       isCurrent && result.late ? h('span', { class: 'pst-late' }, `ช้า ${result.late.days} วัน`) : null,
       h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.docs.length ? ` · เอกสาร ${s.docs.length} รายการ` : ''}`));
-    const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}`, style: `--i:${i}`, 'aria-current': isCurrent ? 'step' : null }, btn, pop);
+    const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}`, style: toneStyle(result.stations, i), 'aria-current': isCurrent ? 'step' : null }, btn, pop);
     li.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
     return li;
   });
@@ -82,7 +92,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       result.late ? h('span', { class: 'pst-late' }, result.late.text) : null)
     : null;
   const line = h('ol', { class: 'pst-line', role: 'list', style: `--n:${total}` }, items);
-  const box = h('section', { class: 'pst' + (result.hold ? ' hold' : ''), 'aria-label': `${title}: ${result.label}` }, head, h('div', { class: 'pst-scroll' }, line), wait);
+  const box = h('section', { class: 'pst' + (result.hold ? ' hold' : ''), 'aria-label': `${title}: ${result.label}`, style: result.current >= 0 ? `--cur:${tone(result.stations[result.current])}` : null }, head, h('div', { class: 'pst-scroll' }, line), wait);
   // on a narrow screen the strip stands upright, so nothing needs to be scrolled into view
   return box;
 }
@@ -92,7 +102,7 @@ export function miniStrip(result) {
   ensureStyles();
   const reachedTo = result.current < 0 ? (result.hold ? -1 : result.total - 1) : result.current;
   return h('span', { class: 'pst-mini' + (result.hold ? ' hold' : ''), title: result.waiting || result.label },
-    h('span', { class: 'pst-mini-dots', 'aria-hidden': 'true' }, result.stations.map((s, i) => h('i', { class: s.state + (i <= reachedTo && i > 0 ? ' reached' : '') }))),
+    h('span', { class: 'pst-mini-dots', 'aria-hidden': 'true' }, result.stations.map((s, i) => h('i', { class: s.state + (i <= reachedTo && i > 0 ? ' reached' : ''), style: toneStyle(result.stations, i) }))),
     h('span', { class: 'pst-mini-text' },
       h('span', { class: 'sr-only' }, result.label),
       // no station to name when the line is finished or the document was cancelled: the status badge beside it says so
@@ -113,7 +123,7 @@ export function stationCountLine(counts, { selected = '', onPick, total = 0 } = 
     h('div', { class: 'pst-head' }, h('h3', { class: 'pst-title' }, 'งานอยู่ที่สถานีไหน'), h('span', { class: 'pst-where' }, 'แตะสถานีเพื่อดูเฉพาะงานที่อยู่ที่นั่น')),
     h('div', { class: 'pst-scroll' }, h('ol', { class: 'pst-line', role: 'list', style: `--n:${STATIONS.length}` }, STATIONS.map((s, i) => {
       const n = counts[s.key] || 0;
-      return h('li', { class: `pst-st ${n ? 'has' : 'none'}${i > 0 ? ' reached' : ''}`, style: `--i:${i}` },
+      return h('li', { class: `pst-st ${n ? 'has' : 'none'}${i > 0 ? ' reached' : ''}`, style: toneStyle(STATIONS, i) },
         h('button', { type: 'button', class: 'pst-btn', 'aria-pressed': String(selected === s.key), onclick: () => pick(s.key) },
           h('span', { class: 'pst-dot' }, String(n)), h('span', { class: 'pst-name' }, s.name), h('span', { class: 'sr-only' }, ` ${n} งาน`)));
     }))),

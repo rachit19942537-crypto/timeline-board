@@ -1,5 +1,19 @@
 /* Station strips (erp/modules/project-stations-view.js): a line with stations, like the strip above a skytrain door.
-   The line takes the menu colour of the module it is shown in (--hue); green, amber and red are used only for meaning. */
+   The frame of a strip takes the menu colour of the module it is shown in (--hue). Each station has a colour of its
+   own (the owner asked for it): the nine hues below, in the order of the colour wheel, so the line reads as one
+   rainbow. They are the menu hues (erp/vivid.css), which already have a dark-theme version and pass 4.5:1 under
+   white (dark theme: under --night). A colour never stands alone: every station also has its name and its number.
+   Red stays reserved for "late". */
+.pst, .pst-mini {
+  --s-violet: var(--m-quotation, #6d3fd4); --s-pink: var(--m-master, #b4237a); --s-orange: var(--m-purchase, #c2410c);
+  --s-gold: var(--m-cost, #a16207); --s-green: var(--m-finance, #1b7f3b); --s-teal: var(--m-projects, #0f766e);
+  --s-sky: var(--m-timeline, #0679b8); --s-blue: var(--m-home, #2257d1); --s-slate: var(--m-settings, #475569);
+}
+/* --c (this station), --p (the one before) and --nx (the one after) are set per station by the view */
+.pst-st, .pst-mini-dots i { --st: var(--c, var(--hue, var(--primary))); --st-p: var(--p, var(--st)); --st-n: var(--nx, var(--st)); }
+.pst-st { --st-ink: color-mix(in srgb, var(--st) 85%, #0a1020); --st-wash: color-mix(in srgb, var(--st) var(--m-tint, 15%), var(--panel)); }
+:root[data-theme="dark"] .pst-st { --st-ink: var(--st); }
+.pst.hold .pst-st, .pst-mini.hold .pst-mini-dots i { --st: var(--border-strong); --st-p: var(--border-strong); --st-n: var(--border-strong); --st-ink: var(--muted); }
 .pst {
   --st: var(--hue, var(--primary)); --st-on: var(--m-on, #fff); --st-track: var(--border);
   --st-wash: var(--hue-wash, var(--primary-soft)); --st-ink: var(--hue-ink, var(--primary-text));
@@ -15,7 +29,8 @@
 .pst-st { position: relative; min-width: 0; }
 /* the line: a track between two neighbours, filled as far as the job has come */
 .pst-st::before, .pst-st::after { content: ""; position: absolute; top: 45px; left: -50%; width: 100%; height: 6px; background: var(--st-track); }
-.pst-st::after { background: var(--st); display: none; }
+.pst-st::after { background: linear-gradient(90deg, var(--st-p), var(--st)); display: none; }
+.pst-st::after { background: linear-gradient(90deg in oklab, var(--st-p), var(--st)); }   /* a cleaner blend where the browser knows it */
 .pst-st.reached::after { display: block; }
 .pst-st:first-child::before, .pst-st:first-child::after { display: none; }
 .pst-btn {
@@ -34,24 +49,30 @@
   background: var(--panel); border: 3px solid var(--border-strong); box-shadow: 0 0 0 4px var(--panel); color: var(--st-on);
 }
 .pst-dot .icon { width: 15px; height: 15px; stroke-width: 3; }
+.pst-st.next .pst-dot, .pst-count .pst-st.none .pst-dot { border-color: var(--st); }
 .pst-st.done .pst-dot { width: 26px; height: 26px; background: var(--st); border-color: var(--st); }
-.pst-st.current .pst-dot { width: 32px; height: 32px; background: var(--st); border: 5px solid var(--panel); box-shadow: 0 0 0 3px var(--st), 0 0 0 7px var(--panel); }
+.pst-st.current .pst-dot { position: relative; width: 32px; height: 32px; background: var(--st); border: 5px solid var(--panel); box-shadow: 0 0 0 3px var(--st), 0 0 0 7px var(--panel); }
 .pst-st.next.started .pst-dot { background: radial-gradient(circle, var(--st) 0 3.5px, var(--panel) 4px); }
 .pst-st.skipped .pst-dot { width: 13px; height: 13px; border: 2px dashed var(--border-strong); }
 .pst-name { grid-row: 3; margin-top: 4px; font-size: var(--fs-sm); line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
 .pst-st.done .pst-name { color: var(--text); }
-.pst-st.current .pst-name { color: var(--text); font-weight: var(--fw-bold); font-size: var(--fs-md); }
+.pst-st.current .pst-name { color: var(--st-ink); font-weight: var(--fw-bold); font-size: var(--fs-md); }
 .pst-st.skipped .pst-name { color: var(--dim); }
 .pst-late {
   display: inline-block; padding: 0 8px; border-radius: var(--radius-full); background: var(--danger-soft); color: var(--danger-text);
   font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 20px; white-space: nowrap;
 }
 .pst-btn .pst-late { grid-row: 4; margin-top: 4px; }
+/* the waiting line wears the colour of the station the job is at (--cur, set by the view) */
 .pst-wait {
+  --w: var(--cur, var(--st));
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 9px 12px; border-radius: var(--radius-md);
-  background: var(--st-wash); border-left: 3px solid var(--st); color: var(--text); font-size: var(--fs-md); line-height: 1.5;
+  background: color-mix(in srgb, var(--w) var(--m-tint, 15%), var(--panel)); border-left: 3px solid var(--w); color: var(--text); font-size: var(--fs-md); line-height: 1.5;
 }
-.pst-wait-ico { display: inline-flex; color: var(--st-ink); }
+.pst.hold .pst-wait { --w: var(--border-strong); }
+.pst-wait-ico { display: inline-flex; color: color-mix(in srgb, var(--w) 85%, #0a1020); }
+:root[data-theme="dark"] .pst-wait-ico { color: var(--w); }
+.pst.hold .pst-wait-ico { color: var(--muted); }
 .pst-wait-ico .icon { width: 17px; height: 17px; }
 /* the documents of a station */
 .pst-pop {
@@ -60,6 +81,7 @@
 }
 .pst-pop.end { left: auto; right: 0; }
 .pst-pop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.pst-pop-head b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--st); }
 .pst-pop-state { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .pst-pop-state.done { color: var(--success-text); }
 .pst-pop-state.current { color: var(--st-ink); font-weight: var(--fw-semibold); }
@@ -96,15 +118,16 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
 .pst-chip[aria-pressed="true"] { border-color: var(--st); background: var(--st-wash); color: var(--st-ink); font-weight: var(--fw-semibold); box-shadow: inset 0 0 0 1px var(--st); }
 
 /* dots only: a table row or a card */
-.pst-mini { --st: var(--hue, var(--primary)); display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; vertical-align: middle; }
-.pst-mini.hold { --st: var(--border-strong); }
+.pst-mini { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; vertical-align: middle; }
 .pst-mini-dots { display: inline-flex; align-items: center; height: 14px; padding-left: 2px; }
 .pst-mini-dots i { position: relative; box-sizing: border-box; flex: none; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--panel); }
 .pst-mini-dots i:first-child { margin-left: 0; }
 .pst-mini-dots i::before { content: ""; position: absolute; right: 100%; top: 50%; width: 10px; height: 2px; margin: -1px 0 0; background: var(--border); z-index: -1; }
 .pst-mini-dots { isolation: isolate; }
 .pst-mini-dots i:first-child::before { display: none; }
-.pst-mini-dots i.reached::before { background: var(--st); }
+.pst-mini-dots i.reached::before { background: linear-gradient(90deg, var(--st-p), var(--st)); }
+.pst-mini-dots i.reached::before { background: linear-gradient(90deg in oklab, var(--st-p), var(--st)); }
+.pst-mini-dots i.next { border-color: var(--st); }
 .pst-mini-dots i.done { background: var(--st); border-color: var(--st); }
 .pst-mini-dots i.current { width: 12px; height: 12px; background: var(--st); border-color: var(--panel); box-shadow: 0 0 0 2px var(--st); margin-left: 8px; margin-right: 2px; }
 .pst-mini-dots i.skipped { width: 6px; height: 6px; border: 0; background: var(--border-strong); }
@@ -117,7 +140,8 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
   .pst { padding: 14px 12px 12px; }
   .pst:not(.pst-count) .pst-line { grid-template-columns: minmax(0, 1fr); }
   .pst:not(.pst-count) .pst-st::before, .pst:not(.pst-count) .pst-st::after { top: 24px; bottom: -24px; left: 19px; width: 6px; height: auto; display: block; }
-  .pst:not(.pst-count) .pst-st::after { display: none; }
+  .pst:not(.pst-count) .pst-st::after { display: none; background: linear-gradient(180deg, var(--st), var(--st-n)); }
+  .pst:not(.pst-count) .pst-st::after { background: linear-gradient(180deg in oklab, var(--st), var(--st-n)); }
   .pst:not(.pst-count) .pst-st:has(+ .reached)::after { display: block; }
   .pst:not(.pst-count) .pst-st:last-child::before, .pst:not(.pst-count) .pst-st:last-child::after { display: none; }
   .pst:not(.pst-count) .pst-btn {
@@ -138,14 +162,53 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
   .pst-pop, .pst-pop.end { position: static; width: auto; max-width: none; margin: 2px 0 8px 52px; box-shadow: none; background: var(--panel-strong); }
 }
 
+/* Motion. On load the line runs out to the current station and the stations pop in one after another. Then the
+   current station keeps blinking like the lamp of the next stop: the lamp dims and lights, two rings spread from it,
+   its label glows, and a light runs along the track towards the next station. Not for a job that is on hold or
+   cancelled, and all of it off under prefers-reduced-motion. It also pauses while the pointer or the keyboard focus
+   is on the strip, so anyone can stop it. One blink takes 1.4 s: far below three flashes a second. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes pst-run { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  @keyframes pst-here { 0% { box-shadow: 0 0 0 3px var(--st), 0 0 0 7px var(--panel), 0 0 0 7px color-mix(in srgb, var(--st) 45%, transparent); } 100% { box-shadow: 0 0 0 3px var(--st), 0 0 0 7px var(--panel), 0 0 0 16px transparent; } }
+  @keyframes pst-pop { from { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.18); opacity: 1; } to { transform: scale(1); opacity: 1; } }
+  @keyframes pst-lamp { 0%, 100% { background-color: var(--st); } 50% { background-color: color-mix(in srgb, var(--st) 38%, var(--panel)); } }
+  @keyframes pst-ring { from { transform: scale(.6); opacity: .8; } to { transform: scale(1.5); opacity: 0; } }
+  @keyframes pst-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 55%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--st) 0%, transparent); } }
+  @keyframes pst-flow { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+  @keyframes pst-flow-down { from { background-position: 0 -60%; } to { background-position: 0 160%; } }
+  @keyframes pst-mini-blink { 0%, 100% { box-shadow: 0 0 0 2px var(--st), 0 0 0 2px color-mix(in srgb, var(--st) 55%, transparent); background-color: var(--st); } 50% { box-shadow: 0 0 0 2px var(--st), 0 0 0 6px color-mix(in srgb, var(--st) 0%, transparent); background-color: color-mix(in srgb, var(--st) 45%, var(--panel)); } }
+
   .pst-st.reached::after { transform-origin: left center; animation: pst-run .28s ease-out both; animation-delay: calc(var(--i) * 70ms); }
-  .pst:not(.hold):not(.pst-count) .pst-st.current .pst-dot { animation: pst-here 1.2s ease-out .5s 2; }
+  .pst:not(.pst-count) .pst-st .pst-dot { animation: pst-pop .32s ease-out both; animation-delay: calc(var(--i) * 70ms + 60ms); }
+  .pst:not(.hold):not(.pst-count) .pst-st.current .pst-dot { animation: pst-pop .32s ease-out both, pst-lamp 1.4s ease-in-out .7s infinite; animation-delay: calc(var(--i) * 70ms + 60ms), .7s; }
+  .pst:not(.hold):not(.pst-count) .pst-st.current .pst-dot::before, .pst:not(.hold):not(.pst-count) .pst-st.current .pst-dot::after {
+    content: ""; position: absolute; inset: -11px; border-radius: 50%; border: 2px solid var(--st); opacity: 0; pointer-events: none;
+    animation: pst-ring 1.4s ease-out .7s infinite;
+  }
+  .pst:not(.hold):not(.pst-count) .pst-st.current .pst-dot::after { animation-delay: 1.4s; }
+  .pst:not(.hold) .pst-here { animation: pst-glow 1.4s ease-in-out .7s infinite; }
+  .pst-mini:not(.hold) .pst-mini-dots i.current { animation: pst-mini-blink 1.4s ease-in-out infinite; }
+  /* pause: only the blinking, never the load animation (selectors as heavy as the ones that start it) */
+  .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current .pst-dot { animation-play-state: running, paused; }
+  .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current .pst-dot::before,
+  .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current .pst-dot::after,
+  .pst:not(.hold):is(:hover, :focus-within) .pst-here,
+  .pst-mini:not(.hold):hover .pst-mini-dots i.current { animation-play-state: paused; }
+  @media (min-width: 720.02px) {
+    /* the light on the track runs from the current station to the next one */
+    .pst:not(.hold):not(.pst-count) .pst-st.current + .pst-st::before {
+      background-image: linear-gradient(90deg, transparent, var(--st-p), transparent); background-size: 40% 100%; background-repeat: no-repeat;
+      animation: pst-flow 1.4s linear .7s infinite;
+    }
+    .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current + .pst-st::before { animation-play-state: paused; }
+  }
   @media (max-width: 720px) {
     @keyframes pst-run-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
     .pst:not(.pst-count) .pst-st:has(+ .reached)::after { transform-origin: center top; animation: pst-run-down .28s ease-out both; animation-delay: calc(var(--i) * 70ms); }
+    .pst:not(.hold):not(.pst-count) .pst-st.current:not(:last-child)::before {
+      background-image: linear-gradient(180deg, transparent, var(--st), transparent); background-size: 100% 40%; background-repeat: no-repeat;
+      animation: pst-flow-down 1.4s linear .7s infinite;
+    }
+    .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current:not(:last-child)::before { animation-play-state: paused; }
   }
 }
 @media print {
