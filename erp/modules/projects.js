@@ -18,6 +18,7 @@ import {
 import { projectCashReceipts } from './finance.js';
 import { projectStations, stationCounts } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine } from './project-stations-view.js';
+import { ensureDriveStyles, DRIVE_LINK_FIELD, driveFolderPatch, driveOpenButton, projectDocumentsSection } from './project-drive-view.js';
 
 const MAX_MONEY = 999999999999.99; // numeric(14,2)
 
@@ -75,6 +76,7 @@ const INVOICE_STATUS = {
 };
 
 function ensureStyles() {
+  ensureDriveStyles();
   if (document.getElementById('erp-projects-css')) return;
   const link = document.createElement('link');
   link.id = 'erp-projects-css';
@@ -221,6 +223,7 @@ async function openProjectForm(project, onSaved) {
         validate: (v, all) =>
           dateProblem(v, 'วันที่สิ้นสุด') || (v && all.start_date && v < all.start_date ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น' : ''),
       },
+      DRIVE_LINK_FIELD,
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true, placeholder: 'รายละเอียดเพิ่มเติม...' },
     ],
     values: {
@@ -231,6 +234,7 @@ async function openProjectForm(project, onSaved) {
       manager_id: project?.manager_id || '',
       start_date: project?.start_date ? fmt.dateInput(project.start_date) : '',
       end_date: project?.end_date ? fmt.dateInput(project.end_date) : '',
+      drive_folder_url: project?.drive_folder_url || '',
       note: project?.note || '',
     },
     onSubmit: async (values) => {
@@ -259,6 +263,7 @@ async function openProjectForm(project, onSaved) {
         start_date: startDate,
         end_date: endDate,
         note: String(values.note || '').trim(),
+        ...driveFolderPatch(values.drive_folder_url, project),
       };
 
       // Errors are thrown: openForm shows them inside the dialog and keeps everything that was typed.
@@ -359,7 +364,7 @@ function mountProjectsList(el, ctx) {
       const [projRes, custList, userList] = await Promise.all([
         sb
           .from('erp_projects')
-          .select('id, company_id, code, name, customer_id, quotation_id, status, contract_value, start_date, end_date, manager_id, note, created_at')
+          .select('*')
           .order('created_at', { ascending: false })
           .limit(500),
         lookup('customers'),
@@ -488,15 +493,19 @@ function mountProjectsList(el, ctx) {
     { key: '_managerName', label: 'ผู้รับผิดชอบ' },
   ];
 
-  if (can('write') || can('delete')) {
+  const hasDriveLinks = enriched.some((r) => Boolean(driveOpenButton(r.drive_folder_url)));
+  if (can('write') || can('delete') || hasDriveLinks) {
     columns.push({
       key: '_actions',
       label: '',
       align: 'right',
-      format: (_v, row) =>
-        h(
+      format: (_v, row) => {
+        const openDrive = driveOpenButton(row.drive_folder_url, { small: true, stopRow: true });
+        if (!openDrive && !can('write') && !can('delete')) return '';
+        return h(
           'div',
           { class: 'pj-row-actions' },
+          openDrive,
           can('write')
             ? h(
                 'button',
@@ -517,7 +526,8 @@ function mountProjectsList(el, ctx) {
                 'ลบ',
               )
             : null,
-        ),
+        );
+      },
     });
   }
 
@@ -777,8 +787,11 @@ async function deleteMilestone(milestone, onDone) {
 // ---------- Page 2: Project Detail (#/projects/list/<id>)
 function mountProjectDetail(el, ctx, projectId) {
   let alive = true;
+  let disposeDocs = null;
 
   async function load() {
+    disposeDocs?.();
+    disposeDocs = null;
     el.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลดข้อมูลโครงการ...'));
     if (!UUID_RE.test(projectId)) {
       // a mistyped or cut-off link: say "not found" instead of showing a database format error
@@ -942,6 +955,7 @@ function mountProjectDetail(el, ctx, projectId) {
   });
 
   // 1. Overview card
+  let overviewDriveDd;
   const overviewCard = h(
     'div',
     { class: 'card' },
@@ -978,10 +992,20 @@ function mountProjectDetail(el, ctx, projectId) {
             )
           : '—',
       ),
+      h('dt', null, 'โฟลเดอร์เอกสาร (Google Drive)'),
+      (overviewDriveDd = h('dd')),
       h('dt', null, 'หมายเหตุ'),
       h('dd', { class: 'pj-pre' }, project.note ? project.note : '—'),
     ),
   );
+  const renderOverviewDrive = (url) => {
+    const btn = driveOpenButton(url, { small: true });
+    overviewDriveDd.replaceChildren(btn || '—');
+  };
+  renderOverviewDrive(project.drive_folder_url);
+
+  const docsSection = projectDocumentsSection(project, { onFolderChanged: renderOverviewDrive });
+  disposeDocs = docsSection.cleanup;
 
   // 2. Money summary from erp_project_summary
   const contractVal = Number(summary?.contract_value ?? project.contract_value ?? 0);
@@ -1313,12 +1337,12 @@ function mountProjectDetail(el, ctx, projectId) {
     },
   );
 
-  root.append(headHost, stationCard, overviewCard, moneyCard, msSection, ...relatedBlocks);
+  root.append(headHost, stationCard, overviewCard, docsSection.el, moneyCard, msSection, ...relatedBlocks);
   el.replaceChildren(root);
   }
 
   load();
-  return () => { alive = false; };
+  return () => { alive = false; disposeDocs?.(); };
 }
 
 function statBox(label, value, sub, tone = '') {

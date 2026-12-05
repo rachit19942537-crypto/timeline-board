@@ -2,3 +2,6 @@ project_id = "erp-survey"
 
 [functions.erp-chat]
 verify_jwt = true
+
+[functions.erp-drive]
+verify_jwt = true
