@@ -3,8 +3,9 @@
 // sheet is not kept in this repository (every file here is served by the web site); when it is on this computer
 // the last block checks it too: node erp/bids-data.test.mjs <path to bidding-masked.csv>   (or BIDS_CSV=<path>)
 import { existsSync, readFileSync } from 'node:fs';
-import { tidy, norm, num, splitYear, yearLabel, deriveResult, parseCsv, rowsToBids, assignKeys, yearOptions, deptOptions, filterBids, summarise, millions, toCsv } from './bids-data.js';
-import { readSheet, toSql, toReport, sourceRef } from '../tools/import-bids.mjs';
+import { tidy, norm, num, splitYear, yearLabel, deriveResult, parseCsv, rowsToBids, assignKeys, yearOptions, deptOptions, filterBids, summarise, millions, toCsv,
+  RESULTS, RESULT_LABEL, jobResult, projectJob, projectJobs } from './bids-data.js';
+import { readSheet, toSql, toReport, sourceRef, IMPORT_NOTE } from '../tools/import-bids.mjs';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
@@ -62,9 +63,25 @@ eq('import: a price change keeps the key, another job does not', (() => {
   return [a[3].sourceRef === b[3].sourceRef, b[3].total, a[3].sourceRef === c[3].sourceRef, a[0].sourceRef === c[0].sourceRef];
 })(), [true, 190000, false, true]);
 eq('import: the same file gives the same SQL', toSql(readSheet(SHEET), { source: 'test.csv' }) === sql, true);
-eq('import: SQL shape', [(sql.match(/^  \('sheet:/gm) || []).length, /^begin;$/m.test(sql), /^commit;$/m.test(sql), sql.includes('on conflict (source_ref) do update set'),
-  sql.includes('where public.erp_bids.updated_by is null and public.erp_bids.deleted_at is null'), /\b(delete|truncate|drop)\b/i.test(sql.replace(/^--.*$/gm, ''))], [5, true, true, true, true, false]);
-eq('import: values', sql.includes(`'70 / งบกองทุน 69', 'งบกองทุน 69', 'DGR', 'งานเจาะบ่อ ก', '', 2, 1000000.5, 2000001, 'SWE', 'ACME')`) && sql.includes(`'', '', 'DMR', '', '', null, null, 0, 'OTHER CO', '')`), true);
+// the SQL writes projects (migration 0017): a temporary table of the sheet, one update of untouched projects, one insert of new jobs
+const body = sql.replace(/^--.*$/gm, '');
+eq('import: SQL shape', [(sql.match(/^  \('sheet:/gm) || []).length, /^begin;$/m.test(sql), /^commit;$/m.test(sql),
+  body.includes('create temporary table erp_import_jobs') && body.includes(') on commit drop;'),
+  body.includes("where p.source_ref = v.source_ref and p.updated_by is null and p.status in ('planning', 'cancelled')"),
+  body.includes('where not exists (select 1 from public.erp_projects p where p.source_ref = v.source_ref)'),
+  /\b(delete|truncate|drop)\b/i.test(body.replace(') on commit drop;', ''))], [5, true, true, true, true, true, false]);
+eq('import: writes projects only, never the old table', [(body.match(/insert into public\.(\w+)/g) || []), (body.match(/update public\.(\w+)/g) || []), /insert into public\.erp_bids|update public\.erp_bids/.test(body)],
+  [['insert into public.erp_projects'], ['update public.erp_projects'], false]);
+eq('import: a new job gets a number, a company, an outcome and the note about VAT', [body.includes('select public.erp_issue_project_code(),'),
+  body.includes('coalesce(public.erp_bid_company(v.winner), public.erp_bid_company(v.runner_up), 1),'),
+  body.includes("case when public.erp_bid_company(v.winner) is not null then 'won' when public.erp_bid_company(v.runner_up) is not null then 'lost' else 'not_joined' end,"),
+  body.includes("case when public.erp_bid_company(v.winner) is not null then 'planning' else 'cancelled' end,"),
+  body.includes(IMPORT_NOTE) && IMPORT_NOTE.includes('ยังไม่ทราบว่ารวมภาษีมูลค่าเพิ่มหรือไม่'), /\* *(1\.07|107)|\/ *(1\.07|107)/.test(body)], [true, true, true, true, true, false]);
+eq('import: a later run corrects figures only, never company, outcome, status or name', (() => {
+  const set = body.slice(body.indexOf('update public.erp_projects p set'), body.indexOf('from erp_import_jobs v'));
+  return [/contract_value = v\.total/.test(set), /quantity = v\.quantity/.test(set), /\b(?<![.\w])(company_id|bid_result|status|name|code)\s*=/.test(set)];
+})(), [true, true, false]);
+eq('import: values', sql.includes(`'70 / งบกองทุน 69', 'งบกองทุน 69', 'DGR', 'งานเจาะบ่อ ก', '', 2, 1000000.5, 2000001, 'SWE', 'ACME', 1)`) && sql.includes(`'', '', 'DMR', '', '', null, null, 0, 'OTHER CO', '', 5)`), true);
 eq('import: a quote in the text is doubled', toSql(readSheet("ปีงบประมาณ,กรม,งาน\n70,DGR,งาน 'พิเศษ'\n")).includes("'งาน ''พิเศษ'''"), true);
 eq('import: an empty sheet writes no statement', /insert/i.test(toSql(readSheet('ปีงบประมาณ,กรม,งาน\n'))), false);
 eq('import: warnings', sheet.warnings, ['ไม่มีปีงบประมาณ: 1 แถว (บรรทัด 7)', 'ไม่มีชื่องาน: 1 แถว (บรรทัด 7)', 'ไม่มีบริษัทชนะ: 1 แถว (บรรทัด 6)', 'ราคารวมเป็น 0 หรือว่าง: 1 แถว (บรรทัด 7)',
@@ -96,9 +113,41 @@ eq('summary: by product, rows without a product left out', s.byProduct, [{ key: 
 eq('summary: by year, newest first', s.byYear.map((g) => [g.key, g.count]), [['71', 1], ['70', 2], ['70 / งบกองทุน 69', 1], ['', 1]]);
 eq('summary: nothing joined', [summarise([]).winRate, summarise([]).valueRate, summarise([{ total: 5, result: 'not_joined' }]).winRate, summarise([{ total: '7.5' }]).results.not_joined], [null, null, null, { count: 1, total: 7.5 }]);
 
+// ---------- a project read as a bidding job (erp_projects with the fields of migration 0017)
+eq('result words', [RESULTS.map((x) => x.label), RESULT_LABEL.pending], [['ได้รับงาน', 'ไม่ได้งาน', 'ไม่ได้เข้าร่วม'], 'รอผล']);
+eq('jobResult: the recorded outcome wins', [jobResult({ bid_result: 'won', status: 'planning' }), jobResult({ bid_result: 'lost', status: 'cancelled' }), jobResult({ bid_result: 'not_joined', status: 'cancelled' })], ['won', 'lost', 'not_joined']);
+eq('jobResult: nothing recorded', [jobResult({ status: 'active' }), jobResult({ status: 'done' }), jobResult({ status: 'planning' }), jobResult({ status: 'on_hold' }), jobResult({ status: 'planning' }, 'won'),
+  jobResult({ status: 'planning' }, 'sent'), jobResult({ status: 'cancelled' }), jobResult({ status: 'cancelled' }, 'won'), jobResult({}), jobResult({ bid_result: 'maybe', status: 'active' })],
+['won', 'won', 'pending', 'pending', 'won', 'pending', null, null, 'pending', 'won']);
+const PROJECTS = [
+  { id: 'p1', code: 'PJ-2026-0001', name: ' งานเจาะบ่อ  ก ', status: 'planning', company_id: 4, contract_value: '2000001.00', fiscal_year_label: '70 / งบกองทุน 69', budget_source: 'งบกองทุน 69', dept_code: 'dgr', product: 'บ่อ', quantity: '2.00', unit_price: '1000000.50', bid_result: 'won', winner: '', runner_up: 'acme', note: 'n' },
+  { id: 'p2', code: 'PJ-2026-0002', name: 'งานที่ไม่ได้', status: 'cancelled', company_id: 1, contract_value: 500000, fiscal_year_label: '70', dept_code: 'RID', product: '', bid_result: 'lost', winner: 'Acme', runner_up: 'SEI' },
+  { id: 'p3', code: 'PJ-2026-0003', name: 'งานที่ไม่ได้ร่วม', status: 'cancelled', company_id: 1, contract_value: 300.3, fiscal_year_label: '71', dept_code: 'RID', bid_result: 'not_joined', winner: 'ACME' },
+  { id: 'p4', code: 'PJ-2026-0004', name: 'โครงการธรรมดา', status: 'active', company_id: 2, contract_value: 100000, fiscal_year_label: '', dept_code: '', bid_result: null },
+  { id: 'p5', code: 'PJ-2026-0005', name: 'โครงการที่ยังไม่รู้ผล', status: 'planning', company_id: 3, contract_value: null, bid_result: null },
+  { id: 'p6', code: 'PJ-2026-0006', name: 'โครงการที่ยกเลิกเอง', status: 'cancelled', company_id: 1, contract_value: 999, bid_result: null },
+];
+const CODE = { 1: 'SEI', 2: 'BDS', 3: 'SH', 4: 'SWE' };
+const jobs = projectJobs(PROJECTS, { companyCode: (p) => CODE[p.company_id] });
+eq('projectJob: the row of a won job', projectJob(PROJECTS[0], { companyCode: 'swe' }), { id: 'p1', code: 'PJ-2026-0001', status: 'planning', company_id: 4, company: 'SWE',
+  fiscal_year_label: '70 / งบกองทุน 69', budget_source: 'งบกองทุน 69', dept_code: 'DGR', dept_name: '', job_title: 'งานเจาะบ่อ ก', product: 'บ่อ', quantity: 2, unit_price: 1000000.5, total: 2000001,
+  winner: 'SWE', runner_up: 'ACME', result: 'won', bid_date: null, note: 'n' });
+eq('projectJobs: a job cancelled by hand is left out; winner is our code when the job is ours', jobs.map((j) => [j.code.slice(-1), j.result, j.winner, j.total]),
+  [['1', 'won', 'SWE', 2000001], ['2', 'lost', 'ACME', 500000], ['3', 'not_joined', 'ACME', 300.3], ['4', 'won', 'BDS', 100000], ['5', 'pending', '', 0]]);
+const ps = summarise(jobs);
+eq('projects: summary with a pending job', [ps.count, ps.total, ps.results, ps.joined, ps.winRate, ps.byWinner.map((g) => [g.key, g.count])],
+  [5, 2600301.3, { won: { count: 2, total: 2100001 }, lost: { count: 1, total: 500000 }, not_joined: { count: 1, total: 300.3 }, pending: { count: 1, total: 0 } }, 3, 2 / 3,
+    [['SWE', 1], ['ACME', 2], ['BDS', 1], ['ไม่ระบุผู้ชนะ', 1]]]);
+eq('projects: filters', [filterBids(jobs, { company: 'swe' }).length, filterBids(jobs, { company: 'SEI' }).length, filterBids(jobs, { search: 'pj-2026-0004' }).length, filterBids(jobs, { dept: '' }).length,
+  filterBids(jobs, { year: '70' }).length, yearOptions(jobs).map((y) => y.value), deptOptions(jobs).map((d) => d.value)], [1, 2, 1, 2, 1, ['71', '70', '70 / งบกองทุน 69', ''], ['', 'DGR', 'RID']]);
+eq('projects: CSV has the project number and reads back', (() => {
+  const text = toCsv(jobs.slice(0, 2));
+  return [text.split('\r\n')[0].split(',').pop(), text.split('\r\n')[1].split(',').pop(), text.includes(',ไม่ได้งาน,'), rowsToBids(parseCsv(text)).bids.map((b) => [b.dept, b.job, b.total, b.winner])];
+})(), ['เลขที่โครงการ', 'PJ-2026-0001', true, [['DGR', 'งานเจาะบ่อ ก', 2000001, 'SWE'], ['RID', 'งานที่ไม่ได้', 500000, 'ACME']]]);
+
 // ---------- CSV out, and back in
 const csv = toCsv([{ fiscal_year_label: '70 / งบกองทุน 69', dept_code: 'DGR', job_title: 'งาน "พิเศษ", ชุด 1', quantity: 2, product: 'กล้อง', unit_price: 1500.5, total: 3001, winner: 'SWE', runner_up: '', result: 'won', note: null }]);
-eq('csv out', csv, '\uFEFFปีงบประมาณ,กรม,งาน,จำนวน,สินค้า,ราคาต่อหน่วย,ราคารวม,บริษัทชนะ,คู่เทียบ,ผลของเรา,หมายเหตุ\r\n70 / งบกองทุน 69,DGR,"งาน ""พิเศษ"", ชุด 1",2,กล้อง,1500.5,3001,SWE,,เราชนะ,\r\n');
+eq('csv out', csv, '\uFEFFปีงบประมาณ,กรม,งาน,จำนวน,สินค้า,ราคาต่อหน่วย,ราคารวม,บริษัทชนะ,คู่เทียบ,ผลของเรา,หมายเหตุ\r\n70 / งบกองทุน 69,DGR,"งาน ""พิเศษ"", ชุด 1",2,กล้อง,1500.5,3001,SWE,,ได้รับงาน,\r\n');
 eq('csv out reads back', rowsToBids(parseCsv(csv)).bids.map((b) => [b.yearLabel, b.dept, b.job, b.quantity, b.unitPrice, b.total, b.winner]), [['70 / งบกองทุน 69', 'DGR', 'งาน "พิเศษ", ชุด 1', 2, 1500.5, 3001, 'SWE']]);
 
 // ---------- the masked copy of the real sheet, when it is on this computer
