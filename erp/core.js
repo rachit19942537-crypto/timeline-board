@@ -1,6 +1,7 @@
 // ERP Survey — shared core: Supabase client, session, permissions, UI kit.
 // This file is the only shared API for modules. The contract is documented in ERP-DEV.md.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { roleCan } from './nav.js';
 
 // Same project and public (anon) key as timeline.html. The anon key is public by design; data is protected by RLS.
 const SUPABASE_URL = 'https://rjgwvkqayxnrrmmcbknk.supabase.co';
@@ -13,13 +14,8 @@ let _user = null;
 export function user() { return _user; }
 
 export const ROLE_LABEL = { admin: 'ผู้ดูแลระบบ', manager: 'ผู้จัดการ', staff: 'พนักงาน', viewer: 'ดูอย่างเดียว' };
-const CAN = {
-  write: ['admin', 'manager', 'staff'],
-  delete: ['admin', 'manager'],
-  admin: ['admin'],
-};
 export function can(action) {
-  return !!_user && (CAN[action] || []).includes(_user.role);
+  return roleCan(_user, action);
 }
 
 const NET_MSG = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง';
@@ -41,12 +37,12 @@ export async function authCall(body) {
 }
 
 async function loadErpUser(authUserId) {
-  // select('*'): menu_groups is read when the column exists (migration 0009) and is simply absent on an older database.
+  // The two menu settings are absent on databases predating their migrations.
   const { data, error } = await sb.from('erp_users').select('*').eq('auth_user_id', authUserId).maybeSingle();
   if (error) throw new Error(dbError(error));
   if (!data || !data.active) return null;
-  // menu_groups: null = every menu the role allows; otherwise the allowed menu group keys (see erp/nav.js). Screen visibility only, not data security.
-  return { id: data.id, name: data.name, role: data.role, menu_groups: Array.isArray(data.menu_groups) ? data.menu_groups.map(String) : null };
+  return { id: data.id, name: data.name, role: data.role,
+    menu_groups: data.menu_groups ?? null, menu_hidden: data.menu_hidden ?? null };
 }
 
 /** Session helpers used by erp/app.js (modules do not need them). */

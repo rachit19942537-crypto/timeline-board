@@ -1,7 +1,6 @@
 // ERP Survey — the one place that defines the menu.
-// Groups, labels, routes, role rules, the route → group map, per-user menu visibility and the shell icon set.
+// Groups, labels, routes, role rules and per-user menu visibility.
 // Modules do not describe the menu any more: add or move an entry here, nowhere else.
-import { user, can, icon } from './core.js';
 
 /* ============================================================ menu groups (stable keys) */
 /**
@@ -21,8 +20,8 @@ export const NAV_GROUPS = [
   { key: 'help', label: 'คู่มือ' },
 ];
 
-/** Groups that no per-user setting can hide. */
-export const ALWAYS_VISIBLE_GROUPS = ['home', 'help'];
+// Migration 0009 did not let the group selector hide these two entries.
+const LEGACY_VISIBLE_GROUPS = ['home', 'help'];
 
 const GROUP_ICON = {
   home: 'home', timeline: 'calendar', quotation: 'quote', purchase: 'cart', projects: 'folder',
@@ -64,6 +63,7 @@ const MENU = {
     { route: 'finance/receipts', label: 'รับชำระเงิน' },
     { route: 'finance/expenses', label: 'ค่าใช้จ่าย' },
     { route: 'finance/profit', label: 'รายงานกำไร' },
+    { route: 'finance/guarantees', label: 'หนังสือค้ำประกัน (LG)' },
   ],
   cost: [{ route: 'cost/calc', label: 'คิดต้นทุนนำเข้า' }],
   master: [
@@ -84,9 +84,9 @@ const MENU = {
 // group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
 const OFF_MENU = {
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
-  'quotation-purchase/list': { group: 'purchase', under: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อทั้งหมด' },
-  'purchase/orders': { group: 'purchase', under: 'quotation-purchase/list', label: 'ใบสั่งซื้อ (รายการเดิม)' },
-  'quotation/library': { group: 'master', under: 'sales/customers', label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
+  'quotation-purchase/list': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อทั้งหมด' },
+  'purchase/orders': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อ (รายการเดิม)' },
+  'quotation/library': { group: 'master', under: 'sales/customers', also: ['sales/products'], label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
   'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
   'admin/company': { group: 'master', under: 'quotation/company', label: 'ข้อมูลบริษัท (แบบเดิม)' },
   'bids/list': { group: 'projects', under: 'bids/analysis', label: 'รายการงานประมูล' },
@@ -109,16 +109,39 @@ for (const g of NAV_GROUPS) for (const item of MENU[g.key] || []) ENTRY_BY_ROUTE
 export const PIN_ROUTE = 'admin/pin';
 
 /* ============================================================ per-user menu visibility */
-// erp_users.menu_groups: null = no restriction, otherwise the list of allowed group keys.
-// This hides menus and screens only. It is not data security: row-level security decides what a user can read or write.
-// core.js reads it with the user's row (user().menu_groups); a database without the column gives null.
+const CAN = {
+  write: ['admin', 'manager', 'staff'],
+  delete: ['admin', 'manager'],
+  admin: ['admin'],
+};
 
-/** May the signed-in user see this menu group? Admin always can; home and help always show. */
-export function groupVisible(key) {
-  const u = user();
-  if (!u) return false;
-  if (!key || ALWAYS_VISIBLE_GROUPS.includes(key) || u.role === 'admin') return true;
-  return !Array.isArray(u.menu_groups) || u.menu_groups.includes(key);
+export function roleCan(profile, action) {
+  return (CAN[action] || []).includes(profile?.role);
+}
+
+/** Menu labels and stable route keys used by the sidebar and the permission editor. */
+export function menuCatalog() {
+  return NAV_GROUPS.map((g) => ({ ...g, items: MENU[g.key] || [] }));
+}
+
+function groupEnabled(profile, key) {
+  return !key || profile.role === 'admin' || !Array.isArray(profile.menu_groups) ||
+    profile.menu_groups.includes(key) || LEGACY_VISIBLE_GROUPS.includes(key);
+}
+
+/** Visibility preference alone, so ticks can be retained if the account's role changes. */
+export function menuItemEnabled(profile, route) {
+  if (!profile) return false;
+  const { group, under } = routeInfo(route);
+  if (profile.role === 'admin' || !group) return true;
+  if (!groupEnabled(profile, group)) return false;
+  const hidden = profile.menu_hidden || [];
+  return [route, under, ...(OFF_MENU[route]?.also || [])].every((key) => !hidden.includes(key));
+}
+
+/** Turn a short hash or a detail URL into its stable menu page key. */
+export function menuPageKey(path) {
+  return String(path || '').replace(/^#?\/*/, '').split('/').slice(0, 2).join('/');
 }
 
 /* ============================================================ route lookups */
@@ -140,10 +163,10 @@ export function routeInfo(route) {
 }
 
 /** May the signed-in user open this route? (menu group visibility + the role rule of the menu entry) */
-export function routeAllowed(route) {
+export function routeAllowed(profile, path) {
+  const route = menuPageKey(path);
   const info = routeInfo(route);
-  if (info.need && !can(info.need)) return false;
-  return groupVisible(info.group);
+  return (!info.need || roleCan(profile, info.need)) && menuItemEnabled(profile, route);
 }
 
 /**
@@ -151,12 +174,11 @@ export function routeAllowed(route) {
  * hasPage(route) tells whether the loaded modules offer that page to this user (module missing or page hidden → false).
  * → [{ key, label, icon, single, items: [{ route, label }] }]
  */
-export function buildMenu(hasPage = () => true) {
+export function buildMenu(profile, hasPage = () => true) {
   const out = [];
   for (const g of NAV_GROUPS) {
-    if (!groupVisible(g.key)) continue;
     const all = MENU[g.key] || [];
-    const items = all.filter((item) => (!item.need || can(item.need)) && hasPage(item.route)).map((item) => ({ route: item.route, label: item.label }));
+    const items = all.filter((item) => routeAllowed(profile, item.route) && hasPage(item.route)).map((item) => ({ route: item.route, label: item.label }));
     if (!items.length) continue;
     out.push({ key: g.key, label: g.label, icon: GROUP_ICON[g.key] || 'dot', single: all.length === 1, items });
   }
@@ -165,7 +187,3 @@ export function buildMenu(hasPage = () => true) {
 
 /** Every route the menu or the off-menu list knows (for checks and docs). */
 export function knownRoutes() { return [...ENTRY_BY_ROUTE.keys(), ...Object.keys(OFF_MENU)]; }
-
-/* ============================================================ icons */
-// The icon set lives in core.js (shared UI kit); re-exported here for the shell.
-export { icon };

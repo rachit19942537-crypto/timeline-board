@@ -1,9 +1,15 @@
 import './module-layout.js';
 import { routeAllowed } from '../nav.js';
-import { h, pageHeader } from '../core.js';
+import { h, pageHeader, user } from '../core.js';
 
 // Every link leads to a list or a read-only landing screen.
 const topics = [
+  {group:'การเงิน',title:'ติดตามหนังสือค้ำประกัน (LG)',steps:[
+    'เปิด การเงิน → หนังสือค้ำประกัน (LG) เลือกปีงบ บริษัท ธนาคาร หรือค้นจากเลขหนังสือและเรื่อง ปีงบคิดจากวันเริ่มค้ำ โดยเริ่มปีใหม่ทุกวันที่ 1 ตุลาคม',
+    'เปิด “ต้องติดตาม” เพื่อดูฉบับใกล้ครบ 90 วัน ฉบับเลยกำหนด งานรอออก และข้อผิดปกติของข้อมูล แตะจำนวนเพื่อเปิดรายการที่นำมานับ',
+    'กด “เพิ่มหนังสือค้ำ” เพื่อบันทึกรายการ หรือเปิดเลขหนังสือเพื่อแก้ไขและบันทึก “คืนหนังสือค้ำแล้ว” พร้อมวันที่คืน ผู้ดูอย่างเดียวเปิดดู ส่งออก CSV และพิมพ์ได้',
+    'เปิด “วงเงินธนาคาร” เพื่อตรวจยอดอนุมัติและคงเหลือตามธนาคารของแต่ละปี “วิเคราะห์เชิงลึก” ใช้ยอดนั้นประเมินงานรอออกและวงเงินที่คาดว่าจะได้รับคืน',
+  ],links:[['หนังสือค้ำประกัน (LG)','finance/guarantees']] },
   { group: 'เริ่มต้นใช้งาน', title: 'ถามผู้ช่วย ERP', steps: [
     'กดปุ่มรูปแชทที่มุมขวาล่าง เลือกคำถามหรือพิมพ์หัวข้อพร้อมช่วงเวลา เช่น “เดือนนี้เสนอราคาไปเท่าไร” แล้วกด Enter กด Shift+Enter เพื่อขึ้นบรรทัดใหม่',
     'อ่านช่วงเวลาและนิยามใต้คำตอบ แล้วเปิดเลขที่เอกสารเพื่อตรวจยอด ผู้ช่วยอ่านข้อมูลตามเมนูและสิทธิ์ของบัญชี',
@@ -157,8 +163,9 @@ const topics = [
 ];
 
 function topicCard(topic) {
-  const link = ([label, path]) => routeAllowed(path) ? h('a', { class: 'btn small', href: '#/' + path }, label) : h('span', null, label);
-  const links = topic.links?.filter(([, path]) => routeAllowed(path));
+  const allowed = (path) => routeAllowed(user(), path);
+  const link = ([label, path]) => allowed(path) ? h('a', { class: 'btn small', href: '#/' + path }, label) : h('span', null, label);
+  const links = topic.links?.filter(([, path]) => allowed(path));
   const card = h('details', { class: 'card' },
     h('summary', null, topic.title),
     topic.intro && h('p', null, topic.intro),

@@ -1,6 +1,6 @@
 // Projects & Milestones module (erp/modules/projects.js)
 import {
-  icon, sb,
+  icon, sb, user,
   can,
   h,
   toast,
@@ -18,6 +18,7 @@ import {
 import { projectCashReceipts } from './finance.js';
 import { projectStations, stationCounts } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine } from './project-stations-view.js';
+import { routeAllowed } from '../nav.js';
 
 const MAX_MONEY = 999999999999.99; // numeric(14,2)
 
@@ -1239,7 +1240,7 @@ function mountProjectDetail(el, ctx, projectId) {
       { class: 'card' },
       h('div', { class: 'section-head pj-section-head' },
         h('h3', null, 'ใบเสนอราคาที่เชื่อมโยง (อ่านอย่างเดียว)'),
-        h('button', { class: 'btn small', onclick: () => ctx.navigate(`sales/quotations/${quotation.id}`) }, 'เปิดใบเสนอราคา'),
+        routeAllowed(user(), 'sales/quotations') ? h('button', { class: 'btn small', onclick: () => ctx.navigate(`sales/quotations/${quotation.id}`) }, 'เปิดใบเสนอราคา') : null,
       ),
       h(
         'dl',
@@ -1274,7 +1275,7 @@ function mountProjectDetail(el, ctx, projectId) {
       ],
       rows: purchaseOrders,
       pageSize: 20,
-      onRow: (row) => ctx.navigate(`purchase/orders/${row.id}`),
+      onRow: routeAllowed(user(), 'purchase/orders') ? (row) => ctx.navigate(`purchase/orders/${row.id}`) : null,
     });
     relatedBlocks.push(poCard);
   }
@@ -1294,7 +1295,7 @@ function mountProjectDetail(el, ctx, projectId) {
       ],
       rows: invoices,
       pageSize: 20,
-      onRow: (row) => ctx.navigate(`finance/invoices/${row.id}`),
+      onRow: routeAllowed(user(), 'finance/invoices') ? (row) => ctx.navigate(`finance/invoices/${row.id}`) : null,
     });
     relatedBlocks.push(invCard);
   }
@@ -1333,6 +1334,23 @@ function mountProjectDetail(el, ctx, projectId) {
     : null;
 
   root.append(headHost, stationCard, ...(originCard ? [originCard] : []), overviewCard, moneyCard, msSection, ...relatedBlocks);
+  if (routeAllowed(user(), 'finance/guarantees')) {
+    const lgBody = h('div', { class: 'card-body' }, 'กำลังโหลด…');
+    root.append(h('section', { class: 'card pad-0' },
+      h('div', { class: 'card-head' }, h('h3', null, 'หนังสือค้ำประกันที่เกี่ยวข้อง')), lgBody));
+    sb.from('erp_guarantees')
+      .select('id,company_code,letter_no,subject,end_date', { count: 'exact' })
+      .eq('project_id', project.id).is('deleted_at', null).order('end_date').order('id').limit(20)
+      .then(({ data, count, error }) => {
+        if (!alive) return;
+        if (error) { lgBody.textContent = dbError(error); return; }
+        if (!data?.length) { lgBody.textContent = 'ยังไม่มีหนังสือค้ำที่เชื่อมกับโครงการนี้'; return; }
+        lgBody.replaceChildren(...data.map(r => h('p', null,
+          h('a', { href: '#/finance/guarantees/' + r.id }, [r.company_code, r.letter_no, r.subject].filter(Boolean).join(' · ')),
+          r.end_date ? ' · ครบ ' + fmt.date(r.end_date) : '')));
+        if (count > 20) lgBody.append(h('a', { href: '#/finance/guarantees/list/project/' + project.id }, 'ดูทั้ง ' + count + ' ฉบับ'));
+      });
+  }
   el.replaceChildren(root);
   }
 
@@ -1545,7 +1563,7 @@ function mountMilestones(el, ctx) {
     rows: enriched,
     search: ['_projectCode', '_company', '_projectName', '_customerName', 'title', 'note'],
     pageSize: 30,
-    onRow: (row) => ctx.navigate(`projects/list/${row.project_id}`),
+    onRow: routeAllowed(user(), 'projects/list') ? (row) => ctx.navigate(`projects/list/${row.project_id}`) : null,
     empty: 'ยังไม่มีรายการงวดงานในระบบ',
   });
 

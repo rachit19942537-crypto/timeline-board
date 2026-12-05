@@ -1,32 +1,32 @@
 const SUGGESTIONS = [
-  ['quotation', 'เดือนนี้เสนอราคาไปเท่าไร'],
-  ['finance', 'ลูกค้าคนไหนค้างชำระมากที่สุด'],
-  ['purchase', 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ'],
-  ['timeline', 'งานไหนเลยกำหนด'],
-  ['projects', 'โครงการไหนอยู่ระหว่างดำเนินการ'],
-  ['cost', 'มีงานคิดต้นทุนอะไรบ้าง'],
-  ['master', 'มีผู้ขายในทะเบียนกี่ราย'],
-  ['finance', 'ปีนี้รับเงินจริงเดือนละเท่าไร'],
-  ['quotation', 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
-  ['purchase', 'เดือนนี้สั่งซื้อในประเทศเท่าไร'],
-  ['quotation', 'เดือนนี้มีใบเสนอราคาฉบับร่างกี่ใบ'],
-  ['quotation', 'ปีนี้ลูกค้ารายไหนมียอดเสนอราคาสูงที่สุด'],
-  ['purchase', 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร'],
-  ['purchase', 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
-  ['finance', 'เดือนนี้จ่ายค่าใช้จ่ายจริงเท่าไร'],
-  ['finance', 'มีลูกหนี้ที่ไม่กำหนดวันครบกี่ใบ'],
-  ['timeline', 'วันนี้มีงานอะไรอยู่ระหว่างทำ'],
-  ['timeline', 'งานไหนจะเริ่มใน 7 วันข้างหน้า'],
-  ['timeline', 'มีงานที่เสร็จแล้วกี่งาน'],
-  ['projects', 'มีโครงการไหนวางแผนอยู่'],
-  ['projects', 'มีโครงการที่เสร็จแล้วกี่โครงการ'],
-  ['projects', 'มีโครงการที่พักไว้กี่โครงการ'],
-  ['cost', 'มีงานคิดต้นทุนของ SEI กี่งาน'],
-  ['cost', 'มีงานคิดต้นทุนของ BDS กี่งาน'],
-  ['cost', 'มีงานคิดต้นทุนของ SH กี่งาน'],
-  ['master', 'มีลูกค้าในทะเบียนกี่ราย'],
-  ['master', 'ขอดูรายชื่อลูกค้าที่ใช้งานอยู่'],
-  ['master', 'ขอดูรายชื่อผู้ขายและประเทศ'],
+  ['quotation/dashboard', 'เดือนนี้เสนอราคาไปเท่าไร'],
+  ['finance/receipts', 'ลูกค้าคนไหนค้างชำระมากที่สุด'],
+  ['quotation-purchase/dashboard', 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ', 'quotation-purchase/receive'],
+  ['timeline/board', 'งานไหนเลยกำหนด'],
+  ['projects/list', 'โครงการไหนอยู่ระหว่างดำเนินการ'],
+  ['cost/history', 'มีงานคิดต้นทุนอะไรบ้าง'],
+  ['purchase/suppliers', 'มีผู้ขายในทะเบียนกี่ราย'],
+  ['finance/profit', 'ปีนี้รับเงินจริงเดือนละเท่าไร'],
+  ['quotation/dashboard', 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
+  ['quotation-purchase/dashboard', 'เดือนนี้สั่งซื้อในประเทศเท่าไร', 'quotation-purchase/domestic'],
+  ['quotation/drafts', 'เดือนนี้มีใบเสนอราคาฉบับร่างกี่ใบ', 'quotation/quotes'],
+  ['quotation/dashboard', 'ปีนี้ลูกค้ารายไหนมียอดเสนอราคาสูงที่สุด'],
+  ['quotation-purchase/dashboard', 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร', 'quotation-purchase/import'],
+  ['quotation-purchase/dashboard', 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
+  ['finance/expenses', 'เดือนนี้จ่ายค่าใช้จ่ายจริงเท่าไร'],
+  ['finance/receipts', 'มีลูกหนี้ที่ไม่กำหนดวันครบกี่ใบ'],
+  ['timeline/board', 'วันนี้มีงานอะไรอยู่ระหว่างทำ'],
+  ['timeline/board', 'งานไหนจะเริ่มใน 7 วันข้างหน้า'],
+  ['timeline/board', 'มีงานที่เสร็จแล้วกี่งาน'],
+  ['projects/list', 'มีโครงการไหนวางแผนอยู่'],
+  ['projects/list', 'มีโครงการที่เสร็จแล้วกี่โครงการ'],
+  ['projects/list', 'มีโครงการที่พักไว้กี่โครงการ'],
+  ['cost/history', 'มีงานคิดต้นทุนของ SEI กี่งาน'],
+  ['cost/history', 'มีงานคิดต้นทุนของ BDS กี่งาน'],
+  ['cost/history', 'มีงานคิดต้นทุนของ SH กี่งาน'],
+  ['sales/customers', 'มีลูกค้าในทะเบียนกี่ราย'],
+  ['sales/customers', 'ขอดูรายชื่อลูกค้าที่ใช้งานอยู่'],
+  ['purchase/suppliers', 'ขอดูรายชื่อผู้ขายและประเทศ'],
 ];
 const ERRORS = {
   offline: 'ออฟไลน์อยู่ เชื่อมต่ออินเทอร์เน็ตแล้วส่งอีกครั้ง',
@@ -82,7 +82,7 @@ function button(label, cls, ico) {
   return b;
 }
 const route =
-  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/list|finance\/(?:invoices|expenses))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/list|finance\/(?:invoices|expenses|guarantees))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // Link an exact document number in the text only when it identifies one source.
 function answerText(text, refs) {
   const p = node('p');
@@ -205,7 +205,7 @@ export function mountChat(host, { visible, ask }) {
     send.disabled = !input.value.trim();
     clear.disabled = !feed.childElementCount && !pending;
     picks.replaceChildren();
-    const suggestions = SUGGESTIONS.filter(([g]) => visible(g)).slice(0, 5);
+    const suggestions = SUGGESTIONS.filter(([route, , also]) => visible(route) && (!also || visible(also))).slice(0, 5);
     input.disabled = !suggestions.length;
     if (!suggestions.length) state.textContent = ERRORS.not_allowed;
     for (const [, text] of suggestions) {

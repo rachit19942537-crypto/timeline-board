@@ -539,6 +539,8 @@ test('bidding: only the projects menu group, read-only, links open the job, bad 
   const names = (u) => allowedTools(u).map((t) => t.name);
   assert.ok(['search_bids', 'bid_summary'].every((n) => names({ ...viewer, menu_groups: ['projects'] }).includes(n)));
   assert.ok(!names({ ...viewer, menu_groups: ['finance', 'quotation', 'purchase'] }).some((n) => /bid/.test(n)));
+  assert.ok(!names({ ...viewer, menu_hidden: ['bids/analysis'] }).some((n) => /bid/.test(n)));
+  assert.ok(names({ ...viewer, menu_hidden: ['projects/list'] }).includes('bid_summary'));
   const hidden = { ...viewer, menu_groups: ['finance'] }, db = fakeDb(hidden);
   await assert.rejects(make(hidden, db).run('search_bids', {}), /not_allowed/);
   await assert.rejects(make(hidden, db).run('bid_summary', {}), /not_allowed/);

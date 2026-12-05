@@ -1,5 +1,13 @@
+import {
+  fromDB,
+  parseThaiDate,
+  isActive,
+  amount as lgAmount,
+  labels as lgLabels,
+} from '../../../erp/guarantee-rules.js';
 import { agingStory, monthlyFinance, satang } from '../../../erp/exec-data.js';
 import { documentDate, poBaht } from '../../../erp/report-values.js';
+import { routeAllowed } from '../../../erp/nav.js';
 
 const text = { type: 'string', minLength: 1, maxLength: 100 };
 const day = { type: 'string', description: 'Gregorian YYYY-MM-DD, inclusive (Bangkok)', format: 'date' };
@@ -20,7 +28,26 @@ function tool(name, group, description, properties = {}, required = []) {
     parameters: { type: 'object', properties, required, additionalProperties: false },
   };
 }
+const lgFilters = {
+  company,
+  bank: text,
+  text,
+  status: choice('active', ...Object.keys(lgLabels)),
+  fiscal_year: { type: 'integer', minimum: 2400, maximum: 2999 },
+};
 export const catalog = [
+  tool(
+    'search_guarantees',
+    'finance',
+    'Find guarantee letters by issuer, subject, agency, number, bank, status or Thai fiscal year (BE).',
+    lgFilters,
+  ),
+  tool(
+    'guarantee_summary',
+    'finance',
+    'Count guarantee letters and values; active burden excludes expired, waiting and returned letters. Recorded monthly fees, expiry in 90 days, overdue, awaiting issue.',
+    lgFilters,
+  ),
   tool(
     'search_quotations',
     'quotation',
@@ -120,15 +147,42 @@ export const catalog = [
     dates,
   ),
 ];
-const domains = ['quotation', 'purchase', 'finance'];
-const permitted = (u, g) =>
+// Cross-list tools may return rows from each of their menus, so all must be available.
+const quoteLists = ['quotation/quotes', 'quotation/drafts'];
+const purchaseLists = ['quotation-purchase/domestic', 'quotation-purchase/import'];
+const countMenus = { quotation: quoteLists, purchase: purchaseLists, finance: ['finance/invoices'] };
+const domains = Object.keys(countMenus);
+const toolMenus = {
+  search_guarantees: ['finance/guarantees'],
+  guarantee_summary: ['finance/guarantees'],
+  search_quotations: quoteLists,
+  get_quotation: quoteLists,
+  quotation_totals: ['quotation/dashboard'],
+  search_purchase_orders: purchaseLists,
+  get_purchase_order: purchaseLists,
+  purchase_totals: ['quotation-purchase/dashboard'],
+  search_invoices: ['finance/invoices'],
+  receivables_aging: ['finance/receipts'],
+  search_receipts: ['finance/receipts'],
+  search_expenses: ['finance/expenses'],
+  search_projects: ['projects/list'],
+  project_profit: ['finance/profit'],
+  monthly_finance: ['finance/profit'],
+  cost_jobs: ['cost/history'],
+  lookup_customers: ['sales/customers'],
+  lookup_suppliers: ['purchase/suppliers'],
+  timeline_tasks: ['timeline/board'],
+};
+const permitted = (u, g, routes = []) =>
   u.active === true &&
   (u.role === 'admin' ||
     u.menu_groups === null ||
-    (Array.isArray(u.menu_groups) && u.menu_groups.includes(g)));
+    (Array.isArray(u.menu_groups) && u.menu_groups.includes(g))) &&
+  routes.every((route) => routeAllowed(u, route));
+const countPermitted = (u, g) => permitted(u, g, countMenus[g]);
 export function allowedTools(u) {
   return catalog.filter((t) =>
-    t.group === 'scoped' ? domains.some((g) => permitted(u, g)) : permitted(u, t.group),
+    t.group === 'scoped' ? domains.some((g) => countPermitted(u, g)) : permitted(u, t.group, toolMenus[t.name]),
   );
 }
 function validate(t, a) {
@@ -289,6 +343,8 @@ catalog.push(
     { ...bidFilters, group_by: choice('year', 'dept', 'winner', 'product', 'result') },
   ),
 );
+// hidden together with the menu entry งานประมูล (per-account menu visibility)
+toolMenus.search_bids = toolMenus.bid_summary = ['bids/analysis'];
 const BID_RESULT = { won: 'เราชนะ', lost: 'เราแพ้', not_joined: 'ไม่ได้เข้าร่วม' };
 const bidText = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 async function runBidTool(name, a, read, cite) {
@@ -352,7 +408,7 @@ export function createTools({ user, today, read }) {
   const allowed = allowedTools(user);
   const refs = new Map();
   function cite(route, id, label, company) {
-    if (!route || !label || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return;
+    if (!route || !routeAllowed(user, route) || !label || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return;
     const path = route + '/' + id;
     const key = path + '|' + label;
     if (!refs.has(key) && refs.size < 50)
@@ -414,11 +470,68 @@ export function createTools({ user, today, read }) {
     if (!t) throw Error('not_allowed');
     validate(t, a);
     if (name === 'search_bids' || name === 'bid_summary') return runBidTool(name, a, read, cite); // bidding block above
+    if (name === 'search_guarantees' || name === 'guarantee_summary') {
+      const raw = await read(
+        'erp_guarantees',
+        'id,company_code,subject,letter_no,agency_code,agency_name,bank,guarantee_type,guarantee_amount,job_value,start_date,end_date,returned,monthly_fee,fiscal_year',
+        (q) => {
+          q = q.is('deleted_at', null);
+          if (a.company) q = q.eq('company_code', a.company.trim().toUpperCase());
+          if (a.bank) q = q.eq('bank', a.bank);
+          if (a.fiscal_year) q = q.eq('fiscal_year', a.fiscal_year);
+          return q;
+        },
+      );
+      const day = parseThaiDate(today);
+      const rows = raw
+        .map((r) => fromDB(r, day))
+        .filter(
+          (r) =>
+            (!a.status || (a.status === 'active' ? isActive(r) : r.st === a.status)) &&
+            match([r.subj, r.lgNo, r.agc, r.agency], a.text),
+        );
+      const active = rows.filter(isActive);
+      if (name === 'guarantee_summary')
+        return {
+          as_of: today,
+          definition: 'ภาระค้ำ = ยังไม่คืนและวันสิ้นสุดตั้งแต่วันนี้ขึ้นไป ใช้ยอดเงินค้ำที่ระบุ',
+          count: rows.length,
+          amount: lgAmount(rows),
+          active_count: active.length,
+          active_baht: lgAmount(active),
+          active_missing_amount: active.filter((r) => !r.amtLg).length,
+          monthly_fees: baht(active.reduce((s, r) => s + satang(r.feeMo), 0)),
+          due_within_90: active.filter((r) => r.st === 'warn').length,
+          overdue: rows.filter((r) => r.st === 'late' || r.st === 'old').length,
+          awaiting_issue: rows.filter((r) => r.st === 'pend').length,
+        };
+      const list = boundedList(
+        rows.sort((a, b) => String(a.db.end_date || '9999').localeCompare(String(b.db.end_date || '9999'))),
+      );
+      return {
+        ...list,
+        as_of: today,
+        rows: list.rows.map((r) => {
+          cite('finance/guarantees', r.id, r.lgNo, r.co);
+          return {
+            number: r.lgNo,
+            subject: r.subj,
+            issuer: r.co,
+            bank: r.bank,
+            agency: r.agLabel,
+            end_date: r.db.end_date,
+            status: lgLabels[r.st],
+            guarantee_baht: r.amtLg,
+            job_value: r.amtJob,
+          };
+        }),
+      };
+    }
     if (name === 'document_counts') {
       const counts = {};
       await Promise.all(
         domains
-          .filter((g) => permitted(user, g))
+          .filter((g) => countPermitted(user, g))
           .map(async (g) => {
             const d = { quotation: QT, purchase: PO, finance: INV }[g];
             const live = (q) => (d === INV ? q : q.is('deleted_at', null));
@@ -617,7 +730,7 @@ export function createTools({ user, today, read }) {
         ...list,
         definition: 'ตลอดโครงการ วางบิลก่อน VAT หักต้นทุนซื้อ ขนส่งนำเข้า และค่าใช้จ่ายอื่น',
         rows: list.rows.map(({ project_id, ...r }) => {
-          if (permitted(user, 'projects')) cite('projects/list', project_id, r.code);
+          cite('projects/list', project_id, r.code);
           const cost = satang(r.po_cost) + satang(r.import_cost) + satang(r.expense_cost);
           return { ...r, cost: baht(cost), profit: baht(satang(r.invoiced) - cost) };
         }),
