@@ -5,6 +5,7 @@ import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-ty
 import { poBaht } from '../chart-data.js';
 import { heading, manageLink, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
+import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
 import {
   icon,
   sb,
@@ -187,7 +188,7 @@ function formInfo(o) {
   for (const [key, col] of Object.entries(vendorKeys)) info[key] = o.supplier?.[col] || '';
   return { ...info, ...o.form_data };
 }
-function table(headers, rows, render, empty) {
+function table(headers, rows, render, empty, companyOf) {
   const host = h('div', { class: 'qpo-tablewrap' });
   let page = 0;
   function draw() {
@@ -210,11 +211,11 @@ function table(headers, rows, render, empty) {
               'tbody',
               null,
               rows.slice(start, start + 40).map((row) =>
-                h(
+                colourCompanyRow(h(
                   'tr',
                   null,
                   render(row).map((cell, i) => h('td', { 'data-label': headers[i], class: amountColumn(headers[i]) }, cell)),
-                ),
+                ), companyOf ? [companyOf(row)] : []),
               ),
             ),
           )
@@ -268,6 +269,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
     : null;
   dialog.append(
     h('header', { class: 'card-head qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
+    pad(companyChip(company)),
     body,
     err,
     pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close), confirm)),
@@ -393,7 +395,7 @@ function listPage(ctx, rows, receive) {
     ['cancelled', 'ยกเลิก'],
   ];
   const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
-    co = select('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])]),
+    co = companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: () => draw() }).select,
     types = typeSelector(),
     results = h('div'),
     count = h('small', {class: 'qpo-hint', role: 'status'});
@@ -435,7 +437,7 @@ function listPage(ctx, rows, receive) {
         visible,
         (o) => [
           col(h('b', null, o.doc_no), typeBadge(o.purchase_type)),
-          issuer(ctx, o.company_id)?.code,
+          companyChip(issuer(ctx, o.company_id)),
           vendorCell(o),
           o.form_data?.ref || '—',
           date(o.doc_date),
@@ -445,11 +447,12 @@ function listPage(ctx, rows, receive) {
           actions(ctx, o),
         ],
         receive ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
+        o => issuer(ctx, o.company_id),
       ),
     );
   }
   search.oninput = draw;
-  co.onchange = types.onchange = draw;
+  types.onchange = draw;
   draw();
   return col(
     heading(pages[ctx.page], receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
@@ -491,13 +494,14 @@ function dashboard(ctx, rows) {
         rows.slice(0, 8),
         (o) => [
           col(button(o.doc_no, () => savedPreview(ctx, o.id)),typeBadge(o.purchase_type)),
-          issuer(ctx, o.company_id)?.code,
+          companyChip(issuer(ctx, o.company_id)),
           vendorCell(o),
           date(o.doc_date),
           money(o.total, o.currency),
           status(o),
         ],
         'ยังไม่มีใบสั่งซื้อ',
+        o => issuer(ctx, o.company_id),
       ),
     ),
   );
@@ -649,12 +653,13 @@ function trashPage(ctx, docs, vendors) {
         docs,
         (o) => [
           col(o.doc_no,typeBadge(o.purchase_type)),
-          issuer(ctx, o.company_id)?.code,
+          companyChip(issuer(ctx, o.company_id)),
           vendorCell(o),
           fmt.dateTime(o.deleted_at),
           can('delete') ? button('กู้คืน', () => trash(ctx, o, false)) : null,
         ],
         'ถังขยะว่าง',
+        o => issuer(ctx, o.company_id),
       ),
     ),
     panel(
@@ -976,7 +981,7 @@ function editor(ctx, original, vendors, projects) {
     'div',
     { class: 'qpo-issuers' },
     ctx.companies.map((co) =>
-      h(
+      colourCompanyElement(h(
         'label',
         null,
         h('input', {
@@ -992,9 +997,9 @@ function editor(ctx, original, vendors, projects) {
             totals();
           },
         }),
-        h('strong', null, co.code),
+        h('strong', null, companyDot(), co.code),
         hint(co.name || co.short_name),   // the code is already the title: the line below it is the company's name
-      ),
+      ), co),
     ),
   );
   const active = vendors.filter((v) => v.active || v.id === supplierId);

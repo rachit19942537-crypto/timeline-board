@@ -1,6 +1,7 @@
 import {documentYear,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged, selectLegacyQuotations, selectQuotationArchives } from '../document-lists.js';
 import { heading, manageLink } from './module-layout.js';
+import { companyChip, companyColours, companySelect, colourCompanyRow } from '../company-colour.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
 import { renderQuotationPreview } from '../quotation-print.js';
@@ -24,7 +25,6 @@ const DEFAULT_POSITIONS = {
   SH: { stamp: { x: 19, y: 84, w: 62, h: 10 }, signature: { x: 32, y: 82, w: 36, h: 14 } },
   SWE: { stamp: { x: 38, y: 84.8, w: 44, h: 10 }, signature: { x: 46, y: 87.2, w: 50, h: 12 } },
 };
-const COLORS = { SEI: '#1f4e9a', BDS: '#0f766e', SH: '#b45309', SWE: '#7c3aed' };
 
 const write = () => can('write');
 const manage = () => can('delete');
@@ -707,8 +707,10 @@ function mountLegacy(root) {
   const result = h('small', { class: 'ql-note' }, 'แสดงเอกสารทั้งหมด');
   const queueHost = h('div', { class: 'ql-queue' });
   const search = input({ class: 'ql-search', type: 'search', 'aria-label': 'ค้นหาข้อมูลเดิม', placeholder: 'เลขที่ ลูกค้า บริษัท หรือรหัสเดิม', oninput: (event) => { view.query = event.target.value; view.page = 1; drawLegacy(); } });
-  const companyPick = h('select', { 'aria-label': 'บริษัท' }, [['', 'ทุกบริษัท'], ...CODES.map((code) => [code, code])].map(([value, label]) => h('option', { value }, label)));
-  companyPick.addEventListener('change', () => { view.company = companyPick.value; view.page = 1; drawLegacy(); });
+  const companyByCode = code => companies.find(company => company.code === code) || { code };
+  const companyPick = companySelect(CODES.map(companyByCode), { label: 'บริษัท', key: 'code', onChange: event => {
+    view.company = event.target.value; view.page = 1; drawLegacy();
+  } });
   const archiveSearch = input({ class: 'ql-search', type: 'search', 'aria-label': 'ค้นหาประวัติเก่า', placeholder: 'เลขที่ บริษัท ลูกค้า โครงการ สินค้า หรือชื่อไฟล์', oninput: () => drawArchives() });
   const fileInput = input({ type: 'file', accept: '.xls,.xlsx,.pdf', multiple: true });
   const importButton = h('button', { type: 'button', class: 'btn primary', disabled: true }, 'นำเข้า');
@@ -737,13 +739,13 @@ function mountLegacy(root) {
     view.page = projected.page;
     count.textContent = projected.summary;
     pageLabel.textContent = `หน้า ${projected.page} / ${projected.pages} · หน้าละ 25 แถว`;
-    legacyBody.replaceChildren(table(['ลำดับข้อมูล', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'], projected.entries.map(({ row, index, repeated }) => h('tr', null,
+    legacyBody.replaceChildren(table(['ลำดับข้อมูล', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'], projected.entries.map(({ row, index, repeated }) => colourCompanyRow(h('tr', null,
       h('td', null, String(index + 1)),
       h('td', null, row.no || 'ไม่ระบุ', h('br'), h('small', { class: 'ql-note' }, 'รหัสเดิม: ' + (row.id || 'ไม่ระบุ'))),
-      h('td', null, row.company || 'ไม่ระบุ'),
+      h('td', null, companyChip(companyByCode(row.company), 'ไม่ระบุ')),
       h('td', null, row.customer || 'ไม่ระบุ'),
       h('td', { class: 'ql-num' }, legacyAmount(row.total)),
-      h('td', null, repeated > 1 ? h('span', { class: 'ql-dup' }, `เลขที่เดียวกัน ${repeated} แถว · ยังไม่รวมข้อมูล`) : 'ดูอย่างเดียว'))), view.rows.length ? 'ไม่พบข้อมูลที่ตรงกับการค้นหา' : 'ยังไม่มีประวัติที่นำเข้า'));
+      h('td', null, repeated > 1 ? h('span', { class: 'ql-dup' }, `เลขที่เดียวกัน ${repeated} แถว · ยังไม่รวมข้อมูล`) : 'ดูอย่างเดียว')), [companyByCode(row.company)])), view.rows.length ? 'ไม่พบข้อมูลที่ตรงกับการค้นหา' : 'ยังไม่มีประวัติที่นำเข้า'));
     root.querySelector('[data-prev]')?.toggleAttribute('disabled', projected.page <= 1);
     root.querySelector('[data-next]')?.toggleAttribute('disabled', projected.page >= projected.pages);
   }
@@ -751,9 +753,11 @@ function mountLegacy(root) {
     const term = text(archiveSearch.value).toLocaleLowerCase('th');
     const list = archives.filter((row) => archiveBlob(row, codeOf(companies, row.company_id)).toLocaleLowerCase('th').includes(term));
     result.textContent = documentSummary(list,archives.length,r=>r.detail?.total ?? null);
-    archiveBody.replaceChildren(table(['ไฟล์ต้นฉบับ', 'บริษัท', 'เลขที่', 'ประเภท', 'สถานะข้อมูล', 'วันที่นำเข้า', 'จัดการ'], list.map((row) => h('tr', null,
+    archiveBody.replaceChildren(table(['ไฟล์ต้นฉบับ', 'บริษัท', 'เลขที่', 'ประเภท', 'สถานะข้อมูล', 'วันที่นำเข้า', 'จัดการ'], list.map((row) => {
+      const company = companies.find(company => company.id === row.company_id);
+      return colourCompanyRow(h('tr', null,
       h('td', null, h('b', null, row.name || ''), row.size_bytes ? h('div', { class: 'ql-note' }, `${(Number(row.size_bytes) / 1024).toFixed(1)} KB · เก็บไฟล์ต้นฉบับแล้ว`) : null),
-      h('td', null, codeOf(companies, row.company_id)),
+      h('td', null, companyChip(company, 'ไม่ทราบ')),
       h('td', null, row.doc_no || 'รอตรวจสอบ'),
       h('td', null, h('span', { class: 'ql-badge' }, row.file_type || '')),
       h('td', null, row.file_path ? 'อัพโหลดข้อมูลเรียบร้อยแล้ว' : 'บันทึกรายการแล้ว'),
@@ -763,7 +767,8 @@ function mountLegacy(root) {
         button(write() ? 'แก้ไขข้อมูล' : 'ดูข้อมูลที่อ่านได้', () => openReview(row, false), 'btn ghost small'),
         h('button', { type: 'button', class: 'btn ghost small', disabled: true, title: AI_NOTE }, 'AI แยกช่อง'),
         write() ? button('ทำใบใหม่', () => openReview(row, true), 'btn ghost small') : null,
-        manage() ? button('ลบ', () => removeArchive(row), 'btn ghost small danger') : null)))), term ? 'ไม่พบประวัติเก่าที่ตรงกับคำค้น' : 'ยังไม่มีเอกสารเก่า กรุณาเลือกไฟล์ Excel หรือ PDF เพื่อนำเข้า'));
+        manage() ? button('ลบ', () => removeArchive(row), 'btn ghost small danger') : null))), [company]);
+    }), term ? 'ไม่พบประวัติเก่าที่ตรงกับคำค้น' : 'ยังไม่มีเอกสารเก่า กรุณาเลือกไฟล์ Excel หรือ PDF เพื่อนำเข้า'));
   }
   async function openOriginal(row) {
     const body = h('div', { class: 'ql-stack' }, h('p', { class: 'ql-note' }, 'กำลังโหลดไฟล์ต้นฉบับ…'));
@@ -911,7 +916,7 @@ function mountLegacy(root) {
     heading('ข้อมูลเก่า', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'), yearBox,
     h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ประวัติใบเสนอราคาที่นำเข้า'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดใบเสนอราคาปัจจุบัน'))),
-      h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick)),
+      h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick.select)),
       count, legacyBody, h('div', { class: 'ql-pager' }, prev, pageLabel, next),
       h('p', { class: 'ql-note' }, 'ประวัติที่นำเข้ามีเฉพาะเลขที่ บริษัท ลูกค้า ยอดสุทธิ และรหัสเดิม จึงดูอย่างเดียว ไม่สร้างใบเสนอราคาจากแถวเหล่านี้')),
     write() ? h('section', { class: 'card ql-card' },
@@ -928,13 +933,14 @@ function mountLegacy(root) {
       const [legacyRows, archiveRows, companyRows] = await Promise.all([
         documentPages(()=>year.apply(selectLegacyQuotations('source_row,legacy_id,doc_no,company_code,customer,total')).order('source_row')),
         documentPages(()=>year.apply(selectQuotationArchives('id,company_id,name,doc_no,date_label,file_type,mime,size_bytes,state,sha256,file_path,extracted_path,detail,has_extracted,created_at')).order('created_at', { ascending: false }).order('id')),
-        query(sb.from('erp_company').select('id,code').order('id')),
+        query(sb.from('erp_company').select('id,code,color').order('id')),
       ]);
       if (mine !== token) return;
       yearBox.replaceChildren(year.control);
       view.rows = (legacyRows || []).map((row) => ({ id: row.legacy_id, no: row.doc_no, company: row.company_code, customer: row.customer, total: row.total }));
       archives = archiveRows || [];
       companies = companyRows || [];
+      companyPick.refresh(CODES.map(companyByCode));
       drawLegacy();
       drawArchives();
     } catch (error) {
@@ -1152,7 +1158,7 @@ function mountCompany(root) {
   function previewCompany(row, draft, images) {
     return {
       code: row.code, name: row.name, name_en: row.name_en, address: row.address, tax_id: row.tax_id, phone: row.phone, email: row.email,
-      color: row.color || COLORS[row.code] || '#1f4e9a', approver: row.approver, approver_role: row.approver_role, vat_mode: row.vat_mode || 'inclusive',
+      color: companyColours(row).colour, approver: row.approver, approver_role: row.approver_role, vat_mode: row.vat_mode || 'inclusive',
       vat_rate: Number(row.vat_rate) || 7, stamp_position: draft.stamp, signature_position: draft.signature,
       stamp_url: imageUrl(images.stamp), signature_url: imageUrl(images.signature),
     };
@@ -1365,7 +1371,7 @@ function mountCompany(root) {
     if (manage()) form.append(h('div', { class: 'ql-actions' }, button('จัดตำแหน่งตรา/ลายเซ็น', () => openEditor(row), 'btn'), h('button', { type: 'submit', class: 'btn primary' }, 'บันทึกข้อมูล ' + row.code)));
     else form.append(h('p', { class: 'ql-note' }, row.signature_path || row.stamp_path ? 'มีไฟล์ PNG แล้ว' : 'ใช้ไฟล์ประจำบริษัท'));
     return h('article', { class: 'card ql-company' },
-      h('div', { class: 'ql-mark', style: { background: row.color || COLORS[row.code] || '#1f4e9a' } }, row.short_name || row.code),
+      h('div', { class: 'ql-mark', style: { background: companyColours(row).colour, color: companyColours(row).text } }, row.short_name || row.code),
       h('div', { class: 'ql-stack' }, h('div', { class: 'ql-head' }, h('h3', null, `${row.code} · ${row.name || ''}`), h('span', { class: 'ql-note' }, 'รหัสบริษัท ' + row.id)), form));
   }
   let rows = [];

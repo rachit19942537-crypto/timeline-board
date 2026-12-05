@@ -1,4 +1,38 @@
 /* Layouts used by multiple ERP modules: mobile row cards, native dialogs and the guide. */
+[data-company-colour] { --company-tint: var(--company-light-tint); --company-ink: var(--company-light-ink); }
+[data-theme="dark"] [data-company-colour] { --company-tint: var(--company-dark-tint); --company-ink: var(--company-dark-ink); }
+.company-chip {
+  display:inline-flex; align-items:center; gap:6px; padding:2px 8px; width:fit-content;
+  border-radius:var(--radius-full); background:var(--company-tint); color:var(--company-ink);
+  font-size:var(--fs-sm); font-weight:650; white-space:nowrap;
+}
+.company-dot {
+  display:inline-block; width:.55em; height:.55em; flex:none; border-radius:50%; background:var(--company-colour);
+  outline:1px solid var(--company-ink); margin-inline-end:2px; vertical-align:.11em;
+}
+.company-select[data-company-colour], .company-select option[data-company-colour] {
+  color:var(--company-ink); background-color:var(--company-tint);
+}
+.company-select[data-company-colour] { border-inline-start:3px solid var(--company-colour); }
+.company-row > td:first-child {
+  background-image:var(--company-stripe); background-size:4px 100%; background-repeat:no-repeat; background-position:left top;
+}
+.page .qw-companies .qw-issuer[data-company-colour],
+.qpo .qpo-issuers label[data-company-colour], :is(.qw-dialog,.qpo-dialog) .company-tab[data-company-colour] {
+  border-color:var(--company-colour); border-inline-start-width:3px;
+}
+.page .qw-companies .qw-issuer[data-company-colour][aria-pressed="true"],
+.qpo .qpo-issuers label[data-company-colour]:has(input:checked),
+:is(.qw-dialog,.qpo-dialog) .company-tab[data-company-colour][aria-pressed="true"] {
+  background:var(--company-tint); color:var(--company-ink);
+}
+.page .qw-companies .qw-issuer[data-company-colour][aria-pressed="true"]:disabled { opacity:1; }
+.company-price { border-block-start:2px solid var(--company-colour); border-radius:3px; padding-block-start:4px; }
+@media (max-width:800px) {
+  .dt tr.company-row { border-inline-start:4px solid var(--company-colour); }
+  .dt tr.company-row-multi { border-inline-start:0; background-image:var(--company-stripe); background-size:4px 100%; background-repeat:no-repeat; }
+  .dt tr.company-row > td:first-child { background-image:none; }
+}
 .ql-drop:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(.qw, .qpo, .ql) :is(.qw-empty, .ql-empty) { color: var(--muted); }
 :is(.ql-dialog, .qpo-dialog, .qw-dialog) { background: var(--bg-1); color: var(--text); margin: auto; scrollbar-gutter: stable; }
