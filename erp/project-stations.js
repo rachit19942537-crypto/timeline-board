@@ -1,0 +1,218 @@
+// Where a job is, as stations on one line (like the strip above a skytrain door).
+// Pure: no DOM and no network. Every station is derived from rows that already exist; nothing here changes a status.
+// Tests: node erp/project-stations.test.mjs
+
+const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+/** '2026-12-03' or a timestamp → '3 ธ.ค. 2569'. Empty or unreadable → ''. */
+export function thaiDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
+  if (!m) return '';
+  return `${Number(m[3])} ${TH_MONTH[Number(m[2]) - 1]} ${Number(m[1]) + 543}`;
+}
+const ymd = (value) => (/^(\d{4}-\d{2}-\d{2})/.exec(String(value ?? '')) || [])[1] || '';
+function daysBetween(from, to) {
+  const a = Date.parse(ymd(from) + 'T00:00:00Z'), b = Date.parse(ymd(to) + 'T00:00:00Z');
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86400000) : 0;
+}
+const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const byDate = (key) => (a, b) => String(a[key] || '9999').localeCompare(String(b[key] || '9999'));
+const since = (label, date) => (thaiDate(date) ? ` · ${label} ${thaiDate(date)}` : '');
+const more = (n, unit) => (n > 1 ? ` และอีก ${n - 1} ${unit}` : '');
+
+// ---------------------------------------------------------------- job (project)
+export const STATIONS = [
+  { key: 'quote', name: 'เสนอราคา' },
+  { key: 'won', name: 'ได้รับงาน' },
+  { key: 'order', name: 'สั่งซื้อ/นำเข้า' },
+  { key: 'receive', name: 'รับของ' },
+  { key: 'deliver', name: 'ส่งมอบงาน' },
+  { key: 'invoice', name: 'วางบิล' },
+  { key: 'paid', name: 'รับเงินครบ' },
+  { key: 'closed', name: 'ปิดงาน' },
+];
+const HOLD = { on_hold: 'พักไว้', cancelled: 'ยกเลิก' };
+// the same words as the status badges of the document screens
+const QUOTE_LABEL = { draft: 'ฉบับร่าง', ready: 'เสร็จเรียบร้อย', sent: 'ส่งแล้ว', sent_line: 'ส่งลูกค้าแล้ว', won: 'ได้รับงาน', lost: 'ไม่ได้งาน', cancelled: 'ยกเลิก' };
+const PO_LABEL = { draft: 'ฉบับร่าง', issued: 'ออกแล้ว · รอส่งผู้ขาย', sent: 'ส่งผู้ขายแล้ว · รอของ', ordered: 'สั่งซื้อแล้ว · รอของ', partial: 'รับของบางส่วน', received: 'รับของครบแล้ว', cancelled: 'ยกเลิก' };
+const SHIP_LABEL = { booked: 'จองขนส่งแล้ว', in_transit: 'กำลังขนส่ง', customs: 'อยู่ระหว่างพิธีการศุลกากร', arrived: 'ถึงปลายทางแล้ว', delivered: 'ส่งมอบแล้ว', cancelled: 'ยกเลิก' };
+const MS_LABEL = { pending: 'รอส่งมอบ', delivered: 'ส่งมอบแล้ว', invoiced: 'วางบิลแล้ว', paid: 'รับเงินแล้ว' };
+const INV_LABEL = { draft: 'ฉบับร่าง', issued: 'ออกใบแจ้งหนี้', partial: 'ชำระบางส่วน', paid: 'ชำระแล้ว', void: 'ยกเลิก' };
+const shipDoc = (s) => ({ kind: 'shipment', id: s.id, no: s.ref_no, date: s.arrived_date || s.eta || s.etd, status: SHIP_LABEL[s.status] || s.status });
+
+const PO_OPEN = ['issued', 'sent', 'ordered', 'partial'];        // ordered from the vendor, goods not all in
+const PO_PLACED = [...PO_OPEN, 'received'];
+const INV_ISSUED = ['issued', 'partial', 'paid'];
+
+const poDoc = (o) => ({ kind: 'po', id: o.id, no: o.doc_no, date: o.doc_date, amount: o.total, currency: o.currency || 'THB', status: PO_LABEL[o.status] || o.status });
+const invDoc = (i) => ({ kind: 'invoice', id: i.id, no: i.doc_no, date: i.doc_date, amount: i.total, currency: 'THB', status: INV_LABEL[i.status] || i.status });
+const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m.seq}`, title: m.title || '', date: m.delivered_date || m.due_date, amount: m.amount, currency: 'THB', status: MS_LABEL[m.status] || m.status });
+
+/**
+ * The stations of one job.
+ * project: { status, start_date, end_date, created_at }  — status is the backbone (done = closed, on_hold / cancelled = stopped)
+ * quotation: the linked quotation or null · orders: purchase orders of the job (not in the trash)
+ * shipments: shipments of those orders · milestones · invoices · receipts (of those invoices) · today: 'YYYY-MM-DD'
+ *
+ * A station is "done" only when the rows prove it. A station with nothing recorded is "skipped" when the job has
+ * provably gone further (for example no purchase order but the work was delivered); otherwise it is still ahead.
+ * The current station is the first one that is neither done nor skipped.
+ */
+export function projectStations({ project, quotation = null, orders = [], shipments = [], milestones = [], invoices = [], receipts = [], today }) {
+  const status = project?.status || 'planning';
+  const hold = HOLD[status] ? status : null;
+  const pos = orders.filter((o) => o.status !== 'cancelled').sort(byDate('doc_date'));
+  const placed = pos.filter((o) => PO_PLACED.includes(o.status));
+  const waitingPos = pos.filter((o) => PO_OPEN.includes(o.status));
+  const draftPos = pos.filter((o) => o.status === 'draft');
+  const ms = [...milestones].sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+  const pendingMs = ms.filter((m) => m.status === 'pending');
+  const toBill = ms.filter((m) => m.status === 'delivered');
+  const inv = invoices.filter((i) => i.status !== 'void').sort(byDate('doc_date'));
+  const issued = inv.filter((i) => INV_ISSUED.includes(i.status));
+  const draftInv = inv.filter((i) => i.status === 'draft');
+  const unpaid = issued.filter((i) => i.status !== 'paid').sort(byDate('due_date'));
+  const tiedToMilestone = issued.some((i) => i.milestone_id);
+  const q = quotation;
+  const ships = shipments.filter((s) => s.status !== 'cancelled');
+
+  const quoteDocs = q ? [{ kind: 'quotation', id: q.id, no: q.doc_no, date: q.doc_date, amount: q.total, currency: 'THB', status: QUOTE_LABEL[q.status] || q.status }] : [];
+  const invoiceDone = issued.length > 0 && (ms.length === 0 || !tiedToMilestone || ms.every((m) => m.status === 'invoiced' || m.status === 'paid'));
+  const facts = {
+    quote: { done: Boolean(q) && ['sent', 'sent_line', 'won', 'lost'].includes(q.status), seen: Boolean(q),
+      docs: quoteDocs },
+    won: { done: q?.status === 'won' || status === 'active' || status === 'done', seen: false, docs: quoteDocs },
+    order: { done: placed.length > 0, seen: pos.length > 0, docs: pos.map(poDoc) },
+    receive: { done: placed.length > 0 && waitingPos.length === 0, seen: placed.length > 0,
+      docs: [...placed.map(poDoc), ...ships.map(shipDoc)] },
+    deliver: { done: ms.length > 0 && pendingMs.length === 0, seen: ms.length > 0, docs: ms.map(msDoc) },
+    invoice: { done: invoiceDone, seen: inv.length > 0, docs: inv.map(invDoc) },
+    paid: { done: invoiceDone && unpaid.length === 0, seen: issued.length > 0,
+      docs: [...issued.map((i) => ({ ...invDoc(i), paid: i.paid_amount })), ...receipts.map((r) => ({ kind: 'receipt', id: r.id, no: r.doc_no, date: r.doc_date, amount: r.amount, currency: 'THB', status: 'รับชำระ' }))] },
+    closed: { done: status === 'done', seen: false, docs: [] },
+  };
+
+  const lastDone = STATIONS.reduce((at, s, i) => (facts[s.key].done ? i : at), -1);
+  const stations = STATIONS.map((s, i) => {
+    const f = facts[s.key];
+    return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: !f.done && f.seen,
+      state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next' };
+  });
+  const current = stations.findIndex((s) => s.state === 'next');
+  if (current >= 0) stations[current].state = 'current';
+  const at = current >= 0 ? stations[current] : null;
+
+  // what the current station is waiting for, and since when
+  let waiting = '', late = null;
+  const lateFrom = (date, what) => { const d = date && date < today ? daysBetween(date, today) : 0; if (d > 0) late = { days: d, text: `${what} ${d} วัน` }; };
+  if (at?.key === 'quote') {
+    if (!q) waiting = 'ยังไม่ได้ผูกใบเสนอราคากับโครงการนี้' + since('เปิดโครงการเมื่อ', project?.created_at);
+    else if (q.status === 'draft') waiting = `ใบเสนอราคา ${q.doc_no} ยังเป็นฉบับร่าง` + since('ลงวันที่', q.doc_date);
+    else if (q.status === 'ready') waiting = `ใบเสนอราคา ${q.doc_no} ทำเสร็จแล้ว รอส่งลูกค้า` + since('ลงวันที่', q.doc_date);
+    else waiting = `ใบเสนอราคา ${q.doc_no} ถูกยกเลิก ยังไม่มีใบที่เสนอลูกค้า`;
+  } else if (at?.key === 'won') {
+    if (q?.status === 'lost') waiting = `ใบเสนอราคา ${q.doc_no} บันทึกว่าไม่ได้งาน และโครงการยังไม่เริ่ม`;
+    else if (q) { waiting = `รอลูกค้าตอบรับใบเสนอราคา ${q.doc_no}` + since('เสนอเมื่อ', q.doc_date); lateFrom(q.valid_until, 'เลยวันยืนราคา'); }
+    else waiting = 'รอยืนยันว่าได้รับงาน';
+  } else if (at?.key === 'order') {
+    if (draftPos.length) waiting = `ใบสั่งซื้อ ${draftPos[0].doc_no}${more(draftPos.length, 'ใบ')} ยังเป็นฉบับร่าง รอออกเอกสาร` + since('ลงวันที่', draftPos[0].doc_date);
+    else waiting = 'ยังไม่มีใบสั่งซื้อของโครงการนี้' + since('เริ่มงานเมื่อ', project?.start_date);
+  } else if (at?.key === 'receive') {
+    const o = waitingPos[0];
+    const ship = ships.find((s) => s.po_id === o.id && !['arrived', 'delivered'].includes(s.status));
+    waiting = `รอรับของจาก PO ${o.doc_no}${o.status === 'partial' ? ' (รับแล้วบางส่วน)' : ''}${more(waitingPos.length, 'ใบ')}` + since('สั่งเมื่อ', o.doc_date)
+      + (ship ? ` · รายการขนส่ง ${ship.ref_no} ${SHIP_LABEL[ship.status] || ''}${thaiDate(ship.eta) ? ' ถึงประมาณ ' + thaiDate(ship.eta) : ''}` : '');
+    lateFrom(waitingPos.map((p) => ymd(p.expected_date)).filter(Boolean).sort()[0], 'เลยกำหนดรับของ');
+  } else if (at?.key === 'deliver') {
+    if (!ms.length) waiting = 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ';
+    else {
+      const m = pendingMs[0];
+      waiting = `รอส่งมอบงวดที่ ${m.seq}${m.title ? ': ' + m.title : ''}${pendingMs.length > 1 ? ` (เหลือ ${pendingMs.length} งวด)` : ''}` + since('กำหนดส่ง', m.due_date);
+      lateFrom(pendingMs.map((p) => ymd(p.due_date)).filter(Boolean).sort()[0], 'เลยกำหนดส่งมอบ');
+    }
+  } else if (at?.key === 'invoice') {
+    if (toBill.length) waiting = `ส่งมอบงวดที่ ${toBill[0].seq} แล้ว รอวางบิล${more(toBill.length, 'งวด')}` + since('ส่งมอบเมื่อ', toBill[0].delivered_date);
+    else if (draftInv.length) waiting = `ใบแจ้งหนี้ ${draftInv[0].doc_no} ยังเป็นฉบับร่าง รอออกเอกสาร` + since('ลงวันที่', draftInv[0].doc_date);
+    else waiting = 'ยังไม่ได้ออกใบแจ้งหนี้';
+  } else if (at?.key === 'paid') {
+    const i = unpaid[0];
+    if (!i) waiting = 'ใบแจ้งหนี้ที่ออกแล้วชำระครบ รอวางบิลส่วนที่เหลือ';
+    else {
+      waiting = `รอรับเงินตามใบแจ้งหนี้ ${i.doc_no}${more(unpaid.length, 'ใบ')} · ค้าง ${money(Number(i.total || 0) - Number(i.paid_amount || 0))} บาท`
+        + (thaiDate(i.due_date) ? since('ครบกำหนด', i.due_date) : since('ออกเมื่อ', i.doc_date));
+      lateFrom(unpaid.map((u) => ymd(u.due_date)).filter(Boolean).sort()[0], 'เกินกำหนดชำระ');
+    }
+  } else if (at?.key === 'closed') {
+    const last = receipts.map((r) => ymd(r.doc_date)).filter(Boolean).sort().pop();
+    waiting = 'รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”)' + since('รับเงินล่าสุดเมื่อ', last);
+  }
+  if (hold) late = null;
+
+  const total = STATIONS.length;
+  const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: ปิดงานแล้ว';
+  return {
+    stations, current, currentKey: at?.key || 'finished', currentName: at ? at.name : 'ปิดงานแล้ว', total,
+    waiting: hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` : waiting,
+    late, hold, holdLabel: hold ? HOLD[hold] : '',
+    label: hold ? `${HOLD[hold]} · ${at ? 'หยุดที่' + where : where}` : where,
+  };
+}
+
+/** Jobs per station for a list of results: { quote: 2, …, finished: 1, on_hold: 0, cancelled: 1 }. Stopped jobs are counted apart. */
+export function stationCounts(results) {
+  const out = Object.fromEntries([...STATIONS.map((s) => [s.key, 0]), ['finished', 0], ['on_hold', 0], ['cancelled', 0]]);
+  for (const r of results) out[r.hold || r.currentKey] += 1;
+  return out;
+}
+
+// ---------------------------------------------------------------- purchase order
+/**
+ * The stations of one purchase order, from its own status and (import orders) its shipments.
+ * Domestic: ร่าง → ออกใบสั่งซื้อ → ส่งผู้ขาย → รับของครบ. Import adds ขนส่ง and ศุลกากร before รับของครบ.
+ * As for a job, the current station is the step the order is waiting at: a draft waits at ออกใบสั่งซื้อ,
+ * an issued order at ส่งผู้ขาย, a sent one at รับของครบ (or at ขนส่ง / ศุลกากร for an import).
+ */
+export function poStations({ order, shipments = [], today }) {
+  const st = order?.status || 'draft';
+  const cancelled = st === 'cancelled';
+  const isImport = order?.purchase_type === 'import';
+  const ships = shipments.filter((s) => s.status !== 'cancelled').sort(byDate('etd'));
+  const reached = (list) => ships.some((s) => list.includes(s.status));
+  const received = st === 'received';
+  const facts = [
+    { key: 'draft', name: 'ร่าง', done: true, seen: true },   // every order starts as a draft, so this one is always behind it
+    { key: 'issued', name: 'ออกใบสั่งซื้อ', done: PO_PLACED.includes(st), seen: false },
+    { key: 'sent', name: 'ส่งผู้ขาย', done: ['sent', 'ordered', 'partial', 'received'].includes(st), seen: false },
+    ...(isImport ? [
+      { key: 'shipping', name: 'ขนส่ง', done: reached(['customs', 'arrived', 'delivered']), seen: ships.length > 0 },
+      { key: 'customs', name: 'ศุลกากร', done: reached(['arrived', 'delivered']), seen: reached(['customs']) },
+    ] : []),
+    { key: 'received', name: 'รับของครบ', done: received, seen: st === 'partial' },
+  ];
+  const lastDone = facts.reduce((at, f, i) => (f.done ? i : at), -1);
+  const stations = facts.map((f, i) => ({ key: f.key, name: f.name, n: i + 1, docs: f.key === 'shipping' || f.key === 'customs' ? ships.map(shipDoc) : [], started: !f.done && f.seen,
+    state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next' }));
+  // a cancelled order does not say how far it got: no station is marked as the current one
+  const current = cancelled ? -1 : stations.findIndex((s) => s.state === 'next');
+  if (current >= 0) stations[current].state = 'current';
+  const at = current >= 0 ? stations[current] : null;
+  const ship = ships.find((s) => !['arrived', 'delivered'].includes(s.status)) || ships[0];
+  let waiting = '', late = null;
+  if (at?.key === 'issued') waiting = 'ยังเป็นฉบับร่าง รอออกใบสั่งซื้อ' + since('ลงวันที่', order?.doc_date);
+  else if (at?.key === 'sent') waiting = 'ออกใบสั่งซื้อแล้ว รอส่งให้ผู้ขาย' + since('ลงวันที่', order?.doc_date);
+  else if (at?.key === 'shipping') waiting = ship ? `รายการขนส่ง ${ship.ref_no} ${SHIP_LABEL[ship.status] || ''}` + since('ถึงประมาณ', ship.eta) : 'ส่งผู้ขายแล้ว ยังไม่มีรายการขนส่ง' + since('สั่งเมื่อ', order?.doc_date);
+  else if (at?.key === 'customs') waiting = ship ? `รายการขนส่ง ${ship.ref_no} ${SHIP_LABEL.customs}` + since('ถึงประมาณ', ship.eta) : 'รอผ่านพิธีการศุลกากร';
+  else if (at?.key === 'received') waiting = (st === 'partial' ? 'รับของแล้วบางส่วน รอส่วนที่เหลือ' : 'รอรับของจากผู้ขาย') + since('สั่งเมื่อ', order?.doc_date) + since('กำหนดรับ', order?.expected_date);
+  if (!cancelled && at && PO_OPEN.includes(st)) {
+    const due = ymd(order?.expected_date);
+    const d = due && due < today ? daysBetween(due, today) : 0;
+    if (d > 0) late = { days: d, text: `เลยกำหนดรับของ ${d} วัน` };
+  }
+  const total = stations.length;
+  const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: รับของครบแล้ว';
+  return {
+    stations, current, currentKey: cancelled ? 'cancelled' : at?.key || 'finished', currentName: cancelled ? 'ยกเลิก' : at ? at.name : 'รับของครบแล้ว', total,
+    waiting: cancelled ? 'ใบสั่งซื้อนี้ถูกยกเลิก' : waiting, late, hold: cancelled ? 'cancelled' : null, holdLabel: cancelled ? 'ยกเลิก' : '',
+    label: cancelled ? 'ใบสั่งซื้อถูกยกเลิก' : where,
+  };
+}

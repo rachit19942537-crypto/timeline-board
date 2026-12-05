@@ -16,6 +16,8 @@ import {
   round2,
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
+import { projectStations, stationCounts } from '../project-stations.js';
+import { stationStrip, miniStrip, stationCountLine } from './project-stations-view.js';
 
 const MAX_MONEY = 999999999999.99; // numeric(14,2)
 
@@ -303,6 +305,46 @@ async function deleteProject(project, onDeleted) {
   await onDeleted();
 }
 
+// Reads every page of a query (the API returns at most 1,000 rows at a time).
+async function readAll(build, cap = 10000) {
+  const rows = [];
+  for (let from = 0; from < cap; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+// The documents that say which station each job is at (erp/project-stations.js). Returns Map(project id → result),
+// or null when they cannot be read: the list still opens, only without the station column.
+async function loadStations(projects, today) {
+  try {
+    const quoteIds = [...new Set(projects.map((p) => p.quotation_id).filter(Boolean))];
+    const chunks = [];
+    for (let i = 0; i < quoteIds.length; i += 100) chunks.push(quoteIds.slice(i, i + 100));
+    const [orders, milestones, invoices, ...quoteParts] = await Promise.all([
+      readAll(() => sb.from('erp_purchase_orders').select('id, project_id, doc_no, doc_date, status, currency, total, expected_date')
+        .not('project_id', 'is', null).is('deleted_at', null).order('id')),
+      readAll(() => sb.from('erp_milestones').select('id, project_id, seq, title, due_date, amount, status, delivered_date').order('id')),
+      readAll(() => sb.from('erp_invoices').select('id, project_id, milestone_id, doc_no, doc_date, due_date, status, total, paid_amount')
+        .not('project_id', 'is', null).order('id')),
+      ...chunks.map((ids) => readAll(() => sb.from('erp_quotations').select('id, doc_no, doc_date, valid_until, status, total, deleted_at').in('id', ids).order('id'))),
+    ]);
+    const group = (rows) => rows.reduce((map, r) => { (map.get(r.project_id) || map.set(r.project_id, []).get(r.project_id)).push(r); return map; }, new Map());
+    const poBy = group(orders), msBy = group(milestones), invBy = group(invoices);
+    const quoteBy = new Map(quoteParts.flat().filter((q) => !q.deleted_at).map((q) => [q.id, q]));
+    return new Map(projects.map((p) => [p.id, projectStations({
+      project: p, quotation: quoteBy.get(p.quotation_id) || null, orders: poBy.get(p.id) || [],
+      milestones: msBy.get(p.id) || [], invoices: invBy.get(p.id) || [], today,
+    })]));
+  } catch (err) {
+    console.warn('project stations', err);
+    return null;
+  }
+}
+
 // ---------- Page 1: Projects List (#/projects/list)
 function mountProjectsList(el, ctx) {
   let alive = true;
@@ -343,6 +385,8 @@ function mountProjectsList(el, ctx) {
       return;
     }
     if (!alive) return;
+    const stations = await loadStations(projects, fmt.today());
+    if (!alive) return;
 
   const custMap = makeMap(customers);
   const userMap = makeMap(users);
@@ -352,10 +396,13 @@ function mountProjectsList(el, ctx) {
     _customerName: p.customer_id ? custMap.get(p.customer_id) || '—' : '—',
     _managerName: p.manager_id ? userMap.get(p.manager_id) || '—' : '—',
     _company: issuerCode(p.company_id),
+    _station: stations?.get(p.id) || null,
+    _stationName: stations?.get(p.id)?.currentName || '',
   }));
 
   const root = h('div', { class: 'stack' });
   const headHost = h('div');
+  const stationHost = h('div');
   const toolbarHost = h('div', { class: 'pj-toolbar' });
   const tableHost = h('div');
 
@@ -380,6 +427,7 @@ function mountProjectsList(el, ctx) {
 
   let statusFilter = '';
   let companyFilter = '';
+  let stationFilter = '';   // a station key, or finished / on_hold / cancelled
   const summaryPill = h('span', { class: 'pj-summary-pill' });
 
   const statusSelect = h(
@@ -409,7 +457,7 @@ function mountProjectsList(el, ctx) {
   );
 
   toolbarHost.append(statusSelect, companySelect, summaryPill);
-  root.append(headHost, toolbarHost, tableHost);
+  root.append(headHost, stationHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
   const columns = [
@@ -421,9 +469,10 @@ function mountProjectsList(el, ctx) {
     { key: 'name', label: 'ชื่อโครงการ', format: (v) => h('span', { class: 'pj-long' }, v) },
     { key: '_customerName', label: 'ลูกค้า', format: (v) => h('span', { class: 'pj-long' }, v) },
     {
+      // the status someone set, and under it the station the documents put the job at
       key: 'status',
-      label: 'สถานะ',
-      format: (v) => statusBadge(v, PROJECT_STATUS),
+      label: stations ? 'สถานะ · สถานี' : 'สถานะ',
+      format: (v, row) => (row._station ? h('div', { class: 'pj-status-cell' }, statusBadge(v, PROJECT_STATUS), miniStrip(row._station)) : statusBadge(v, PROJECT_STATUS)),
     },
     {
       key: 'contract_value',
@@ -475,7 +524,7 @@ function mountProjectsList(el, ctx) {
   const dt = dataTable(tableHost, {
     columns,
     rows: enriched,
-    search: ['code', '_company', 'name', '_customerName', '_managerName', 'note'],
+    search: ['code', '_company', 'name', '_customerName', '_managerName', '_stationName', 'note'],
     pageSize: 25,
     onRow: (row) => ctx.navigate(`projects/list/${row.id}`),
     empty: enriched.length
@@ -486,7 +535,18 @@ function mountProjectsList(el, ctx) {
   });
 
   function applyFilter() {
-    const filtered = enriched.filter((r) => (!statusFilter || r.status === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter));
+    // the numbers on the station line follow the status and company filters; the station picked narrows the table
+    const scoped = enriched.filter((r) => (!statusFilter || r.status === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter));
+    const at = (r) => (r._station ? r._station.hold || r._station.currentKey : '');
+    const filtered = stationFilter ? scoped.filter((r) => at(r) === stationFilter) : scoped;
+    if (stations) {
+      const keepFocus = stationHost.contains(document.activeElement);
+      stationHost.replaceChildren(stationCountLine(stationCounts(scoped.map((r) => r._station).filter(Boolean)), {
+        selected: stationFilter, total: scoped.length,
+        onPick: (key) => { stationFilter = key; applyFilter(); },
+      }));
+      if (keepFocus) stationHost.querySelector('[aria-pressed="true"]')?.focus();
+    }
     const totalValue = filtered.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
     summaryPill.textContent = `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท`;
     dt.update(filtered);
@@ -742,6 +802,8 @@ function mountProjectDetail(el, ctx, projectId) {
     let quotation = null;
     let purchaseOrders = [];
     let invoices = [];
+    let shipments = [];
+    let receipts = [];
     let customers = [];
     let users = [];
     let suppliers = [];
@@ -766,7 +828,7 @@ function mountProjectDetail(el, ctx, projectId) {
           .limit(500),
         sb
           .from('erp_invoices')
-          .select('id, company_id, doc_no, doc_date, due_date, status, total, paid_amount')
+          .select('id, company_id, milestone_id, doc_no, doc_date, due_date, status, total, paid_amount')
           .eq('project_id', projectId)
           .order('doc_date', { ascending: false })
           .limit(500),
@@ -801,6 +863,18 @@ function mountProjectDetail(el, ctx, projectId) {
         if (qtRes.error) throw qtRes.error;
         quotation = qtRes.data && !qtRes.data.deleted_at ? qtRes.data : null;
       }
+
+      // only for the station strip (what is on the way, what was paid): the page still opens when these cannot be read
+      const poIds = purchaseOrders.map((o) => o.id);
+      const invIds = invoices.map((i) => i.id);
+      const [shipRes, rcRes] = await Promise.all([
+        poIds.length ? sb.from('erp_shipments').select('id, po_id, ref_no, status, etd, eta, arrived_date').in('po_id', poIds.slice(0, 200)).limit(500) : { data: [] },
+        invIds.length ? sb.from('erp_receipts').select('id, invoice_id, doc_no, doc_date, amount').in('invoice_id', invIds.slice(0, 200)).order('doc_date').limit(500) : { data: [] },
+      ]);
+      if (shipRes.error) console.warn('project stations: shipments', shipRes.error);
+      if (rcRes.error) console.warn('project stations: receipts', rcRes.error);
+      shipments = shipRes.data || [];
+      receipts = rcRes.data || [];
     } catch (err) {
       if (!alive) return;
       el.replaceChildren(
@@ -1227,7 +1301,19 @@ function mountProjectDetail(el, ctx, projectId) {
     );
   }
 
-  root.append(headHost, overviewCard, moneyCard, msSection, ...relatedBlocks);
+  // 0. Where the job is: derived from the documents above, read-only (erp/project-stations.js)
+  const docRoute = { quotation: 'sales/quotations/', po: 'purchase/orders/', shipment: 'purchase/shipments/', invoice: 'finance/invoices/' };
+  const stationCard = stationStrip(
+    projectStations({ project, quotation, orders: purchaseOrders, shipments, milestones, invoices, receipts, today }),
+    {
+      title: 'สถานะงาน',
+      href: (doc) => (docRoute[doc.kind] ? `#/${docRoute[doc.kind]}${doc.id}`
+        : doc.kind === 'receipt' ? '#/finance/receipts'
+        : doc.kind === 'milestone' ? () => { msSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } : null),
+    },
+  );
+
+  root.append(headHost, stationCard, overviewCard, moneyCard, msSection, ...relatedBlocks);
   el.replaceChildren(root);
   }
 
