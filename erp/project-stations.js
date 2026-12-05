@@ -32,6 +32,8 @@ export const STATIONS = [
   { key: 'closed', name: 'ปิดงาน' },
 ];
 const HOLD = { on_hold: 'พักไว้', cancelled: 'ยกเลิก' };
+// a job that was offered or tendered and did not come to us (project.bid_result): it ends at the first station
+const NOT_WON = { lost: 'ไม่ได้งาน', not_joined: 'ไม่ได้เข้าร่วม' };
 // the same words as the status badges of the document screens
 const QUOTE_LABEL = { draft: 'ฉบับร่าง', ready: 'เสร็จเรียบร้อย', sent: 'ส่งแล้ว', sent_line: 'ส่งลูกค้าแล้ว', won: 'ได้รับงาน', lost: 'ไม่ได้งาน', cancelled: 'ยกเลิก' };
 const PO_LABEL = { draft: 'ฉบับร่าง', issued: 'ออกแล้ว · รอส่งผู้ขาย', sent: 'ส่งผู้ขายแล้ว · รอของ', ordered: 'สั่งซื้อแล้ว · รอของ', partial: 'รับของบางส่วน', received: 'รับของครบแล้ว', cancelled: 'ยกเลิก' };
@@ -50,7 +52,10 @@ const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m
 
 /**
  * The stations of one job.
- * project: { status, start_date, end_date, created_at }  — status is the backbone (done = closed, on_hold / cancelled = stopped)
+ * project: { status, start_date, end_date, created_at, bid_result, winner }  — status is the backbone (done = closed,
+ *   on_hold / cancelled = stopped). bid_result is the outcome of the offer or tender when it is recorded on the job:
+ *   'won' proves the first two stations; 'lost' / 'not_joined' end the job at "เสนอราคา" with the state ไม่ได้งาน /
+ *   ไม่ได้เข้าร่วม (hold = 'lost' | 'not_joined'), whatever else is recorded.
  * quotation: the linked quotation or null · orders: purchase orders of the job (not in the trash)
  * shipments: shipments of those orders · milestones · invoices · receipts (of those invoices) · today: 'YYYY-MM-DD'
  *
@@ -60,7 +65,9 @@ const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m
  */
 export function projectStations({ project, quotation = null, orders = [], shipments = [], milestones = [], invoices = [], receipts = [], today }) {
   const status = project?.status || 'planning';
-  const hold = HOLD[status] ? status : null;
+  const bid = project?.bid_result || '';
+  const notWon = NOT_WON[bid] ? bid : null;
+  const hold = notWon || (HOLD[status] ? status : null);
   const pos = orders.filter((o) => o.status !== 'cancelled').sort(byDate('doc_date'));
   const placed = pos.filter((o) => PO_PLACED.includes(o.status));
   const waitingPos = pos.filter((o) => PO_OPEN.includes(o.status));
@@ -79,9 +86,9 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const quoteDocs = q ? [{ kind: 'quotation', id: q.id, no: q.doc_no, date: q.doc_date, amount: q.total, currency: 'THB', status: QUOTE_LABEL[q.status] || q.status }] : [];
   const invoiceDone = issued.length > 0 && (ms.length === 0 || !tiedToMilestone || ms.every((m) => m.status === 'invoiced' || m.status === 'paid'));
   const facts = {
-    quote: { done: Boolean(q) && ['sent', 'sent_line', 'won', 'lost'].includes(q.status), seen: Boolean(q),
+    quote: { done: bid === 'won' || (Boolean(q) && ['sent', 'sent_line', 'won', 'lost'].includes(q.status)), seen: Boolean(q),
       docs: quoteDocs },
-    won: { done: q?.status === 'won' || status === 'active' || status === 'done', seen: false, docs: quoteDocs },
+    won: { done: bid === 'won' || q?.status === 'won' || status === 'active' || status === 'done', seen: false, docs: quoteDocs },
     order: { done: placed.length > 0, seen: pos.length > 0, docs: pos.map(poDoc) },
     receive: { done: placed.length > 0 && waitingPos.length === 0, seen: placed.length > 0,
       docs: [...placed.map(poDoc), ...ships.map(shipDoc)] },
@@ -95,6 +102,7 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const lastDone = STATIONS.reduce((at, s, i) => (facts[s.key].done ? i : at), -1);
   const stations = STATIONS.map((s, i) => {
     const f = facts[s.key];
+    if (notWon) return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: false, state: 'next' };
     return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: !f.done && f.seen,
       state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next' };
   });
@@ -150,18 +158,26 @@ export function projectStations({ project, quotation = null, orders = [], shipme
 
   const total = STATIONS.length;
   const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: ปิดงานแล้ว';
+  const holdLabel = hold ? NOT_WON[hold] || HOLD[hold] : '';
+  const winner = String(project?.winner || '').trim();
+  const stopped = notWon
+    ? (notWon === 'lost' ? 'เสนอราคาแล้วแต่ไม่ได้งานนี้' : 'ไม่ได้เข้าร่วมเสนอราคางานนี้') + (winner ? ` · ผู้ได้งาน: ${winner}` : '') + ' · งานจบที่ขั้น “เสนอราคา”'
+    : hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` : '';
   return {
     stations, current, currentKey: at?.key || 'finished', currentName: at ? at.name : 'ปิดงานแล้ว', total,
-    waiting: hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` : waiting,
-    late, hold, holdLabel: hold ? HOLD[hold] : '',
-    label: hold ? `${HOLD[hold]} · ${at ? 'หยุดที่' + where : where}` : where,
+    waiting: hold ? stopped : waiting,
+    late, hold, holdLabel,
+    label: hold ? `${holdLabel} · ${at ? (notWon ? 'จบที่' : 'หยุดที่') + where : where}` : where,
   };
 }
 
-/** Jobs per station for a list of results: { quote: 2, …, finished: 1, on_hold: 0, cancelled: 1 }. Stopped jobs are counted apart. */
+/**
+ * Jobs per station for a list of results: { quote: 2, …, finished: 1, on_hold: 0, cancelled: 1 }. Stopped jobs are
+ * counted apart; jobs that were not won add the keys lost / not_joined only when there are such jobs.
+ */
 export function stationCounts(results) {
   const out = Object.fromEntries([...STATIONS.map((s) => [s.key, 0]), ['finished', 0], ['on_hold', 0], ['cancelled', 0]]);
-  for (const r of results) out[r.hold || r.currentKey] += 1;
+  for (const r of results) { const key = r.hold || r.currentKey; out[key] = (out[key] || 0) + 1; }
   return out;
 }
 

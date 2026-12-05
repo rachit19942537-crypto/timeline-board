@@ -99,6 +99,29 @@ eq('cancelled', [letters(r), r.hold, r.label], ['DCNNNNNN', 'cancelled', 'ยก
 eq('counts', stationCounts([job(), job({ quotation: Q('sent') }), PS({ project: { status: 'done' }, today: TODAY }), PS({ project: { status: 'cancelled' }, today: TODAY }), PS({ project: { status: 'on_hold' }, today: TODAY }), job()]),
   { quote: 2, won: 1, order: 0, receive: 0, deliver: 0, invoice: 0, paid: 0, closed: 0, finished: 1, on_hold: 1, cancelled: 1 });
 
+// ---------- the outcome of the offer or tender recorded on the job (project.bid_result)
+const bidJob = (bid_result, more = {}, extra = {}) => PS({ project: { status: bid_result === 'won' ? 'planning' : 'cancelled', bid_result, created_at: '2026-12-01T03:00:00Z', ...more }, today: TODAY, ...extra });
+r = bidJob('won');
+eq('bid won, nothing else recorded: waits at the order station', [letters(r), r.label, r.waiting, r.hold], ['DDCNNNNN', 'ขั้นที่ 3 จาก 8: สั่งซื้อ/นำเข้า', 'ยังไม่มีใบสั่งซื้อของโครงการนี้', null]);
+r = bidJob('won', {}, { quotation: Q('draft') });
+eq('bid won with a draft quotation: the win is the proof', letters(r), 'DDCNNNNN');
+r = bidJob('won', { status: 'active' }, { orders: [P('sent')] });
+eq('bid won and ordered: goes on like any job', [letters(r), r.currentKey], ['DDDCNNNN', 'receive']);
+r = bidJob('won', { status: 'on_hold' });
+eq('bid won, on hold: an ordinary stop', [letters(r), r.hold, r.label], ['DDCNNNNN', 'on_hold', 'พักไว้ · หยุดที่ขั้นที่ 3 จาก 8: สั่งซื้อ/นำเข้า']);
+r = bidJob('lost', { winner: 'XYZ CO' });
+eq('bid lost: ends at the first station', [letters(r), r.hold, r.holdLabel, r.label, r.waiting, r.late, r.currentKey],
+  ['CNNNNNNN', 'lost', 'ไม่ได้งาน', 'ไม่ได้งาน · จบที่ขั้นที่ 1 จาก 8: เสนอราคา', 'เสนอราคาแล้วแต่ไม่ได้งานนี้ · ผู้ได้งาน: XYZ CO · งานจบที่ขั้น “เสนอราคา”', null, 'quote']);
+r = bidJob('not_joined');
+eq('bid not joined: ends at the first station', [letters(r), r.hold, r.holdLabel, r.label, r.waiting],
+  ['CNNNNNNN', 'not_joined', 'ไม่ได้เข้าร่วม', 'ไม่ได้เข้าร่วม · จบที่ขั้นที่ 1 จาก 8: เสนอราคา', 'ไม่ได้เข้าร่วมเสนอราคางานนี้ · งานจบที่ขั้น “เสนอราคา”']);
+r = bidJob('lost', {}, { quotation: Q('sent', { valid_until: '2026-11-30' }), orders: [P('sent', { expected_date: '2026-12-01' })] });
+eq('bid lost with documents: still ends at the first station, nothing is late, documents stay listed', [letters(r), r.late, r.stations[0].docs.length, r.stations[2].docs.length, r.stations.some((s) => s.started)],
+  ['CNNNNNNN', null, 1, 1, false]);
+eq('a job without a recorded outcome is unchanged by the new field', [letters(PS({ project: { status: 'cancelled', bid_result: null }, quotation: Q('sent'), today: TODAY })), PS({ project: { status: 'cancelled', bid_result: '' }, today: TODAY }).hold], ['DCNNNNNN', 'cancelled']);
+eq('counts with jobs that were not won', stationCounts([bidJob('won'), bidJob('lost'), bidJob('lost'), bidJob('not_joined'), PS({ project: { status: 'cancelled' }, today: TODAY })]),
+  { quote: 0, won: 0, order: 1, receive: 0, deliver: 0, invoice: 0, paid: 0, closed: 0, finished: 0, on_hold: 0, cancelled: 1, lost: 2, not_joined: 1 });
+
 // ---------- purchase orders on their own
 const po = (status, more = {}, shipments = []) => PO({ order: { doc_date: '2026-12-03', status, purchase_type: 'domestic', ...more }, shipments, today: TODAY });
 eq('PO names', [po('draft').stations.map((s) => s.name), po('draft', { purchase_type: 'import' }).stations.map((s) => s.name)],
