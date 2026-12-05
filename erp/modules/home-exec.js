@@ -127,7 +127,7 @@ export function mountExec(el, { today, groupVisible }) {
     const value = h('div', { class: 'kpi-value' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:96px;height:24px' }));
     const delta = h('div', { class: 'kpi-delta' }, ' ');
     const note = h('div', { class: 'kpi-hint' }, hint);
-    const card = h('a', { class: 'kpi', href: '#/' + periodRoute(to, period) }, h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), value, delta, note);
+    const card = h('a', { class: 'kpi', dataset: { metric: ico }, href: '#/' + periodRoute(to, period) }, h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), value, delta, note);
     load(period).then(({ sum, cmp }) => {
       if (!alive || !card.isConnected) return;
       const [n, u] = splitMoney(sum.baht);
@@ -152,14 +152,15 @@ export function mountExec(el, { today, groupVisible }) {
   const invoicedRows = async () => (await src.invoices()).map((r) => ({ d: r.doc_date, v: amount(r.total) ?? 0 }));
 
   /* --- one question, one sentence, one chart */
-  function card({ q, how, list, more, emptyText, load }, period) {
+  function card({ q, how, list, more, emptyText, load, area, symbol }, period) {
     const say = h('p', { class: 'exec-say' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:70%;height:18px' }));
     const body = h('div', { class: 'exec-body', 'aria-busy': 'true' });
     const foot = h('div', { class: 'exec-foot' },
       h('a', { class: 'exec-link', href: '#/' + list[1] }, list[0], icon('arrow')),
       more ? h('a', { class: 'exec-link quiet', href: '#/' + more[1] }, more[0]) : null,
       h('details', { class: 'exec-how' }, h('summary', null, 'อ่านกราฟนี้อย่างไร'), h('p', null, how)));
-    const box = h('section', { class: 'card exec-card' }, h('h3', { class: 'exec-q' }, q), say, body, foot);
+    const box = h('section', { class: 'card exec-card', dataset: { area } },
+      h('h3', { class: 'exec-q' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), q), say, body, foot);
     load(period).then((res) => {
       if (!alive || !box.isConnected) return;
       body.setAttribute('aria-busy', 'false');
@@ -202,6 +203,7 @@ export function mountExec(el, { today, groupVisible }) {
 
     const cards = [];
     if (show.quotation) cards.push(card({
+      area: 'quotation', symbol: 'quote',
       q: 'เสนอราคาไปเท่าไรในแต่ละเดือน',
       how: 'แต่ละแท่งคือยอดเสนอราคารวมของหนึ่งเดือน แท่งยาวคือเดือนที่เสนอราคามาก แท่งสีเข้มคือเดือนที่ควรดู ตัวเลขที่กำกับคือยอดของเดือนนั้น',
       list: ['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
@@ -214,6 +216,7 @@ export function mountExec(el, { today, groupVisible }) {
     }, period));
     if (show.finance) {
       cards.push(card({
+        area: 'finance', symbol: 'trend-up',
         q: 'เงินเข้าและเงินออกเป็นอย่างไร',
         how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
         list: ['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/receipts/history', period)], more: ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)],
@@ -225,6 +228,7 @@ export function mountExec(el, { today, groupVisible }) {
         },
       }, period));
       cards.push(card({
+        area: 'finance', symbol: 'money',
         q: 'ลูกค้าค้างจ่ายเท่าไร และค้างนานแค่ไหน',
         how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
         list: ['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts/outstanding'], more: null,
@@ -238,6 +242,7 @@ export function mountExec(el, { today, groupVisible }) {
       }, period));
     }
     if (show.purchase) cards.push(card({
+      area: 'purchase', symbol: 'cart',
       q: 'ใบสั่งซื้อที่ยังรอของมีกี่ใบ',
       how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
       list: ['ดูรายการรอรับของ', 'quotation-purchase/receive/waiting/year/all'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
@@ -248,6 +253,7 @@ export function mountExec(el, { today, groupVisible }) {
       },
     }, period));
     if (show.cost) cards.push(card({
+      area: 'cost', symbol: 'calculator',
       q: 'กำไรแต่ละงานเป็นอย่างไร',
       how: 'แต่ละแท่งคือกำไรสุทธิของหนึ่งงานที่บันทึกไว้ในหน้าคิดต้นทุนนำเข้า แท่งยาวคือกำไรมาก แท่งสีแดงคืองานที่ขาดทุน',
       list: ['ดูงานที่คิดต้นทุนในช่วงนี้', periodRoute('cost/history', period)], more: null,

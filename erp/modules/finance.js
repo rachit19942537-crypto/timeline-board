@@ -1661,10 +1661,11 @@ async function expensesPage(el, ctx, scope) {
 async function profitPage(el, ctx, scope) {
   const tab = ctx.params[0] === 'monthly' ? 'monthly' : 'projects';
   pageHeader(el, { title: 'รายงานกำไร', subtitle: 'กำไรขั้นต้นรายโครงการ และสรุปรายเดือน' });
-  el.append(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'profit' }, { reserve: 'one' }));
+  const projectChart = chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'profit' }, { reserve: 'one' });
   el.append(tabBar([['projects', 'กำไรรายโครงการ'], ['monthly', 'สรุปรายเดือน']], tab, (t) => ctx.navigate(t === 'monthly' ? 'finance/profit/monthly' : 'finance/profit')));
   const body = h('div', { class: 'stack' });
-  el.append(body);
+  // Keep the selected monthly report above the separate project ranking.
+  el.append(...(tab === 'monthly' ? [body, projectChart] : [projectChart, body]));
   loadingBox(body);
   const tfootCell = (v, cls) => h('td', { class: 'right ' + (cls || '') }, v);
 
