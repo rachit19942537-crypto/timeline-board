@@ -1,8 +1,10 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError } from './core.js';
+import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
+import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
+import { DOCUMENT_YEAR_CHANGED } from './document-year.js';
 
 const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
@@ -248,8 +250,10 @@ function pinnedGroups() {
   try { const v = JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
 }
 function showGroup(el, open) {
+  const opened = open && !el.classList.contains('open');
   el.classList.toggle('open', open);
   el.querySelector('.nav-title')?.setAttribute('aria-expanded', String(open));
+  if (opened) refreshMenuCounts({ group: el.dataset.group });
 }
 function toggleGroup(el) {
   const open = !el.classList.contains('open');
@@ -259,13 +263,46 @@ function toggleGroup(el) {
   try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
 }
 
+function refreshMenuCounts({ group, route, force = false } = {}) {
+  const shell = ui;
+  if (!shell) return;
+  for (const entry of shell.menuCounts) {
+    if ((group && group !== entry.group) || (route && route !== entry.route) || (entry.pending && !force)) continue;
+    const request = readMenuCount(entry.route).catch(() => null);
+    entry.pending = request;
+    request.then(count => {
+      if (ui !== shell || !entry.link.isConnected || entry.pending !== request) return;
+      entry.pending = null;
+      entry.pill.hidden = count === null;
+      if (count === null) {
+        entry.link.removeAttribute('aria-label');
+        return;
+      }
+      const label = fmt.num(count);
+      entry.pill.textContent = count >= 1000 ? '999+' : label;
+      entry.pill.classList.toggle('zero', count === 0);
+      entry.link.setAttribute('aria-label', `${entry.label} ${label} ${entry.unit}`);
+    });
+  }
+}
+
+window.addEventListener(DOCUMENT_LISTS_CHANGED, event => refreshMenuCounts({ group: event.detail, force: true }));
+window.addEventListener(DOCUMENT_YEAR_CHANGED, event => refreshMenuCounts({ route: event.detail, force: true }));
+
 function buildNav() {
   const nav = ui.nav;
   const open = pinnedGroups();
-  const link = (item, label, ico) => h('a', {
-    href: `#/${item.route}`, dataset: { route: item.route },
-    onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
-  }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label));
+  ui.menuCounts = [];
+  const link = (item, label, ico, group) => {
+    const unit = menuCountUnit(item.route);
+    const pill = unit ? h('span', { class: 'nav-count', hidden: true, 'aria-hidden': 'true' }) : null;
+    const el = h('a', {
+      href: `#/${item.route}`, dataset: { route: item.route },
+      onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
+    }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label), pill);
+    if (pill) ui.menuCounts.push({ route: item.route, group, label, unit, link: el, pill });
+    return el;
+  };
 
   ui.menu = menuForUser();
   nav.replaceChildren(...ui.menu.map((g) => {
@@ -281,8 +318,9 @@ function buildNav() {
         class: 'nav-title', type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
         onclick: (ev) => toggleGroup(ev.currentTarget.parentElement),
       }, h('span', { class: 'ico' }, icon(g.icon)), h('span', { class: 'lbl' }, g.label), h('span', { class: 'chev' }, icon('chevron', 'sm'))),
-      h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label))));
+      h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label, null, g.key))));
   }));
+  refreshMenuCounts();
 }
 
 function drawUser() {
