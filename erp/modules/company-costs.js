@@ -46,14 +46,14 @@ async function run(query) {
 }
 async function loadRows(table, columns, key, apply = (q) => q) {
   const rows = [];
-  for (let start = 0; ; start += 500) {
+  for (let start = 0; ; start += 1000) {
     const page = await run(
       apply(sb.from(table).select(columns))
         .order(key)
-        .range(start, start + 499),
+        .range(start, start + 999),
     );
     rows.push(...page);
-    if (page.length < 500) return rows;
+    if (page.length < 1000) return rows;
   }
 }
 function select(label, pairs, value, change) {
