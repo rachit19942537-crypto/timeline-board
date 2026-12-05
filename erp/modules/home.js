@@ -35,6 +35,8 @@ function sources(today) {
   };
   return {
     forget: (key) => cache.delete(key),
+    guarantees: once('guarantees', () => sb.from('erp_guarantees').select('id,company_code,subject,letter_no,end_date,guarantee_amount')
+      .eq('returned',false).is('deleted_at',null).lte('end_date',addDays(today,90)).order('end_date').order('id').limit(FETCH_MAX)),
     // milestones of cancelled projects are left out: nothing to follow up there
     milestones: once('milestones', () => sb.from('erp_milestones')
       .select('id,seq,title,due_date,amount,project_id,project:erp_projects!inner(code,name,company_id,status)')
@@ -57,6 +59,18 @@ function sources(today) {
 
 /* ---------- "to follow up" lists. row(record, today) → { href, main, sub, companyId, top, due, late } */
 const LISTS = [
+  {
+    key: 'guarantees', group: 'finance', title: 'หนังสือค้ำถึงกำหนดรับคืน',
+    hint: 'ยังไม่คืน · เลยกำหนดหรือครบภายใน 90 วัน', all: 'finance/guarantees/follow',
+    row(r, today) {
+      const due = dueInfo(r.end_date, today);
+      return {
+        href: '#/finance/guarantees/' + r.id, main: r.subject,
+        sub: [r.company_code, r.letter_no].filter(Boolean).join(' · '),
+        top: moneyOrDash(r.guarantee_amount), due: due.text, late: due.late,
+      };
+    },
+  },
   {
     key: 'milestones', group: 'projects', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
     row(r, today) {

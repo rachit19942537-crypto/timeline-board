@@ -460,3 +460,7 @@ Each block exports `async render(host, ctx)`. Give it an empty host and the page
 | Cost | On Home under the cost group, leaving the full-height cost calculator and history untouched. One read of cost report summaries supplies annual totals, the ten highest and lowest net/sales percentages for positive sales, and counts by company. Missing company is “ไม่ระบุ”. |
 
 Monthly series include the current calendar month and its eleven predecessors. Fiscal years begin October 1 and display the Buddhist year in which they end. Old quotations use their stored total; the date shown on the quotation (Thai display date if valid, otherwise doc_date) drives grouping. The fiscal year on a cost report takes precedence over its cost date. Named funding periods keep the label used in the history register; only a blank year falls back to the date. Header lists use ordered 500-row keyset pages. There are no line-item, JSON state or attachment reads. Each chart block shares pending queries within its mount; navigation reloads the data.
+
+## ทะเบียนหนังสือค้ำประกัน (LG)
+
+เมนูการเงินเปิดทะเบียนที่ `#/finance/guarantees/list` วิธีนำเข้า CSV นิยามของตัวเลข เกณฑ์เตือน และวิธีตรวจยอดอยู่ใน [คู่มือทะเบียน LG](tools/guarantees.md)

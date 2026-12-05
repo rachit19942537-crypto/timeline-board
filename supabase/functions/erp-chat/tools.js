@@ -1,4 +1,10 @@
-import {fromDB, parseThaiDate, isActive, amount as lgAmount, labels as lgLabels} from '../../../erp/guarantee-rules.js';
+import {
+  fromDB,
+  parseThaiDate,
+  isActive,
+  amount as lgAmount,
+  labels as lgLabels,
+} from '../../../erp/guarantee-rules.js';
 import { agingStory, monthlyFinance, satang } from '../../../erp/exec-data.js';
 import { documentDate, poBaht } from '../../../erp/report-values.js';
 
@@ -21,10 +27,26 @@ function tool(name, group, description, properties = {}, required = []) {
     parameters: { type: 'object', properties, required, additionalProperties: false },
   };
 }
-const lgFilters={company,bank:text,text,status:choice('active',...Object.keys(lgLabels)), fiscal_year:{type:'integer',minimum:2400,maximum:2999}};
+const lgFilters = {
+  company,
+  bank: text,
+  text,
+  status: choice('active', ...Object.keys(lgLabels)),
+  fiscal_year: { type: 'integer', minimum: 2400, maximum: 2999 },
+};
 export const catalog = [
-  tool('search_guarantees','finance','Find guarantee letters by issuer, subject, agency, number, bank, status or Thai fiscal year (BE).',lgFilters),
-  tool('guarantee_summary','finance','Count guarantee letters and values; active burden excludes expired, waiting and returned letters. Recorded monthly fees, expiry in 90 days, overdue, awaiting issue.',lgFilters),
+  tool(
+    'search_guarantees',
+    'finance',
+    'Find guarantee letters by issuer, subject, agency, number, bank, status or Thai fiscal year (BE).',
+    lgFilters,
+  ),
+  tool(
+    'guarantee_summary',
+    'finance',
+    'Count guarantee letters and values; active burden excludes expired, waiting and returned letters. Recorded monthly fees, expiry in 90 days, overdue, awaiting issue.',
+    lgFilters,
+  ),
   tool(
     'search_quotations',
     'quotation',
@@ -332,20 +354,62 @@ export function createTools({ user, today, read }) {
     const t = allowed.find((t) => t.name === name);
     if (!t) throw Error('not_allowed');
     validate(t, a);
-    if (name==='search_guarantees'||name==='guarantee_summary'){
-      const raw=await read('erp_guarantees','id,company_code,subject,letter_no,agency_code,agency_name,bank,guarantee_type,guarantee_amount,job_value,start_date,end_date,returned,monthly_fee,fiscal_year',
-        q=>{q=q.is('deleted_at',null);if(a.company)q=q.eq('company_code',a.company.trim().toUpperCase());if(a.bank)q=q.eq('bank',a.bank);
-          if(a.fiscal_year)q=q.eq('fiscal_year',a.fiscal_year);return q;});
-      const day=parseThaiDate(today);
-      const rows=raw.map(r=>fromDB(r,day)).filter(r=>(!a.status||(a.status==='active'?isActive(r):r.st===a.status))&&match([r.subj,r.lgNo,r.agc,r.agency],a.text));
-      const active=rows.filter(isActive);
-      if(name==='guarantee_summary')return {as_of:today,definition:'ภาระค้ำ = ยังไม่คืนและวันสิ้นสุดตั้งแต่วันนี้ขึ้นไป ใช้ยอดเงินค้ำที่ระบุ',count:rows.length,
-        amount:lgAmount(rows),active_count:active.length,active_baht:lgAmount(active),active_missing_amount:active.filter(r=>!r.amtLg).length,
-        monthly_fees:baht(active.reduce((s,r)=>s+satang(r.feeMo),0)),due_within_90:active.filter(r=>r.st==='warn').length,
-        overdue:rows.filter(r=>r.st==='late'||r.st==='old').length,awaiting_issue:rows.filter(r=>r.st==='pend').length};
-      const list=boundedList(rows.sort((a,b)=>String(a.db.end_date||'9999').localeCompare(String(b.db.end_date||'9999'))));
-      return {...list,as_of:today,rows:list.rows.map(r=>{cite('finance/guarantees',r.id,r.lgNo,r.co);return {number:r.lgNo,subject:r.subj,issuer:r.co,bank:r.bank,agency:r.agLabel,
-        end_date:r.db.end_date,status:lgLabels[r.st],guarantee_baht:r.amtLg,job_value:r.amtJob};})};
+    if (name === 'search_guarantees' || name === 'guarantee_summary') {
+      const raw = await read(
+        'erp_guarantees',
+        'id,company_code,subject,letter_no,agency_code,agency_name,bank,guarantee_type,guarantee_amount,job_value,start_date,end_date,returned,monthly_fee,fiscal_year',
+        (q) => {
+          q = q.is('deleted_at', null);
+          if (a.company) q = q.eq('company_code', a.company.trim().toUpperCase());
+          if (a.bank) q = q.eq('bank', a.bank);
+          if (a.fiscal_year) q = q.eq('fiscal_year', a.fiscal_year);
+          return q;
+        },
+      );
+      const day = parseThaiDate(today);
+      const rows = raw
+        .map((r) => fromDB(r, day))
+        .filter(
+          (r) =>
+            (!a.status || (a.status === 'active' ? isActive(r) : r.st === a.status)) &&
+            match([r.subj, r.lgNo, r.agc, r.agency], a.text),
+        );
+      const active = rows.filter(isActive);
+      if (name === 'guarantee_summary')
+        return {
+          as_of: today,
+          definition: 'ภาระค้ำ = ยังไม่คืนและวันสิ้นสุดตั้งแต่วันนี้ขึ้นไป ใช้ยอดเงินค้ำที่ระบุ',
+          count: rows.length,
+          amount: lgAmount(rows),
+          active_count: active.length,
+          active_baht: lgAmount(active),
+          active_missing_amount: active.filter((r) => !r.amtLg).length,
+          monthly_fees: baht(active.reduce((s, r) => s + satang(r.feeMo), 0)),
+          due_within_90: active.filter((r) => r.st === 'warn').length,
+          overdue: rows.filter((r) => r.st === 'late' || r.st === 'old').length,
+          awaiting_issue: rows.filter((r) => r.st === 'pend').length,
+        };
+      const list = boundedList(
+        rows.sort((a, b) => String(a.db.end_date || '9999').localeCompare(String(b.db.end_date || '9999'))),
+      );
+      return {
+        ...list,
+        as_of: today,
+        rows: list.rows.map((r) => {
+          cite('finance/guarantees', r.id, r.lgNo, r.co);
+          return {
+            number: r.lgNo,
+            subject: r.subj,
+            issuer: r.co,
+            bank: r.bank,
+            agency: r.agLabel,
+            end_date: r.db.end_date,
+            status: lgLabels[r.st],
+            guarantee_baht: r.amtLg,
+            job_value: r.amtJob,
+          };
+        }),
+      };
     }
     if (name === 'document_counts') {
       const counts = {};

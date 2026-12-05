@@ -1,3 +1,4 @@
+import { groupVisible } from '../nav.js';
 // Projects & Milestones module (erp/modules/projects.js)
 import {
   icon, sb,
@@ -1314,6 +1315,23 @@ function mountProjectDetail(el, ctx, projectId) {
   );
 
   root.append(headHost, stationCard, overviewCard, moneyCard, msSection, ...relatedBlocks);
+  if (groupVisible('finance')) {
+    const lgBody = h('div', { class: 'card-body' }, 'กำลังโหลด…');
+    root.append(h('section', { class: 'card pad-0' },
+      h('div', { class: 'card-head' }, h('h3', null, 'หนังสือค้ำประกันที่เกี่ยวข้อง')), lgBody));
+    sb.from('erp_guarantees')
+      .select('id,company_code,letter_no,subject,end_date', { count: 'exact' })
+      .eq('project_id', project.id).is('deleted_at', null).order('end_date').order('id').limit(20)
+      .then(({ data, count, error }) => {
+        if (!alive) return;
+        if (error) { lgBody.textContent = dbError(error); return; }
+        if (!data?.length) { lgBody.textContent = 'ยังไม่มีหนังสือค้ำที่เชื่อมกับโครงการนี้'; return; }
+        lgBody.replaceChildren(...data.map(r => h('p', null,
+          h('a', { href: '#/finance/guarantees/' + r.id }, [r.company_code, r.letter_no, r.subject].filter(Boolean).join(' · ')),
+          r.end_date ? ' · ครบ ' + fmt.date(r.end_date) : '')));
+        if (count > 20) lgBody.append(h('a', { href: '#/finance/guarantees/list/project/' + project.id }, 'ดูทั้ง ' + count + ' ฉบับ'));
+      });
+  }
   el.replaceChildren(root);
   }
 

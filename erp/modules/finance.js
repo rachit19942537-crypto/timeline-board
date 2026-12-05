@@ -1,3 +1,4 @@
+import { mountGuarantees } from './guarantees.js';
 import { overviewPeriod, periodChip, overviewChip } from '../overview-period.js';
 import { monthlyFinance, agingIndex } from '../exec-data.js';
 import { chartSlot, labelResponsiveTables } from './module-layout.js';
@@ -1846,6 +1847,7 @@ export default {
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },
     { id: 'receipts', title: 'รับชำระเงิน', mount: page(receiptsPage) },
     { id: 'expenses', title: 'ค่าใช้จ่าย', mount: page(expensesPage) },
+    { id: 'guarantees', title: 'หนังสือค้ำประกัน (LG)', mount: mountGuarantees },
     { id: 'profit', title: 'รายงานกำไร', mount: page(profitPage) },
   ],
 };

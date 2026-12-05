@@ -126,6 +126,7 @@ test('pool blocks group member companies, preserve reported balances, exclude ca
   assert.equal(prepare(input, now).report.warnings[0].reason, 'limit_year_requires_confirmation');
   const { limits } = prepare(input, now, new Map([[2, 2570]]));
   assert.equal(limits.length, 2);
+  assert.deepEqual(prepare(input.replace('1579', ''), now, new Map([[2, 2570]])).limits, limits);
   const [p] = poolRows(limits, 2570);
   assert.equal(p.used, 4000);
   assert.equal(p.left, 6000);
@@ -221,6 +222,7 @@ test(
     const { docs, report } = prepare(input, now);
     assert.equal(parseCSV(input).length, 261);
     assert.equal(docs.length, 154);
+    assert.throws(() => prepare(input, now, new Map([[2, false]])), /ไม่ใช่หัวบล็อกวงเงิน/);
     assert.equal(report.rowsSkipped, 106);
     const totals = Object.values(report.byCompany);
     assert.equal(totals.length, 6);

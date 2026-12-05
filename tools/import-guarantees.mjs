@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import {
   parseCSV,
+  num,
   buildModel,
   checkHeader,
   poolize,
@@ -112,6 +113,7 @@ export function prepare(csv, today = bangkokToday(), overrides = new Map()) {
     tally(company, r.co, r);
     tally(status, labels[r.st], r);
   }
+  const limitHeaders = new Set();
   let header = 0,
     block = [];
   function finishBlock() {
@@ -135,7 +137,9 @@ export function prepare(csv, today = bangkokToday(), overrides = new Map()) {
       const identity = [year, p.bank, p.branch, p.owner, collateral, collateral ? i : ''];
       const key = 'pool:' + hash(identity);
       if (poolKeys.has(key))
-        throw Error('บล็อกวงเงินซ้ำปีและสาขา กรุณาตรวจปีที่แถว ' + header + ' แล้วกำหนด --limit-year=ROW:YEAR');
+        throw Error(
+          'บล็อกวงเงินซ้ำปีและสาขา กรุณาตรวจปีที่แถว ' + header + ' แล้วกำหนด --limit-year=ROW:YEAR',
+        );
       poolKeys.add(key);
       limits.push({
         source_key: key,
@@ -175,6 +179,7 @@ export function prepare(csv, today = bangkokToday(), overrides = new Map()) {
     if (cells[6]?.includes('วงเงินทั้งหมด')) {
       finishBlock();
       header = n;
+      limitHeaders.add(n);
       block = [];
       skipped.push({ row: n, reason: 'limit_header' });
       continue;
@@ -186,15 +191,21 @@ export function prepare(csv, today = bangkokToday(), overrides = new Map()) {
       continue;
     }
     if (header && cells[3] && !cells[8]) {
-      const line =
-        buildModel([rows[0], rows[header - 1], rows[i]], today).limits[rows[header - 1][8]?.trim()] || [];
-      block.push(...line);
-      skipped.push({ row: n, reason: line.length ? 'limit_detail' : 'empty_limit_detail' });
+      const total = num(cells[6]),
+        used = num(cells[10]),
+        left = num(cells[13]);
+      const hasBalance = [total, used, left].some((value) => value != null);
+      if (hasBalance)
+        block.push({ branch: cells[2], co: cells[3], bank: cells[4], code: cells[5], total, used, left });
+      skipped.push({ row: n, reason: hasBalance ? 'limit_detail' : 'empty_limit_detail' });
       continue;
     }
     skipped.push({ row: n, reason: cells.some(Boolean) ? 'missing_company_or_subject' : 'blank' });
   }
   finishBlock();
+  for (const row of overrides.keys()) {
+    if (!limitHeaders.has(row)) throw Error('แถว ' + row + ' ไม่ใช่หัวบล็อกวงเงิน กรุณาตรวจเลขแถวอีกครั้ง');
+  }
   for (const group of [...Object.values(company), ...Object.values(status)]) {
     group.guaranteeBaht = group.guaranteeSatang / 100;
     group.jobBaht = group.jobSatang / 100;
