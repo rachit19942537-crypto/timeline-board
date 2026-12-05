@@ -3,6 +3,7 @@
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
 import { menuCatalog, menuItemEnabled, roleCan, routeAllowed } from '../nav.js';
 import { manageLink } from './module-layout.js';
+import { mountDocTypes } from './project-drive-view.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
   authCall, session, company, lookup, fmt, dbError, ROLE_LABEL,
@@ -398,6 +399,8 @@ const BACKUP_TABLES = [
   ['erp_quotation_items', 'รายการในใบเสนอราคา'],
   ['erp_projects', 'โครงการ'],
   ['erp_milestones', 'งวดงาน'],
+  ['erp_doc_types', 'หมวดเอกสาร'],
+  ['erp_files', 'ไฟล์เอกสารแนบ'],
   ['erp_purchase_orders', 'ใบสั่งซื้อ'],
   ['erp_po_items', 'รายการในใบสั่งซื้อ'],
   ['erp_shipments', 'การขนส่งนำเข้า'],
@@ -655,6 +658,7 @@ export default {
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
     { id: 'company', title: 'บริษัท', mount: mountCompany },
     { id: 'pin', title: 'เปลี่ยน PIN', mount: mountMyPin },
+    { id: 'doc-types', title: 'หมวดเอกสาร', mount: mountDocTypes, visible: () => can('admin') },
     { id: 'backup', title: 'สำรองข้อมูล', mount: mountBackup, visible: () => can('admin') },
   ],
 };
