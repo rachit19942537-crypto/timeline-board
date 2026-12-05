@@ -3,7 +3,6 @@ import {
   quotes,
   quoted,
   orders,
-  invoices,
   companies,
   monthly,
   fiscalYear,
@@ -11,7 +10,6 @@ import {
   byName,
   ranked,
   amount,
-  aging,
   mount,
   statusChart,
   quoteNames,
@@ -65,12 +63,6 @@ export async function render(host, ctx = {}) {
       async () => statusChart(await orders(env, 'status,purchase_type'), poNames, poColors, {
         field: 'purchase_type', groups: typeNames,
       }),
-    ]);
-  if (parts.finance)
-    cards.push([
-      'อายุลูกหนี้ค้างชำระ',
-      'ยอดคงเหลือหลังหักยอดชำระ นับตามวันครบกำหนด',
-      async () => aging(await invoices(env), env.today),
     ]);
   const work = [mount(host, cards)];
   if (parts.cost) {
