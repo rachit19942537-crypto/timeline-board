@@ -327,7 +327,7 @@ export function mountExec({ today, visible }) {
     how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
     how.hidden = !shown.length;
 
-    /* the charts: sales offered per month, profit per job */
+    /* the chart: sales offered per month */
     const list = [];
     if (show.quotation) list.push(chart({
       area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
@@ -340,16 +340,7 @@ export function mountExec({ today, visible }) {
         return { story, chart: mbars(story.labels, story.values, { text: barMoney, hi: story.hi, future: story.future }) };
       },
     }, period));
-    if (show.cost) list.push(chart({
-      area: 'cost', symbol: 'calculator', topic: 'กำไรของแต่ละงาน',
-      caption: 'แท่งยาวคือกำไรมาก · แท่งสีแดงคืองานที่ขาดทุน',
-      list: [['ดูงานที่คิดต้นทุนในช่วงนี้', periodRoute('cost/history', period)]],
-      emptyText: 'ช่วงนี้ยังไม่มีงานที่บันทึกต้นทุน บันทึกงานในหน้า คิดต้นทุนนำเข้า แล้วกำไรของแต่ละงานจะแสดงที่นี่',
-      load: async (p) => {
-        const story = X.jobStory(await src.jobs(), p);
-        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi }) };
-      },
-    }, period));
+    // the profit-per-job chart was removed from the overview (owner, 2026-12-06); it stays on the cost and profit pages
     charts.hidden = !list.length;
     chartGrid.replaceChildren(...list);
     drawDetail(period);
