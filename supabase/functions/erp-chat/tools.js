@@ -1,3 +1,4 @@
+import { filterHistory, historyTable, historyListFields } from '../../../erp/purchase-history-data.js';
 import {
   fromDB,
   parseThaiDate,
@@ -39,6 +40,8 @@ const lgFilters = {
 };
 const costFilters = {company, year_be:{type:'integer',minimum:2400,maximum:2799}, month:{type:'integer',minimum:1,maximum:12},category:text,text};
 export const catalog = [
+  tool('search_purchase_history','purchase','Search up to 50 imported domestic purchase orders from old reports. year is the original Buddhist report year. net is the recorded baht value; null is unknown. These are archived purchases, separate from active queues and cash paid.',
+    { year:{type:'integer',minimum:2400,maximum:2799},buyer:text,vendor:text,po:text,item_names:text,job:text }),
   tool('search_company_costs','finance','Monthly company operating costs by Buddhist year, category code or Thai name, company and item. Annual donations are separate. Only caller-visible rows.',costFilters),
   tool('company_cost_summary','finance','Sum monthly company operating costs (THB) by category for one Buddhist year. Report annual donations separately from monthly costs and cash paid. Totals only cover accessible categories.',costFilters),
   tool(
@@ -163,6 +166,7 @@ const purchaseLists = ['quotation-purchase/domestic', 'quotation-purchase/import
 const countMenus = { quotation: quoteLists, purchase: purchaseLists, finance: ['finance/invoices'] };
 const domains = Object.keys(countMenus);
 const toolMenus = {
+  search_purchase_history: ['quotation-purchase/domestic'],
   search_company_costs: ['finance/company-costs'],
   company_cost_summary: ['finance/company-costs'],
   search_guarantees: ['finance/guarantees'],
@@ -514,6 +518,11 @@ export function createTools({ user, today, read }) {
     const t = allowed.find((t) => t.name === name);
     if (!t) throw Error('not_allowed');
     validate(t, a);
+    if (name === 'search_purchase_history') {
+      const rows = await read(historyTable, historyListFields, q => filterHistory(q, a), 'id', 50);
+      for (const r of rows) cite('quotation-purchase/domestic/history/doc', r.id, r.po || 'ใบประวัติ '+r.report_year, r.buyer);
+      return { source:'รายงานจัดซื้อในประเทศเก่า', currency:'THB', limit:50, rows };
+    }
     if (name === 'search_company_costs' || name === 'company_cost_summary') {
       const year = a.year_be ?? Number(today.slice(0,4))+543;
       const categories = await read('erp_cost_categories','code,name',q=>q,'code');

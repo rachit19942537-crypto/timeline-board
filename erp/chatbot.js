@@ -84,7 +84,7 @@ function button(label, cls, ico) {
   return b;
 }
 const route =
-  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/list|finance\/(?:invoices|expenses|guarantees))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/(?:list|domestic\/history\/doc)|finance\/(?:invoices|expenses|guarantees))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // Link an exact document number in the text only when it identifies one source.
 function answerText(text, refs) {
   const p = node('p');
