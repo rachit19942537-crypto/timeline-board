@@ -1161,7 +1161,7 @@ function mountCompany(root) {
   }
   async function openEditor(row) {
     if (!DEFAULT_POSITIONS[row.code]) { toast('ยังไม่มีแบบฟอร์มสำหรับบริษัทนี้', 'err'); return; }
-    const draft = { stamp: positionOf(row.stamp_position, DEFAULT_POSITIONS[row.code].stamp), signature: positionOf(row.signature_position, DEFAULT_POSITIONS[row.code].signature) };
+    const draft = { stamp: snapBox(positionOf(row.stamp_position, DEFAULT_POSITIONS[row.code].stamp)), signature: snapBox(positionOf(row.signature_position, DEFAULT_POSITIONS[row.code].signature)) };
     const local = pending.get(row.id) || {};
     const images = { signature: local.signatureUrl || await signed(row.signature_path), stamp: local.stampUrl || await signed(row.stamp_path) };
     const preview = h('div', { class: 'ql-preview' });
@@ -1221,13 +1221,16 @@ function mountCompany(root) {
       for (const [key, label] of [['x', 'ซ้าย'], ['y', 'บน'], ['w', 'กว้าง'], ['h', 'สูง']]) {
         const el = input({ type: 'number', min: '0', max: '100', step: '0.1', 'data-field-type': kind, 'data-field-key': key, value: Number(draft[kind][key]).toFixed(1), disabled: !manage() });
         el.addEventListener('input', () => {
-          const value = Number(el.value);
+          const value = el.valueAsNumber;
           if (!Number.isFinite(value)) return;
-          draft[kind][key] = Math.max(0, Math.min(100, value));
-          draft[kind].w = Math.min(draft[kind].w, 100 - draft[kind].x);
-          draft[kind].h = Math.min(draft[kind].h, 100 - draft[kind].y);
+          const box = draft[kind];
+          const limit = { x: 100 - box.w, y: 100 - box.h, w: 100 - box.x, h: 100 - box.y };
+          const minimum = key === 'w' ? 5 : key === 'h' ? 3 : 0;
+          box[key] = round1(Math.max(minimum, Math.min(limit[key], value)));
           paintOverlay();
         });
+        el.addEventListener('change', syncFields);
+        el.addEventListener('blur', syncFields);
         grid.append(field(label, el));
       }
       fields.append(h('div', null, h('strong', null, kind === 'stamp' ? 'ตราประทับ' : 'ลายเซ็น'), grid));
@@ -1301,8 +1304,8 @@ function mountCompany(root) {
     stamp.addEventListener('change', () => readFile(stamp, 'stamp'));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const submit = form.querySelector('[type=submit]');
-      if (submit) submit.disabled = true;
+      if (form.inert) return;
+      form.inert = true;
       try {
         const data = new FormData(form);
         const patch = {
@@ -1323,16 +1326,36 @@ function mountCompany(root) {
           if (uploadError && !duplicate) fail(dbError(uploadError));
           patch[kind + '_path'] = path;
         }
-        const saved = await query(sb.from('erp_company').update(patch).eq('id', row.id).select('id,signature_path,stamp_path'));
-        if (!saved?.length) fail('คุณไม่มีสิทธิ์แก้ไขข้อมูลบริษัท');
-        Object.assign(row, patch, saved[0]);
+        const changes = Object.fromEntries(Object.entries(patch).filter(([key, value]) => value !== (row[key] ?? '')));
+        if (Object.keys(changes).length) {
+          let update = sb.from('erp_company').update(changes).eq('id', row.id);
+          for (const key of Object.keys(changes)) {
+            update = row[key] == null ? update.is(key, null) : update.eq(key, row[key]);
+          }
+          const saved = await query(update.select('*').maybeSingle());
+          if (!saved) {
+            const latest = await query(sb.from('erp_company').select('*').eq('id', row.id).single());
+            for (const [key] of Object.entries(patch)) {
+              const input = form.elements.namedItem(key);
+              if (input && !(key in changes)) input.value = latest[key] ?? '';
+            }
+            Object.assign(row, latest);
+            fail('ข้อมูลบริษัทมีการเปลี่ยนแปลง ข้อมูลที่คุณกรอกยังอยู่ กรุณาตรวจแล้วกดบันทึกอีกครั้ง');
+          }
+          Object.assign(row, saved);
+        }
         pending.delete(row.id);
         if (row.id === 1) company.clear();
         toast(`บันทึกข้อมูลบริษัท ${row.code} แล้ว`);
-        await load();
+        const [signatureSrc, stampSrc] = await Promise.all([signed(row.signature_path), signed(row.stamp_path)]);
+        const article = form.closest('.ql-company');
+        if (article && root.isConnected) article.replaceWith(card(row, { signature: signatureSrc, stamp: stampSrc }));
+        if (files.signatureUrl) URL.revokeObjectURL(files.signatureUrl);
+        if (files.stampUrl) URL.revokeObjectURL(files.stampUrl);
       } catch (error) {
         toast(shown(error), 'err');
-        if (submit?.isConnected) submit.disabled = false;
+      } finally {
+        form.inert = false;
       }
     });
     if (manage()) form.append(h('div', { class: 'ql-actions' }, button('จัดตำแหน่งตรา/ลายเซ็น', () => openEditor(row), 'btn'), h('button', { type: 'submit', class: 'btn primary' }, 'บันทึกข้อมูล ' + row.code)));
