@@ -3,6 +3,10 @@
    Every variable and class name that existed before this file was redone is still here: modules rely on them.
    Tokens and component classes are listed in ERP-DEV.md, section "Design system". */
 
+/* Screen-specific additions for the vivid direction are loaded after core.css.
+   Keep the optional module symbol out of print layouts. */
+.page-symbol { display: none; }
+
 /* ============================================================ 1. tokens */
 :root {
   /* --- type */
