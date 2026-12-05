@@ -253,6 +253,14 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 .nav-sub a { padding-left: 40px; min-height: 34px; font-size: var(--fs-md); position: relative; }
 .nav-sub a::before { content: ""; position: absolute; left: 19px; top: 0; bottom: 0; width: 1px; background: var(--border); }
 .nav-sub a.active::before { background: var(--primary); width: 2px; left: 18.5px; }
+.nav-count {
+  flex: none; min-width: 24px; padding: 2px 6px; border-radius: 999px; text-align: center;
+  color: var(--ocean, var(--primary-text));
+  background: color-mix(in srgb, var(--ocean, var(--primary-text)) 13%, var(--panel));
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums;
+}
+.nav-count.zero { color: var(--muted); background: var(--bg-2); }
+.nav-count[hidden] { display: none; }
 .side-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; align-items: center; gap: 10px; font-size: var(--fs-xs); color: var(--dim); }
 .avatar {
   width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary-text); flex: none;
