@@ -255,6 +255,27 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
   }
 }
 
+/* The project register keeps the station strip inside its own cell while text can wrap. */
+.pj-toolbar:has([aria-label="กรองตามสถานะโครงการ"]) + div {
+  & .pj-list-code, & .pj-long { min-width: 0; }
+  & table.dt td { overflow-wrap: anywhere; }
+  & .pj-status-cell .pst-mini { min-width: min-content; }
+  & .pj-status-cell .pst-mini-text { white-space: normal; }
+  & .pj-row-actions { flex-wrap: wrap; }
+  @media screen and (min-width: 1000px) {
+    & table.dt td:nth-child(5) { white-space: nowrap; }
+  }
+}
+
+@media screen and (800px < width <= 1150px) {
+  .pj-toolbar:has([aria-label="กรองตามสถานะโครงการ"]) + div table.dt {
+    & :is(th, td) { padding-inline: 6px; }
+    & th, & .pj-row-actions .btn { white-space: normal; }
+    & td:nth-child(5) { min-width: 12ch; }
+    & td:nth-child(6), & .pj-row-actions .btn { overflow-wrap: normal; }
+  }
+}
+
 /* Keep sortable column headers above the project cards, as in the milestone list. */
 @media (max-width: 800px) {
   .pj-toolbar:has([aria-label="กรองตามสถานะโครงการ"]) + div {
@@ -280,7 +301,6 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }
     & td > .nowrap { white-space: normal; }
-    & .pj-long { min-width: 0; }
     & td:nth-child(1) { --heading: "รหัส"; order: -3; }
     & td:nth-child(2) { --heading: "ชื่อโครงการ"; order: -4; font-weight: 600; }
     & td:nth-child(3) { --heading: "ลูกค้า"; }
@@ -290,7 +310,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     & td:nth-child(7) { --heading: "ผู้รับผิดชอบ"; }
     & table.dt td:has(.pj-row-actions) { display: block; }
     & td:has(.pj-row-actions)::before { content: none; }
-    & .pj-row-actions { flex-wrap: wrap; justify-content: start; }
+    & .pj-row-actions { justify-content: start; }
   }
 }
 
