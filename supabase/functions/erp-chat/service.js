@@ -79,9 +79,9 @@ async function input(req) {
     throw Error('bad_request');
   return { questions: body.questions.map((q) => q.trim()), earlier, scope: body.scope };
 }
-async function scopeKey(id, user, tools) {
+async function scopeKey(id, user, tools, costCategories) {
   const bytes = new TextEncoder().encode(JSON.stringify([
-    id, user.role, user.menu_groups, user.menu_hidden, tools.allowed.map((t) => t.name),
+    id, user.role, user.menu_groups, user.menu_hidden, tools.allowed.map((t) => t.name), costCategories,
   ]));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (n) => n.toString(16).padStart(2, '0')).join('');
@@ -203,8 +203,12 @@ export function handler({
           month: '2-digit',
           day: '2-digit',
         }).format(now());
-        const tools = createTools({ user, today, read: reader(db, controller.signal) });
-        const scope = await scopeKey(identity.user.id, user, tools);
+        const read = reader(db, controller.signal);
+        const tools = createTools({ user, today, read });
+        // A revoked category also invalidates earlier reply excerpts before they reach the provider.
+        const costCategories = tools.allowed.some(t=>t.name==='search_company_costs')
+          ? (await read('erp_cost_categories','code',q=>q,'code')).map(c=>c.code) : [];
+        const scope = await scopeKey(identity.user.id, user, tools, costCategories);
         const same = scope === body.scope;
         const result = await answer({
           questions: same ? body.questions : body.questions.slice(-1),

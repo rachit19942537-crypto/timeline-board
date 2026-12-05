@@ -1,4 +1,5 @@
 import { mountGuarantees } from './guarantees.js';
+import { mountCompanyCosts } from './company-costs.js';
 import { overviewPeriod, periodChip, overviewChip } from '../overview-period.js';
 import { monthlyFinance, agingIndex } from '../exec-data.js';
 import { chartSlot, labelResponsiveTables } from './module-layout.js';
@@ -1428,7 +1429,7 @@ async function expensesPage(el, ctx, scope) {
   const w = can('write');
   pageHeader(el, {
     title: 'ค่าใช้จ่าย',
-    subtitle: 'ค่าใช้จ่ายของบริษัทและของโครงการ',
+    subtitle: 'เอกสารค่าใช้จ่ายที่จ่ายแล้วใช้คำนวณเงินออกของระบบ ส่วนหน้า «ค่าใช้จ่ายบริษัท» สรุปยอดรายเดือนตามหมวด',
     actions: w ? [{ label: 'เพิ่มค่าใช้จ่าย', icon: 'plus', primary: true, onClick: () => edit(null) }] : [],
   });
   const body = h('div', { class: 'stack' });
@@ -1851,6 +1852,7 @@ export default {
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },
     { id: 'receipts', title: 'รับชำระเงิน', mount: page(receiptsPage) },
     { id: 'expenses', title: 'ค่าใช้จ่าย', mount: page(expensesPage) },
+    { id: 'company-costs', title: 'ค่าใช้จ่ายบริษัท', mount: mountCompanyCosts },
     { id: 'guarantees', title: 'หนังสือค้ำประกัน (LG)', mount: mountGuarantees },
     { id: 'profit', title: 'รายงานกำไร', mount: page(profitPage) },
   ],
