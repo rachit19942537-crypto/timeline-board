@@ -3,6 +3,7 @@ import { agingIndex } from './exec-data.js';
 import { sb, fmt } from './core.js';
 import {filterYear,documentPages} from './document-year.js';
 import { chartCard } from './charts.js';
+import { companyColours } from './company-colour.js';
 
 import { months, digits, dateKey, documentDate, amount, poBaht } from './report-values.js';
 export { dateKey, documentDate, amount, poBaht };
@@ -49,7 +50,7 @@ export function context(ctx = {}) {
     },
   };
 }
-export const companies = (env) => env.rows('erp_company', 'code');
+export const companies = (env) => env.rows('erp_company', 'code,color');
 export const quotes = (env, fields = '') =>
   env.rows(
     'erp_quotations',
@@ -143,10 +144,11 @@ export function statusChart(rows, names, colors, split) {
   if (colors) spec.colors = keys.map((k) => colors[k] || '');
   return spec;
 }
-export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
+export function monthly(rows, env, issuers, getValue, unit, type = 'stacked', { companyIdentity = false } = {}) {
   const indices = new Map(env.months.map((m, i) => [m, i]));
   const codes = new Map(issuers.map((c) => [c.id, c.code]));
   const groups = new Map(issuers.map((c) => [c.code, Array(12).fill(0)]));
+  const colours = new Map(companyIdentity ? issuers.map(issuer => [issuer.code, companyColours(issuer)]) : []);
   let valid = 0;
   for (const r of rows) {
     const key=documentDate(r)?.slice(0,7);
@@ -163,7 +165,10 @@ export function monthly(rows, env, issuers, getValue, unit, type = 'stacked') {
         type,
         unit,
         labels: env.year==='all'?months:env.months.map(monthLabel),
-        series: [...groups].map(([name, vs]) => ({ name, values: vs.map((v) => v / 100) })),
+        series: [...groups].map(([name, vs]) => ({
+          name, values: vs.map((v) => v / 100),
+          ...(colours.has(name) ? { companyColour: colours.get(name) } : {}),
+        })),
       }
     : null;
 }
