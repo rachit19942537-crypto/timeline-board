@@ -75,6 +75,7 @@ const MENU = {
   settings: [
     { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
     { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
+    { route: 'admin/doc-types', label: 'หมวดเอกสาร', need: 'admin' },
     { route: 'admin/backup', label: 'สำรองข้อมูล', need: 'admin' },
   ],
   help: [{ route: 'help/guide', label: 'คู่มือ' }],
