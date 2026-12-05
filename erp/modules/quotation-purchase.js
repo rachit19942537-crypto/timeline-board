@@ -2,13 +2,17 @@ import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectPurchaseOrderList, WAITING_PO_STATUSES as waiting } from '../document-lists.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
-import { poBaht } from '../chart-data.js';
-import { heading, manageLink, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
+import { routeAllowed } from '../nav.js';
+import { poBaht, months } from '../report-values.js';
+import { ageLabels, matchesPurchaseScope, purchaseHref, purchaseScope, purchaseSummary } from '../purchase-overview-data.js';
+import { purchaseColumn, baht } from './charts-purchase.js';
+import { heading, manageLink, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
 import {
   icon,
   sb,
+  user,
   h,
   can,
   fmt,
@@ -411,10 +415,23 @@ function listPage(ctx, rows, receive) {
     ['cancelled', 'ยกเลิก'],
   ];
   const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
-    co = companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: () => draw() }).select,
+    co = companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: () => {
+      if (ctx.params[0] === 'scope') location.hash = purchaseHref(ctx.page, ctx.year.value, {...scope, company:co.value});
+      else draw();
+    } }).select,
     types = typeSelector(),
     results = h('div'),
     count = h('small', {class: 'qpo-hint', role: 'status'});
+  const scope = purchaseScope(ctx.params), scopeDay = today();
+  if (scope.company) co.value = scope.company;
+  const { company, ...detailScope } = scope;
+  const supplier = scope.supplier && rows.find(o => (o.supplier_id || vendorName(o)) === scope.supplier);
+  const drillLabel = [
+    scope.status && statusText[scope.status], scope.waiting && 'รอรับของ', scope.currency,
+    scope.supplier && (supplier ? vendorName(supplier) : scope.supplier),
+    scope.month && (months[Number(scope.month)-1] || 'ไม่ระบุวันที่'), scope.age && ageLabels[scope.age],
+    {known:'เฉพาะใบที่คำนวณเป็นบาทได้',rate:'ไม่มีอัตราแลกเปลี่ยนที่ใช้ได้',amount:'ยังไม่ระบุยอด'}[scope.basis],
+  ].filter(Boolean).join(' · ');
   let filter = 'all';
   const tabs = group(
     ...filters.map(([k, l]) =>
@@ -427,6 +444,7 @@ function listPage(ctx, rows, receive) {
   function draw() {
     const term = search.value.trim().toLowerCase();
     let visible = rows.filter((o) => {
+      if (!matchesPurchaseScope(o, detailScope, scopeDay)) return false;
       if (receive && !waiting.includes(o.status)) return false;
       if (types.value && o.purchase_type !== types.value) return false;
       if (co.value && Number(co.value) !== o.company_id) return false;
@@ -475,52 +493,48 @@ function listPage(ctx, rows, receive) {
       can('write') ? go('create', 'สร้างใบสั่งซื้อ', ctx.fixedType, true) : null),
     receive && ctx.params[0] === 'waiting' ? overviewChip('ใบสั่งซื้อที่ยังรับของไม่ครบ ณ วันนี้', 'quotation-purchase/list/year/all') : null,
     ctx.year?.control,
+    drillLabel ? group(h('span', {class:'chip'}, drillLabel), h('a',{href:purchaseHref(ctx.page,ctx.year.value,{company:co.value})},'ล้างตัวกรองจากภาพรวม')) : null,
     receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
-      ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:'#/'+route(page),
+      ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:purchaseHref(page,ctx.year.value,{company:co.value}),
         'aria-current':page===ctx.page?'page':null},pages[page]))),
     h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
       ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
 }
 function dashboard(ctx, rows) {
-  const open = rows.filter((o) => waiting.includes(o.status));
-  const metrics = [
-    ...Object.entries(typeNames).map(([type,label]) => [label, rows.filter(o=>o.purchase_type===type).length, type]),
-    ...Object.entries(typeNames).map(([type,label]) => {
-      const values=open.filter(o=>o.purchase_type===type).map(poBaht);
-      return ['รอของ · '+label, values.includes(null)?'ยอดต้นฉบับไม่ครบ':money(values.reduce((a,b)=>a+b,0))+' บาท',type];
-    }),
-    ['ฉบับร่าง', rows.filter((o) => o.status === 'draft').length, 'list'],
-    ['ออกแล้ว · รอของ', open.length, 'receive'],
-    ['รับของครบแล้ว', rows.filter((o) => o.status === 'received').length, 'list'],
-
-  ];
+  const company = purchaseScope(ctx.params).company || '';
+  const selected = rows.filter(o => !company || String(o.company_id) === company);
+  const day = today(), total = purchaseSummary(selected,day);
+  const href = (page, filters = {}) => purchaseHref(page, ctx.year.value, {company, ...filters});
+  const co = companySelect(ctx.companies, {label:'กรองบริษัท', onChange: () => {
+    location.hash = href('dashboard',{company:co.value});
+  }}).select;
+  co.value = company;
+  ctx.year.control.append(field('บริษัท',co));
+  const columns = Object.keys(typeNames).map(type => {
+    const docs = selected.filter(o => o.purchase_type === type);
+    const recent = h('section', {class:'po-report-chart'}, h('h3',{},'ใบสั่งซื้อล่าสุด'),
+      docs.length ? h('ul',{class:'po-report-recent'},docs.slice(0,8).map(o =>
+        h('li',{},h('button',{type:'button',onclick:()=>savedPreview(ctx,o.id).catch(e=>toast(message(e),'error'))},
+          h('span',{},h('b',{},o.doc_no), h('small',{},vendorName(o)+' · '+date(o.doc_date))),
+          h('span',{},h('b',{},o.total == null ? 'ไม่ระบุยอด' : fmt.money(o.total)+' '+o.currency), status(o)))))) : hint('ยังไม่มีใบสั่งซื้อ'),
+      h('a',{href:href(type)},'ดูใบสั่งซื้อ'+(type==='import'?'ต่างประเทศ':'ในประเทศ')+'ทั้งหมด'));
+    return purchaseColumn({type,rows:docs,today:day,href:filters=>href(type,filters),companies:ctx.companies,statusText,recent});
+  });
+  const jumps = h('nav',{class:'po-report-jumps','aria-label':'ไปยังประเภทการซื้อ'},
+    columns.map(column=>h('button',{type:'button',class:'btn small',onclick:()=>{
+      column.scrollIntoView({block:'start'}); column.querySelector('h2').focus({preventScroll:true});
+    }},column.getAttribute('aria-label'))));
   return col(
-    heading(pages.dashboard, 'ติดตามยอดสั่งซื้อและเอกสารที่รอรับสินค้า',
-      go('receive', 'ดูรายการรอรับของ'), can('write') ? go('create', 'สร้างใบสั่งซื้อ', null, true) : null),
+    heading(pages.dashboard, 'ยอดตามปีเอกสารและบริษัท รวมฉบับร่างและใบที่ยกเลิก',
+      h('a',{class:'btn qpo-btn',href:href('receive')},'ดูรายการรอรับของ'),
+      can('write') ? go('create','สร้างใบสั่งซื้อ',null,true) : null),
     ctx.year.control,
-    h('div', { class: 'kpi-grid qpo-metrics' },
-      metrics.map(([l, v, p]) => h('a', { class: 'kpi', href: '#/' + route(p) }, h('span', { class: 'kpi-label' }, l), h('strong', { class: 'kpi-value' }, v)))),
-    chartSlot(() => import('./charts-purchase.js'), ctx, { reserve: 4 }),
-    panel(
-      'ใบสั่งซื้อล่าสุด',
-      go('list', 'ดูทั้งหมด'),
-      table(
-        ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่', 'ยอดรวม', 'สถานะ'],
-        rows.slice(0, 8),
-        (o) => [
-          col(button(o.doc_no, () => savedPreview(ctx, o.id)),typeBadge(o.purchase_type)),
-          companyChip(issuer(ctx, o.company_id)),
-          vendorCell(o),
-          date(o.doc_date),
-          money(o.total, o.currency),
-          status(o),
-        ],
-        'ยังไม่มีใบสั่งซื้อ',
-        o => issuer(ctx, o.company_id),
-      ),
-    ),
-  );
+    h('div',{class:'po-report-combined'},h('strong',{},'รวมทั้งหมด'),
+      h('a',{href:href('list')},fmt.num(total.count)+' ใบ'),h('span',{},'·'),
+      h('a',{href:href('list',{basis:'known'})},total.count && !total.valued ? 'ยังคำนวณเป็นบาทไม่ได้' : baht(total.baht)),
+      total.valued < total.count ? hint('เฉพาะ '+fmt.num(total.valued)+' ใบที่คำนวณเป็นบาทได้') : null),
+    jumps, h('div',{class:'po-report-grid'},columns));
 }
 
 async function vendorTrash(ctx, v, remove) {
@@ -1465,9 +1479,10 @@ async function mount(root, routeCtx, page) {
       if (rev === revision && root.isConnected) {
         root.replaceChildren(result);
         if (page === 'vendors') root.prepend(heading(pages.vendors, 'บันทึกผู้ขายเพื่อเลือกใช้ในใบสั่งซื้อ', manageLink('purchase/suppliers', 'จัดการผู้ขาย')));
-        if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท'));
+        if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท',
+          routeAllowed(user(), 'quotation/company') ? manageLink('quotation/company', 'ข้อมูลบริษัท ลายเซ็น และตราประทับ') : null));
         if (page === 'trash') root.prepend(heading(pages.trash, 'ตรวจและกู้คืนใบสั่งซื้อหรือผู้ขายที่ลบ'));
-        if (page === 'list' && ctx.params[0]) await savedPreview(ctx, ctx.params[0]);
+        if (page === 'list' && ctx.params[0] && ctx.params[0] !== 'scope') await savedPreview(ctx, ctx.params[0]);
       }
     } catch (e) {
       if (rev === revision)

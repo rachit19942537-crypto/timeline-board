@@ -35,7 +35,7 @@ function mount(el, ctx) {
 
   /* --- 4. everything else stays one click away: module pages, and the detailed cards and charts folded below */
   const more = [
-    ['quotation/dashboard', 'ภาพรวมใบเสนอราคา'], ['quotation-purchase/dashboard', 'ภาพรวมจัดซื้อ'],
+    ['quotation/quotes', 'ใบเสนอราคาทั้งหมด'], ['quotation-purchase/dashboard', 'ภาพรวมจัดซื้อ'],
     ['finance/invoices', 'ใบแจ้งหนี้'], ['finance/profit', 'รายงานกำไร'], ['cost/history', 'ประวัติการคิดต้นทุน'],
   ].filter(([to]) => visible(to));
   // the receivables chart of charts-home.js is not asked for: the detail card "ลูกค้าค้างจ่ายนานแค่ไหน" shows the same sums

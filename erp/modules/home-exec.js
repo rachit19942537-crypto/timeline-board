@@ -332,7 +332,8 @@ export function mountExec({ today, visible }) {
     if (show.quotation) list.push(chart({
       area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
       caption: 'แท่งยาวกว่าคือเดือนที่เสนอราคามากกว่า · ตัวเลขเป็นบาท · ' + (period.kind === 'month' ? 'แท่งสีเข้มคือเดือนนี้' : 'แท่งสีเข้มคือเดือนที่ยอดสูงสุด'),
-      list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)], ['เปิดภาพรวมใบเสนอราคา', `quotation/dashboard/year/${period.year}`]],
+      list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)],
+        ['ดูใบเสนอราคาทั้งหมดของปีที่เลือก', `quotation/quotes/year/${period.year}`]],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);

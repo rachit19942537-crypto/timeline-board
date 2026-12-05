@@ -2,11 +2,10 @@
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
 import { menuCatalog, menuItemEnabled, roleCan, routeAllowed } from '../nav.js';
-import { manageLink } from './module-layout.js';
 import { mountDocTypes } from './project-drive-view.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
-  authCall, session, company, lookup, fmt, dbError, ROLE_LABEL,
+  authCall, session, lookup, fmt, dbError, ROLE_LABEL,
 } from '../core.js';
 
 const ROLE_BADGE = {
@@ -231,7 +230,13 @@ async function mountUsers(el) {
           copied, counter, tree);
         readSelection = () => {
           if (all.checked) return { p_groups: null, p_hidden: null };
-          const p_groups = menus.filter(({ items }) => items.some(({ route }) => children.get(route).checked)).map(({ key }) => key);
+          const groups = new Set();
+          for (const { key, items } of menus) {
+            for (const { route, permissionGroup } of items) {
+              if (children.get(route).checked) groups.add(permissionGroup || key);
+            }
+          }
+          const p_groups = [...groups];
           const p_hidden = [...children].filter(([, input]) => !input.checked).map(([route]) => route);
           // Keep preferences for routes/groups that may be shipped on a different version of the app.
           for (const key of source.menu_groups || []) if (!parents.has(key)) p_groups.push(key);
@@ -259,88 +264,6 @@ async function mountUsers(el) {
       onSubmit: (v) => auth({ action: 'reset_pin', user_id: row.id, pin: v.pin }),
     });
     if (saved) toast(`ตั้ง PIN ใหม่ให้ "${row.name}" แล้ว (ปลดล็อกบัญชีให้ด้วย)`);
-  }
-
-  await load();
-}
-
-/* ============================================================ company */
-async function mountCompany(el) {
-  const canEdit = can('delete'); // admin + manager, same as the database rule for erp_company
-  const head = h('div');
-  const body = h('div');
-  el.append(head, body);
-  let row = null;
-
-  function draw() {
-    head.replaceChildren();
-    pageHeader(head, {
-      title: 'บริษัท',
-      subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่',
-      actions: canEdit && row ? [{ label: 'แก้ไข', icon: 'edit', primary: true, onClick: edit }] : [],
-    });
-    head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
-    const line = (k, v, pre) => [h('dt', null, k), h('dd', pre ? { style: 'white-space:pre-line' } : null, v || h('span', { class: 'dim' }, '— ยังไม่ได้กรอก —'))];
-    body.replaceChildren(h('div', { class: 'card' },
-      h('dl', { class: 'kv', style: 'margin:0' },
-        line('ชื่อบริษัท', row.name),
-        line('ชื่อภาษาอังกฤษ', row.name_en),
-        line('ที่อยู่', row.address, true),
-        line('เลขประจำตัวผู้เสียภาษี', row.tax_id),
-        line('โทรศัพท์', row.phone),
-        line('อีเมล', row.email),
-        line('อัตรา VAT ตั้งต้น', `${fmt.num(row.vat_rate, 2)} %`),
-        line('แก้ไขล่าสุด', fmt.dateTime(row.updated_at)))));
-    // append, not a null argument to replaceChildren: the DOM would print the word "null"
-    if (!canEdit) body.append(h('p', { class: 'muted', style: 'margin-top:12px' }, 'แก้ไขได้เฉพาะผู้ดูแลระบบและผู้จัดการ'));
-  }
-
-  async function load() {
-    // Title first, so the card does not jump down when the data arrives.
-    if (!head.firstChild) {
-      pageHeader(head, { title: 'บริษัท', subtitle: 'ใช้เป็นหัวกระดาษของเอกสารที่พิมพ์ และเป็นอัตรา VAT ตั้งต้นของเอกสารใหม่' });
-      head.append(manageLink('quotation/company', 'จัดการบริษัทและแบบฟอร์มเอกสาร'));
-    }
-    const box = loadingBox(body);
-    company.clear();
-    try {
-      row = await company();
-      draw();
-    } catch (e) {
-      box.remove();
-      head.replaceChildren();
-      pageHeader(head, { title: 'บริษัท' });
-      body.replaceChildren(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('alert')), h('div', { class: 't' }, 'โหลดข้อมูลบริษัทไม่สำเร็จ'), h('div', null, dbError(e)),
-        h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { head.replaceChildren(); body.replaceChildren(); load(); } }, 'ลองใหม่'))));
-    }
-  }
-
-  async function edit() {
-    const saved = await openForm({
-      title: 'แก้ไขข้อมูลบริษัท',
-      values: row,
-      fields: [
-        { key: 'name', label: 'ชื่อบริษัท', required: true, full: true, maxlength: 200 },
-        { key: 'name_en', label: 'ชื่อภาษาอังกฤษ', full: true, maxlength: 200 },
-        { key: 'address', label: 'ที่อยู่', type: 'textarea', full: true },
-        { key: 'tax_id', label: 'เลขประจำตัวผู้เสียภาษี', maxlength: 20, placeholder: '13 หลัก' },
-        { key: 'phone', label: 'โทรศัพท์', maxlength: 60 },
-        { key: 'email', label: 'อีเมล', maxlength: 120, validate: (v) => (v && !/^\S+@\S+\.\S+$/.test(v) ? 'รูปแบบอีเมลไม่ถูกต้อง' : '') },
-        { key: 'vat_rate', label: 'อัตรา VAT ตั้งต้น (%)', type: 'number', required: true, min: 0, max: 100, step: '0.01' },
-      ],
-      async onSubmit(v) {
-        const patch = { name: v.name, name_en: v.name_en, address: v.address, tax_id: v.tax_id, phone: v.phone, email: v.email, vat_rate: v.vat_rate };
-        // .select() makes a blocked update visible: with row-level security a refused update returns no row and no error
-        const { data, error } = await sb.from('erp_company').update(patch).eq('id', 1).select().maybeSingle();
-        if (error) throw error;
-        if (!data) throw new Error('บันทึกไม่สำเร็จ: คุณไม่มีสิทธิ์แก้ไขข้อมูลบริษัท');
-        row = data;
-      },
-    });
-    if (!saved) return;
-    company.clear();
-    draw();
-    toast('บันทึกข้อมูลบริษัทแล้ว');
   }
 
   await load();
@@ -656,7 +579,10 @@ export default {
   order: 90,
   pages: [
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
-    { id: 'company', title: 'บริษัท', mount: mountCompany },
+    {
+      id: 'company', title: 'บริษัท',
+      async mount(el) { return (await import('./quotation-library.js')).mountCompany(el); },
+    },
     { id: 'pin', title: 'เปลี่ยน PIN', mount: mountMyPin },
     { id: 'doc-types', title: 'หมวดเอกสาร', mount: mountDocTypes, visible: () => can('admin') },
     { id: 'backup', title: 'สำรองข้อมูล', mount: mountBackup, visible: () => can('admin') },

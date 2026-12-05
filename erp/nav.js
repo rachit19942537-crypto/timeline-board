@@ -10,7 +10,7 @@
 export const NAV_GROUPS = [
   { key: 'home', label: 'ภาพรวม' },
   { key: 'timeline', label: 'Timeline งาน' },
-  { key: 'quotation', label: 'ใบเสนอราคา' },
+  { key: 'quotation', label: 'ใบเสนอราคา', landing: 'quotation/quotes' },
   { key: 'purchase', label: 'จัดซื้อและนำเข้า' },
   { key: 'projects', label: 'โครงการ' },
   { key: 'finance', label: 'การเงิน' },
@@ -35,13 +35,13 @@ const MENU = {
   home: [{ route: 'home/dashboard', label: 'ภาพรวม' }],
   timeline: [{ route: 'timeline/board', label: 'Timeline งาน' }],
   quotation: [
-    { route: 'quotation/dashboard', label: 'ภาพรวมใบเสนอราคา' },
     { route: 'quotation/requests', label: 'คำขอใบเสนอราคา' },
     { route: 'quotation/create', label: 'สร้างใบเสนอราคา', need: 'write' },
     { route: 'quotation/drafts', label: 'ฉบับร่าง' },
     { route: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
     { route: 'quotation/legacy', label: 'ข้อมูลเก่า' },
     { route: 'quotation/trash', label: 'ถังขยะ' },
+    { route: 'quotation/settings', label: 'ตั้งค่าใบเสนอราคา' },
   ],
   purchase: [
     { route: 'quotation-purchase/dashboard', label: 'ภาพรวมจัดซื้อ' },
@@ -52,6 +52,7 @@ const MENU = {
     { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
     { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
     { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
+    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ', permissionGroup: 'settings' },
   ],
   projects: [
     { route: 'projects/list', label: 'รายการโครงการ' },
@@ -74,7 +75,6 @@ const MENU = {
   ],
   settings: [
     { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
-    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
     { route: 'admin/doc-types', label: 'หมวดเอกสาร', need: 'admin' },
     { route: 'admin/backup', label: 'สำรองข้อมูล', need: 'admin' },
   ],
@@ -84,12 +84,13 @@ const MENU = {
 // Pages that left the menu. They still open by URL and from links inside pages (old bookmarks keep working).
 // group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
 const OFF_MENU = {
+  'quotation/dashboard': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
   'quotation-purchase/list': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อทั้งหมด' },
   'purchase/orders': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อ (รายการเดิม)' },
   'quotation/library': { group: 'master', under: 'sales/customers', also: ['sales/products'], label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
   'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
-  'admin/company': { group: 'master', under: 'quotation/company', label: 'ข้อมูลบริษัท (แบบเดิม)' },
+  'admin/company': { group: 'master', under: 'quotation/company', label: 'บริษัท' },
   'bids/list': { group: 'projects', under: 'bids/analysis', label: 'รายการงานประมูล' },
   'cost/history': { group: 'cost', under: 'cost/calc', label: 'ประวัติการคิดต้นทุน' },
   'admin/pin': { group: null, under: '', label: 'เปลี่ยน PIN' },
@@ -135,7 +136,8 @@ export function menuItemEnabled(profile, route) {
   if (!profile) return false;
   const { group, under } = routeInfo(route);
   if (profile.role === 'admin' || !group) return true;
-  if (!groupEnabled(profile, group)) return false;
+  // A moved menu may keep the group key under which accounts originally granted it.
+  if (!groupEnabled(profile, ENTRY_BY_ROUTE.get(route)?.permissionGroup || group)) return false;
   const hidden = profile.menu_hidden || [];
   return [route, under, ...(OFF_MENU[route]?.also || [])].every((key) => !hidden.includes(key));
 }
@@ -181,7 +183,8 @@ export function buildMenu(profile, hasPage = () => true) {
     const all = MENU[g.key] || [];
     const items = all.filter((item) => routeAllowed(profile, item.route) && hasPage(item.route)).map((item) => ({ route: item.route, label: item.label }));
     if (!items.length) continue;
-    out.push({ key: g.key, label: g.label, icon: GROUP_ICON[g.key] || 'dot', single: all.length === 1, items });
+    const landing = g.landing ? items.find(({ route }) => route === g.landing) || items[0] : undefined;
+    out.push({ key: g.key, label: g.label, icon: GROUP_ICON[g.key] || 'dot', single: all.length === 1, items, landing });
   }
   return out;
 }
