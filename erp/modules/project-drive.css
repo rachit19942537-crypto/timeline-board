@@ -38,7 +38,7 @@
   background: color-mix(in srgb, var(--area-wash, var(--primary-soft)) 65%, var(--panel));
   border: 1px solid color-mix(in srgb, var(--area, var(--primary)) 20%, var(--border));
   border-radius: var(--radius-md);
-  padding: 14px 16px;
+  padding: 13px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -65,7 +65,7 @@
 }
 
 .pjd-link-row .input {
-  flex: 1 1 280px;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
@@ -89,12 +89,12 @@
   font-size: var(--fs-md, 14px);
 }
 
-/* Dormant / not-connected banner (calm blue-and-white notice, never looks like an error) */
+/* Dormant / informational notice */
 .pjd-status-note {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 13px 16px;
+  padding: 12px 15px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--bg-0);
@@ -104,8 +104,8 @@
 }
 
 .pjd-status-ico {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-md);
   background: var(--area-wash, var(--primary-soft));
   color: var(--area, var(--primary));
@@ -120,7 +120,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .pjd-status-body b {
@@ -128,68 +128,271 @@
   font-size: var(--fs-md, 14px);
 }
 
-.pjd-status-actions {
-  margin-top: 6px;
+/* One-glance document type checklist */
+.pjd-checklist-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  padding: 12px 15px;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pjd-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.pjd-checklist-title {
+  font-size: var(--fs-sm, 13px);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.pjd-checklist-summary {
+  font-size: var(--fs-sm, 13px);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pjd-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pjd-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-0);
+  color: var(--muted);
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.pjd-check-pill:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.pjd-check-pill.has {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 32%, var(--border));
+  color: var(--success-text);
+}
+
+.pjd-check-pill .pjd-pill-count {
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, currentColor 12%, var(--panel));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Per-type blocks */
+.pjd-types-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pjd-type-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+.pjd-type-block.has-files {
+  border-left: 4px solid var(--area, var(--primary));
+}
+
+.pjd-type-block.is-dragover {
+  border-color: var(--primary);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--panel));
+  box-shadow: var(--focus-ring);
+}
+
+.pjd-type-block.is-flash {
+  box-shadow: var(--focus-ring);
+}
+
+.pjd-type-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+
+.pjd-type-info {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pjd-type-title-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-/* Drag-and-drop upload zone */
-.pjd-dropzone {
-  border: 1.5px dashed color-mix(in srgb, var(--area, var(--primary)) 42%, var(--border-strong));
-  background: color-mix(in srgb, var(--area-wash, var(--primary-soft)) 42%, var(--panel));
-  border-radius: var(--radius);
-  padding: 18px 16px;
-  display: flex;
+.pjd-type-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  flex-wrap: wrap;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  justify-content: center;
+  flex: none;
+  background: var(--bg-2);
+  color: var(--dim);
 }
 
-.pjd-dropzone.is-dragover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+.pjd-type-mark.done {
+  background: var(--success-soft);
+  color: var(--success-text);
 }
 
-.pjd-dropzone.is-busy {
-  opacity: 0.72;
-  pointer-events: none;
-}
-
-.pjd-drop-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-.pjd-drop-title {
-  font-weight: 600;
-  font-size: var(--fs-md, 14px);
+.pjd-type-title {
+  margin: 0;
+  font-size: var(--fs-base, 15px);
+  font-weight: 700;
   color: var(--text);
 }
 
-.pjd-drop-sub {
+.pjd-type-hint {
+  margin: 0;
   font-size: var(--fs-xs, 12px);
   color: var(--muted);
+  line-height: 1.45;
 }
 
-/* File table */
-.pjd-file-link {
+/* Attach controls on each type block */
+.pjd-attach-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pjd-note-input {
+  width: 220px;
+  max-width: 100%;
+}
+
+.pjd-drop-caption {
+  font-size: var(--fs-xs, 12px);
+  color: var(--dim);
+}
+
+/* File rows inside a type block */
+.pjd-file-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+}
+
+.pjd-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 0 2px;
+  border-top: 1px dashed var(--border);
+  flex-wrap: wrap;
+}
+
+.pjd-file-row:first-child {
+  border-top: 0;
+}
+
+.pjd-file-main {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pjd-file-name-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pjd-file-name {
   font-weight: 600;
-  color: var(--primary);
+  font-size: var(--fs-md, 14px);
+  color: var(--text);
   overflow-wrap: anywhere;
-  display: inline-flex;
+}
+
+.pjd-file-note {
+  font-size: var(--fs-xs, 12px);
+  color: var(--primary-text);
+  background: color-mix(in srgb, var(--primary-soft) 70%, var(--panel));
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+  display: inline-block;
+  align-self: flex-start;
+}
+
+.pjd-file-meta {
+  font-size: var(--fs-xs, 12px);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pjd-file-actions {
+  display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
-.pjd-empty-files {
-  padding: 26px 16px;
+.pjd-file-actions .btn.danger {
+  background: transparent;
+  color: var(--danger-text);
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
+  box-shadow: none;
+}
+
+.pjd-file-actions .btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+/* Admin doc-types settings order cell */
+.pjd-order-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
 }
 
 /* Keep the project list table within desktop bounds when "เปิดโฟลเดอร์เอกสาร" is present */
@@ -200,51 +403,30 @@
   }
 }
 
-/* Responsive file list cards on narrow screens */
-@media (max-width: 800px) {
-  .pjd-files-host {
-    & table.dt, & thead, & tbody { display: block; }
-    & thead { display: none; }
-    & tbody tr {
-      display: grid;
-      gap: 4px;
-      padding: 12px;
-      border-top: 1px solid var(--border);
-    }
-    & tbody tr:first-child { border-top: 0; }
-    & table.dt td {
-      display: grid;
-      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
-      align-items: baseline;
-      gap: 8px;
-      padding: 2px 0;
-      border: 0;
-      text-align: start;
-      overflow-wrap: anywhere;
-    }
-    & td::before {
-      content: attr(data-label);
-      color: var(--muted);
-      font-size: var(--fs-sm, 13px);
-      font-weight: 400;
-    }
-    & td[colspan], & td:has(.pj-row-actions) { display: block; }
-    & td[colspan]::before, & td:has(.pj-row-actions)::before { content: none; }
-    & .pj-row-actions { flex-wrap: wrap; justify-content: start; margin-top: 4px; }
-  }
-}
-
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .pjd-head-actions {
     width: 100%;
   }
   .pjd-head-actions .btn {
-    flex: 1;
+    flex: 1 1 auto;
   }
   .pjd-link-row .btn {
-    flex: 1;
+    flex: 1 1 auto;
   }
-  .pjd-dropzone .btn {
+  .pjd-attach-bar {
     width: 100%;
+  }
+  .pjd-note-input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .pjd-attach-bar .btn {
+    width: 100%;
+  }
+  .pjd-file-actions {
+    width: 100%;
+  }
+  .pjd-file-actions .btn {
+    flex: 1 1 auto;
   }
 }
