@@ -49,6 +49,7 @@ const MENU = {
     { route: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อในประเทศ' },
     { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
     { route: 'quotation-purchase/receive', label: 'รอรับของ' },
+    { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ' },
     { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
     { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
     { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
