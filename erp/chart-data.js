@@ -1,7 +1,7 @@
 // Read-only sources for the ERP chart blocks. Each mount has its own query cache.
 import { agingIndex } from './exec-data.js';
 import { sb, fmt } from './core.js';
-import {filterYear,documentPages} from './document-year.js';
+import {filterYear} from './document-year.js';
 import { chartCard } from './charts.js';
 import { companyColours } from './company-colour.js';
 
@@ -62,16 +62,6 @@ export const quotes = (env, fields = '') =>
 export const quoted = (row) => row.status !== 'draft' && row.status !== 'cancelled';
 export const orders = (env, fields = '') =>
   env.rows('erp_purchase_orders', fields, (q) => filterYear(q.is('deleted_at', null),env.year));
-// Requests without a dated quotation appear under “ไม่ระบุปี”. A request can have documents in multiple years.
-export async function requestsForYear(requests,selectedQuotes,year,db) {
-  if(!year || year==='all')return requests;
-  const selected=new Set(selectedQuotes.map(q=>q.request_id).filter(Boolean));
-  if(year!=='unknown')return requests.filter(r=>selected.has(r.id));
-  const linked=await documentPages(()=>db.from('erp_quotations').select('request_id').is('deleted_at',null)
-    .not('request_id','is',null).not('printed_year','is',null).order('id'));
-  const dated=new Set(linked.map(q=>q.request_id));
-  return requests.filter(r=>selected.has(r.id)||!dated.has(r.id));
-}
 export function invoices(env, part = 'aging') {
   if (part === 'invoiced')
     return env.rows('erp_invoices', 'doc_date,total', (q) =>

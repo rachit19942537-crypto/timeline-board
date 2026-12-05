@@ -35,6 +35,38 @@ test('old links inherit permission from every menu they combine', () => {
   assert.equal(routeAllowed(profile, 'cost/history'), false);
 });
 
+test('PO settings moved visually but retain the saved group and submenu permissions', () => {
+  const route = 'quotation-purchase/settings';
+  const settingsOnly = { ...staff, menu_groups: ['settings'] };
+  const purchaseOnly = { ...staff, menu_groups: ['purchase'] };
+  const purchase = (profile) => buildMenu(profile).find(({ key }) => key === 'purchase');
+  assert.deepEqual(purchase(settingsOnly).items.map((item) => item.route), [route]);
+  assert.equal(purchase(staff).items.at(-1).route, route);
+  assert.equal(buildMenu(staff).find(({ key }) => key === 'settings').items.some((item) => item.route === route), false);
+  assert.equal(routeAllowed(purchaseOnly, route), false);
+  assert.equal(routeAllowed({ ...settingsOnly, menu_hidden: [route] }, route), false);
+  assert.equal(routeAllowed({ ...purchaseOnly, role: 'admin', menu_hidden: [route] }, route), true);
+});
+
+test('quotation landing prefers the list and the old dashboard honors both saved keys', () => {
+  const list = 'quotation/quotes';
+  const old = 'quotation/dashboard';
+  const quote = (profile) => buildMenu(profile).find(({ key }) => key === 'quotation');
+  assert.equal(quote(staff).landing.route, list);
+  assert.equal(quote(staff).items.at(-1).route, 'quotation/settings');
+  assert.equal(quote(staff).items.some(({ route }) => route === old), false);
+  assert.equal(routeAllowed(staff, '#/' + old + '/year/2026'), true);
+  const hiddenList = { ...staff, menu_hidden: [list] };
+  assert.equal(quote(hiddenList).landing.route, 'quotation/requests');
+  assert.equal(routeAllowed(hiddenList, old), false);
+  assert.equal(routeAllowed(hiddenList, 'quotation/settings'), true);
+  assert.equal(allowedTools(hiddenList).some(({ name }) => name === 'quotation_totals'), false);
+  const hiddenDashboard = { ...staff, menu_hidden: [old] };
+  assert.equal(routeAllowed(hiddenDashboard, old), false);
+  assert.equal(routeAllowed(hiddenDashboard, list), true);
+  assert.equal(allowedTools(hiddenDashboard).some(({ name }) => name === 'quotation_totals'), false);
+});
+
 test('admin bypasses preferences and viewer ticks never confer a role permission', () => {
   const everyRoute = menuCatalog().flatMap(({ items }) => items.map(({ route }) => route));
   const admin = { role: 'admin', menu_groups: [], menu_hidden: everyRoute };
