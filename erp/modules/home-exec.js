@@ -1,12 +1,17 @@
 import { periodRoute } from '../overview-period.js';
-// Executive view of the home page: a period switch, numbers compared with the period before,
-// and at most five charts that each answer one plain question with a sentence computed from the data.
-// - Numbers and sentences come from erp/exec-data.js (pure functions, checked by hand); this file only reads rows and draws.
-// - Charts are plain HTML bars with the value written beside each bar: no legend to decode, readable on a phone and on paper.
-// - A block loads only when its menu is visible. Every block loads and fails on its own.
+// The numbers of the overview page, in the order a reader needs them:
+//   top     one period switch (the period also written in words) and up to five big answers in plain Thai:
+//           money in − money out = what is left (for the period), who still owes us and what we still owe (today)
+//   charts  at most two charts; the title of each chart is its conclusion, every bar carries its amount
+//   detail  the remaining question cards, drawn only when the reader opens "ดูรายละเอียด" (see home.js)
+// - Sums, comparisons and sentences come from erp/exec-data.js (unchanged) and erp/home-data.js (pure, tested);
+//   this file only reads rows and draws.
+// - Charts are plain HTML bars with the value written beside each bar: no legend, readable on a phone and on paper.
+// - A block is shown only when its menu is visible. Every block loads and fails on its own.
 import { h, icon, fmt, dbError } from '../core.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
+import { periodWords, netAnswer, payables, barMoney, splitSay, thaiDate } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
 const PERIOD_KEY = 'erp-home-period';
@@ -26,6 +31,9 @@ function sources(today) {
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     receipts: once('receipts', async () => (await env.rows('erp_receipts', 'doc_date,amount')).map((r) => ({ d: r.doc_date, v: num(r.amount) }))),
     expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount', q => q.eq('paid', true).not('paid_date', 'is', null)))),
+    // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
+    // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
+    unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount', (q) => q.eq('paid', false))),
     orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
       (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
     jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
@@ -36,6 +44,7 @@ function sources(today) {
 const splitMoney = (baht) => { const t = X.plainMoney(baht); const i = t.indexOf(' '); return [t.slice(0, i), t.slice(i + 1)]; };
 const exact = (baht) => fmt.money(baht) + ' บาท';
 const trendIcon = (dir) => icon(dir === 'up' || dir === 'new' ? 'trend-up' : dir === 'down' ? 'trend-down' : 'minus');
+const wait = (w, hgt) => h('span', { class: 'skeleton', style: `display:inline-block;width:${w};height:${hgt}px` });
 
 /** Horizontal bars: name, bar, value. values may be negative (drawn as a loss). */
 function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
@@ -59,7 +68,7 @@ function mbars(labels, values, { text, hi = -1, future = [] }) {
   return barTips(h('div', { class: 'mbars', role: 'list' }, labels.map((name, i) => {
     const v = values[i] || 0;
     const pct = v ? Math.max((v / max) * 100, 1.5) : 0;
-    const shown = future[i] ? '' : v ? text(v).replace('น้อยกว่า ', '<') : '–';
+    const shown = future[i] ? '' : v ? text(v) : '–';
     const row = h('div', { class: 'mbar' + (i === hi ? ' hi' : '') + (future[i] ? ' future' : ''), role: 'listitem', title: future[i] ? `${name}: ยังไม่ถึง` : null },
       h('span', { class: 'mbar-val' }, shown),
       h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${pct.toFixed(2)}` }, h('i')),
@@ -80,12 +89,16 @@ export const hasExecMenu = (visible) => Object.values(executiveMenus).some(visib
 
 /* ---------- the view */
 /**
- * Draws the executive view into el. opts: { today: 'YYYY-MM-DD', visible(route) }.
- * → cleanup function (stops late answers from drawing into a page that is gone).
+ * Builds the numbers of the overview. opts: { today: 'YYYY-MM-DD', visible(route) }.
+ * → { top, charts, detailTopics, showDetail(host), stop() }
+ *   top / charts: elements to place on the page (null when no menu of theirs is visible);
+ *   detailTopics: what the detail cards are about, in words (empty: no detail card for this account);
+ *   showDetail(host): draws the remaining question cards into host (and keeps them on the chosen period);
+ *   stop(): no late answer draws into a page that is gone.
  */
-export function mountExec(el, { today, visible }) {
+export function mountExec({ today, visible }) {
   const show = Object.fromEntries(Object.entries(executiveMenus).map(([key, route]) => [key, visible(route)]));
-  if (!Object.values(show).some(Boolean)) return () => {};
+  if (!Object.values(show).some(Boolean)) return { top: null, charts: null, detailTopics: [], showDetail() {}, stop() {} };
   let alive = true;
   let src = sources(today);
   const thisYear = Number(today.slice(0, 4));
@@ -96,7 +109,7 @@ export function mountExec(el, { today, visible }) {
     if (kind === 'pick' && !(pickYear < thisYear - 1)) kind = 'month';
   } catch {}
 
-  /* --- period switch: one choice for the numbers and the charts */
+  /* --- period switch: one choice for every number and chart that depends on a period */
   const segButtons = KINDS.map(([k, label]) => h('button', { type: 'button', class: 'seg-btn', 'data-kind': k, onclick: () => choose(k, null) }, label));
   const yearSel = h('select', { class: 'input seg-year', 'aria-label': 'เลือกปีอื่น', onchange: () => { if (yearSel.value) choose('pick', Number(yearSel.value)); } },
     h('option', { value: '' }, 'เลือกปี…'));
@@ -114,16 +127,22 @@ export function mountExec(el, { today, visible }) {
     yearSel.hidden = !list.length;
     yearSel.value = kind === 'pick' ? String(pickYear) : '';
   }
-  const now = h('span', { class: 'exec-period-now', role: 'status' });
-  const kpiHost = h('div', { class: 'kpi-grid exec-kpis' });
-  const grid = h('div', { class: 'exec-grid' });
-  const questions = h('div', { class: 'section-head' }, h('h3', null, 'คำถามที่ผู้บริหารถามบ่อย'), h('span', { class: 'note' }, 'ประโยคใต้หัวข้อคือคำตอบ กราฟช่วยให้เห็นภาพ'));
-  el.append(
-    h('div', { class: 'exec-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
+  const now = h('p', { class: 'exec-period-now', role: 'status' });
+  const flowTitle = h('h3', { class: 'ov-group-title' });
+  const flowCards = h('div', { class: 'ov-cards' });
+  const flowGroup = h('section', { class: 'ov-group' }, flowTitle, flowCards);
+  const todayCards = h('div', { class: 'ov-cards' });
+  const todayGroup = h('section', { class: 'ov-group' },
+    h('h3', { class: 'ov-group-title' }, 'ยอดค้าง ณ วันนี้', h('span', { class: 'note' }, 'ไม่เปลี่ยนตามช่วงเวลาที่เลือก')), todayCards);
+  const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
+  const chartGrid = h('div', { class: 'ov-chart-grid' });
+  const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'หัวข้อของแต่ละกราฟคือข้อสรุป · ตัวเลขกำกับทุกแท่ง'));
+  const top = h('div', { class: 'ov-top' },
+    h('div', { class: 'exec-period ov-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
       h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now),
-    kpiHost,
-    questions,
-    grid);
+    h('div', { class: 'ov-answers' }, flowGroup, todayGroup), how);
+  const charts = h('div', { class: 'ov-charts' }, chartHead, chartGrid);
+  let detailHost = null;
 
   function choose(k, year) {
     kind = k; pickYear = year;
@@ -131,28 +150,37 @@ export function mountExec(el, { today, visible }) {
     draw();
   }
   const failed = (e) => h('div', { class: 'empty small' }, h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); draw(); } }, 'ลองใหม่')));
+    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); drawToday(); draw(); } }, 'ลองใหม่')));
 
-  /* --- one number with its comparison */
-  function kpi({ label, ico, to, unit, hint, load }, period) {
-    const value = h('div', { class: 'kpi-value' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:96px;height:24px' }));
-    const delta = h('div', { class: 'kpi-delta' }, ' ');
-    const note = h('div', { class: 'kpi-hint' }, hint);
-    const card = h('a', { class: 'kpi', dataset: { metric: ico }, href: '#/' + periodRoute(to, period) }, h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), value, delta, note);
-    load(period).then(({ sum, cmp }) => {
+  /* --- one big answer: the name of the number, the number, one sentence that says what it is, and what it is compared with.
+         load(period) → { baht, say, cmp?: compare() result, note?: plain words in place of a comparison } */
+  function answer({ kind: name, label, ico, to, load }, period) {
+    const value = h('span', { class: 'ov-card-value' }, wait('120px', 30));
+    const say = h('span', { class: 'ov-card-say' }, wait('85%', 14));
+    const cmp = h('span', { class: 'ov-card-cmp' }, ' ');
+    const card = h('a', { class: 'ov-card', dataset: { answer: name }, href: '#/' + to },
+      h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
+      value, say, cmp, h('span', { class: 'ov-card-go' }, 'ดูรายการ', icon('arrow', 'sm')));
+    load(period).then((res) => {
       if (!alive || !card.isConnected) return;
-      const [n, u] = splitMoney(sum.baht);
-      value.replaceChildren(n, h('small', null, u));
-      value.title = exact(sum.baht);
-      delta.className = 'kpi-delta ' + (cmp.tone || 'flat');
-      delta.replaceChildren(...[cmp.dir === 'none' ? null : trendIcon(cmp.dir), h('span', null, cmp.text), cmp.word ? h('b', null, cmp.word) : null].filter(Boolean));
-      note.textContent = `${X.count(sum.count)} ${unit} · ${hint}`;
+      const [n, u] = splitMoney(Math.abs(res.baht));
+      value.replaceChildren(...[res.baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null, n, h('small', null, u)].filter(Boolean));
+      value.title = (res.baht < 0 ? 'ติดลบ ' : '') + exact(Math.abs(res.baht));
+      card.classList.toggle('neg', res.baht < 0);
+      say.textContent = res.say;
+      if (res.cmp) {
+        cmp.className = 'ov-card-cmp ' + (res.cmp.tone || 'flat');
+        cmp.replaceChildren(...[res.cmp.dir === 'none' ? null : trendIcon(res.cmp.dir), h('span', null, res.cmp.text), res.cmp.word ? h('b', null, res.cmp.word) : null].filter(Boolean));
+      } else {
+        cmp.className = 'ov-card-cmp flat';
+        cmp.replaceChildren(h('span', null, res.note || ''));
+      }
     }).catch((e) => {
       if (!alive || !card.isConnected) return;
       console.warn('home: ' + label, e);
       value.textContent = '—';
-      delta.textContent = '';
-      note.textContent = 'โหลดไม่สำเร็จ: ' + dbError(e);
+      say.textContent = 'โหลดไม่สำเร็จ: ' + dbError(e);
+      cmp.textContent = '';
     });
     return card;
   }
@@ -161,15 +189,45 @@ export function mountExec(el, { today, visible }) {
     return { sum, cmp: X.compare(sum.baht, prev.baht, period.prevPhrase, mode) };
   };
   const invoicedRows = async () => (await src.invoices()).map((r) => ({ d: r.doc_date, v: amount(r.total) ?? 0 }));
+  const links = (list) => list.filter((l) => l && visible(l[1])).map(([label, to], i) => h('a', { class: 'exec-link' + (i ? ' quiet' : ''), href: '#/' + to }, label, i ? null : icon('arrow')));
 
-  /* --- one question, one sentence, one chart */
-  function card({ q, how, list, more, emptyText, load, area, symbol }, period) {
-    const say = h('p', { class: 'exec-say' }, h('span', { class: 'skeleton', style: 'display:inline-block;width:70%;height:18px' }));
+  /* --- a chart of the page: topic, the conclusion as its title, bars with their amounts, one line on how to read it */
+  function chart({ area, symbol, topic, caption, list, emptyText, load }, period) {
+    const title = h('h3', { class: 'ov-chart-title' }, wait('70%', 22));
+    const sub = h('p', { class: 'ov-chart-sub' });
     const body = h('div', { class: 'exec-body', 'aria-busy': 'true' });
-    const foot = h('div', { class: 'exec-foot' },
-      h('a', { class: 'exec-link', href: '#/' + list[1] }, list[0], icon('arrow')),
-      more && visible(more[1]) ? h('a', { class: 'exec-link quiet', href: '#/' + more[1] }, more[0]) : null,
-      h('details', { class: 'exec-how' }, h('summary', null, 'อ่านกราฟนี้อย่างไร'), h('p', null, how)));
+    const box = h('section', { class: 'card exec-card ov-chart', dataset: { area, chart: area } },
+      h('p', { class: 'ov-chart-topic' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), topic),
+      title, sub, body, h('div', { class: 'exec-foot' }, links(list)));
+    load(period).then((res) => {
+      if (!alive || !box.isConnected) return;
+      body.setAttribute('aria-busy', 'false');
+      const [head, rest] = splitSay(res.story.say);
+      title.textContent = head;
+      sub.textContent = rest;
+      if (res.story.empty) { body.replaceChildren(h('div', { class: 'exec-empty' }, icon('chart'), h('span', null, emptyText))); return; }
+      body.replaceChildren(...[
+        res.chart,
+        h('p', { class: 'exec-note' }, h('span', null, caption)),
+        res.story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, res.story.note)) : null,
+        res.story.more ? h('p', { class: 'exec-note' }, h('span', null, res.story.more)) : null,
+      ].filter(Boolean));
+    }).catch((e) => {
+      if (!alive || !box.isConnected) return;
+      console.warn('home: ' + topic, e);
+      body.setAttribute('aria-busy', 'false');
+      title.textContent = topic;
+      body.replaceChildren(failed(e));
+    });
+    return box;
+  }
+
+  /* --- a detail card (behind "ดูรายละเอียด"): one question, one sentence, one chart */
+  function card({ q, how: howTo, list, emptyText, load, area, symbol }, period) {
+    const say = h('p', { class: 'exec-say' }, wait('70%', 18));
+    const body = h('div', { class: 'exec-body', 'aria-busy': 'true' });
+    const foot = h('div', { class: 'exec-foot' }, links(list),
+      h('details', { class: 'exec-how' }, h('summary', null, 'อ่านกราฟนี้อย่างไร'), h('p', null, howTo)));
     const box = h('section', { class: 'card exec-card', dataset: { area } },
       h('h3', { class: 'exec-q' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), q), say, body, foot);
     load(period).then((res) => {
@@ -179,10 +237,8 @@ export function mountExec(el, { today, visible }) {
       say.className = 'exec-say' + (res.story.tone ? ' ' + res.story.tone : '');
       if (res.story.empty) { body.replaceChildren(h('div', { class: 'exec-empty' }, icon('chart'), h('span', null, emptyText))); return; }
       body.replaceChildren(...[
-        res.unit ? h('div', { class: 'exec-unit' }, 'หน่วย: ' + res.unit) : null,
         res.chart,
         res.story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, res.story.note)) : null,
-        res.story.more ? h('p', { class: 'exec-note' }, h('span', null, res.story.more)) : null,
       ].filter(Boolean));
     }).catch((e) => {
       if (!alive || !box.isConnected) return;
@@ -194,91 +250,158 @@ export function mountExec(el, { today, visible }) {
     return box;
   }
 
+  /* --- today's balances: they do not follow the period, so they are drawn once */
+  const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
+  function drawToday() {
+    const cards = [];
+    if (show.receipts) cards.push(answer({
+      kind: 'owed', label: 'ลูกค้ายังค้างจ่ายเรา', ico: 'users', to: 'finance/receipts/outstanding',
+      load: async () => {
+        const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
+          .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
+        return { baht: story.total, say: story.n ? `ใบแจ้งหนี้ที่ลูกค้ายังจ่ายไม่ครบ ${X.count(story.n)} ใบ` : 'ตอนนี้ไม่มีลูกค้าค้างจ่าย', note: asOf };
+      },
+    }));
+    if (show.expenses) cards.push(answer({
+      kind: 'owe', label: 'เรายังต้องจ่าย', ico: 'clock', to: 'finance/expenses/unpaid',
+      load: async () => {
+        const sum = payables(await src.unpaid());
+        return { baht: sum.baht, say: sum.count ? `ค่าใช้จ่ายที่บันทึกไว้แต่ยังไม่ได้จ่าย ${X.count(sum.count)} รายการ` : 'ตอนนี้ไม่มีค่าใช้จ่ายค้างจ่าย', note: asOf };
+      },
+    }));
+    todayCards.replaceChildren(...cards);
+    todayCards.style.setProperty('--n', String(cards.length || 1));
+    todayGroup.hidden = !cards.length;
+    return cards.length;
+  }
+
+  const HOW = {
+    in: ['เงินเข้า', 'เงินที่บันทึกรับชำระจากลูกค้า นับตามวันที่รับเงิน'],
+    out: ['เงินออก', 'ค่าใช้จ่ายที่จ่ายแล้ว นับตามวันที่จ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
+    net: ['เหลือ', 'เงินเข้า ลบ เงินออก ของช่วงเวลาที่เลือก · ไม่ใช่ยอดเงินในบัญชีธนาคาร'],
+    invoiced: ['ออกใบแจ้งหนี้', 'ยอดใบแจ้งหนี้ที่ออกแล้ว รวมภาษีมูลค่าเพิ่ม นับตามวันที่ออก'],
+    quoted: ['เสนอราคา', 'ยอดใบเสนอราคา ไม่นับฉบับร่างและที่ยกเลิก นับตามวันที่ของใบเสนอราคา'],
+    owed: ['ลูกค้ายังค้างจ่ายเรา', 'ยอดใบแจ้งหนี้ที่ออกแล้ว หักส่วนที่ลูกค้าจ่ายมาแล้ว ทุกวันที่ออก'],
+    owe: ['เรายังต้องจ่าย', 'ค่าใช้จ่ายที่บันทึกแล้วแต่ยังไม่ได้ทำเครื่องหมายว่าจ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
+  };
+
   function draw() {
     const period = X.makePeriod(kind, today, pickYear);
     for (const b of segButtons) { const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     yearSel.value = kind === 'pick' ? String(period.year) : '';
     yearSel.classList.toggle('on', kind === 'pick');
-    now.textContent = `${period.label} · เทียบกับ${period.prevPhrase}`;
+    const words = periodWords(period, today);
+    now.replaceChildren(h('b', null, period.short), ` ${words.range} · ${words.versus}`);
 
-    const kpis = [];
-    if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: 'quotation/quotes', unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
-    if (show.invoices) kpis.push(kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period));
-    if (show.receipts) kpis.push(kpi({ label: 'รับเงินแล้ว', ico: 'check', to: 'finance/receipts/history', unit: 'รายการ', hint: 'เงินที่ได้รับจริง', load: async (p) => pair(await src.receipts(), p) }, period));
-    if (show.expenses) kpis.push(kpi({ label: 'จ่ายค่าใช้จ่าย', ico: 'cart', to: 'finance/expenses', unit: 'รายการ', hint: 'จ่ายเงินจริงตามวันที่จ่าย รวม VAT', load: async (p) => pair(await src.expenses(), p, 'expense') }, period));
-    kpiHost.replaceChildren(...kpis);
-    kpiHost.hidden = !kpis.length;
-
+    /* the answers of the period: money in − money out = what is left */
     const cards = [];
-    if (show.quotation) cards.push(card({
-      area: 'quotation', symbol: 'quote',
-      q: 'เสนอราคาไปเท่าไรในแต่ละเดือน',
-      how: 'แต่ละแท่งคือยอดเสนอราคารวมของหนึ่งเดือน แท่งยาวคือเดือนที่เสนอราคามาก แท่งสีเข้มคือเดือนที่ควรดู ตัวเลขที่กำกับคือยอดของเดือนนั้น',
-      list: ['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)], more: ['ดูรายละเอียด', `quotation/dashboard/year/${period.year}`],
+    if (show.receipts) cards.push(answer({
+      kind: 'in', label: 'เงินเข้า', ico: 'download', to: periodRoute('finance/receipts/history', period),
+      load: async (p) => { const r = pair(await src.receipts(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ลูกค้าจ่ายเงินให้เราแล้ว ${X.count(r.sum.count)} รายการ` : 'ยังไม่มีเงินเข้าในช่วงนี้' }; },
+    }, period));
+    if (show.expenses) cards.push(answer({
+      kind: 'out', label: 'เงินออก', ico: 'upload', to: periodRoute('finance/expenses', period),
+      load: async (p) => { const r = pair(await src.expenses(), p, 'expense'); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `เราจ่ายค่าใช้จ่ายไปแล้ว ${X.count(r.sum.count)} รายการ` : 'ยังไม่มีการจ่ายเงินในช่วงนี้' }; },
+    }, period));
+    const equation = show.receipts && show.expenses;
+    if (equation) cards.push(answer({
+      kind: 'net', label: 'เหลือ', ico: 'money', to: !visible('finance/profit') ? periodRoute('finance/receipts/history', period)
+        : 'finance/profit/monthly' + (period.year >= thisYear - 5 ? '/' + period.year : ''),   // the monthly table offers the last six years
+      load: async (p) => { const net = netAnswer(await src.receipts(), await src.expenses(), p); return { baht: net.baht, say: net.say, note: net.before }; },
+    }, period));
+    // accounts without the money menus still get the number of their own work
+    if (show.invoices && !show.receipts) cards.push(answer({
+      kind: 'invoiced', label: 'ออกใบแจ้งหนี้', ico: 'money', to: periodRoute('finance/invoices', period),
+      load: async (p) => { const r = pair(await invoicedRows(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ใบแจ้งหนี้ที่ออกให้ลูกค้า ${X.count(r.sum.count)} ใบ` : 'ยังไม่มีใบแจ้งหนี้ในช่วงนี้' }; },
+    }, period));
+    if (!cards.length && show.quotation) cards.push(answer({
+      kind: 'quoted', label: 'เสนอราคา', ico: 'quote', to: periodRoute('quotation/quotes', period),
+      load: async (p) => { const r = pair(await src.quotes(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ใบเสนอราคาที่ส่งให้ลูกค้า ${X.count(r.sum.count)} ใบ` : 'ยังไม่มีใบเสนอราคาในช่วงนี้' }; },
+    }, period));
+    flowTitle.textContent = (equation ? 'เงินเข้า–ออกของ' : 'ตัวเลขของ') + period.short;
+    flowCards.classList.toggle('eq', equation && cards.length === 3);
+    flowCards.style.setProperty('--n', String(cards.length || 1));
+    flowCards.replaceChildren(...cards);
+    flowGroup.hidden = !cards.length;
+    const shown = [...cards.map((c) => c.dataset.answer), ...[...todayCards.children].map((c) => c.dataset.answer)];
+    how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
+    how.hidden = !shown.length;
+
+    /* the charts: sales offered per month, profit per job */
+    const list = [];
+    if (show.quotation) list.push(chart({
+      area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
+      caption: 'แท่งยาวกว่าคือเดือนที่เสนอราคามากกว่า · ตัวเลขเป็นบาท · ' + (period.kind === 'month' ? 'แท่งสีเข้มคือเดือนนี้' : 'แท่งสีเข้มคือเดือนที่ยอดสูงสุด'),
+      list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)], ['เปิดภาพรวมใบเสนอราคา', `quotation/dashboard/year/${period.year}`]],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);
-        const unit = X.chartUnit(Math.max(...story.values, 0));
-        return { story, unit: unit.label, chart: mbars(story.labels, story.values, { text: unit.text, hi: story.hi, future: story.future }) };
+        return { story, chart: mbars(story.labels, story.values, { text: barMoney, hi: story.hi, future: story.future }) };
       },
     }, period));
-    if (show.invoices && show.receipts && show.expenses) {
-      cards.push(card({
-        area: 'finance', symbol: 'trend-up',
-        q: 'เงินเข้าและเงินออกเป็นอย่างไร',
-        how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
-        list: ['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/receipts/history', period)], more: ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)],
-        emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
-        load: async (p) => {
-          const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
-          const unit = X.chartUnit(Math.max(...story.values, 0));
-          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
-        },
-      }, period));
-    }
-    if (show.receipts) {
-      cards.push(card({
-        area: 'finance', symbol: 'money',
-        q: 'ลูกค้าค้างจ่ายเท่าไร และค้างนานแค่ไหน',
-        how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-        list: ['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts/outstanding'], more: null,
-        emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
-        load: async () => {
-          const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
-            .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
-          const unit = X.chartUnit(Math.max(...story.values, 0));
-          return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
-        },
-      }, period));
-    }
-    if (show.purchase) cards.push(card({
-      area: 'purchase', symbol: 'cart',
-      q: 'ใบสั่งซื้อที่ยังรอของมีกี่ใบ',
-      how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: ['ดูรายการรอรับของ', 'quotation-purchase/receive/waiting/year/all'], more: ['ดูรายละเอียด', 'quotation-purchase/dashboard'],
-      emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
-      load: async () => {
-        const story = X.poStory(await src.orders(), today);
-        return { story, unit: '', chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, sub: (i) => story.subs[i] }) };
-      },
-    }, period));
-    if (show.cost) cards.push(card({
-      area: 'cost', symbol: 'calculator',
-      q: 'กำไรแต่ละงานเป็นอย่างไร',
-      how: 'แต่ละแท่งคือกำไรสุทธิของหนึ่งงานที่บันทึกไว้ในหน้าคิดต้นทุนนำเข้า แท่งยาวคือกำไรมาก แท่งสีแดงคืองานที่ขาดทุน',
-      list: ['ดูงานที่คิดต้นทุนในช่วงนี้', periodRoute('cost/history', period)], more: null,
+    if (show.cost) list.push(chart({
+      area: 'cost', symbol: 'calculator', topic: 'กำไรของแต่ละงาน',
+      caption: 'แท่งยาวคือกำไรมาก · แท่งสีแดงคืองานที่ขาดทุน',
+      list: [['ดูงานที่คิดต้นทุนในช่วงนี้', periodRoute('cost/history', period)]],
       emptyText: 'ช่วงนี้ยังไม่มีงานที่บันทึกต้นทุน บันทึกงานในหน้า คิดต้นทุนนำเข้า แล้วกำไรของแต่ละงานจะแสดงที่นี่',
       load: async (p) => {
         const story = X.jobStory(await src.jobs(), p);
-        const unit = X.chartUnit(Math.max(...story.values.map((v) => Math.abs(v)), 0));
-        return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi }) };
+        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi }) };
       },
     }, period));
-    questions.hidden = !cards.length;
-    grid.hidden = !cards.length;
-    grid.replaceChildren(...cards);
+    charts.hidden = !list.length;
+    chartGrid.replaceChildren(...list);
+    drawDetail(period);
   }
+
+  /* --- behind "ดูรายละเอียด": billed against received and spent, how long customers owe, purchase orders still waiting */
+  const detailTopics = [show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.receipts && 'ลูกค้าค้างจ่ายนานแค่ไหน', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
+  function drawDetail(period) {
+    if (!detailHost) return;
+    const cards = [];
+    if (show.invoices && show.receipts && show.expenses) cards.push(card({
+      area: 'finance', symbol: 'trend-up',
+      q: 'วางบิลลูกค้าไปเท่าไร เก็บเงินได้เท่าไร จ่ายไปเท่าไร',
+      how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
+      list: [['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/receipts/history', period)], ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)], ['ดูใบแจ้งหนี้ในช่วงนี้', periodRoute('finance/invoices', period)]],
+      emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
+      load: async (p) => {
+        const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
+        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
+      },
+    }, period));
+    if (show.receipts) cards.push(card({
+      area: 'finance', symbol: 'money',
+      q: 'ลูกค้าค้างจ่ายนานแค่ไหน',
+      how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
+      list: [['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts/outstanding']],
+      emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
+      load: async () => {
+        const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
+          .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
+        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
+      },
+    }, period));
+    if (show.purchase) cards.push(card({
+      area: 'purchase', symbol: 'cart',
+      q: 'ใบสั่งซื้อที่ยังรอของ ค้างอยู่ขั้นตอนไหน',
+      how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
+      list: [['ดูรายการรอรับของ', 'quotation-purchase/receive/waiting/year/all'], ['เปิดภาพรวมจัดซื้อ', 'quotation-purchase/dashboard']],
+      emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
+      load: async () => {
+        const story = X.poStory(await src.orders(), today);
+        return { story, chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, sub: (i) => story.subs[i] }) };
+      },
+    }, period));
+    detailHost.replaceChildren(...cards);
+  }
+
+  drawToday();
   draw();
   fillYears();
-  return () => { alive = false; };
+  return {
+    top, charts, detailTopics,
+    showDetail(host) { detailHost = host; drawDetail(X.makePeriod(kind, today, pickYear)); },
+    stop() { alive = false; },
+  };
 }

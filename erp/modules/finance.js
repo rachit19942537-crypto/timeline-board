@@ -1424,6 +1424,7 @@ async function receiptsPage(el, ctx, scope) {
 async function expensesPage(el, ctx, scope) {
   const range = overviewPeriod(ctx.params);
   const documentId = UUID_RE.test(ctx.params[0] || '') ? ctx.params[0] : null;
+  const unpaidOnly = ctx.params[0] === 'unpaid';   // from the overview ("เรายังต้องจ่าย"): everything not paid yet, whatever its date
   const w = can('write');
   pageHeader(el, {
     title: 'ค่าใช้จ่าย',
@@ -1432,7 +1433,7 @@ async function expensesPage(el, ctx, scope) {
   });
   const body = h('div', { class: 'stack' });
   const expenseChart = h('div', { hidden: true }); // shown after the first rows are in (see the invoice list)
-  function drawExpenseChart() { if (range || documentId) return; expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
+  function drawExpenseChart() { if (range || documentId || unpaidOnly) return; expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
   if (documentId) el.append(overviewChip('ค่าใช้จ่ายที่เลือกจากเอกสารอ้างอิง', 'finance/expenses'));
   el.append(body, expenseChart);
   drawExpenseChart();
@@ -1495,7 +1496,7 @@ async function expensesPage(el, ctx, scope) {
     tableHost.replaceChildren();
     table = dataTable(tableHost, {
       columns, rows: filtered(), onRow: w ? edit : null,
-      empty: rows.length ? 'ไม่มีค่าใช้จ่ายที่ตรงกับตัวกรอง' : (month ? `ยังไม่มีค่าใช้จ่ายในเดือน ${monthLabel(month)}` : 'ยังไม่มีค่าใช้จ่าย'),
+      empty: rows.length ? 'ไม่มีค่าใช้จ่ายที่ตรงกับตัวกรอง' : unpaidOnly ? 'ตอนนี้ไม่มีค่าใช้จ่ายค้างจ่าย' : (month ? `ยังไม่มีค่าใช้จ่ายในเดือน ${monthLabel(month)}` : 'ยังไม่มีค่าใช้จ่าย'),
     });
   }
 
@@ -1503,6 +1504,7 @@ async function expensesPage(el, ctx, scope) {
     const expenses = () => sb.from('erp_expenses').select('*, po:erp_purchase_orders(doc_no)').order('doc_date', { ascending: false }).order('created_at', { ascending: false }).order('id');
     const raw = scope.live(documentId ? await run(expenses().eq('id', documentId)) : range
       ? await fetchAll(() => expenses().eq('paid', true).gte('paid_date', range.from).lt('paid_date', range.to), Infinity)
+      : unpaidOnly ? await fetchAll(() => expenses().eq('paid', false), Infinity)
       : await run(month ? expenses().gte('doc_date', month + '-01').lte('doc_date', monthEnd(month)).limit(2000) : expenses().limit(LIST_LIMIT)));
     rows = raw.map((r) => ({
       ...r, amount: num(r.amount), vat_amount: num(r.vat_amount), gross: round2(num(r.amount) + num(r.vat_amount)),
@@ -1655,10 +1657,11 @@ async function expensesPage(el, ctx, scope) {
 
   drawSummary([], true);
   if (range) body.before(periodChip(range, 'finance/expenses', 'จ่ายแล้วตามวันที่จ่าย'));
-  body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, range ? null : monthSel, catSel, range ? null : paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
+  if (unpaidOnly) body.before(overviewChip('ค่าใช้จ่ายที่ยังไม่ได้จ่าย ณ วันนี้ · ทุกวันที่บันทึก', 'finance/expenses'));
+  body.replaceChildren(sumEl, h('div', { class: 'filter-bar fin-tools' }, searchBox, companySel, range || unpaidOnly ? null : monthSel, catSel, range || unpaidOnly ? null : paidSel, h('span', { class: 'spacer' }), csvBtn), tableHost);
   drawTable();
   scope.onNarrowChange(drawTable);
-  try { await load(); } finally { expenseChart.hidden = Boolean(range); }
+  try { await load(); } finally { expenseChart.hidden = Boolean(range || unpaidOnly); }
 }
 
 /* ============================================================ profit report */
