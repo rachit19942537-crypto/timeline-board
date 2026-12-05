@@ -1,4 +1,5 @@
 import {documentYear,yearParams,documentPages,documentSummary} from '../document-year.js';
+import { documentListsChanged } from '../document-lists.js';
 import { labelResponsiveTables, manageLink } from './module-layout.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
@@ -867,6 +868,7 @@ async function renderQuotationEditor(root, ctx, original, lines, duplicate = fal
       dirty = false;
       if (parkedDraft?.id === id) parkedDraft = null;
       toast(`บันทึกใบเสนอราคา ${saved.doc_no ?? ''} แล้ว`.replace('  ', ' '));
+      documentListsChanged('quotation');
       if (root.isConnected) ctx.navigate(`${QUOTATIONS}/${id}`);
     } catch (error) {
       problem = error;
@@ -890,6 +892,7 @@ async function changeStatus(quote, status, reload) {
     .eq('id', quote.id).is('deleted_at', null).eq('status', quote.status).eq('updated_at', quote.updated_at).select('id').maybeSingle());
   if (!row) throw new FormError('ใบเสนอราคาถูกแก้ไขแล้ว กรุณาเปิดรายการล่าสุดก่อนเปลี่ยนสถานะ');
   toast('อัปเดตสถานะใบเสนอราคาแล้ว');
+  documentListsChanged('quotation');
   await reload();
 }
 
