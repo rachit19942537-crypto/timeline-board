@@ -43,6 +43,11 @@ export function selectShipmentList(fields, options) {
   return sb.from('erp_shipments').select(fields, options);
 }
 
+/** Bidding records that are not in the trash (erp_bids, migration 0013). */
+export function selectBidList(fields, options) {
+  return sb.from('erp_bids').select(fields, options).is('deleted_at', null);
+}
+
 async function exactCount(query) {
   const { count, error } = await query;
   if (error) throw error;
@@ -67,6 +72,7 @@ const counts = new Map([
   ['quotation-purchase/receive', { year: true, unit: 'ใบ', queries: [purchase('receive')] }],
   ['purchase/shipments', { unit: 'รายการ', queries: [() => selectShipmentList('id', countOptions)] }],
   ['quotation-purchase/trash', { year: true, unit: 'ใบ', queries: [purchase('trash')] }],
+  ['bids/analysis', { unit: 'งาน', queries: [() => selectBidList('id', countOptions)] }],
 ]);
 
 export function menuCountUnit(route) {

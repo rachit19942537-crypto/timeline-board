@@ -57,6 +57,7 @@ const MENU = {
   projects: [
     { route: 'projects/list', label: 'รายการโครงการ' },
     { route: 'projects/milestones', label: 'งวดงานและส่งมอบ' },
+    { route: 'bids/analysis', label: 'งานประมูล' },
   ],
   finance: [
     { route: 'finance/invoices', label: 'ใบแจ้งหนี้' },
@@ -88,6 +89,7 @@ const OFF_MENU = {
   'quotation/library': { group: 'master', under: 'sales/customers', label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
   'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
   'admin/company': { group: 'master', under: 'quotation/company', label: 'ข้อมูลบริษัท (แบบเดิม)' },
+  'bids/list': { group: 'projects', under: 'bids/analysis', label: 'รายการงานประมูล' },
   'cost/history': { group: 'cost', under: 'cost/calc', label: 'ประวัติการคิดต้นทุน' },
   'admin/pin': { group: null, under: '', label: 'เปลี่ยน PIN' },
 };
@@ -95,7 +97,7 @@ const OFF_MENU = {
 // Fallback for a route that is listed nowhere above (a page added to a module later): group by module id.
 const MODULE_GROUP = {
   home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation',
-  'quotation-purchase': 'purchase', purchase: 'purchase', projects: 'projects', finance: 'finance',
+  'quotation-purchase': 'purchase', purchase: 'purchase', projects: 'projects', bids: 'projects', finance: 'finance',
   cost: 'cost', admin: 'settings', help: 'help',
 };
 

@@ -162,7 +162,9 @@ function stopClick(fn) {
 }
 
 // ---------- Add / Edit Project Form
-async function openProjectForm(project, onSaved) {
+// preset: values for a new project that starts from another record (a won bid: erp/modules/bids.js). The form, its
+// checks and the save are the same; preset.company_id is the company that won the job.
+export async function openProjectForm(project, onSaved, preset = null) {
   const isEdit = Boolean(project);
   let customers = [];
   let users = [];
@@ -186,7 +188,7 @@ async function openProjectForm(project, onSaved) {
   let draftCode = null;
 
   await openForm({
-    title: isEdit ? `แก้ไขโครงการ ${project.code}` : 'เพิ่มโครงการใหม่',
+    title: isEdit ? `แก้ไขโครงการ ${project.code}` : preset?.title || 'เพิ่มโครงการใหม่',
     submitText: isEdit ? 'บันทึกการแก้ไข' : 'สร้างโครงการ',
     fields: [
       {
@@ -224,14 +226,14 @@ async function openProjectForm(project, onSaved) {
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', full: true, placeholder: 'รายละเอียดเพิ่มเติม...' },
     ],
     values: {
-      name: project?.name || '',
+      name: project?.name || preset?.name || '',
       customer_id: project?.customer_id || '',
       status: project?.status || 'planning',
-      contract_value: project?.contract_value ?? 0,
+      contract_value: project?.contract_value ?? preset?.contract_value ?? 0,
       manager_id: project?.manager_id || '',
       start_date: project?.start_date ? fmt.dateInput(project.start_date) : '',
       end_date: project?.end_date ? fmt.dateInput(project.end_date) : '',
-      note: project?.note || '',
+      note: project?.note || preset?.note || '',
     },
     onSubmit: async (values) => {
       const name = String(values.name || '').trim();
@@ -272,7 +274,7 @@ async function openProjectForm(project, onSaved) {
       } else {
         // The PJ number is issued on the first real save and reused when the user has to press save again.
         if (!draftCode) draftCode = await nextDocNo('PJ');
-        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode });
+        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode, ...(preset?.company_id ? { company_id: preset.company_id } : {}) });
         lookup.clear('projects');
         toast(`สร้างโครงการ ${draftCode} แล้ว`, 'ok');
         await onSaved(saved.id);
@@ -804,6 +806,7 @@ function mountProjectDetail(el, ctx, projectId) {
     let invoices = [];
     let shipments = [];
     let receipts = [];
+    let bids = [];
     let customers = [];
     let users = [];
     let suppliers = [];
@@ -875,6 +878,10 @@ function mountProjectDetail(el, ctx, projectId) {
       if (rcRes.error) console.warn('project stations: receipts', rcRes.error);
       shipments = shipRes.data || [];
       receipts = rcRes.data || [];
+      // where the job came from (erp_bids, migration 0013): a database without the table just shows no card
+      const bidRes = await sb.from('erp_bids').select('id, fiscal_year_label, dept_code, job_title, product, total, winner').eq('project_id', projectId).is('deleted_at', null).order('total', { ascending: false }).limit(20);
+      if (bidRes.error) console.warn('project origin: bids', bidRes.error);
+      bids = bidRes.data || [];
     } catch (err) {
       if (!alive) return;
       el.replaceChildren(
@@ -1313,7 +1320,19 @@ function mountProjectDetail(el, ctx, projectId) {
     },
   );
 
-  root.append(headHost, stationCard, overviewCard, moneyCard, msSection, ...relatedBlocks);
+  // The bid a job came from is shown as its origin, not as a station: the eight stations are worked out from the
+  // job's own documents, and most jobs never had a bid.
+  const originCard = bids.length
+    ? h('section', { class: 'card pj-origin', 'aria-label': 'ที่มาของโครงการ' },
+      h('span', { class: 'pj-origin-ico', 'aria-hidden': 'true' }, icon('flag')),
+      h('div', { class: 'pj-origin-body' },
+        h('b', null, 'ที่มา: งานประมูล'),
+        bids.map((b) => h('a', { class: 'pj-origin-row', href: `#/bids/list/${b.id}` },
+          h('span', null, [b.fiscal_year_label ? (/^[0-9]+$/.test(b.fiscal_year_label) ? 'ปีงบ ' : '') + b.fiscal_year_label : '', b.dept_code, b.job_title, b.product].filter(Boolean).join(' · ')),
+          h('span', { class: 'pj-origin-meta' }, [`${fmt.money(b.total)} บาท`, b.winner ? `บริษัทชนะ ${b.winner}` : ''].filter(Boolean).join(' · '))))))
+    : null;
+
+  root.append(headHost, stationCard, ...(originCard ? [originCard] : []), overviewCard, moneyCard, msSection, ...relatedBlocks);
   el.replaceChildren(root);
   }
 

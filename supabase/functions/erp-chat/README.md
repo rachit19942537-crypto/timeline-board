@@ -65,6 +65,8 @@ supabase functions deploy erp-chat --use-api --remote=cjmolobfqoyppnveibbf --wor
 | search_receipts | finance | erp_receipts.id,doc_no,doc_date,amount,wht_amount,invoice_id และรหัสบริษัท เงินสดรับ = amount ลิงก์เปิดใบแจ้งหนี้ที่แสดงใบรับชำระนั้น |
 | search_expenses | finance | erp_expenses.id,doc_no,doc_date,amount,description,category,vat_amount,paid,paid_date และรหัสบริษัท เลือกยอดบันทึกก่อน VAT หรือยอดจ่ายจริงรวม VAT ตาม paid_date |
 | search_projects | projects | erp_projects.id,code,name,status,start_date,end_date,contract_value |
+| search_bids | projects | erp_bids.id,fiscal_year_label,fiscal_year,dept_code,dept_name,job_title,product,quantity,unit_price,total,winner,runner_up,result,bid_date,project_id นอกถังขยะ เรียงมูลค่ามากไปน้อย ปีงบเป็นตัวเลข (70) = ทุกงบของปีนั้น ข้อความเต็ม = เฉพาะงบนั้น ลิงก์เปิดงานประมูลในหน้ารายการ |
+| bid_summary | projects | erp_bids ชุดเดียวกัน รวม total ตามปีงบ กรม บริษัทชนะ สินค้า หรือผลของเรา พร้อมจำนวนงานที่ชนะ/แพ้/ไม่ได้เข้าร่วม และอัตราชนะจากงานที่เข้าร่วม |
 | project_profit | finance | erp_project_summary.project_id,code,name,invoiced,po_cost,import_cost,expense_cost,po_missing_cost_count วางบิลก่อน VAT หักต้นทุนซื้อ นำเข้า และค่าใช้จ่ายอื่น ตรงกับฐานเริ่มต้นของรายงานกำไร |
 | monthly_finance | finance | erp_invoices.id,doc_date,subtotal,status / erp_receipts.id,doc_date,amount,wht_amount / erp_expenses.id,doc_date,amount,vat_amount,paid,paid_date ตัวกรอง company_id ปีปัจจุบันถึงวันนี้ รับเงินสดไม่รวม WHT หักรายจ่ายที่จ่ายแล้วรวม VAT |
 | cost_jobs | cost | erp_cost_reports.id,company,job_name,customer,cost_date,sales,total_cost,net |

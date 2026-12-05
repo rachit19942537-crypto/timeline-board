@@ -1,0 +1,118 @@
+/* Bidding records (erp/modules/bids.js). Layout only: colours come from core.css / vivid.css and the company colours. */
+:root { --bid-other-bar: #94a3b8; }
+:root[data-theme="dark"] { --bid-other-bar: #64748b; }
+
+.bid-tabs .tab { display: inline-flex; align-items: center; gap: 6px; }
+.bid-filters { align-items: end; }
+.bid-filter { display: flex; flex-direction: column; gap: 4px; flex: 0 1 240px; min-width: 160px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
+.bid-filter > select { width: 100%; }
+.bid-filters .chip { align-self: end; }
+.bid-filters .count { align-self: end; min-height: 40px; display: inline-flex; align-items: center; }
+.bid-view { margin: 0 0 var(--sp-3); font-size: var(--fs-md); color: var(--muted); line-height: 1.6; }
+.bid-view b { color: var(--text); }
+.bid-view .icon { vertical-align: -3px; }
+
+.bid-kpis { margin-bottom: var(--sp-4); }
+.bid-kpis .kpi { cursor: default; }
+.bid-kpis .kpi-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.bid-kpis .kpi-value small { margin-left: 0; }
+.bid-kpis .kpi-value .company-chip { font-size: var(--fs-lg); padding: 3px 12px; align-self: center; }
+
+.bid-grid { display: grid; gap: var(--sp-4); grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--sp-4); }
+.bid-chart { min-width: 0; display: flex; }
+.bid-chart[hidden] { display: none; }
+.bid-chart > .chart-card { flex: 1; min-width: 0; }
+/* a bar that narrows the table below */
+.bid-bar { cursor: pointer; border-radius: var(--radius-sm); }
+.bid-bar:hover .hbar-name { color: var(--primary-text); text-decoration: underline; }
+.bid-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+/* company colours are chosen for a white page: lift them on the dark one */
+:root[data-theme="dark"] .bid-chart[data-chart="company"] .hbar-track i { filter: brightness(1.45) saturate(.85); }
+
+.bid-matrix-card, .bid-table-card { margin-bottom: var(--sp-4); }
+.bid-matrix-card .card-head { flex-wrap: wrap; }
+.bid-matrix-by { margin-left: auto; }
+.bid-matrix-card .seg > button { min-height: 34px; padding: 0 14px; }
+.bid-matrix-body { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+.bid-matrix-body .chart-say { margin: 0; }
+.bid-matrix { width: 100%; min-width: calc(150px + var(--cols, 4) * 92px); table-layout: fixed; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
+.bid-matrix thead th:first-child { width: 142px; }
+.bid-matrix th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); padding: 4px 6px; text-align: right; white-space: nowrap; }
+.bid-matrix thead th { max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.bid-matrix th[scope="row"], .bid-matrix thead th:first-child { text-align: left; }
+.bid-matrix td { padding: 0; text-align: right; min-width: 84px; }
+.bid-matrix td.none { color: var(--dim); text-align: center; }
+.bid-cell, .bid-matrix td.sum, .bid-matrix tfoot td {
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 0; width: 100%; min-height: 44px; padding: 4px 8px;
+  border-radius: var(--radius-sm); line-height: 1.3;
+}
+.bid-matrix td.sum, .bid-matrix tfoot td { display: table-cell; vertical-align: middle; background: var(--bg-2); }
+.bid-matrix td.sum small, .bid-matrix tfoot td small, .bid-cell small { display: block; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
+.bid-cell {
+  border: 1px solid transparent; color: var(--text); font: inherit; cursor: pointer;
+  background: color-mix(in srgb, var(--co) calc(var(--w) * 100%), var(--panel));
+}
+.bid-cell b { font-size: var(--fs-md); }
+.bid-cell small { color: var(--text); opacity: .78; }
+.bid-cell:hover { border-color: var(--co); }
+.bid-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.bid-matrix tfoot th { text-align: left; color: var(--text); }
+.bid-matrix tbody th .company-chip { font-size: var(--fs-sm); }
+
+.bid-table-head { flex-wrap: wrap; }
+.bid-table-head h3 { flex: 0 0 auto; }
+.bid-table-head .note { margin-left: auto; }
+.bid-pick { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--primary-soft); color: var(--primary-text); border-color: transparent; }
+.bid-pick .icon { width: 14px; height: 14px; }
+.bid-table .dt, .bid-table-card > .dt { border: 0; }
+.bid-table-card .dt-tools { padding: 12px 14px 0; }
+.bid-job { display: inline-block; min-width: 160px; max-width: 460px; overflow-wrap: anywhere; }
+.bid-job small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.bid-other { color: var(--muted); }
+.bid-acts { display: inline-flex; gap: 2px; justify-content: flex-end; }
+.bid-trash { display: inline-flex; align-items: center; gap: 6px; }
+
+.bid-form-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 4px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--bg-2); font-size: var(--fs-sm); }
+.bid-form-link:empty { display: none; }
+.bid-form-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; flex: 1 1 320px; }
+
+@media (max-width: 900px) {
+  .bid-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* phone and small tablet: every job is a card; the column names stay above for sorting */
+@media screen and (max-width: 800px) {
+  .bid-table-card {
+    & table.dt, & thead, & tbody { display: block; }
+    & thead tr { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+    & table.dt th { position: static; padding: 5px 8px; border: 0; border-radius: 4px; }
+    & th:empty { display: none; }
+    & tbody tr { display: grid; gap: 4px; padding: 12px; border-top: 1px solid var(--border); }
+    & table.dt td { display: grid; grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr); align-items: baseline; gap: 8px; min-width: 0; padding: 2px 0; border: 0; text-align: start; overflow-wrap: anywhere; }
+    & td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+    & table.dt td[colspan] { display: block; }
+    & td[colspan]::before { content: none; }
+    & td[data-label="งาน"] { order: -3; font-weight: 600; }
+    & td[data-label="ราคารวม"] { order: -2; }
+    & td[data-label="บริษัทชนะ"] { order: -1; }
+    & table.dt td[data-label=""] { display: flex; justify-content: flex-end; }
+    & td[data-label=""]::before { content: none; }
+    & .bid-job { min-width: 0; }
+    & td > .company-chip, & td > .badge { justify-self: start; }
+  }
+}
+@media (max-width: 640px) {
+  .bid-filter { flex: 1 1 100%; }
+  .bid-head .actions { flex-wrap: wrap; }
+  .bid-head .actions .btn { flex: 1 1 auto; justify-content: center; }
+  .bid-matrix-card .seg > button { min-height: 44px; }
+  .bid-matrix-by { margin-left: 0; }
+  .bid-table-head .note { margin-left: 0; flex-basis: 100%; }
+  .bid-acts .icon-btn { width: 44px; height: 44px; }
+}
+@media print {
+  .bid-tabs, .bid-filters, .bid-matrix-card .seg, .bid-matrix-by, .bid-pick, .bid-table-card .dt-tools, .bid-table-card .dt-pager { display: none !important; }
+  .bid-view { font-weight: 600; color: #000; }
+  .bid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .bid-chart > .chart-card, .bid-matrix-card, .bid-kpis .kpi { break-inside: avoid; box-shadow: none; }
+  .bid-cell, .bid-matrix td.sum, .bid-matrix tfoot td { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

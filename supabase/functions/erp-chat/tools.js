@@ -263,6 +263,91 @@ function dateFilter(q, col, a) {
   if (a.to) q = q.lte(col, a.to);
   return q;
 }
+/* ============================================================ bidding (งานประมูล) — one block
+   Tools search_bids and bid_summary, menu group projects. Table erp_bids (migration 0013), read-only.
+   Everything for these two tools is between this line and "end bidding"; run() only forwards to runBidTool. */
+const bidResult = choice('won', 'lost', 'not_joined');
+const bidFilters = {
+  year: { ...text, description: 'Fiscal year. A number (70) matches every budget of that year; a full label ("70 / งบกองทุน 69") matches only that label.' },
+  dept: { ...text, description: 'Department code, e.g. DGR' },
+  winner: { ...text, description: 'Winning company, e.g. SEI' },
+  product: text,
+  result: bidResult,
+  text,
+};
+catalog.push(
+  tool(
+    'search_bids',
+    'projects',
+    'Government bidding jobs (งานประมูล), largest first. Search job, product, department or company. result: won = one of our companies won.',
+    bidFilters,
+  ),
+  tool(
+    'bid_summary',
+    'projects',
+    'Bidding value and job counts grouped by fiscal year, department, winner, product or result. Exact totals of the recorded job value, trash excluded.',
+    { ...bidFilters, group_by: choice('year', 'dept', 'winner', 'product', 'result') },
+  ),
+);
+const BID_RESULT = { won: 'เราชนะ', lost: 'เราแพ้', not_joined: 'ไม่ได้เข้าร่วม' };
+const bidText = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+async function runBidTool(name, a, read, cite) {
+  const year = a.year ? bidText(a.year).replace(/^ปีงบ(?:ประมาณ)?\s*/, '') : '';
+  const all = await read(
+    'erp_bids',
+    'id,fiscal_year_label,fiscal_year,dept_code,dept_name,job_title,product,quantity,unit_price,total,winner,runner_up,result,bid_date,project_id',
+    (q) => {
+      q = q.is('deleted_at', null);
+      if (a.result) q = q.eq('result', a.result);
+      if (/^\d+$/.test(year)) q = q.eq('fiscal_year', Number(year));
+      return q;
+    },
+  );
+  const rows = all
+    .filter(
+      (r) =>
+        (!year || /^\d+$/.test(year) || bidText(r.fiscal_year_label) === year) &&
+        (!a.dept || bidText(r.dept_code).toUpperCase() === bidText(a.dept).toUpperCase() || contains(r.dept_name, a.dept)) &&
+        contains(r.winner, a.winner) &&
+        contains(r.product, a.product) &&
+        match([r.job_title, r.product, r.dept_code, r.dept_name, r.winner, r.runner_up], a.text),
+    )
+    .sort((x, y) => satang(y.total) - satang(x.total) || String(x.id).localeCompare(String(y.id)));
+  const total = baht(rows.reduce((n, r) => n + satang(r.total), 0));
+  const filters = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'group_by'));
+  if (name === 'search_bids') {
+    const list = boundedList(rows);
+    return {
+      ...list,
+      total_baht: total,
+      filters,
+      rows: list.rows.map(({ id, project_id, total: value, fiscal_year, ...r }) => {
+        cite('bids/list', id, bidText(r.job_title).slice(0, 100) || r.dept_code);
+        return { ...r, total_baht: value, result: BID_RESULT[r.result] || r.result, has_project: Boolean(project_id) };
+      }),
+    };
+  }
+  const group = a.group_by || 'winner';
+  const key = {
+    year: (r) => bidText(r.fiscal_year_label) || 'ไม่ระบุปีงบ',
+    dept: (r) => r.dept_code || 'ไม่ระบุกรม',
+    winner: (r) => r.winner || 'ไม่ระบุผู้ชนะ',
+    product: (r) => r.product || 'ไม่ระบุสินค้า',
+    result: (r) => BID_RESULT[r.result] || r.result,
+  }[group];
+  const count = (result) => rows.filter((r) => r.result === result).length;
+  const joined = count('won') + count('lost');
+  return {
+    ...bucket(rows, key, (r) => r.total),
+    group_by: group,
+    filters,
+    results: { won: count('won'), lost: count('lost'), not_joined: count('not_joined') },
+    win_rate_percent: joined ? Math.round((count('won') / joined) * 1000) / 10 : null,
+    definition:
+      'มูลค่างานประมูลตามราคารวมที่บันทึก (บาท) ไม่รวมรายการในถังขยะ · เราชนะ = บริษัทที่ชนะเป็นบริษัทของเรา · อัตราชนะคิดจากงานที่เราเข้าร่วม (ชนะ + แพ้)',
+  };
+}
+/* ============================================================ end bidding */
 export function createTools({ user, today, read }) {
   const allowed = allowedTools(user);
   const refs = new Map();
@@ -328,6 +413,7 @@ export function createTools({ user, today, read }) {
     const t = allowed.find((t) => t.name === name);
     if (!t) throw Error('not_allowed');
     validate(t, a);
+    if (name === 'search_bids' || name === 'bid_summary') return runBidTool(name, a, read, cite); // bidding block above
     if (name === 'document_counts') {
       const counts = {};
       await Promise.all(
