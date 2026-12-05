@@ -1961,9 +1961,12 @@ td b {
 .exact-paper {
   width: min(760px, 100%);
 }
+/* 760 px of sheet on the width of an A4 page. Chrome lays an A4 page out as 793.28 x 1122.56 px (2479 x 3508 dots
+   at 300 dpi), so 1.0434 fills 99.96% of the width and a 1075 px sheet 99.92% of the height. A larger factor makes
+   the sheet wider than the page, and the browser then shrinks the document or adds an empty page. */
 @media print {
   .exact-paper {
-    zoom: 1.038 !important;
+    zoom: 1.0434 !important;
   }
 }
 .pdf-sheet.pdf-sei .qtn-item {
@@ -2905,5 +2908,63 @@ td b {
   /* The old narrow-screen rule makes the PO paper a scroll box, which adds a blank last page when printing. */
   #po-paper {
     overflow: visible !important;
+  }
+}
+
+/* ---------- A4 pages ---------- */
+/* Every printed page is A4 portrait (210 x 297 mm), on screen and in the PDF.
+   A purchase-order sheet is drawn at 760 x 1075 px, which is A4 already.
+   A quotation sheet (.pdf-sheet) is the old form in its own proportions: SEI, BDS and SWE were drawn on US Letter
+   (8.5 x 11 in), SH on A4. Stretching a form to A4 would deform its letters, lines and logo, so the form keeps its
+   size and shape and stands in the middle of the height of an A4 page (.pdf-page): a Letter form gets 12.6 mm of
+   white paper above and below, the SH form fills the page. Nothing inside a form moves. */
+.pdf-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 760px;
+  aspect-ratio: 210 / 297;
+  overflow: hidden;
+  background: #fff;
+  break-inside: avoid;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* The form inside its page: the page carries the size, the gap, the shadow and the page break. */
+.pdf-page > .pdf-sheet {
+  flex: none;
+  width: 100% !important;
+  zoom: 1 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  break-after: auto !important;
+  page-break-after: auto !important;
+}
+.multipage-paper .pdf-page {
+  margin: 0 0 24px;
+  box-shadow: 0 10px 28px rgba(22, 38, 62, 0.1);
+}
+.qp-root .paper .pdf-page:last-child {
+  margin-bottom: 0;
+}
+@media screen {
+  .exact-paper .pdf-page {
+    zoom: var(--preview-scale);
+  }
+}
+@media print {
+  .exact-paper .pdf-page {
+    zoom: 1;
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+  }
+  .exact-paper .pdf-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }
