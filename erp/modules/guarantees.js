@@ -22,6 +22,8 @@ import {
   ratioStats,
   poolRecords,
 } from '../guarantee-rules.js';
+import { guaranteeStations, guaranteeCounts, LG_STATIONS } from '../project-stations.js';
+import { stationStrip, miniStrip, stationCountLine, LG_STATION_RULE } from './project-stations-view.js';
 
 const ROUTE = 'finance/guarantees';
 const views = {
@@ -89,6 +91,23 @@ const pill = (r) =>
     },
     labels[r.st],
   );
+// Where a letter is on its station line (erp/project-stations.js): read from the status the rules gave it, never stored.
+const stationCache = new WeakMap();
+function stationOf(r, day) {
+  if (!stationCache.has(r))
+    stationCache.set(
+      r,
+      guaranteeStations({
+        status: r.st,
+        days: r.days,
+        start: iso(r.dStart),
+        end: iso(r.dEnd),
+        returnedDate: r.db.returned_date,
+        today: day,
+      }),
+    );
+  return stationCache.get(r);
+}
 const options = (rows, label) => rows.map((r) => ({ value: r.id, label: label(r) }));
 const money = (n) => (n == null ? '—' : fmtM(n) + ' บาท');
 const groups = (source, key) =>
@@ -202,11 +221,13 @@ export function mountGuarantees(el, ctx) {
     visible = [],
     page = 0,
     selection = null,
-    selectionLabel = '';
+    selectionLabel = '',
+    stationFilter = '';
   let view = ctx.params?.[0] || 'list',
     detailId = UUID.test(view) ? view : null;
   if (!Object.hasOwn(views, view)) view = 'list';
   const today = bangkokToday(),
+    day = iso(today),
     f = { year: '', co: '', bank: '', type: '', st: '', text: '' };
   const projectFilter = ctx.params?.[1] === 'project' && UUID.test(ctx.params[2]) ? ctx.params[2] : null;
   const savedFilters = new URLSearchParams(ctx.params?.find((x) => x.startsWith('f='))?.slice(2) || '');
@@ -229,6 +250,7 @@ export function mountGuarantees(el, ctx) {
     if (!selection) originView = view;
     selection = new Set(rows.map((r) => r.id));
     selectionLabel = label;
+    stationFilter = '';
     view = 'list';
     detailId = null;
     page = 0;
@@ -412,7 +434,7 @@ export function mountGuarantees(el, ctx) {
                 r.year === 'ไม่ระบุ' ? '—' : '25' + r.year,
                 fmtDate(r.dEnd),
                 fmtM(r.amtLg),
-                pill(r),
+                h('div', { class: 'pst-cell lg-status-cell' }, pill(r), miniStrip(stationOf(r, day))),
               ].map((v, i) => h('td', { 'data-label': headings[i] }, v)),
             ),
           ),
@@ -433,6 +455,12 @@ export function mountGuarantees(el, ctx) {
     });
     body.append(
       link('กลับทะเบียน', 'list'),
+      stationStrip(stationOf(r, day), {
+        title: 'สถานะหนังสือค้ำ',
+        rules: LG_STATION_RULE,
+        docWord: 'วันที่',
+        empty: 'ยังไม่มีวันที่ของขั้นนี้',
+      }),
       section(
         'รายละเอียด',
         h('p', null, chip(r), ' ', pill(r)),
@@ -570,7 +598,8 @@ export function mountGuarantees(el, ctx) {
   }
   function drawBody() {
     body.replaceChildren();
-    visible = data.filter(
+    // the numbers on the station line follow every other filter; the station picked narrows the list tab only
+    const scoped = data.filter(
       (r) =>
         (!projectFilter || r.db.project_id === projectFilter) &&
         (!selection || selection.has(r.id)) &&
@@ -581,6 +610,30 @@ export function mountGuarantees(el, ctx) {
           .toLowerCase()
           .includes(f.text.trim().toLowerCase()),
     );
+    visible =
+      view === 'list' && stationFilter ? scoped.filter((r) => stationOf(r, day).bucket === stationFilter) : scoped;
+    if (view === 'list')
+      body.append(
+        stationCountLine(guaranteeCounts(scoped.map((r) => stationOf(r, day))), {
+          selected: stationFilter,
+          total: scoped.length,
+          stations: LG_STATIONS,
+          title: 'หนังสืออยู่ที่สถานีไหน',
+          hint: 'แตะสถานีเพื่อดูเฉพาะหนังสือที่อยู่ที่นั่น',
+          label: 'จำนวนหนังสือค้ำในแต่ละสถานี',
+          unit: 'ฉบับ',
+          chips: [['no_end', 'ไม่ระบุวันสิ้นสุด', 'warn']],
+          fit: true,
+          onPick: (key) => {
+            // the line is drawn again: keep the keyboard on the button that was pressed
+            const pressed = [...body.querySelectorAll('.pst-count button')].indexOf(document.activeElement);
+            stationFilter = key;
+            page = 0;
+            drawBody();
+            if (pressed >= 0) body.querySelectorAll('.pst-count button')[pressed]?.focus();
+          },
+        }),
+      );
     const years = groups(limits, 'fiscal_year'),
       requestedYear = /^\d\d$/.test(f.year) ? 2500 + Number(f.year) : null;
     const year =
