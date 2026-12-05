@@ -392,6 +392,8 @@ const BACKUP_TABLES = [
   ['erp_quotation_archives', 'ทะเบียนไฟล์เอกสารเก่า'],
   ['erp_quotation_legacy_rows', 'รายการใบเสนอราคาเดิม', 'source_row'],
   ['erp_company_counters', 'เลขรันตามบริษัทและปี', 'company_id'],
+  ['erp_guarantees', 'ทะเบียนหนังสือค้ำประกัน'],
+  ['erp_guarantee_limits', 'วงเงินหนังสือค้ำประกัน'],
   ['erp_cost_reports', 'ประวัติการคิดต้นทุน'],
   ['erp_quotation_items', 'รายการในใบเสนอราคา'],
   ['erp_projects', 'โครงการ'],

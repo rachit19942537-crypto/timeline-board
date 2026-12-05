@@ -54,6 +54,7 @@ const countOptions = { head: true, count: 'exact' };
 const quotation = page => () => selectQuotationList(page, 'id', countOptions);
 const purchase = page => () => selectPurchaseOrderList(page, 'id', countOptions);
 const counts = new Map([
+  ['finance/guarantees', { unit: 'ฉบับ', queries: [() => sb.from('erp_guarantees').select('id',countOptions).is('deleted_at',null)] }],
   ['quotation/requests', { unit: 'รายการ', queries: [() => selectWaitingQuotationRequests(countOptions)] }],
   ['quotation/drafts', { year: true, unit: 'ใบ', queries: [quotation('drafts')] }],
   ['quotation/quotes', { year: true, unit: 'ใบ', queries: [quotation('quotes')] }],
