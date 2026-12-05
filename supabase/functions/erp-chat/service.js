@@ -80,7 +80,9 @@ async function input(req) {
   return { questions: body.questions.map((q) => q.trim()), earlier, scope: body.scope };
 }
 async function scopeKey(id, user, tools) {
-  const bytes = new TextEncoder().encode(JSON.stringify([id, user.role, tools.allowed.map((t) => t.name)]));
+  const bytes = new TextEncoder().encode(JSON.stringify([
+    id, user.role, user.menu_groups, user.menu_hidden, tools.allowed.map((t) => t.name),
+  ]));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (n) => n.toString(16).padStart(2, '0')).join('');
 }
@@ -182,12 +184,12 @@ export function handler({
         const db = client(auth, controller.signal);
         const { data: identity, error: authError } = await db.auth.getUser(auth.slice(7));
         if (authError || !identity?.user?.id) throw Error('session_expired');
-        const { data: user, error } = await db
-          .from('erp_users')
-          .select('role,active,menu_groups')
-          .eq('auth_user_id', identity.user.id)
-          .abortSignal(controller.signal)
-          .maybeSingle();
+        const profile = (columns) => db.from('erp_users').select(columns)
+          .eq('auth_user_id', identity.user.id).abortSignal(controller.signal).maybeSingle();
+        let { data: user, error } = await profile('role,active,menu_groups,menu_hidden');
+        if (error?.code === '42703' && error.message?.includes('menu_hidden')) {
+          ({ data: user, error } = await profile('role,active,menu_groups'));
+        }
         if (error) throw Error('read_failed');
         if (!user?.active || !['admin', 'manager', 'staff', 'viewer'].includes(user.role))
           throw Error('not_allowed');
