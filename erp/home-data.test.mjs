@@ -1,6 +1,7 @@
 // Hand-worked cases for erp/home-data.js (the words of the overview page). Run: node erp/home-data.test.mjs
 import { makePeriod, cashStory } from './exec-data.js';
-import { thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder } from './home-data.js';
+import { thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder, workflowTotals, workflowReceivables } from './home-data.js';
+import { poBaht } from './report-values.js';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
@@ -59,6 +60,20 @@ eq('follow: cut list, mixed (the plus goes to the part that was cut)', followLin
   { count: 2, late: 1, tone: 'danger', text: 'ใบสั่งซื้อเลยกำหนดรับของ 1 ใบ', sub: 'และใบสั่งซื้อรอรับของ อีก 1+ ใบ' });
 eq('followOrder: overdue, then due soon, then waiting; ties keep their order',
   followOrder([{ k: 'a', tone: 'info' }, { k: 'b', tone: 'warn' }, { k: 'c', tone: 'danger' }, { k: 'd', tone: 'warn' }, { k: 'e', tone: 'danger' }]).map((l) => l.k).join(''), 'cebda');
+
+eq('workflow: exact satang and known zero count as valued', workflowTotals(['10.10', 0, 20.20], (x) => x),
+  { count: 3, baht: 30.30, valued: 3 });
+eq('workflow: no fabricated zero total for an empty or unpriced register',
+  [workflowTotals([], (x) => x), workflowTotals([null, ''], (x) => x)],
+  [{ count: 0, baht: null, valued: 0 }, { count: 2, baht: null, valued: 0 }]);
+eq('workflow: import amounts use recorded rates while missing rates count without money',
+  workflowTotals([{ total: '10.01', currency: 'USD', exchange_rate: '35.123456' },
+    { total: 120, currency: 'USD', exchange_rate: null }, { total: '15.40', currency: 'THB' }], poBaht),
+  { count: 3, baht: 366.99, valued: 2 });
+eq('workflow: receivables count and sum only positive remaining balances',
+  workflowReceivables([{ total: '120.10', paid_amount: '100.19' }, { total: 0.30, paid_amount: 0.10 },
+    { total: 10, paid_amount: 10 }, { total: 9, paid_amount: 10 }]),
+  { count: 2, baht: 20.11, valued: 2 });
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
