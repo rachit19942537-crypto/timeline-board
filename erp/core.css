@@ -24,7 +24,7 @@
   --control-h: 38px; --control-h-sm: 32px; --control-h-lg: 44px;
 
   /* --- layout */
-  --sidebar-w: 256px; --topbar-h: 56px; --page-max: 1280px; --page-pad: 28px;
+  --sidebar-w: 256px; --topbar-h: 56px; --page-max: none; --page-pad: 28px;
 
   /* --- surfaces (light) */
   --bg-0: #f4f6f9;            /* app background */
