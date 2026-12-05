@@ -7,7 +7,7 @@ import { chartSlot, labelResponsiveTables } from './module-layout.js';
 // milestone status in step (invoiced when issued, paid when fully paid, back when voided / receipt removed).
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, itemsEditor, lookup, nextDocNo,
-  company, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox, emptyBox, saveDocument, setLeaveGuard,
+  company, printDoc, fmt, statusBadge, dbError, round2, esc, loadingBox, emptyBox, saveDocument, setLeaveGuard, formDraft,
 } from '../core.js';
 
 /* ============================================================ constants */
@@ -941,10 +941,11 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   }
 
   // typed-but-unsaved input survives leaving the page (kept per tab until saved or discarded)
-  const stashKey = 'erp-fin-invoice:' + (id || 'new');
-  const readStash = () => { try { return JSON.parse(sessionStorage.getItem(stashKey) || 'null'); } catch { return null; } };
-  const dropStash = () => { try { sessionStorage.removeItem(stashKey); } catch { /* storage blocked */ } };
-  const stash = !copyFrom ? readStash() : null;
+  const openRecovery = () => formDraft('invoice', id || 'new', { perTab: true });
+  let recovery = openRecovery();
+  const version = src?.updated_at || null;
+  const dropStash = () => recovery.drop();
+  const stash = !copyFrom ? recovery.read(version)?.state : null;
   if (stash && typeof stash === 'object' && Array.isArray(stash.items)) {
     const keep = scope.live(await confirmBox('พบข้อมูลที่กรอกค้างไว้และยังไม่ได้บันทึก ต้องการนำกลับมาใช้ต่อหรือไม่?', { okText: 'นำกลับมา', cancelText: 'ทิ้งข้อมูลเดิม', title: 'กู้คืนข้อมูล' }));
     if (keep) {
@@ -961,7 +962,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
       }
       if (!id && UUID_RE.test(stash.newId || '')) st.id = stash.newId;   // same id as the interrupted attempt: no duplicate if it did get through
     }
-    else dropStash();
+    else { dropStash(); recovery = openRecovery(); }
   }
 
   // ---- fields
@@ -1108,7 +1109,8 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   });
   const saveStash = () => {
     if (!st.dirty || st.saved) return;
-    try { sessionStorage.setItem(stashKey, JSON.stringify({ values: values(), items: ed.getItems(), quotationId: st.quotationId, quotationNo: st.quotationNo, quotationIssuer: st.quotationIssuer, newId: id ? null : st.id })); } catch { /* storage blocked */ }
+    recovery.write({ values: values(), items: ed.getItems(), quotationId: st.quotationId, quotationNo: st.quotationNo,
+      quotationIssuer: st.quotationIssuer, newId: id ? null : st.id }, version);
   };
   window.addEventListener('pagehide', saveStash);
   scope.off.push(() => { window.removeEventListener('pagehide', saveStash); saveStash(); });

@@ -1,8 +1,8 @@
-import { can, confirmBox, fmt, h, pageHeader, round2, toast } from '../core.js';
+import { user, can, confirmBox, fmt, h, pageHeader, round2, toast } from '../core.js';
 
 const TITLE = 'จำลองค่าขนส่ง';
 const DISCLAIMER = 'ประมาณการคร่าว ๆ ไม่ใช่ราคาจริงจากผู้ขนส่ง';
-const STORAGE_KEY = 'erp-shiprates';
+const ratesKey = () => 'erp-shiprates:' + user().id;
 const VAT_RATE = 0.07;
 const MONEY_LIMIT = Number.MAX_SAFE_INTEGER / 100;
 const LOW_VALUE_CEILING = 1500;
@@ -124,7 +124,7 @@ function validTariff(tariff, mode) {
 function readRates() {
   const rates = structuredClone(DEFAULT_RATES);
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const saved = JSON.parse(localStorage.getItem(ratesKey()));
     for (const region of Object.keys(REGIONS)) {
       for (const mode of Object.keys(MODES)) {
         const tariff = saved?.[region]?.[mode];
@@ -197,18 +197,18 @@ function rateEditor(readCurrent, apply) {
     try {
       const next = readRates();
       next[region.value] = edited;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(ratesKey(), JSON.stringify(next));
       apply(next);
-      toast('บันทึกอัตราสำหรับ ' + REGIONS[region.value].label + ' ในเบราว์เซอร์นี้แล้ว');
+      toast('บันทึกอัตรา' + REGIONS[region.value].label + ' สำหรับบัญชีนี้แล้ว');
     } catch {
       toast('บันทึกอัตราไม่ได้ เบราว์เซอร์ไม่อนุญาตให้จัดเก็บข้อมูล', 'err');
     }
   });
   const reset = async () => {
-    const yes = await confirmBox('คืนอัตราเริ่มต้นของทุกภูมิภาคในเบราว์เซอร์นี้หรือไม่', { okText: 'คืนค่าเริ่มต้น' });
+    const yes = await confirmBox('คืนอัตราเริ่มต้นทุกภูมิภาคของบัญชีนี้บนเครื่องนี้หรือไม่', { okText: 'คืนค่าเริ่มต้น' });
     if (!yes) return;
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(ratesKey());
       apply(structuredClone(DEFAULT_RATES));
       draw();
       toast('คืนอัตราเริ่มต้นทุกภูมิภาคแล้ว');
@@ -222,7 +222,7 @@ function rateEditor(readCurrent, apply) {
   draw();
   return h('details', { class: 'card ship-sim-rate-panel' },
     h('summary', null, 'ปรับอัตราค่าขนส่ง'),
-    h('p', { class: 'muted' }, 'อัตราบันทึกในเบราว์เซอร์นี้ เลือกภูมิภาคแล้วบันทึกก่อนเปลี่ยนภูมิภาค'), form);
+    h('p', { class: 'muted' }, 'อัตราบันทึกเฉพาะบัญชีนี้ในเบราว์เซอร์นี้ เลือกภูมิภาคแล้วบันทึกก่อนเปลี่ยนภูมิภาค'), form);
 }
 
 const baht = (value) => fmt.money(value) + ' บาท';

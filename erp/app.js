@@ -1,6 +1,6 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError } from './core.js';
+import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError } from './core.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 
@@ -459,7 +459,7 @@ async function route() {
     ui.page.hidden = true;
     ui.frameHost.hidden = false;
     if (!ui.frame) {
-      ui.frame = h('iframe', { src: page.frame, title: page.title });
+      ui.frame = h('iframe', { src: page.frame, title: page.title, 'data-editable': String(can('write')) });
       ui.frame.addEventListener('load', () => applyTheme(currentTheme(), { save: false }));
       ui.frameHost.append(ui.frame);
     }
