@@ -62,6 +62,7 @@ const MENU = {
     { route: 'finance/receipts', label: 'รับชำระเงิน' },
     { route: 'finance/expenses', label: 'ค่าใช้จ่าย' },
     { route: 'finance/profit', label: 'รายงานกำไร' },
+    { route: 'finance/guarantees', label: 'หนังสือค้ำประกัน (LG)' },
   ],
   cost: [{ route: 'cost/calc', label: 'คิดต้นทุนนำเข้า' }],
   master: [
