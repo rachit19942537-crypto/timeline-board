@@ -1,0 +1,250 @@
+/* Project documents & Google Drive integration styles (erp/modules/project-drive.css).
+   Uses shared tokens from erp/core.css and erp/vivid.css (blue & white look). */
+
+.pjd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pjd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.pjd-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pjd-head-title h3 {
+  margin: 0;
+}
+
+.pjd-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Level A: Drive folder URL box */
+.pjd-link-box {
+  background: color-mix(in srgb, var(--area-wash, var(--primary-soft)) 65%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--area, var(--primary)) 20%, var(--border));
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pjd-link-label {
+  font-size: var(--fs-sm, 13px);
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pjd-link-label .icon {
+  color: var(--area, var(--primary));
+}
+
+.pjd-link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pjd-link-row .input {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.pjd-link-help {
+  font-size: var(--fs-xs, 12px);
+  color: var(--muted);
+}
+
+.pjd-link-err {
+  font-size: var(--fs-sm, 13px);
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+.pjd-viewer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: var(--fs-md, 14px);
+}
+
+/* Dormant / not-connected banner (calm blue-and-white notice, never looks like an error) */
+.pjd-status-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-0);
+  color: var(--muted);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.55;
+}
+
+.pjd-status-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--area-wash, var(--primary-soft));
+  color: var(--area, var(--primary));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.pjd-status-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pjd-status-body b {
+  color: var(--text);
+  font-size: var(--fs-md, 14px);
+}
+
+.pjd-status-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Drag-and-drop upload zone */
+.pjd-dropzone {
+  border: 1.5px dashed color-mix(in srgb, var(--area, var(--primary)) 42%, var(--border-strong));
+  background: color-mix(in srgb, var(--area-wash, var(--primary-soft)) 42%, var(--panel));
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pjd-dropzone.is-dragover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.pjd-dropzone.is-busy {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.pjd-drop-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.pjd-drop-title {
+  font-weight: 600;
+  font-size: var(--fs-md, 14px);
+  color: var(--text);
+}
+
+.pjd-drop-sub {
+  font-size: var(--fs-xs, 12px);
+  color: var(--muted);
+}
+
+/* File table */
+.pjd-file-link {
+  font-weight: 600;
+  color: var(--primary);
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pjd-empty-files {
+  padding: 26px 16px;
+}
+
+/* Keep the project list table within desktop bounds when "เปิดโฟลเดอร์เอกสาร" is present */
+@media (min-width: 801px) {
+  .pj-row-actions:has(.pjd-open-btn) {
+    flex-wrap: wrap;
+    max-width: 176px;
+  }
+}
+
+/* Responsive file list cards on narrow screens */
+@media (max-width: 800px) {
+  .pjd-files-host {
+    & table.dt, & thead, & tbody { display: block; }
+    & thead { display: none; }
+    & tbody tr {
+      display: grid;
+      gap: 4px;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+    & tbody tr:first-child { border-top: 0; }
+    & table.dt td {
+      display: grid;
+      grid-template-columns: minmax(5.5em, 34%) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 0;
+      border: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    & td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--fs-sm, 13px);
+      font-weight: 400;
+    }
+    & td[colspan], & td:has(.pj-row-actions) { display: block; }
+    & td[colspan]::before, & td:has(.pj-row-actions)::before { content: none; }
+    & .pj-row-actions { flex-wrap: wrap; justify-content: start; margin-top: 4px; }
+  }
+}
+
+@media (max-width: 600px) {
+  .pjd-head-actions {
+    width: 100%;
+  }
+  .pjd-head-actions .btn {
+    flex: 1;
+  }
+  .pjd-link-row .btn {
+    flex: 1;
+  }
+  .pjd-dropzone .btn {
+    width: 100%;
+  }
+}
