@@ -12,7 +12,7 @@ create table public.erp_purchase_history (
   source_ref text not null unique,
   report_year integer not null check (report_year between 2400 and 2799),
   buyer text not null check (btrim(buyer) <> ''),
-  po text, doc_date date, vendor text, job text,
+  po text, doc_date date, source_date text, vendor text, job text,
   supplier_id uuid references public.erp_suppliers(id) on delete set null,
   subtotal numeric, vat numeric, withheld numeric, discount numeric, net numeric,
   vendor_from_file text, vendor_document text,
