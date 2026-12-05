@@ -1,8 +1,7 @@
 import { sb, h, icon, fmt } from '../core.js';
-import { menuCatalog } from '../nav.js';
 import { STATIONS } from '../project-stations.js';
 import { documentPages } from '../document-year.js';
-import { selectBidList, selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
+import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
 import { workflowReceivables, workflowTotals } from '../home-data.js';
 import { purchaseHref } from '../purchase-overview-data.js';
 import { poBaht } from '../report-values.js';
@@ -39,22 +38,11 @@ function poDraft(type, label) {
   };
 }
 
-function bidLink(visible) {
-  // Resolve through the menu so a bid page moved into the projects module keeps working.
-  const items = menuCatalog().find(({ key }) => key === 'projects')?.items || [];
-  const route = (items.find((item) => item.route.startsWith('projects/bid'))
-    || items.find((item) => item.route.startsWith('bids/') || item.label === 'งานประมูล'))?.route;
-  if (!route || !visible(route)) return null;
-  if (route.startsWith('bids/') && visible('bids/list')) return 'bids/list';
-  return route;
-}
-
 function workflowStages(visible) {
-  const bid = bidLink(visible);
   // Intake precedes the project station sequence. LG is a separate register alongside delivery.
   return [
     {
-      key: 'projects', title: 'โครงการและงานประมูล',
+      key: 'projects', title: 'โครงการ',
       alt: 'เจ้าหน้าที่โครงการตรวจแบบสำรวจบนโต๊ะ',
       metrics: [
         {
@@ -62,9 +50,11 @@ function workflowStages(visible) {
           read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
             .in('status', ['planning', 'active']), (row) => row.contract_value),
         },
-        bid && {
-          route: bid, label: 'ชนะประมูล รอผูกโครงการ', unit: 'งาน', title: 'งานประมูล',
-          read: readTotals(() => selectBidList('id,total').eq('result', 'won').is('project_id', null), (row) => row.total),
+        {
+          // a bidding job is a project (migration 0017): the jobs we got that nobody has started yet
+          route: 'projects/analysis', label: 'ได้งานแล้ว ยังไม่เริ่ม', unit: 'งาน', title: 'โครงการ',
+          read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
+            .eq('bid_result', 'won').eq('status', 'planning'), (row) => row.contract_value),
         },
       ],
     },
