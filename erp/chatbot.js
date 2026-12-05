@@ -1,5 +1,7 @@
+// Totals continue to honor the removed dashboard's saved menu restriction.
+const QUOTATION_TOTALS_PERMISSION = 'quotation/dashboard';
 const SUGGESTIONS = [
-  ['quotation/dashboard', 'เดือนนี้เสนอราคาไปเท่าไร'],
+  [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้เสนอราคาไปเท่าไร'],
   ['finance/receipts', 'ลูกค้าคนไหนค้างชำระมากที่สุด'],
   ['quotation-purchase/dashboard', 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ', 'quotation-purchase/receive'],
   ['timeline/board', 'งานไหนเลยกำหนด'],
@@ -7,10 +9,10 @@ const SUGGESTIONS = [
   ['cost/history', 'มีงานคิดต้นทุนอะไรบ้าง'],
   ['purchase/suppliers', 'มีผู้ขายในทะเบียนกี่ราย'],
   ['finance/profit', 'ปีนี้รับเงินจริงเดือนละเท่าไร'],
-  ['quotation/dashboard', 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
+  [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
   ['quotation-purchase/dashboard', 'เดือนนี้สั่งซื้อในประเทศเท่าไร', 'quotation-purchase/domestic'],
   ['quotation/drafts', 'เดือนนี้มีใบเสนอราคาฉบับร่างกี่ใบ', 'quotation/quotes'],
-  ['quotation/dashboard', 'ปีนี้ลูกค้ารายไหนมียอดเสนอราคาสูงที่สุด'],
+  [QUOTATION_TOTALS_PERMISSION, 'ปีนี้ลูกค้ารายไหนมียอดเสนอราคาสูงที่สุด'],
   ['quotation-purchase/dashboard', 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร', 'quotation-purchase/import'],
   ['quotation-purchase/dashboard', 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
   ['finance/expenses', 'เดือนนี้จ่ายค่าใช้จ่ายจริงเท่าไร'],

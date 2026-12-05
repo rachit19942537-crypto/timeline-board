@@ -1,9 +1,8 @@
 import { overviewPeriod, periodChip } from '../overview-period.js';
 import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
-import { documentListsChanged, selectLegacyQuotations, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
-import {requestsForYear, quoted} from '../chart-data.js';
-import { heading, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
+import { documentListsChanged, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
+import { heading, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
@@ -26,7 +25,6 @@ const STATUS = {
   lost: 'ไม่ได้งาน',
 };
 const TITLES = {
-  dashboard: 'ภาพรวม',
   requests: 'คำขอใบเสนอราคา',
   create: 'สร้างใบเสนอราคา',
   drafts: 'ฉบับร่าง',
@@ -181,7 +179,6 @@ const badge = (s) =>
 const strip = (...kids) => box('qw-tools', ...kids);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
 const chip = (ctx, id) => companyChip(issuer(ctx, id));
-const companyByCode = (ctx, code) => ctx.companies.find(company => company.code === code) || { code };
 async function detail(id) {
   const r = await run(
     sb
@@ -582,154 +579,6 @@ function requestList(ctx, requests, quotes, waiting) {
   );
 }
 
-function dashboard(ctx, quotes, requests, legacy) {
-  const open = requests.filter((r) => requestState(r, quotes).open),
-    drafts = groups(quotes.filter((q) => q.status === 'draft'));
-  // One definition of "quoted" on every page: not in the trash, without drafts and cancelled. Drafts get their own card.
-  const issued = quotes.filter(quoted);
-  const metrics = [
-    ['คำขอใบเสนอราคาที่รอทำ', open.length, 'requests'],
-    ['ใบเสนอราคา (ไม่นับฉบับร่าง)', issued.length.toLocaleString('en-US') + ' ใบ', 'quotes'],
-    ['ฉบับร่าง', quotes.filter((q) => q.status === 'draft').length.toLocaleString('en-US') + ' ใบ', 'drafts'],
-    [STATUS.ready, quotes.filter((q) => q.status === 'ready').length, 'quotes'],
-    ['ส่งลูกค้าแล้ว · ปิดงาน', quotes.filter((q) => q.status === 'sent_line').length, 'quotes'],
-    [
-      'มูลค่าที่เสนอราคา (ไม่นับฉบับร่างและที่ยกเลิก)',
-      money(issued.reduce((sum, q) => sum + Number(q.total || 0), 0)) + ' บาท',
-      'quotes',
-    ],
-  ];
-  const entries = (rows, empty) => (rows.length ? box('qw-feed', ...rows) : box('qw-empty', empty));
-  const host = box('qw-results');
-  let term = '',
-    code = '';
-  const duplicates = new Map();
-  for (const r of legacy) {
-    const k = JSON.stringify([r.company_code, r.doc_no]);
-    duplicates.set(k, (duplicates.get(k) || 0) + 1);
-  }
-  function drawLegacy() {
-    const rows = legacy.filter(
-      (r) =>
-        (!code || code === r.company_code) &&
-        [r.doc_no, r.customer, r.legacy_id, r.company_code].join(' ').toLowerCase().includes(term),
-    );
-    paged(
-      host,
-      ['ลำดับ', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิเดิม', 'หมายเหตุ'],
-      rows,
-      'ยังไม่มีประวัติใบเสนอราคาที่นำเข้า',
-      (r) => [
-        r.source_row,
-        box('qw-job', r.doc_no || 'ไม่ระบุ', note(r.legacy_id || '')),
-        companyChip(companyByCode(ctx, r.company_code)),
-        r.customer,
-        money(r.total),
-        r.doc_no && duplicates.get(JSON.stringify([r.company_code, r.doc_no])) > 1
-          ? 'เลขที่ซ้ำ · เก็บแยกแถว'
-          : 'ดูอย่างเดียว',
-      ],
-      r => [companyByCode(ctx, r.company_code)],
-    );
-  }
-  drawLegacy();
-  return box(
-    'qw-content',
-    heading('ภาพรวมใบเสนอราคา', 'ติดตามคำขอ ฉบับร่าง และใบเสนอราคาที่ส่งให้ลูกค้า',
-      can('write') ? link('สร้างใบเสนอราคา', 'create', 'primary') : null),
-    ctx.year.control,
-    note('ปีของคำขอตามวันที่บนใบเสนอราคา คำขอที่ยังไม่มีใบเสนอราคาอยู่ใน “ไม่ระบุปี” และ “ทุกปี”'),
-    box(
-      'kpi-grid qw-metrics',
-      ...metrics.map(([label, value, page]) =>
-        h('a', { class: 'kpi', href: url(page) }, h('span', { class: 'kpi-label' }, label), h('strong', { class: 'kpi-value' }, value)),
-      ),
-    ),
-    chartSlot(() => import('./charts-quotation.js'), ctx, { reserve: 4 }),
-    box(
-      'qw-pair',
-      panel(
-        'คำขอที่รอทำ',
-        link('ดูทั้งหมด', 'requests'),
-        entries(
-          open
-            .slice(0, 6)
-            .map((r) =>
-              box(
-                'qw-feed-row',
-                box(
-                  'qw-job',
-                  h('b', null, r.product || r.customer),
-                  note([r.customer, r.mode].filter(Boolean).join(' · ')),
-                ),
-                can('write') ? btn('สร้างใบ', () => fromRequest(ctx, r, quotes)) : null,
-              ),
-            ),
-          'ไม่มีคำขอที่รอทำ',
-        ),
-      ),
-      panel(
-        'ฉบับร่างล่าสุด',
-        link('ดูทั้งหมด', 'drafts'),
-        entries(
-          drafts
-            .slice(0, 6)
-            .map((gs) =>
-              box(
-                'qw-feed-row',
-                box(
-                  'qw-job',
-                  h('b', null, titleOf(gs[0]) || nameOf(gs[0])),
-                  note(gs.map((q) => q.doc_no).join(' · ')),
-                ),
-                can('write') ? link('แก้ไขร่าง', 'create', '', 'edit', gs[0].id) : null,
-              ),
-            ),
-          'ไม่มีฉบับร่างค้าง',
-        ),
-      ),
-    ),
-    panel(
-      'ประวัติใบเสนอราคาที่นำเข้า',
-      null,
-      box(
-        'card-body qw-inside',
-        strip(
-          search('ค้นหาข้อมูลเดิม', (e) => {
-            term = e.target.value.trim().toLowerCase();
-            drawLegacy();
-          }),
-          companySelect(ctx.companies, {
-            label: 'บริษัทของข้อมูลเดิม', key: 'code', onChange: (e) => {
-              code = e.target.value;
-              drawLegacy();
-            },
-          }).select,
-        ),
-        host,
-      ),
-    ),
-    panel(
-      'ใบเสนอราคาล่าสุด',
-      link('ดูทั้งหมด', 'quotes'),
-      grid(
-        ['เลขที่', 'บริษัท', 'งาน / ลูกค้า', 'วันที่', 'ยอดรวม', 'สถานะ'],
-        quotes
-          .slice(0, 5)
-          .map((q) => [
-            btn(q.doc_no, () => viewQuote(ctx, q)),
-            chip(ctx, q.company_id),
-            job(q),
-            q.date_label || fmt.date(q.doc_date),
-            money(q.total),
-            badge(q.status),
-          ]),
-        'ยังไม่มีใบเสนอราคา',
-        quotes.slice(0, 5).map(q => [issuer(ctx, q.company_id)]),
-      ),
-    ),
-  );
-}
 async function trashPage(ctx) {
   const [quotes, customers, products] = await Promise.all([
     allQuotes('trash', ctx.year),
@@ -790,23 +639,17 @@ async function mountPage(root, route, page) {
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       ctx.overview = page === 'quotes' ? overviewPeriod(ctx.params) : null;
-      if (!ctx.overview && ['dashboard','quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
+      if (!ctx.overview && ['quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
-      else if (page === 'dashboard' || page === 'requests') {
-        const [quotes, requests, legacy, waiting] = await Promise.all([
+      else if (page === 'requests') {
+        const [quotes, requests, waiting] = await Promise.all([
           allQuotes(page, ctx.year),
           allRequests(),
-          page === 'dashboard'
-            ? all(() =>
-                ctx.year.apply(selectLegacyQuotations('source_row,legacy_id,doc_no,company_code,customer,total'))
-                  .order('source_row'),
-              )
-            : [],
-          page === 'requests' ? all(() => selectWaitingQuotationRequests().order('id')) : [],
+          all(() => selectWaitingQuotationRequests().order('id')),
         ]);
-        body = page === 'requests' ? requestList(ctx, requests, quotes, waiting) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
+        body = requestList(ctx, requests, quotes, waiting);
       } else {
         let list;
         if (ctx.overview) {
@@ -843,6 +686,7 @@ export default {
   icon: 'quote',
   order: 19,
   pages: [
+    { id: 'dashboard', title: TITLES.quotes, redirect: 'quotation/quotes' },
     ...Object.entries(TITLES).map(([id, title]) => ({
       id,
       title,
