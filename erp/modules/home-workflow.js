@@ -39,8 +39,21 @@ function poDraft(type, label) {
 }
 
 function workflowStages(visible) {
-  // Intake precedes the project station sequence. LG is a separate register alongside delivery.
+  // Quotation comes first, then the project it wins (owner, 2026-12-06). LG is a separate register alongside delivery.
   return [
+    {
+      key: 'quotation', title: stationNames.quote,
+      metrics: [
+        {
+          route: 'quotation/requests', label: 'คำขอรอทำ', unit: 'รายการ',
+          read: countRows(() => selectWaitingQuotationRequests(exact)),
+        },
+        {
+          route: 'quotation/drafts', href: '#/quotation/drafts/year/all', label: 'ใบเสนอราคาฉบับร่าง', unit: 'ใบ',
+          read: readTotals(() => selectQuotationList('drafts', 'id,total'), (row) => row.total),
+        },
+      ],
+    },
     {
       key: 'projects', title: 'โครงการ',
       metrics: [
@@ -54,19 +67,6 @@ function workflowStages(visible) {
           route: 'projects/analysis', label: 'ได้งานแล้ว ยังไม่เริ่ม', unit: 'งาน', title: 'โครงการ',
           read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
             .eq('bid_result', 'won').eq('status', 'planning'), (row) => row.contract_value),
-        },
-      ],
-    },
-    {
-      key: 'quotation', title: stationNames.quote,
-      metrics: [
-        {
-          route: 'quotation/requests', label: 'คำขอรอทำ', unit: 'รายการ',
-          read: countRows(() => selectWaitingQuotationRequests(exact)),
-        },
-        {
-          route: 'quotation/drafts', href: '#/quotation/drafts/year/all', label: 'ใบเสนอราคาฉบับร่าง', unit: 'ใบ',
-          read: readTotals(() => selectQuotationList('drafts', 'id,total'), (row) => row.total),
         },
       ],
     },
@@ -142,7 +142,7 @@ function art(name, className, width, height, alt = '') {
 
 // Coordinates are floor positions in the meeting-room illustration, in workflow order.
 const seats = {
-  projects: [9, 65], quotation: [22, 83], purchase: [37, 94],
+  quotation: [9, 65], projects: [22, 83], purchase: [37, 94],
   delivery: [60, 95], guarantee: [79, 83], finance: [88, 65],
 };
 const aisle = Object.values(seats);
