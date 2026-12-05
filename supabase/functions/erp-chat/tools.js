@@ -9,6 +9,7 @@ import { agingStory, monthlyFinance, satang } from '../../../erp/exec-data.js';
 import { documentDate, poBaht } from '../../../erp/report-values.js';
 import { routeAllowed } from '../../../erp/nav.js';
 import { projectJobs, RESULT_LABEL } from '../../../erp/bids-data.js';
+import { groupCosts, totalCost, donationUsed } from '../../../erp/company-cost-data.js';
 
 const text = { type: 'string', minLength: 1, maxLength: 100 };
 const day = { type: 'string', description: 'Gregorian YYYY-MM-DD, inclusive (Bangkok)', format: 'date' };
@@ -36,7 +37,10 @@ const lgFilters = {
   status: choice('active', ...Object.keys(lgLabels)),
   fiscal_year: { type: 'integer', minimum: 2400, maximum: 2999 },
 };
+const costFilters = {company, year_be:{type:'integer',minimum:2400,maximum:2799}, month:{type:'integer',minimum:1,maximum:12},category:text,text};
 export const catalog = [
+  tool('search_company_costs','finance','Monthly company operating costs by Buddhist year, category code or Thai name, company and item. Annual donations are separate. Only caller-visible rows.',costFilters),
+  tool('company_cost_summary','finance','Sum monthly company operating costs (THB) by category for one Buddhist year. Report annual donations separately from monthly costs and cash paid. Totals only cover accessible categories.',costFilters),
   tool(
     'search_guarantees',
     'finance',
@@ -159,6 +163,8 @@ const purchaseLists = ['quotation-purchase/domestic', 'quotation-purchase/import
 const countMenus = { quotation: quoteLists, purchase: purchaseLists, finance: ['finance/invoices'] };
 const domains = Object.keys(countMenus);
 const toolMenus = {
+  search_company_costs: ['finance/company-costs'],
+  company_cost_summary: ['finance/company-costs'],
   search_guarantees: ['finance/guarantees'],
   guarantee_summary: ['finance/guarantees'],
   search_quotations: quoteLists,
@@ -508,6 +514,36 @@ export function createTools({ user, today, read }) {
     const t = allowed.find((t) => t.name === name);
     if (!t) throw Error('not_allowed');
     validate(t, a);
+    if (name === 'search_company_costs' || name === 'company_cost_summary') {
+      const year = a.year_be ?? Number(today.slice(0,4))+543;
+      const categories = await read('erp_cost_categories','code,name',q=>q,'code');
+      const visible = categories.filter(c=>!a.category || c.code===a.category || contains(c.name,a.category));
+      const keys = visible.map(c=>c.code);
+      const names = new Map(visible.map(c=>[c.code,c.name]));
+      const period=q=>{
+        q=q.eq('year_be',year).is('deleted_at',null);
+        return a.company ? q.eq('company_code',a.company.trim().toUpperCase()) : q;
+      };
+      const monthly = keys.filter(k=>k!=='donations');
+      let rows = monthly.length ? await read('erp_cost_entries','id,year_be,month,company_code,category_code,item,supplier,amount,note',q=>{
+        q=period(q).in('category_code',monthly);
+        return a.month ? q.eq('month',a.month):q;
+      }) : [];
+      rows=rows.filter(r=>match([r.item,r.supplier,r.note],a.text));
+      const gifts=keys.includes('donations') && !a.month && !a.text ?
+        await read('erp_cost_donations','id,company_code,estimate,general,education,reported_remaining',period) : [];
+      const meta={year_be:year,month:a.month||null,definition:'เฉพาะหมวดที่บัญชีอ่านได้ ยอดรายเดือนแยกจากเงินบริจาครายปีและเงินออกตามเอกสาร',matched:rows.length};
+      if(name==='company_cost_summary') {
+        const ranked=groupCosts(rows,r=>r.category_code);
+        return {...meta,total_baht:totalCost(rows)/100,category_count:ranked.length,
+          by_category:ranked.slice(0,50).map(([c,v])=>({category:names.get(c),baht:v/100})),
+          annual_donated_baht:gifts.length?gifts.reduce((n,r)=>n+donationUsed(r),0)/100:null,
+          including_recorded_donations_baht:(totalCost(rows)+gifts.reduce((n,r)=>n+donationUsed(r),0))/100};
+      }
+      const first=rows.slice(0,50);
+      return {...meta,rows:first.map(({id,...r})=>({...r,category:names.get(r.category_code)})),
+        annual_count:gifts.length,annual_donations:gifts.slice(0,50-first.length).map(({id,...r})=>r)};
+    }
     if (name === 'search_bids' || name === 'bid_summary') return runBidTool(name, a, read, cite); // bidding block above
     if (name === 'search_guarantees' || name === 'guarantee_summary') {
       const raw = await read(

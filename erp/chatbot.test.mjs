@@ -23,6 +23,7 @@ const doc = (n, over = {}) => ({
   ...over,
 });
 const fixtures = {
+  erp_cost_categories: [{code:'utilities',name:'ค่าน้ำไฟ'}],
   erp_company: [
     { id: 1, code: 'SEI' },
     { id: 2, code: 'BDS' },
@@ -458,8 +459,9 @@ test('provider busy errors and final synthesis use the documented protocol witho
 test('follow-up carries excerpts only within the same authenticated account and current menu scope', async () => {
   let profile = { ...viewer },
     observed;
+  let costCategories = [...fixtures.erp_cost_categories,{code:'salary',name:'เงินเดือน'}];
   const handle = handler({
-    client: () => fakeDb(profile),
+    client: () => fakeDb(profile,{...fixtures,erp_cost_categories:costCategories}),
     env: (k) => (k === 'OPENAI_API_KEY' ? 'fixture' : null),
     modelFactory:
       () =>
@@ -490,6 +492,10 @@ test('follow-up carries excerpts only within the same authenticated account and 
   const same = await ask(followup);
   assert.equal(same.reset_history, false);
   assert.deepEqual(observed.earlier_turns, [{ question: 'ลูกค้า', reply_excerpt: 'ลูกค้าตัวอย่าง' }]);
+  costCategories = fixtures.erp_cost_categories;
+  const revoked = await ask(followup);
+  assert.equal(revoked.reset_history, true);
+  assert.deepEqual(observed.earlier_turns, []);
   profile = { ...viewer, menu_groups: ['master'] };
   const changed = await ask(followup);
   assert.equal(changed.reset_history, true);

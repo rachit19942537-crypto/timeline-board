@@ -1,8 +1,9 @@
 // Home: the overview. One reading order, top to bottom:
 //   1. the period, then the big answers in plain Thai      (erp/modules/home-exec.js)
-//   2. "ต้องติดตามวันนี้": one line in words per kind of work  (erp/modules/home-follow.js — other modules add a line there)
-//   3. at most two charts whose title is the conclusion      (erp/modules/home-exec.js)
-//   4. "ดูรายละเอียดเพิ่ม": links to the module pages, and everything else folded away (drawn on first open)
+//   2. "การไหลของงาน": links and current queues at each stage (erp/modules/home-workflow.js)
+//   3. "ต้องติดตามวันนี้": one line in words per kind of work  (erp/modules/home-follow.js)
+//   4. at most two charts whose title is the conclusion      (erp/modules/home-exec.js)
+//   5. "ดูรายละเอียดเพิ่ม": links to the module pages, and everything else folded away (drawn on first open)
 // - Every block loads on its own: one failing query shows its own error and never breaks the page.
 // - Home only shows shortcuts and blocks that point to a visible menu.
 // - Soft-deleted quotations and purchase orders are left out; amounts come from `total` (imported old quotations have no subtotal).
@@ -10,6 +11,7 @@ import { user, h, icon, fmt, pageHeader } from '../core.js';
 import { routeAllowed } from '../nav.js';
 import { mountExec, hasExecMenu } from './home-exec.js';
 import { mountFollow } from './home-follow.js';
+import { mountWorkflow } from './home-workflow.js';
 
 function mount(el, ctx) {
   const u = user();
@@ -27,13 +29,15 @@ function mount(el, ctx) {
   const exec = mountExec({ today, visible });
   if (exec.top) el.append(exec.top);
 
-  /* --- 2. to follow up today */
+  const workflow = mountWorkflow(el, visible);
+
+  /* --- 3. to follow up today */
   const follow = mountFollow(el, { today, visible });
 
-  /* --- 3. the charts */
+  /* --- 4. the charts */
   if (exec.charts) el.append(exec.charts);
 
-  /* --- 4. everything else stays one click away: module pages, and the detailed cards and charts folded below */
+  /* --- 5. everything else stays one click away: module pages, and the detailed cards and charts folded below */
   const more = [
     ['quotation/quotes', 'ใบเสนอราคาทั้งหมด'], ['quotation-purchase/dashboard', 'ภาพรวมจัดซื้อ'],
     ['finance/invoices', 'ใบแจ้งหนี้'], ['finance/profit', 'รายงานกำไร'], ['cost/history', 'ประวัติการคิดต้นทุน'],
@@ -77,7 +81,7 @@ function mount(el, ctx) {
   }
 
   // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
-  if (!follow.shown && !more.length && !hasFold && !hasExecMenu(visible)) {
+  if (!workflow.shown && !follow.shown && !more.length && !hasFold && !hasExecMenu(visible)) {
     el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
       h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูหลักเพื่อเริ่มทำงาน')));
   }
@@ -86,6 +90,7 @@ function mount(el, ctx) {
     alive = false;
     exec.stop();
     follow.stop();
+    workflow.stop();
     if (chartCleanup) { try { chartCleanup(); } catch (e) { console.error(e); } }
   };
 }
