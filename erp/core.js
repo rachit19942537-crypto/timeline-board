@@ -477,7 +477,9 @@ export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
   const acts = (actions || []).filter(Boolean).map((a) =>
     h('button', { class: 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : ''), type: 'button', onclick: a.onClick },
       a.icon ? (typeof glyph(a.icon) === 'string' ? h('span', null, a.icon) : glyph(a.icon)) : null, a.label));
+  const symbol = document.getElementById('page')?.dataset.symbol;
   const head = h('div', { class: 'page-head' },
+    symbol ? h('span', { class: 'page-symbol', 'aria-hidden': 'true' }, icon(symbol)) : null,
     h('div', { class: 'titles' }, h('h2', null, title || ''), subtitle ? h('div', { class: 'subtitle' }, subtitle) : null),
     acts.length ? h('div', { class: 'actions' }, acts) : null);
   el.append(head);

@@ -68,12 +68,15 @@ async function boot() {
 }
 
 /* ============================================================ login / first admin */
-function brandBlock(sub) {
-  return [
-    h('div', { class: 'login-brand' }, h('div', { class: 'logo' }, 'SE'),
-      h('div', null, h('h1', null, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
-    h('p', { class: 'sub' }, sub),
-  ];
+// One Survey mark for the entry screen and the navigation rail.
+function surveyMark() {
+  return h('span', { class: 'survey-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+}
+
+function loginBrand() {
+  return h('div', { class: 'survey-cover' },
+    h('div', { class: 'login-brand' }, surveyMark(), h('div', null,
+      h('h1', null, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))));
 }
 
 async function showLogin(notice) {
@@ -123,7 +126,8 @@ function authForm({ sub, fields, submitText, note, notice, onSubmit }) {
   } }, infoBox, errBox, rows, btn);
 
   app.replaceChildren(h('div', { class: 'login-wrap' },
-    h('div', { class: 'login-card' }, brandBlock(sub), form, note ? h('div', { class: 'login-note' }, note) : null)));
+    h('div', { class: 'survey-login' }, loginBrand(), h('div', { class: 'login-card' },
+      h('h2', null, submitText), h('p', { class: 'sub' }, sub), form, note ? h('div', { class: 'login-note' }, note) : null))));
   const first = fields.find((f) => !f.value) || fields[0];
   inputs[first.key].focus();
 }
@@ -265,7 +269,11 @@ function buildNav() {
 
   ui.menu = menuForUser();
   nav.replaceChildren(...ui.menu.map((g) => {
-    if (g.single && g.items.length === 1) return link(g.items[0], g.label, g.icon);
+    if (g.single && g.items.length === 1) {
+      const entry = link(g.items[0], g.label, g.icon);
+      entry.dataset.group = g.key;
+      return entry;
+    }
     const isOpen = open.has(g.key);
     const subId = `nav-sub-${g.key}`;
     return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
@@ -352,7 +360,7 @@ async function enterShell() {
   const frameHost = h('div', { class: 'frame-host', hidden: true });
   const sidebar = h('aside', { class: 'sidebar' },
     h('a', { class: 'side-brand', href: '#/home', onclick: () => closeDrawer() },
-      h('div', { class: 'logo' }, 'SE'),
+      surveyMark(),
       h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
     nav);
   const shell = h('div', { class: 'shell' },
@@ -412,8 +420,11 @@ function setActive(routeKey, title) {
   ui.nav.querySelector('a.active')?.scrollIntoView({ block: 'nearest' });
 
   ui.active = { routeKey, title };
+  ui.shell.dataset.area = info.group || 'settings';
+  ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon || 'settings';
   const withGroup = info.groupLabel && info.groupLabel !== title;
   ui.crumbs.replaceChildren(
+    h('span', { class: 'crumb-symbol', 'aria-hidden': 'true' }, icon(ui.page.dataset.symbol)),
     ...(withGroup ? [h('span', { class: 'grp' }, info.groupLabel), h('span', { class: 'sep', 'aria-hidden': 'true' }, icon('chevron', 'sm'))] : []),
     h('span', { class: 'here' }, title));
   document.title = `${title} · ${APP_NAME}`;
