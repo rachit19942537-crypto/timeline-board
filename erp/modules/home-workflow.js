@@ -162,7 +162,7 @@ function makeRunner(name) {
     file, box, art(name, 'workflow-hand', 50, 71));
   const body = h('span', { class: 'workflow-body' }, legs.map(({ hip }) => hip), torso);
   const face = h('span', { class: 'workflow-facing' },
-    h('span', { class: 'workflow-figure' }, h('span', { class: 'workflow-footprint' }), h('span', { class: 'workflow-breath' }, body)));
+    h('span', { class: 'workflow-figure' }, h('span', { class: 'workflow-footprint' }), body));
   const actor = h('div', { class: 'workflow-runner', 'aria-hidden': 'true' },
     h('span', { class: 'workflow-person-size' }, face));
   return { actor, face, body, torso, legs, file, box };
@@ -191,28 +191,25 @@ function relay(runner, stops, first, last, cycle, halos) {
   const step = (a, b, returning) => {
     const from = stops[a], to = stops[b], dir = Math.sign(to - from);
     const distance = Math.abs(to - from);
-    // Walk the return leg more slowly when the next handoff is further away.
-    const length = stops[last] - stops[first];
-    const duration = returning ? distance * (cycle - length) / length : distance;
-    const travel = duration - 0.20;
+    const travel = distance * 0.76;
     // Follow the perimeter even when a user's menu omits intermediate stations.
     for (let j = 0; j <= distance; j++)
       add(actor, time + travel * j / distance, { transform: place(from + dir * j, returning) });
-    add(actor, time + duration, { transform: place(to, returning) });
+    add(actor, time + distance, { transform: place(to, returning) });
     const facing = 'scaleX(' + dir + ')';
     add(face, time + 0.045, { transform: facing });
-    add(face, time + duration - 0.045, { transform: facing });
+    add(face, time + distance - 0.045, { transform: facing });
     if (!returning) {
       const halo = halos[b];
       for (const [t, opacity] of [[0, 0], [time + travel, 0], [time + travel + 0.08, 1],
-        [time + duration - 0.05, 1], [time + duration, 0], [cycle, 0]]) add(halo, t, { opacity });
+        [time + distance - 0.05, 1], [time + distance, 0], [cycle, 0]]) add(halo, t, { opacity });
     }
     const parcel = from === 2 && to === 3;
     for (const [object, carrying] of [[file, !returning && !parcel], [box, !returning && parcel]]) {
       add(object, time, { opacity: 0 });
       add(object, time + 0.05, { opacity: Number(carrying) });
-      add(object, time + duration - 0.12, { opacity: Number(carrying) });
-      add(object, time + duration, { opacity: 0 });
+      add(object, time + distance - 0.12, { opacity: Number(carrying) });
+      add(object, time + distance, { opacity: 0 });
     }
     const beats = distance * 3 * 8;
     for (let beat = 0; beat <= beats; beat++) {
@@ -227,17 +224,26 @@ function relay(runner, stops, first, last, cycle, halos) {
     for (const { hip, shoe } of legs) {
       for (const joint of [hip, shoe]) {
         rotate(joint, time + travel + 0.07, 0);
-        rotate(joint, time + duration - 0.03, 0);
+        rotate(joint, time + distance - 0.03, 0);
       }
     }
     rotate(torso, time, 1);
     rotate(torso, time + travel, 1);
     rotate(torso, time + travel + 0.09, returning ? 0 : 9);
-    rotate(torso, time + duration, 1);
-    time += duration;
+    rotate(torso, time + distance, 1);
+    time += distance;
   };
   for (let i = first; i < last; i++) step(i, i + 1, false);
   for (let i = last; i > first; i--) step(i, i - 1, true);
+  // A shorter leg waits at its pickup point until the next batch arrives.
+  if (time < cycle) {
+    add(actor, cycle, { transform: place(stops[first], true) });
+    add(face, cycle - 0.045, { transform: 'scaleX(-1)' });
+    for (const { hip, shoe } of legs) {
+      rotate(hip, cycle - 0.03, 0);
+      rotate(shoe, cycle - 0.03, 0);
+    }
+  }
   const phase = (cycle - (stops[first] - stops[0]) % cycle + 0.25) % cycle;
   return [...tracks].map(([el, frames]) => {
     const animation = el.animate(frames, { duration: cycle * hopMs, iterations: Infinity, fill: 'both' });
@@ -261,13 +267,6 @@ function animateRoom(room, stops, button, signal) {
     runner.actor.style.transform = 'translate(' + x + '%,' + y + '%)';
     runner.actor.dataset.staticCargo = stops[first] === 2 && stops[first + 1] === 3 ? 'box' : 'file';
     room.append(runner.actor);
-  }
-  if (edges === 0) {
-    const { actor } = makeRunner(staff[0]);
-    const [x, y] = aisle[stops[0]];
-    actor.style.transform = 'translate(' + x + '%,' + y + '%)';
-    actor.dataset.staticCargo = 'file';
-    room.append(actor);
   }
   let animations = [], onScreen = false, paused = false;
   function playback() {
@@ -307,8 +306,8 @@ export function mountWorkflow(host, visible) {
   const controller = new AbortController();
   const stops = stages.map(({ key }) => Object.keys(seats).indexOf(key));
   const pause = h('button', { type: 'button', class: 'workflow-pause' }, 'พักภาพเคลื่อนไหว');
-  const photo = art('meeting-room-empty', 'workflow-room-photo', 1921, 819,
-    'ห้องประชุมพร้อมโต๊ะ เก้าอี้ และทางเดินสำหรับส่งงานแต่ละขั้น');
+  const photo = art('meeting-room', 'workflow-room-photo', 1921, 819,
+    'ทีมงานประชุมรอบโต๊ะกลางห้อง พนักงานเดินส่งแฟ้มและกล่องตามลำดับงาน');
   const room = h('div', { class: 'workflow-room' }, photo);
   if (stops.length > 1) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -322,6 +321,17 @@ export function mountWorkflow(host, visible) {
     guide.append(line);
     room.append(guide);
   }
+  // Feathered patches of the same image let a presenter and two listeners gesture
+  // independently while the shared table, floor and other architecture stay fixed.
+  for (const [x, y, w, height, delay] of [[12, 15, 12, 22, 0], [39, 12, 13, 21, -1], [68, 27, 7, 17, -2.4]]) {
+    room.append(h('span', { class: 'workflow-gesture', 'aria-hidden': 'true', style:
+      { left: x + '%', top: y + '%', width: w + '%', height: height + '%',
+        backgroundSize: (10000 / w) + '% ' + (10000 / height) + '%',
+        backgroundPosition: (x * 100 / (100 - w)) + '% ' + (y * 100 / (100 - height)) + '%', animationDelay: delay + 's' } }));
+  }
+  const ready = () => room.style.setProperty('--meeting-image', 'url("' + photo.src + '")');
+  if (photo.complete && photo.naturalWidth) ready();
+  else photo.addEventListener('load', ready, { once: true, signal: controller.signal });
   const steps = h('ol', { class: 'workflow-steps', style: '--stage-count:' + stages.length });
   for (const [i, stage] of stages.entries()) {
     const number = stops[i] + 1;
