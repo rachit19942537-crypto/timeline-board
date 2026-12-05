@@ -44,6 +44,9 @@
   .topbar-actions {gap:8px}
   #btnTheme {display:none}
   .view-toggle,.zoom-row {gap:3px;padding:3px;border-radius:10px;background:var(--bg-0);border:1px solid var(--border)}
+  .zoom-level {display:flex;align-items:center;gap:3px;flex:none}
+  .zoom-level .btn {padding-inline:8px}
+  #zoomValue {min-width:43px;text-align:center;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
   .btn,.zoom-row button,.view-toggle button,.btn-mini,.cat-btn,.lane-add,.cal-date,.cal-more,.cal-count {border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;line-height:1.35}
   .btn,.zoom-row button,.view-toggle button {justify-content:center;gap:6px;min-height:34px;padding:5px 12px;font-weight:600;font-size:13px}
   .btn.icon {padding:7px}
@@ -116,22 +119,32 @@
   .task-row {min-height:52px}
   .sub-row {min-height:29px}
   .sub-name {padding:4px 8px 4px 24px;display:flex;align-items:center;gap:5px;color:var(--muted)}
+  .sub-name .row-period {display:block;font-size:10px;white-space:normal}
   .sub-name .task-name {font-size:12px;font-weight:500}
   .task-bar,.subtask-bar {position:absolute;top:50%!important;transform:translateY(-50%);display:flex;align-items:center;gap:6px;border-radius:6px;height:29px;padding:0 7px;
-    background:#1b5e99;color:#fff;font-size:12px;font-weight:650;overflow:hidden;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;
+    --bar-bg:#1b5e99;background:var(--bar-bg);color:#fff;font-size:12px;font-weight:650;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;
     border:1px solid rgb(30 60 95 / .32);box-shadow:inset 3px 0 var(--chosen,transparent);z-index:1}
-  .task-bar.next {background:#d6eaf9;color:#173f65}
-  .task-bar.done,.subtask-bar.done {background:var(--good-bg);color:var(--emerald)}
-  .task-bar.late {background:var(--bad-bg);color:var(--rose);border-color:currentColor}
+  .task-bar.next {--bar-bg:#d6eaf9;color:#173f65}
+  .task-bar.done,.subtask-bar.done {--bar-bg:var(--good-bg);color:var(--emerald)}
+  .task-bar.late {--bar-bg:var(--bad-bg);color:var(--rose);border-color:currentColor}
   .task-bar.late:before {content:'!';font-weight:800}
   .task-bar[data-narrow=true],.subtask-bar {padding:0 2px;min-width:0}
-  .task-bar[data-narrow=true] .bar-name,.task-bar[data-narrow=true]:before,.task-bar[data-narrow=true] .done-mark {display:none}
+  [data-narrow=true] .bar-name,.task-bar[data-narrow=true]:before,.task-bar[data-narrow=true] .done-mark {display:none}
   .task-bar[data-narrow=true].late {border-style:dashed}
-  .bar-name,.sub-title {min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
+  .bar-name {min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
+  .bar-days {flex:none;font-variant-numeric:tabular-nums}
+  .bar-name + .bar-days::before {content:'·';margin-inline-end:5px}
+  [data-narrow=true] .bar-days::before {content:none}
+  [data-callout] .bar-days {
+    position:absolute;left:calc(100% + 3px);top:50%;transform:translateY(-50%);padding:0 4px;
+    border:1px solid currentColor;border-radius:4px;background:var(--bar-bg);pointer-events:none
+  }
+  [data-callout=before] .bar-days {left:auto;right:calc(100% + 3px)}
+  [data-callout][data-hairline] {padding:0;border-inline-width:0}
   .percent {margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums}
   .progress-fill {position:absolute;bottom:0;left:0;height:3px;background:currentColor;opacity:.8;pointer-events:none}
   .done-mark {display:inline-flex;flex:none} .done-mark svg {width:13px;height:13px}
-  .subtask-bar {height:15px;border-radius:4px;background:var(--soft);border-color:var(--blue);color:var(--text);font-size:10px}
+  .subtask-bar {height:15px;border-radius:4px;--bar-bg:var(--soft);border-color:var(--blue);color:var(--text);font-size:10px}
   .handle {position:absolute;top:0;bottom:0;width:min(7px,24%);cursor:ew-resize}
   .handle.l {left:0}.handle.r {right:0}.task-bar.dragging,.subtask-bar.dragging {outline:2px solid var(--blue);z-index:5}
   .empty,.loader {position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--panel);color:var(--muted);z-index:7}
@@ -154,6 +167,9 @@
   .cal-task {border:0;border-inline-start:3px solid var(--blue);background:var(--soft);color:var(--text);text-align:left;font-size:12px;font-weight:550;padding:2px 5px;border-radius:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
   .cal-task.late {background:var(--bad-bg);color:var(--rose);border-color:var(--rose)}
   .cal-task.done {background:var(--good-bg);color:var(--emerald);border-color:var(--emerald)}
+  .cal-task-name {display:block;overflow:hidden;text-overflow:ellipsis}
+  .cal-task-meta {display:flex;gap:3px;font-size:10px;white-space:nowrap}
+  .cal-task-range {min-width:0;overflow:hidden;text-overflow:ellipsis}
   .cal-more {color:var(--blue);text-align:left;font-size:12px}
   .cal-count {display:none}
   #calDetail {grid-row:2;background:var(--soft);padding:10px;margin-bottom:8px;border-radius:8px;display:grid;gap:4px}
@@ -165,6 +181,7 @@
   .agenda-task strong {display:block;font-size:14px;margin:3px 0;overflow-wrap:anywhere}
   .agenda-meta {display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}
   .agenda-subs {color:var(--muted);font-size:12px}
+  .agenda-sub {display:block;color:var(--muted);font-size:12px;margin-top:3px;overflow-wrap:anywhere}
   .btn:disabled {opacity:.65}
 
   /* ============== MODAL ============== */
@@ -429,7 +446,6 @@
   .month-band span {position:sticky;left:var(--name-width);display:inline-block;max-width:100%;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:clip;vertical-align:top}
   .view-toggle .active,.zoom-row .active,.btn.primary {background:color-mix(in srgb,var(--blue) 70%,#102b49)}
   .topbar-actions .btn.primary {padding-inline:14px}
-  .compact-bar {margin:auto;font-size:11px;overflow:hidden;text-overflow:ellipsis}
   :root[data-theme=dark] :is(.view-toggle .active,.zoom-row .active,.btn.primary) {background:color-mix(in srgb,var(--blue) 40%,#102b49)}
   .board-summary button {padding:5px 11px;gap:7px;background:var(--soft);border-color:transparent;color:var(--text)}
   .board-summary button[data-scope="late"] {background:var(--bad-bg);color:var(--rose)}
@@ -492,6 +508,12 @@
     <div class="board-tools">
       <button class="btn ghost" id="btnSidebar" aria-controls="categoryPanel" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M6 12h12M9 18h6"/></svg><span id="filterLabel">ทุกหมวด</span> ▾</button>
       <div class="zoom-row" id="zoomRow" aria-label="มาตราส่วนเวลา"><button data-zoom="day">วัน</button><button data-zoom="week" class="active">สัปดาห์</button><button data-zoom="month">เดือน</button><button data-zoom="year">ปี</button></div>
+      <div class="zoom-level" id="zoomLevel" role="group" aria-label="ย่อขยายเส้นเวลา">
+        <button type="button" class="btn ghost" id="zoomOut" title="ย่อ" aria-label="ย่อ">−</button>
+        <output id="zoomValue" aria-label="ระดับการย่อขยาย">100%</output>
+        <button type="button" class="btn ghost" id="zoomIn" title="ขยาย" aria-label="ขยาย">+</button>
+        <button type="button" class="btn ghost" id="zoomFit" title="พอดีจอ" aria-label="พอดีจอ">พอดีจอ</button>
+      </div>
       <span id="rangeLabel" class="range-label"></span>
       <button class="btn ghost" id="agendaToggle" hidden></button>
     </div>
@@ -571,7 +593,7 @@
     </div>
 
     <div class="field">
-      <label>ช่วงวันที่ · <span id="dateRangeLabel" style="color:var(--primary); font-weight:700;">—</span></label>
+      <label>ช่วงวันที่ · <span id="dateRangeLabel" role="status" style="color:var(--primary); font-weight:700;">—</span></label>
       <div class="date-range">
         <label class="d-slot" for="fStart">
           <span class="d-label">เริ่ม</span>
@@ -669,6 +691,8 @@ const STATE = {
   view: 'timeline',          // timeline | calendar
   calMonth: new Date(),      // first day of currently-shown month
   zoom: 'week',              // day | week | month | year
+  zoomLevels: {},
+  zoomKey: null,
   filter: { catId: 'all', scope: null },
   phoneList: true,
   calDay: null,
@@ -687,6 +711,7 @@ const ZOOM = {
   month: { dayWidth: 14,  days: 240,  snap: 1 },
   year:  { dayWidth: 4,   days: 730,  snap: 1 },
 };
+const MIN_ZOOM = 0.5, MAX_ZOOM = 3, ZOOM_STEP = 0.25;
 
 const CAT_PALETTE = ['#60a5fa','#3b82f6','#1e40af','#0ea5e9','#10b981','#f59e0b','#ef4444','#a855f7'];
 const UNCATEGORIZED = { id:'__none__', name:'ไม่ระบุ', color:'#8595bd', sort_order: 9999 };
@@ -739,6 +764,17 @@ async function initSupabase() {
   const cfg = loadConfig();
   try {
     supabase = createClient(cfg.url, cfg.key, { realtime: { params: { eventsPerSecond: 10 } } });
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.user?.id) {
+      STATE.zoomKey = 'tb-timeline-zoom:' + data.session.user.id;
+      try {
+        const levels = JSON.parse(localStorage.getItem(STATE.zoomKey) || '{}');
+        for (const view of Object.keys(ZOOM)) {
+          const saved = levels?.[view];
+          if (saved === 'fit' || (Number.isFinite(saved) && saved >= MIN_ZOOM && saved <= MAX_ZOOM)) STATE.zoomLevels[view] = saved;
+        }
+      } catch {}
+    }
     await loadAll();
     setupRealtime();
   } catch (e) {
@@ -906,7 +942,6 @@ function lanesForRender() {
 function recomputeRange() {
   const today = startOfDay(new Date());
   const z = ZOOM[STATE.zoom];
-  STATE.dayWidth = z.dayWidth;
 
   let min = today, max = addDays(today, z.days);
   STATE.tasks.forEach(t => {
@@ -928,6 +963,44 @@ function recomputeRange() {
 function dayX(dateOrISO) {
   const d = typeof dateOrISO === 'string' ? toDate(dateOrISO) : dateOrISO;
   return diffDays(STATE.startDate, d) * STATE.dayWidth;
+}
+
+function gridWidth() {
+  return Math.max(0, $('#timelineBody').clientWidth - $('.head-name').offsetWidth);
+}
+
+function dayColumnWidth() {
+  const base = ZOOM[STATE.zoom].dayWidth;
+  const level = STATE.zoomLevels[STATE.zoom] ?? 1;
+  if (level !== 'fit') return base * level;
+  const days = diffDays(STATE.startDate, STATE.endDate) + 1;
+  return gridWidth() / days || base;
+}
+
+function zoomLevel() {
+  return STATE.dayWidth / ZOOM[STATE.zoom].dayWidth;
+}
+
+function setTimelineZoom(level, pointerX) {
+  if (!STATE.startDate || STATE.view !== 'timeline' || !gridWidth()) return;
+  if (level !== 'fit') level = clamp(level,MIN_ZOOM,MAX_ZOOM);
+  if (level === (STATE.zoomLevels[STATE.zoom] ?? 1) || $('.dragging')) return;
+  const body = $('#timelineBody');
+  const left = body.getBoundingClientRect().left + body.clientLeft + $('.head-name').offsetWidth;
+  const anchor = pointerX == null ? gridWidth() / 2 : clamp(pointerX - left,0,gridWidth());
+  const dateOffset = (body.scrollLeft + anchor) / STATE.dayWidth;
+  STATE.zoomLevels[STATE.zoom] = level;
+  if (STATE.zoomKey) {
+    try { localStorage.setItem(STATE.zoomKey, JSON.stringify(STATE.zoomLevels)); } catch {}
+  }
+  renderTimeline();
+  body.scrollLeft = dateOffset * STATE.dayWidth - anchor;
+}
+
+function stepTimelineZoom(direction) {
+  const steps = zoomLevel() / ZOOM_STEP;
+  const next = direction > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
+  setTimelineZoom(next * ZOOM_STEP);
 }
 
 
@@ -979,6 +1052,7 @@ function render() {
   $('#agendaToggle').hidden = !phone || STATE.view !== 'timeline';
   $('#agendaToggle').textContent = STATE.phoneList ? 'ดูเส้นเวลา' : 'ดูรายการ';
   $('#zoomRow').hidden = STATE.view !== 'timeline' || (phone && STATE.phoneList);
+  $('#zoomLevel').hidden = $('#zoomRow').hidden;
   $('#rangeLabel').hidden = STATE.view !== 'timeline' || (phone && STATE.phoneList);
   $('#agendaView').hidden = !(phone && STATE.phoneList && STATE.view === 'timeline');
   if (STATE.view === 'calendar') {
@@ -1071,6 +1145,17 @@ function periodText(start, end) {
   return start === end ? fmtDateShort(start) : fmtDateShort(start) + ' – ' + fmtDateShort(end);
 }
 
+function calendarDays(start, end) {
+  return safeISO(start) && safeISO(end) && start <= end ? diffDays(toDate(start), toDate(end)) + 1 : 0;
+}
+
+const daysText = days => days + ' วัน';
+
+function periodWithDays(start, end) {
+  const days = calendarDays(start, end);
+  return days ? periodText(start, end) + ' · ' + daysText(days) : 'ไม่ระบุวันที่';
+}
+
 function taskButton(task, className) {
   const btn = node('button', className, task.title);
   btn.type = 'button';
@@ -1106,10 +1191,18 @@ function renderAgenda(tasks) {
       const btn = taskButton(t, 'agenda-task');
       const top = node('span','agenda-meta');
       top.append(stateBadge(t), node('span','','หมวด ' + (catOfTask(t)?.name || UNCATEGORIZED.name)));
-      const dates = hasTaskDates(t) ? periodText(t.start_date,t.end_date) : 'ไม่ระบุวันที่';
+      const dates = periodWithDays(t.start_date,t.end_date);
       const progress = clamp(+t.progress || 0, 0, 100);
       btn.replaceChildren(top,node('strong','',t.title),node('span','agenda-meta',state === 'done' ? dates : dates + ' · ' + progress + '%'));
-      if (t.subtasks?.length) btn.append(node('span','agenda-subs','งานย่อย ' + t.subtasks.filter(s => s?.done).length + '/' + t.subtasks.length + ' เสร็จแล้ว'));
+      if (t.subtasks?.length) {
+        btn.append(node('span','agenda-subs','งานย่อย ' + t.subtasks.filter(s => s?.done).length + '/' + t.subtasks.length + ' เสร็จแล้ว'));
+        for (const raw of t.subtasks) {
+          const sub = normalizeSubtask(raw, t.start_date, t.end_date);
+          if (calendarDays(sub.start_date, sub.end_date)) {
+            btn.append(node('span','agenda-sub',(sub.done ? '✓ ' : '↳ ') + sub.title + ' · ' + periodWithDays(sub.start_date,sub.end_date)));
+          }
+        }
+      }
       section.append(btn);
     }
     list.append(section);
@@ -1129,7 +1222,7 @@ function renderTimeline() {
   $('#timelineView').style.display = 'grid';
   $('#calendarView').classList.remove('active');
   const totalDays = diffDays(STATE.startDate, STATE.endDate) + 1;
-  const dayWidth = STATE.dayWidth, totalW = totalDays * dayWidth;
+  const dayWidth = STATE.dayWidth = dayColumnWidth(), totalW = totalDays * dayWidth;
   const canvas = $('#boardCanvas'), header = $('#dateHeader'), grid = $('#timelineGrid');
   canvas.dataset.zoom = STATE.zoom;
   canvas.style.setProperty('--days-width', totalW + 'px');
@@ -1139,6 +1232,14 @@ function renderTimeline() {
   grid.replaceChildren();
   const today = startOfDay(new Date());
   const center = dayX(today) + dayWidth / 2;
+  const level = zoomLevel();
+  const fit = STATE.zoomLevels[STATE.zoom] === 'fit';
+  $('#zoomValue').textContent = Math.round(level * 100) + '%';
+  $('#zoomOut').disabled = level <= MIN_ZOOM;
+  $('#zoomIn').disabled = level >= MAX_ZOOM;
+  $('#zoomFit').setAttribute('aria-pressed',String(fit));
+  const showWeekdays = dayWidth >= 35;
+  const step = [1,2,7,14,28].find(n => n * dayWidth >= 25) ?? Math.ceil(25 / dayWidth);
   $('#rangeLabel').textContent = fmtDateShort(toISO(STATE.startDate)) + ' – ' + fmtTH(STATE.endDate);
   const backdrop = node('div','grid-guides');
   backdrop.setAttribute('aria-hidden','true');
@@ -1149,12 +1250,13 @@ function renderTimeline() {
     const near = STATE.zoom === 'day' || STATE.zoom === 'week';
     if (i === 0 || day === 1) {
       const end = new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
+      const bandWidth = Math.min(end-day+1,totalDays-i) * dayWidth;
       const month = node('div','month-band');
       const monthName = node('span','',TH_MONTHS[date.getMonth()] + ' ' + (date.getFullYear()+543));
-      month.append(monthName);
+      if (bandWidth >= 23) month.append(monthName);
       month.style.left = x + 'px';
-      month.style.width = Math.min(end-day+1,totalDays-i) * dayWidth + 'px';
-      if (Math.min(end-day+1,totalDays-i)*dayWidth < 57) monthName.textContent = TH_MONTHS[date.getMonth()];
+      month.style.width = bandWidth + 'px';
+      if (bandWidth < 57) monthName.textContent = TH_MONTHS[date.getMonth()];
       header.append(month);
       const edge = node('i','month-edge');
       edge.style.left = x + 'px';
@@ -1171,12 +1273,14 @@ function renderTimeline() {
       const tick = node('i','ruler-tick');
       tick.style.left = x + 'px'; backdrop.append(tick);
     }
-    if (near || isToday || (STATE.zoom === 'year' && [1,15].includes(day) && Math.abs(x + dayWidth / 2 - center) > 26) || (STATE.zoom === 'month' && day % 7 === 1 && day <= 22 && Math.abs(x + dayWidth / 2 - center) > 40)) {
+    const dayCenter = x + dayWidth / 2;
+    if (isToday || (i % step === 0 && dayCenter >= 11 && dayCenter <= totalW - 11 && Math.abs(dayCenter - center) >= 30)) {
       const cell = node('div','day-header' + (wd===0 || wd===6 ? ' weekend':'') + (isToday?' today':''));
       cell.dataset.date = toISO(date);
       cell.style.left = x + 'px';
       cell.style.width = dayWidth + 'px';
-      cell.append(node('span','d', day), node('span','wd', isToday ? 'วันนี้' : near ? TH_WD[wd] : ''));
+      cell.append(node('span','d', day));
+      if (isToday || showWeekdays) cell.append(node('span','wd',isToday ? 'วันนี้' : TH_WD[wd]));
       if (isToday) cell.setAttribute('aria-current','date');
       header.append(cell);
     }
@@ -1187,6 +1291,7 @@ function renderTimeline() {
     const rows = tasks.filter(t => cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id);
     if (!rows.length && STATE.filter.scope) continue;
     const group = node('div','lane-head board-row');
+    group.dataset.category = cat.id;
     const name = node('div','name-cell lane-caption');
     const dot = node('i','cat-indicator'); dot.style.backgroundColor = safeColor(cat.color);
     name.append(dot,node('strong','',cat.name),node('span','group-count',rows.length));
@@ -1199,33 +1304,34 @@ function renderTimeline() {
     const ranges = rows.filter(hasTaskDates);
     const start = ranges.map(t=>t.start_date).sort()[0];
     const end = ranges.map(t=>t.end_date).sort().at(-1);
-    if (start) name.title = 'ช่วงเวลารวม ' + periodText(start,end) + ' (' + (diffDays(toDate(start),toDate(end))+1) + ' วัน)';
+    if (start) name.title = 'ช่วงเวลารวม ' + periodWithDays(start,end);
     group.append(name,node('div','lane-rule'));
     grid.append(group);
     rows.sort((a,b) => (a.start_date || '').localeCompare(b.start_date || '') || a.title.localeCompare(b.title,'th'));
     for (const t of rows) {
       const row = node('div','board-row task-row');
+      row.dataset.category = cat.id;
       const label = taskButton(t, 'name-cell row-name');
       label.replaceChildren(node('span','task-name', t.title));
       const meta = node('span','row-meta');
-      meta.append(stateBadge(t),node('span','',hasTaskDates(t) ? periodText(t.start_date,t.end_date) : 'ไม่ระบุวันที่'));
+      meta.append(stateBadge(t),node('span','row-period',periodWithDays(t.start_date,t.end_date)));
       label.append(meta);
       const track = node('div','lane-track');
-      if (hasTaskDates(t)) {
-        const length = diffDays(toDate(t.start_date),toDate(t.end_date)) + 1;
-        track.append(makeTaskBar(t, dayX(t.start_date), length * dayWidth, 0));
-      }
+      if (calendarDays(t.start_date,t.end_date)) track.append(makeTaskBar(t));
       row.append(label,track);
       grid.append(row);
       for (const raw of Array.isArray(t.subtasks) ? t.subtasks : []) {
         const sub = normalizeSubtask(raw,t.start_date,t.end_date);
         const r = node('div','board-row sub-row');
+        r.dataset.category = cat.id;
         const n = taskButton(t,'name-cell sub-name');
         n.title = sub.title;
-        n.replaceChildren(node('span','sub-symbol',sub.done ? '✓' : '↳'),node('span','task-name',sub.title));
+        const info = node('span','');
+        info.append(node('span','task-name',sub.title));
+        if (calendarDays(sub.start_date,sub.end_date)) info.append(node('span','row-period',periodWithDays(sub.start_date,sub.end_date)));
+        n.replaceChildren(node('span','sub-symbol',sub.done ? '✓' : '↳'),info);
         const st = node('div','lane-track');
-        if (safeISO(sub.start_date) && safeISO(sub.end_date) && sub.start_date <= sub.end_date)
-          st.append(makeSubtaskBar(t,sub,dayX(sub.start_date),(diffDays(toDate(sub.start_date),toDate(sub.end_date))+1)*dayWidth,0));
+        if (calendarDays(sub.start_date,sub.end_date)) st.append(makeSubtaskBar(t,sub));
         r.append(n,st); grid.append(r);
       }
     }
@@ -1237,21 +1343,46 @@ function renderTimeline() {
   body.scrollTop = top;
 }
 
-function makeTaskBar(t, x, w, y) {
+function paintBarDates(bar, item, start, end) {
+  const days = calendarDays(start,end);
+  const left = dayX(start), width = days * STATE.dayWidth;
+  const isSub = bar.classList.contains('subtask-bar');
+  const done = isSub ? item.done : item.status === 'done';
+  const progress = clamp(+item.progress || 0,0,100);
+  const percent = bar.querySelector('.percent');
+  const narrow = width < (isSub ? 76 : 86);
+  const compactProgress = percent && width >= 32 && width < 86 && (done || progress > 0);
+  const callout = width < (isSub ? 30 : 34) || (compactProgress && width < 67);
+  const period = periodWithDays(start,end);
+  bar.style.left = left + 'px';
+  bar.style.width = width + 'px';
+  bar.dataset.narrow = String(narrow);
+  bar.toggleAttribute('data-hairline',width < 12);
+  if (callout) {
+    const remaining = $('#dateHeader').offsetWidth - left - width;
+    bar.dataset.callout = remaining < 58 && left >= 58 ? 'before' : 'after';
+  } else delete bar.dataset.callout;
+  if (percent) {
+    percent.hidden = width < 104 && !compactProgress;
+    percent.textContent = done ? (compactProgress ? '✓' : 'เสร็จแล้ว') : progress + '%';
+  }
+  bar.querySelector('.bar-days').textContent = daysText(days);
+  const detail = isSub ? period : taskStatusLabel(item) + ' · ' + period + ' · ' + progress + '%';
+  const tooltip = start + ' → ' + end + ' · ' + daysText(days);
+  bar.title = item.title + '\n' + (isSub ? tooltip : taskStatusLabel(item) + ' · ' + tooltip + ' · ' + progress + '%');
+  bar.setAttribute('aria-label',(isSub ? 'งานย่อย ' : '') + item.title + ' · ' + detail);
+  const rowPeriod = bar.closest('.board-row')?.querySelector('.row-period');
+  if (rowPeriod) rowPeriod.textContent = period;
+}
+
+function makeTaskBar(t) {
   const bar = document.createElement('div');
   const isDone = t.status === 'done';
   bar.className = 'task-bar ' + taskState(t);
-  bar.dataset.narrow = String(w < 86);
   bar.tabIndex = 0;
   bar.setAttribute('role','button');
-  bar.setAttribute('aria-label',t.title + ' · ' + taskStatusLabel(t) + ' · ' + periodText(t.start_date,t.end_date));
   bar.onkeydown = e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); openModal(t); } };
   bar.dataset.id = t.id;
-  const _d = diffDays(toDate(t.start_date), toDate(t.end_date)) + 1;
-  bar.title = `${t.title}\n${taskStatusLabel(t)} · ${clamp(+t.progress || 0,0,100)}% · ${t.start_date} → ${t.end_date} (${_d} วัน)`;
-  bar.style.left = x + 'px';
-  bar.style.width = w + 'px';
-  bar.style.top = y + 'px';
   bar.style.setProperty('--chosen', safeColor(t.color));
 
   const fill = document.createElement('div');
@@ -1266,51 +1397,48 @@ function makeTaskBar(t, x, w, y) {
     bar.appendChild(mark);
   }
 
-  const nameLbl = document.createElement('span');
-  nameLbl.className = 'bar-name';
-  nameLbl.textContent = t.title;
-  bar.appendChild(nameLbl);
-  const progress = clamp(+t.progress || 0,0,100);
-  if (w >= 104) bar.append(node('span','percent',isDone ? 'เสร็จแล้ว' : progress + '%'));
-  if (w >= 32 && w < 86) bar.append(node('span','compact-bar',isDone ? '✓' : progress ? progress + '%' : _d + ' วัน'));
+  bar.append(node('span','bar-name',t.title),node('span','bar-days'),node('span','percent'));
 
   const hl = document.createElement('div'); hl.className = 'handle l'; bar.appendChild(hl);
   const hr = document.createElement('div'); hr.className = 'handle r'; bar.appendChild(hr);
 
+  paintBarDates(bar,t,t.start_date,t.end_date);
   attachDrag(bar, t);
   return bar;
 }
 
-function makeSubtaskBar(parent, sub, x, w, y) {
+function makeSubtaskBar(parent, sub) {
   const bar = document.createElement('div');
   bar.className = 'subtask-bar' + (sub.done ? ' done' : '');
   bar.dataset.parentId = parent.id;
   bar.dataset.subId = sub.id;
-  const _sd = diffDays(toDate(sub.start_date), toDate(sub.end_date)) + 1;
-  bar.title = `• ${sub.title}\n${sub.start_date} → ${sub.end_date} (${_sd} วัน)`;
-  bar.style.left = x + 'px';
-  bar.style.width = w + 'px';
-  bar.style.top = y + 'px';
   bar.style.setProperty('--chosen',safeColor(parent.color));
-  bar.tabIndex = 0; bar.setAttribute('role','button'); bar.setAttribute('aria-label','งานย่อย ' + sub.title);
+  bar.tabIndex = 0; bar.setAttribute('role','button');
   bar.onkeydown = e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); openModal(parent); } };
 
-  const title = document.createElement('span');
-  title.className = 'sub-title';
-  title.textContent = (sub.done ? '✓ ' : '') + sub.title;
-  bar.appendChild(title);
+  bar.append(node('span','bar-name',(sub.done ? '✓ ' : '') + sub.title),node('span','bar-days'));
 
   const hl = document.createElement('div'); hl.className = 'handle l'; bar.appendChild(hl);
   const hr = document.createElement('div'); hr.className = 'handle r'; bar.appendChild(hr);
 
+  paintBarDates(bar,sub,sub.start_date,sub.end_date);
   attachDragSub(bar, parent, sub);
   return bar;
+}
+
+function draggedDates(mode, start, end, days) {
+  const nextStart = mode === 'resize-r' ? start : addDays(start,days);
+  const nextEnd = mode === 'resize-l' ? end : addDays(end,days);
+  return [
+    toISO(mode === 'resize-l' && nextStart > end ? end : nextStart),
+    toISO(mode === 'resize-r' && nextEnd < start ? start : nextEnd)
+  ];
 }
 
 function attachDragSub(bar, parent, sub) {
   if (!editable) { bar.addEventListener('click', () => openModal(parent)); return; }
   let mode = null;
-  let startX, origLeft, origWidth, origStart, origEnd;
+  let startX, origStart, origEnd;
 
   const down = e => {
     e.preventDefault();
@@ -1320,8 +1448,6 @@ function attachDragSub(bar, parent, sub) {
     else mode = 'move';
 
     startX = e.clientX;
-    origLeft  = parseFloat(bar.style.left);
-    origWidth = parseFloat(bar.style.width);
     origStart = toDate(sub.start_date);
     origEnd   = toDate(sub.end_date);
     bar.classList.add('dragging');
@@ -1330,20 +1456,8 @@ function attachDragSub(bar, parent, sub) {
 
   const move = e => {
     if (!mode) return;
-    const dx = e.clientX - startX;
-    const days = Math.round(dx / STATE.dayWidth);
-    if (mode === 'move') {
-      bar.style.left = (origLeft + days * STATE.dayWidth) + 'px';
-    } else if (mode === 'resize-l') {
-      const newW = origWidth - days * STATE.dayWidth;
-      if (newW < STATE.dayWidth) return;
-      bar.style.left = (origLeft + days * STATE.dayWidth) + 'px';
-      bar.style.width = newW + 'px';
-    } else if (mode === 'resize-r') {
-      const newW = origWidth + days * STATE.dayWidth;
-      if (newW < STATE.dayWidth) return;
-      bar.style.width = newW + 'px';
-    }
+    const days = Math.round((e.clientX - startX) / STATE.dayWidth);
+    paintBarDates(bar,sub,...draggedDates(mode,origStart,origEnd,days));
   };
 
   const up = async e => {
@@ -1352,27 +1466,17 @@ function attachDragSub(bar, parent, sub) {
     bar.classList.remove('dragging');
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
-    if (wasMode === 'move' && Math.abs(dx) < 5) {
+    if (wasMode === 'move' && Math.abs(dx) < Math.min(5,STATE.dayWidth / 2)) {
       openModal(parent);
       return;
     }
     if (days === 0) return;
-    let newStart = origStart, newEnd = origEnd;
-    if (wasMode === 'move') {
-      newStart = addDays(origStart, days);
-      newEnd   = addDays(origEnd, days);
-    } else if (wasMode === 'resize-l') {
-      newStart = addDays(origStart, days);
-      if (newStart > origEnd) newStart = origEnd;
-    } else if (wasMode === 'resize-r') {
-      newEnd = addDays(origEnd, days);
-      if (newEnd < origStart) newEnd = origStart;
-    }
+    const [newStart,newEnd] = draggedDates(wasMode,origStart,origEnd,days);
     const pIdx = STATE.tasks.findIndex(x => x.id === parent.id);
     if (pIdx < 0) return;
     const curSubs = Array.isArray(STATE.tasks[pIdx].subtasks) ? STATE.tasks[pIdx].subtasks : [];
     const newSubs = curSubs.map(s => s && s.id === sub.id
-      ? { ...s, start_date: toISO(newStart), end_date: toISO(newEnd) }
+      ? { ...s, start_date: newStart, end_date: newEnd }
       : s
     );
     // อัพเดตงานหลักให้ครอบคลุมช่วงของงานย่อยทั้งหมด
@@ -1403,7 +1507,7 @@ function fmtTH(d) {
 function attachDrag(bar, task) {
   if (!editable) { bar.addEventListener('click', () => openModal(task)); return; }
   let mode = null;    // 'move' | 'resize-l' | 'resize-r'
-  let startX, origLeft, origWidth, origStart, origEnd;
+  let startX, origStart, origEnd;
 
   const down = e => {
     e.preventDefault();
@@ -1413,8 +1517,6 @@ function attachDrag(bar, task) {
     else return;
 
     startX = e.clientX;
-    origLeft = parseFloat(bar.style.left);
-    origWidth = parseFloat(bar.style.width);
     origStart = toDate(task.start_date);
     origEnd = toDate(task.end_date);
     bar.classList.add('dragging');
@@ -1423,20 +1525,8 @@ function attachDrag(bar, task) {
 
   const move = e => {
     if (!mode) return;
-    const dx = e.clientX - startX;
-    const days = Math.round(dx / STATE.dayWidth);
-    if (mode === 'move') {
-      bar.style.left = (origLeft + days * STATE.dayWidth) + 'px';
-    } else if (mode === 'resize-l') {
-      const newW = origWidth - days * STATE.dayWidth;
-      if (newW < STATE.dayWidth) return;
-      bar.style.left = (origLeft + days * STATE.dayWidth) + 'px';
-      bar.style.width = newW + 'px';
-    } else if (mode === 'resize-r') {
-      const newW = origWidth + days * STATE.dayWidth;
-      if (newW < STATE.dayWidth) return;
-      bar.style.width = newW + 'px';
-    }
+    const days = Math.round((e.clientX - startX) / STATE.dayWidth);
+    paintBarDates(bar,task,...draggedDates(mode,origStart,origEnd,days));
   };
 
   const up = async e => {
@@ -1445,24 +1535,14 @@ function attachDrag(bar, task) {
     bar.classList.remove('dragging');
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
-    // ใช้ pixel threshold เพื่อแยก click/drag (ป้องกัน misfire ในโหมดปีที่ dayWidth เล็ก)
-    if (wasMode === 'move' && Math.abs(dx) < 5) {
+    // A movement shorter than a single day must still open the form on click.
+    if (wasMode === 'move' && Math.abs(dx) < Math.min(5,STATE.dayWidth / 2)) {
       openModal(task);
       return;
     }
     if (days === 0) return;
-    let newStart = origStart, newEnd = origEnd;
-    if (wasMode === 'move') {
-      newStart = addDays(origStart, days);
-      newEnd = addDays(origEnd, days);
-    } else if (wasMode === 'resize-l') {
-      newStart = addDays(origStart, days);
-      if (newStart > origEnd) newStart = origEnd;
-    } else if (wasMode === 'resize-r') {
-      newEnd = addDays(origEnd, days);
-      if (newEnd < origStart) newEnd = origStart;
-    }
-    const saved = await saveTask({ id: task.id, start_date: toISO(newStart), end_date: toISO(newEnd) }, false);
+    const [start_date,end_date] = draggedDates(wasMode,origStart,origEnd,days);
+    const saved = await saveTask({ id: task.id, start_date, end_date }, false);
     if (saved) {
       const i = STATE.tasks.findIndex(x => x.id === task.id);
       if (i >= 0) STATE.tasks[i] = saved;
@@ -1546,8 +1626,13 @@ function renderCalendar() {
     function itemButton(item) {
       const sub = item.kind === 'sub', task = sub ? item.parent : item.t;
       const el = taskButton(task,'cal-task ' + (sub ? (item.sub.done ? 'done sub' : 'sub') : taskState(task)));
-      el.title = sub ? item.sub.title : task.title;
-      el.textContent = (sub ? (item.sub.done ? '✓ ' : '↳ ') : ({done:'✓ ',late:'! ',active:'',next:'↗ '}[taskState(task)] || '')) + el.title;
+      const schedule = sub ? item.sub : task;
+      const prefix = sub ? (schedule.done ? '✓ ' : '↳ ') : ({done:'✓ ',late:'! ',active:'',next:'↗ '}[taskState(task)] || '');
+      const dates = node('span','cal-task-meta');
+      dates.append(node('span','cal-task-range',periodText(schedule.start_date,schedule.end_date)),
+        node('span','',' · ' + daysText(calendarDays(schedule.start_date,schedule.end_date))));
+      el.title = schedule.title + ' · ' + periodWithDays(schedule.start_date,schedule.end_date);
+      el.replaceChildren(node('span','cal-task-name',prefix + schedule.title), dates);
       return el;
     }
     for (const item of allItems.slice(0, SHOW_MAX)) taskList.append(itemButton(item));
@@ -1592,7 +1677,7 @@ function fmtDateShort(iso) {
 /* =========================================================
    MODAL
    ========================================================= */
-function openModal(task=null, defaultCategoryId=null) {
+function openModal(task=null, defaultCategoryId=null, initialDate=null) {
   if (!editable && !task) return;
   STATE.editingId = task?.id || null;
   const rawSubs = Array.isArray(task?.subtasks) ? task.subtasks : [];
@@ -1603,8 +1688,8 @@ function openModal(task=null, defaultCategoryId=null) {
   const tmr = toISO(addDays(new Date(), 2));
   $('#fTitle').value = task?.title || '';
   $('#fDesc').value = task?.description || '';
-  $('#fStart').value = safeISO(task?.start_date) || today;
-  $('#fEnd').value = safeISO(task?.end_date) || tmr;
+  $('#fStart').value = safeISO(task?.start_date) || initialDate || today;
+  $('#fEnd').value = safeISO(task?.end_date) || initialDate || tmr;
   $('#fDone').checked = task?.status === 'done';
   updateDateRangeLabel();
   const filteredCat = STATE.categories.find(c => c.id === STATE.filter.catId);
@@ -1659,11 +1744,8 @@ function renderSubtasks() {
     item.className = 'subtask' + (s.done ? ' done' : '');
     const calSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
     const sStart = safeISO(s.start_date), sEnd = safeISO(s.end_date);
-    const subDays = (sStart && sEnd)
-      ? (diffDays(toDate(sStart), toDate(sEnd)) + 1)
-      : null;
-    const daysHTML = subDays != null && subDays > 0
-      ? `<span class="st-days">(${subDays} วัน)</span>` : '';
+    const subDays = calendarDays(sStart,sEnd);
+    const daysHTML = subDays ? `<span class="st-days">(${daysText(subDays)})</span>` : '';
     item.innerHTML = `
       <input type="checkbox" ${s.done ? 'checked' : ''}>
       <span class="st-title"></span>
@@ -1820,14 +1902,13 @@ $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 $('#fProgress').oninput = e => $('#progressLabel').textContent = e.target.value;
 
 function updateDateRangeLabel() {
-  const s = $('#fStart').value, e = $('#fEnd').value;
-  const el = $('#dateRangeLabel');
-  if (!s || !e) { el.textContent = '—'; return; }
-  const n = diffDays(toDate(s), toDate(e)) + 1;
-  el.textContent = n > 0 ? `${n} วัน` : '—';
+  const days = calendarDays($('#fStart').value, $('#fEnd').value);
+  $('#dateRangeLabel').textContent = days ? 'รวม ' + daysText(days) : '—';
 }
-$('#fStart').addEventListener('change', updateDateRangeLabel);
-$('#fEnd').addEventListener('change', updateDateRangeLabel);
+for (const field of [$('#fStart'),$('#fEnd')]) {
+  field.addEventListener('input', updateDateRangeLabel);
+  field.addEventListener('change', updateDateRangeLabel);
+}
 
 $('#subtaskInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); addSubtaskFromInput(); }
@@ -1856,6 +1937,72 @@ $('#zoomRow').addEventListener('click', e => {
   render();
   scrollToToday();
 });
+
+$('#zoomOut').onclick = () => stepTimelineZoom(-1);
+$('#zoomIn').onclick = () => stepTimelineZoom(1);
+$('#zoomFit').onclick = () => setTimelineZoom('fit');
+const timelineBody = $('#timelineBody');
+if (editable) {
+  timelineBody.setAttribute('aria-label',timelineBody.getAttribute('aria-label') + ' ดับเบิลคลิกช่องว่างเพื่อเพิ่มงาน');
+  $('#timelineGrid').addEventListener('dblclick', e => {
+    if (e.target.closest('.task-bar,.subtask-bar')) return;
+    const track = e.target.closest('.lane-track,.lane-rule');
+    if (!track) return;
+    const offset = Math.floor((e.clientX - track.getBoundingClientRect().left) / STATE.dayWidth);
+    const date = addDays(STATE.startDate,offset);
+    if (offset < 0 || date > STATE.endDate) return;
+    const category = track.closest('.board-row').dataset.category;
+    openModal(null,category === UNCATEGORIZED.id ? null : category,toISO(date));
+  });
+}
+timelineBody.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || !['+','=','-','−','0'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === '0') setTimelineZoom(1);
+  else stepTimelineZoom(e.key === '-' || e.key === '−' ? -1 : 1);
+});
+let wheelFrame = 0, wheelDelta = 0, wheelX = 0;
+timelineBody.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  wheelDelta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? timelineBody.clientHeight : 1);
+  wheelX = e.clientX;
+  if (wheelFrame) return;
+  wheelFrame = requestAnimationFrame(() => {
+    const delta = wheelDelta;
+    wheelDelta = 0;
+    wheelFrame = 0;
+    const level = zoomLevel();
+    if (level < MIN_ZOOM && delta >= 0) return;
+    setTimelineZoom(Math.max(MIN_ZOOM,level) * Math.exp(-delta / 480),wheelX);
+  });
+}, { passive: false });
+// Safari uses gesture events for trackpad pinch instead of a Ctrl-wheel event.
+let gestureLevel;
+timelineBody.addEventListener('gesturestart', e => {
+  e.preventDefault();
+  gestureLevel = zoomLevel();
+}, { passive: false });
+timelineBody.addEventListener('gesturechange', e => {
+  if (gestureLevel == null) return;
+  e.preventDefault();
+  if (gestureLevel < MIN_ZOOM && e.scale <= 1) return;
+  setTimelineZoom(Math.max(MIN_ZOOM,gestureLevel) * e.scale,e.clientX);
+}, { passive: false });
+timelineBody.addEventListener('gestureend', e => {
+  if (gestureLevel == null) return;
+  e.preventDefault();
+  gestureLevel = null;
+}, { passive: false });
+let fitFrame = 0;
+new ResizeObserver(() => {
+  if (fitFrame || STATE.zoomLevels[STATE.zoom] !== 'fit') return;
+  fitFrame = requestAnimationFrame(() => {
+    fitFrame = 0;
+    if (!STATE.startDate || STATE.zoomLevels[STATE.zoom] !== 'fit' || !gridWidth() || $('.dragging')) return;
+    if (Math.abs(dayColumnWidth() - STATE.dayWidth) > 0.0001) renderTimeline();
+  });
+}).observe(timelineBody);
 
 /* category filter + inline management */
 $('#filterCategory').addEventListener('click', e => {
