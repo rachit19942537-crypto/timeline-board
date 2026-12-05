@@ -1,4 +1,5 @@
 import {documentYear,documentPages,documentSummary} from '../document-year.js';
+import { documentListsChanged, selectLegacyQuotations, selectQuotationArchives } from '../document-lists.js';
 import { heading, manageLink } from './module-layout.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
@@ -824,6 +825,7 @@ function mountLegacy(root) {
       for (const [key, el] of Object.entries(values)) next[key] = el.value.trim();
       const saved = await query(sb.from('erp_quotation_archives').update({ detail: next, date_label: next.date || null }).eq('id', row.id).select('id,detail,date_label'));
       if (!saved?.length) fail('คุณไม่มีสิทธิ์แก้ไขเอกสารนี้');
+      documentListsChanged('quotation');
       row.detail = next;
       row.date_label = next.date || null;
       toast('บันทึกข้อมูลที่อ่านได้แล้ว');
@@ -836,6 +838,7 @@ function mountLegacy(root) {
     if (!(await confirmBox(`ลบเอกสารเก่า "${row.name || ''}" ออกจากระบบหรือไม่?`, { danger: true, okText: 'ลบ' }))) return;
     const removed = await query(sb.from('erp_quotation_archives').delete().eq('id', row.id).select('id'));
     if (!removed?.length) fail('คุณไม่มีสิทธิ์ลบเอกสารนี้');
+    documentListsChanged('quotation');
     const paths = [row.file_path, row.extracted_path].map(storagePath).filter(Boolean);
     if (paths.length) await sb.storage.from(BUCKET).remove(paths);
     archives = archives.filter((item) => item.id !== row.id);
@@ -895,6 +898,7 @@ function mountLegacy(root) {
     } catch (error) {
       if (!closed) toast(shown(error), 'err');
     } finally {
+      if (done) documentListsChanged('quotation');
       if (!closed) {
         drawQueue();
         if(done)await loadYearRows(); else drawArchives();
@@ -922,8 +926,8 @@ function mountLegacy(root) {
     try {
       const year=await documentYear('quotation/legacy','archive',{extraKinds:['legacy']});
       const [legacyRows, archiveRows, companyRows] = await Promise.all([
-        documentPages(()=>year.apply(sb.from('erp_quotation_legacy_rows').select('source_row,legacy_id,doc_no,company_code,customer,total')).order('source_row')),
-        documentPages(()=>year.apply(sb.from('erp_quotation_archives').select('id,company_id,name,doc_no,date_label,file_type,mime,size_bytes,state,sha256,file_path,extracted_path,detail,has_extracted,created_at')).order('created_at', { ascending: false }).order('id')),
+        documentPages(()=>year.apply(selectLegacyQuotations('source_row,legacy_id,doc_no,company_code,customer,total')).order('source_row')),
+        documentPages(()=>year.apply(selectQuotationArchives('id,company_id,name,doc_no,date_label,file_type,mime,size_bytes,state,sha256,file_path,extracted_path,detail,has_extracted,created_at')).order('created_at', { ascending: false }).order('id')),
         query(sb.from('erp_company').select('id,code').order('id')),
       ]);
       if (mine !== token) return;

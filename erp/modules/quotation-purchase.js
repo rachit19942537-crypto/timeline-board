@@ -1,5 +1,6 @@
 import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
+import { documentListsChanged, selectPurchaseOrderList, WAITING_PO_STATUSES as waiting } from '../document-lists.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
 import { heading, manageLink, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
@@ -48,7 +49,6 @@ const statusText = {
   received: 'รับของครบแล้ว',
   cancelled: 'ยกเลิก',
 };
-const waiting = ['issued', 'sent', 'ordered', 'partial'];
 const vendorKeys = {
   vendorCountry: 'country',
   vendorName: 'name',
@@ -161,13 +161,10 @@ const currentVendors = () =>
   all(() => sb.from(VENDORS).select('*').is('deleted_at', null).order('name').order('id'));
 const listCols =
   'id,purchase_type,company_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
-async function orders(ctx, trashed = false) {
+async function orders(ctx) {
   const list = await all(() => {
-    let q = sb.from(PO).select(listCols);
-    q = trashed ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    let q = selectPurchaseOrderList(ctx.page, listCols);
     if (ctx.year) q = ctx.year.apply(q);
-    if (ctx.fixedType) q = q.eq('purchase_type', ctx.fixedType);
-    if (ctx.page === 'receive') q = q.in('status', waiting);
     return q.order('updated_at', { ascending: false }).order('id');
   });
   list.forEach((o) => o.items.sort((a, b) => a.line_no - b.line_no));
@@ -308,6 +305,7 @@ async function transition(ctx, o, to) {
     ),
   );
   toast(o.doc_no + ' · ' + statusText[to]);
+  documentListsChanged('purchase');
   await ctx.refresh();
 }
 async function trash(ctx, o, remove) {
@@ -352,6 +350,7 @@ async function trash(ctx, o, remove) {
     }),
   );
   toast(remove ? 'ย้ายไปถังขยะแล้ว' : 'กู้คืนใบสั่งซื้อแล้ว');
+  documentListsChanged('purchase');
   if (ctx.page === 'create') {
     setLeaveGuard(null); // the document on this form is in the trash now: nothing left to ask about
     ctx.navigate(route('list'));
@@ -1294,6 +1293,7 @@ function editor(ctx, original, vendors, projects) {
           });
           dirty = false;
           toast('บันทึก ' + saved.doc_no + ' แล้ว · ' + statusText[saved.status]);
+          documentListsChanged('purchase');
           ctx.navigate(route(draft ? 'create' : 'list', draft ? id : null));
           if (draft && original && ctx.root.isConnected) await ctx.refresh();
         } finally {
@@ -1426,7 +1426,7 @@ async function mount(root, routeCtx, page) {
         result = settingsPage(ctx);
       } else if (page === 'trash') {
         const [docs, vendors] = await Promise.all([
-          orders(ctx,true),
+          orders(ctx),
           all(() => sb.from(VENDORS).select('*').not('deleted_at', 'is', null).order('id')),
         ]);
         result = trashPage(ctx, docs, vendors);

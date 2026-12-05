@@ -1,6 +1,20 @@
 import { sb, h, fmt } from './core.js';
 
 const validYear = value => /^(all|unknown|\d{4})$/.test(value || '');
+const yearKey = page => 'erp:document-year:' + page;
+export const DOCUMENT_YEAR_CHANGED = 'erp:document-year-changed';
+export const currentDocumentYear = () => fmt.today().slice(0, 4);
+
+export function rememberedDocumentYear(page) {
+  const saved = sessionStorage.getItem(yearKey(page));
+  return validYear(saved) ? saved : null;
+}
+
+function rememberYear(page, value, notify) {
+  const changed = rememberedDocumentYear(page) !== value;
+  sessionStorage.setItem(yearKey(page), value);
+  if (changed && notify) window.dispatchEvent(new CustomEvent(DOCUMENT_YEAR_CHANGED, { detail: page }));
+}
 
 function yearLabel(value) {
   if (value === 'all') return 'ทุกปี';
@@ -25,7 +39,6 @@ export async function documentYear(page, kind, {scope = 'live', type = null, ext
   const base = path.replace(/\/year\/[^/]+$/, '');
   const urlValue = path.match(/\/year\/([^/]+)$/)?.[1];
   const onPage = base === page || base.startsWith(page + '/') || page === base + '/dashboard';
-  const key = 'erp:document-year:' + page;
   const counts = new Map();
   const queries = [kind, ...extraKinds].map(k => sb.rpc('erp_document_year_counts', {
     p_kind: k, p_scope: scope, p_type: type,
@@ -37,15 +50,15 @@ export async function documentYear(page, kind, {scope = 'live', type = null, ext
       counts.set(year, (counts.get(year) || 0) + Number(row.n));
     }
   }
-  const current = fmt.today().slice(0, 4);
-  const saved = sessionStorage.getItem(key);
+  const current = currentDocumentYear();
+  const saved = rememberedDocumentYear(page);
   let value = counts.has(current) ? current : 'all';
-  if (validYear(saved)) value = saved;
+  if (saved) value = saved;
   if (validYear(urlValue)) value = urlValue;
 
   // A slow count must never change the bookmark after the user has navigated away.
   if (onPage && currentPath() === path) {
-    sessionStorage.setItem(key, value);
+    rememberYear(page, value, validYear(urlValue));
     if (urlValue !== value) history.replaceState(history.state, '', '#/' + base + '/year/' + value);
   }
 
@@ -61,7 +74,7 @@ export async function documentYear(page, kind, {scope = 'live', type = null, ext
   const select = h('select', {class: 'input', 'aria-label': 'ปีเอกสาร'}, options);
   select.value = value;
   select.onchange = () => {
-    sessionStorage.setItem(key, select.value);
+    rememberYear(page, select.value, true);
     location.hash = '#/' + base + '/year/' + select.value;
   };
   const control = h('div', {class: 'filter-bar doc-year'},

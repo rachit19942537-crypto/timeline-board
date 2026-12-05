@@ -1,6 +1,7 @@
 import { overviewPeriod, periodChip } from '../overview-period.js';
 import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
+import { documentListsChanged, selectLegacyQuotations, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
 import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
@@ -145,14 +146,12 @@ async function all(build) {
     if (chunk.length < size) return result;
   }
 }
-const allQuotes = (trash,year=null,drafts=false) =>
+const allQuotes = (page = 'quotes', year = null) =>
   all(() => {
-    let q = sb.from(QT).select(LIST_FIELDS);
-    q = trash ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+    let q = selectQuotationList(page, LIST_FIELDS);
     if(year)q=year.apply(q);
-    if(drafts)q=q.eq('status','draft');
     return q
-      .order(trash ? 'deleted_at' : 'created_at', { ascending: false })
+      .order(page === 'trash' ? 'deleted_at' : 'created_at', { ascending: false })
       .order('id')
       .order('line_no', { referencedTable: 'first_lines' })
       .limit(1, { referencedTable: 'first_lines' });
@@ -299,6 +298,7 @@ async function transition(ctx, q, status) {
     ),
   );
   toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว · จบงาน' : 'เสร็จเรียบร้อย'));
+  documentListsChanged('quotation');
   ctx.refresh();
 }
 async function trash(ctx, docs, remove) {
@@ -326,6 +326,7 @@ async function trash(ctx, docs, remove) {
   } catch (e) {
     toast((completed ? 'สำเร็จ ' + completed + '/' + docs.length + ' ฉบับ · ' : '') + errorText(e), 'err');
   }
+  if (completed) documentListsChanged('quotation');
   ctx.refresh();
 }
 function actions(ctx, q) {
@@ -338,6 +339,7 @@ function actions(ctx, q) {
         ? btn('ส่งเข้ากลุ่ม LINE', async () => {
             if (await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?', { okText: 'ส่งเข้ากลุ่ม LINE' })) {
               await printing.sendQuotationToLine({ quotationId: q.id, expectedUpdatedAt: q.updated_at });
+              documentListsChanged('quotation');
               ctx.refresh();
             }
           })
@@ -420,11 +422,11 @@ function quoteList(ctx, rows, mode) {
     box('card qw-inside', ctx.year.control,filters,summary,host));
 
 }
-function requestState(r, quotes) {
+function requestState(r, quotes, waiting) {
   const linked = quotes.filter((q) => q.request_id === r.id);
   const drafts = linked.filter((q) => q.status === 'draft'),
     finished = linked.filter((q) => q.status !== 'draft');
-  const open = !r.status && !r.done && !linked.length;
+  const open = waiting ?? (!r.status && !r.done && !linked.length);
   const label =
     finished.length || r.done
       ? 'ทำแล้ว'
@@ -449,12 +451,13 @@ async function fromRequest(ctx, r, quotes) {
   }
   ctx.navigate('quotation/create/request/' + encodeURIComponent(r.id));
 }
-function requestList(ctx, requests, quotes) {
+function requestList(ctx, requests, quotes, waiting) {
   let showDone = false,
     term = '';
   const host = box('qw-results'),
     count = note('');
-  const rows = requests.map((r) => ({ ...r, state: requestState(r, quotes) }));
+  const openIds = new Set(waiting.map(r => r.id));
+  const rows = requests.map((r) => ({ ...r, state: requestState(r, quotes, openIds.has(r.id)) }));
   async function mark(r, done) {
     if (
       !(await confirmBox(
@@ -474,6 +477,7 @@ function requestList(ctx, requests, quotes) {
       ),
     );
     toast(done ? 'ทำเครื่องหมายว่าทำแล้ว' : 'ยกเลิกเครื่องหมายทำแล้ว');
+    documentListsChanged('quotation');
     ctx.refresh();
   }
   async function finish(r) {
@@ -490,6 +494,7 @@ function requestList(ctx, requests, quotes) {
         .select('id'),
     );
     toast('เปลี่ยนสถานะ ' + changed.length + ' / ' + ids.length + ' ฉบับ');
+    if (changed.length) documentListsChanged('quotation');
     ctx.refresh();
   }
   function draw() {
@@ -725,7 +730,7 @@ function dashboard(ctx, quotes, requests, legacy) {
 }
 async function trashPage(ctx) {
   const [quotes, customers, products] = await Promise.all([
-    allQuotes(true,ctx.year),
+    allQuotes('trash', ctx.year),
     ...['erp_customers', 'erp_products'].map((t) =>
       all(() =>
         sb
@@ -746,7 +751,8 @@ async function trashPage(ctx) {
     ensureRow(
       await run(query.eq('id', r.id).eq('updated_at', r.updated_at).not('deleted_at', 'is', null).select('id')),
     );
-    if (table !== QT) lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
+    if (table === QT) documentListsChanged('quotation');
+    else lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
     toast(purge ? 'ลบถาวรแล้ว' : 'กู้คืนแล้ว');
     ctx.refresh();
   }
@@ -787,18 +793,18 @@ async function mountPage(root, route, page) {
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
       else if (page === 'dashboard' || page === 'requests') {
-        const [quotes, requests, legacy] = await Promise.all([
-          allQuotes(false,ctx.year),
+        const [quotes, requests, legacy, waiting] = await Promise.all([
+          allQuotes(page, ctx.year),
           allRequests(),
           page === 'dashboard'
             ? all(() =>
-                ctx.year.apply(sb.from('erp_quotation_legacy_rows')
-                  .select('source_row,legacy_id,doc_no,company_code,customer,total'))
+                ctx.year.apply(selectLegacyQuotations('source_row,legacy_id,doc_no,company_code,customer,total'))
                   .order('source_row'),
               )
             : [],
+          page === 'requests' ? all(() => selectWaitingQuotationRequests().order('id')) : [],
         ]);
-        body = page === 'requests' ? requestList(ctx, requests, quotes) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
+        body = page === 'requests' ? requestList(ctx, requests, quotes, waiting) : dashboard(ctx, quotes, await requestsForYear(requests,quotes,ctx.year.value,sb), legacy);
       } else {
         let list;
         if (ctx.overview) {
@@ -806,12 +812,12 @@ async function mountPage(root, route, page) {
           // Old imports can have a printed date label that differs from doc_date.
           const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)')
             .or(`and(doc_date.gte.${from},doc_date.lt.${to}),date_label.not.is.null`) };
-          list = (await allQuotes(false, eligible)).filter(row => {
+          list = (await allQuotes(page, eligible)).filter(row => {
             const date = documentDate(row);
             return date && date >= from && date < to;
           });
           ctx.year = { total: list.length, control: periodChip(ctx.overview, 'quotation/quotes', 'เฉพาะที่เสนอราคาแล้ว') };
-        } else list = await allQuotes(false,ctx.year,page==='drafts');
+        } else list = await allQuotes(page, ctx.year);
         body = quoteList(ctx, list, page);
       }
       if (revision === seq) {
@@ -922,7 +928,7 @@ async function editor(ctx) {
   if (original) {
     docs.set(primary.code, original);
     if (original.status === 'draft') {
-      const list = await allQuotes(false);
+      const list = await allQuotes('drafts');
       const siblings = list.filter(
         (q) =>
           q.id !== id && q.status === 'draft' && batchOf(q) === batchOf({ ...original, party: source.customer }),
@@ -1481,6 +1487,7 @@ async function editor(ctx) {
         }
       }
       const result = await run(sb.rpc('erp_save_quotation_batch', { p_documents: packets }));
+      documentListsChanged('quotation');
       if (!Array.isArray(result) || result.length !== packets.length)
         throw new Error('ยังไม่ได้รับผลครบทุกบริษัท กรุณาตรวจรายการก่อนลองอีกครั้ง');
       dirty = false;
