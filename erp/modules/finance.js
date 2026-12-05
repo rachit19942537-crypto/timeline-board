@@ -1421,6 +1421,7 @@ async function receiptsPage(el, ctx, scope) {
 /* ============================================================ expenses */
 async function expensesPage(el, ctx, scope) {
   const range = overviewPeriod(ctx.params);
+  const documentId = UUID_RE.test(ctx.params[0] || '') ? ctx.params[0] : null;
   const w = can('write');
   pageHeader(el, {
     title: 'ค่าใช้จ่าย',
@@ -1429,7 +1430,8 @@ async function expensesPage(el, ctx, scope) {
   });
   const body = h('div', { class: 'stack' });
   const expenseChart = h('div', { hidden: true }); // shown after the first rows are in (see the invoice list)
-  function drawExpenseChart() { if (range) return; expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
+  function drawExpenseChart() { if (range || documentId) return; expenseChart.replaceChildren(chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'expenses' })); }
+  if (documentId) el.append(overviewChip('ค่าใช้จ่ายที่เลือกจากเอกสารอ้างอิง', 'finance/expenses'));
   el.append(body, expenseChart);
   drawExpenseChart();
   loadingBox(body);
@@ -1497,7 +1499,7 @@ async function expensesPage(el, ctx, scope) {
 
   async function load() {
     const expenses = () => sb.from('erp_expenses').select('*, po:erp_purchase_orders(doc_no)').order('doc_date', { ascending: false }).order('created_at', { ascending: false }).order('id');
-    const raw = scope.live(range
+    const raw = scope.live(documentId ? await run(expenses().eq('id', documentId)) : range
       ? await fetchAll(() => expenses().eq('paid', true).gte('paid_date', range.from).lt('paid_date', range.to), Infinity)
       : await run(month ? expenses().gte('doc_date', month + '-01').lte('doc_date', monthEnd(month)).limit(2000) : expenses().limit(LIST_LIMIT)));
     rows = raw.map((r) => ({
