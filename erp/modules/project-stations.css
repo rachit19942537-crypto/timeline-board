@@ -97,6 +97,8 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
 /* jobs per station (the filter above the list) */
 .pst-count .pst-scroll { overflow-x: auto; padding-bottom: 2px; }
 .pst-count .pst-line { grid-template-columns: repeat(var(--n), minmax(86px, 1fr)); }
+.pst-count.pst-fit .pst-line { grid-template-columns: repeat(var(--n), minmax(60px, 1fr)); }
+.pst-count.pst-fit .pst-name { text-wrap: balance; }
 .pst-count .pst-st::before, .pst-count .pst-st::after { top: 25px; height: 5px; }
 .pst-count .pst-btn { grid-template-rows: 44px auto; padding-top: 0; }
 .pst-count .pst-dot { grid-row: 1; width: 36px; height: 36px; font-size: var(--fs-md); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
@@ -214,5 +216,6 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
 @media print {
   .pst { box-shadow: none; break-inside: avoid; }
   .pst-pop { display: none; }
+  .pst-count .pst-where { display: none; }   /* "tap a station" means nothing on paper */
   .pst-dot, .pst-here, .pst-st::after, .pst-mini-dots i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
