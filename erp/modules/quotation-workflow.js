@@ -5,6 +5,7 @@ import { documentListsChanged, selectLegacyQuotations, selectQuotationList, sele
 import {requestsForYear, quoted} from '../chart-data.js';
 import { heading, chartSlot, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
+import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
 import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, loadingBox, setLeaveGuard, formDraft } from '../core.js';
 import * as printing from '../quotation-print.js';
 import { libraryPages } from './quotation-library.js';
@@ -83,7 +84,7 @@ function btn(label, action, style = '') {
 function panel(title, actions, body) {
   return h('section', { class: 'card pad-0 qw-panel' }, box('card-head qw-head', h('h3', null, title), actions), body);
 }
-function grid(headers, rows, empty) {
+function grid(headers, rows, empty, companies = []) {
   // amounts line up on the right in the wide table (module-layout.css); the phone cards keep them on the left
   if (!rows.length) return box('qw-empty', empty);
   return h(
@@ -101,21 +102,22 @@ function grid(headers, rows, empty) {
     h(
       'tbody',
       null,
-      rows.map((row) =>
-        h(
+      rows.map((row, i) =>
+        colourCompanyRow(h(
           'tr',
           null,
           row.map((v, i) => h('td', { 'data-label': headers[i], class: amountColumn(headers[i]) }, v)),
-        ),
+        ), companies[i]),
       ),
     ),
   );
 }
-function paged(host, headers, rows, empty, renderRow) {
+function paged(host, headers, rows, empty, renderRow, companiesOf) {
   let page = 0;
   const size = 25;
   function draw() {
-    host.replaceChildren(grid(headers, rows.slice(page * size, (page + 1) * size).map(renderRow), empty));
+    const pageRows = rows.slice(page * size, (page + 1) * size);
+    host.replaceChildren(grid(headers, pageRows.map(renderRow), empty, companiesOf ? pageRows.map(companiesOf) : []));
     if (rows.length > size) {
       const prev = btn('หน้าก่อน', () => {
           page--;
@@ -178,12 +180,8 @@ const badge = (s) =>
   h('span', { class: 'badge ' + ({ draft: 'gray', ready: 'blue', sent: 'blue', sent_line: 'green', won: 'green', lost: 'red' }[s] || 'gray') }, STATUS[s] || s);
 const strip = (...kids) => box('qw-tools', ...kids);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
-function chip(ctx, id) {
-  const c = issuer(ctx, id);
-  const dot = h('i');
-  if (/^#[\da-f]{6}$/i.test(c?.color)) dot.style.backgroundColor = c.color;
-  return h('span', { class: 'qw-chip' }, dot, c?.short_name || c?.code || '—');
-}
+const chip = (ctx, id) => companyChip(issuer(ctx, id));
+const companyByCode = (ctx, code) => ctx.companies.find(company => company.code === code) || { code };
 async function detail(id) {
   const r = await run(
     sb
@@ -205,7 +203,8 @@ async function preview(ctx, payloads, confirmSave) {
       tabs.children[j].setAttribute('aria-pressed', String(j === i));
     });
   }
-  const tabs = strip(...payloads.map((p, i) => btn(p.company.code, () => select(i))));
+  const tabs = strip(...payloads.map((p, i) =>
+    colourCompanyElement(btn([companyDot(), p.company.code], () => select(i), 'company-tab'), p.company)));
   const warning = box('qw-error');
   dialog.append(
     box('card-head qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
@@ -376,7 +375,7 @@ function quoteList(ctx, rows, mode) {
             can('delete') ? btn('ลบ', () => trash(ctx, gs, true), 'danger') : null,
           ),
         ];
-      });
+      }, batch => batch.map(q => issuer(ctx, q.company_id)));
     } else {
       const list = rows.filter(
         (q) =>
@@ -395,14 +394,14 @@ function quoteList(ctx, rows, mode) {
         money(q.total),
         badge(q.status),
         actions(ctx, q),
-      ]);
+      ], q => [issuer(ctx, q.company_id)]);
     }
   }
   const filters = strip(
-    picker('กรองบริษัท', [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.id, c.code])], (e) => {
+    companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: (e) => {
       code = e.target.value;
       draw();
-    }),
+    } }).select,
     !drafts
       ? picker('กรองสถานะ', [['', ctx.overview ? 'ทุกสถานะที่เสนอราคาแล้ว' : 'ทุกสถานะ'], ...Object.entries(STATUS).filter(([key]) => !ctx.overview || !['draft', 'cancelled'].includes(key))], (e) => {
           status = e.target.value;
@@ -550,10 +549,13 @@ function requestList(ctx, requests, quotes, waiting) {
           r.fiscal_year || '—',
           r.mode || '—',
           r.due || '—',
-          box('qw-job', st.label, note(st.linked.map((q) => q.doc_no).join(' · ') || r.quote_no || '')),
+          box('qw-job', st.label, st.linked.length
+            ? box('qw-stack', ...st.linked.map(q => strip(chip(ctx, q.company_id), note(q.doc_no))))
+            : note(r.quote_no || '')),
           can('write') ? ops : '—',
         ];
       },
+      r => r.state.linked.map(q => issuer(ctx, q.company_id)),
     );
   }
   const toggle = btn('แสดงรายการที่เสร็จแล้วด้วย', (e) => {
@@ -620,13 +622,14 @@ function dashboard(ctx, quotes, requests, legacy) {
       (r) => [
         r.source_row,
         box('qw-job', r.doc_no || 'ไม่ระบุ', note(r.legacy_id || '')),
-        r.company_code,
+        companyChip(companyByCode(ctx, r.company_code)),
         r.customer,
         money(r.total),
         r.doc_no && duplicates.get(JSON.stringify([r.company_code, r.doc_no])) > 1
           ? 'เลขที่ซ้ำ · เก็บแยกแถว'
           : 'ดูอย่างเดียว',
       ],
+      r => [companyByCode(ctx, r.company_code)],
     );
   }
   drawLegacy();
@@ -696,14 +699,12 @@ function dashboard(ctx, quotes, requests, legacy) {
             term = e.target.value.trim().toLowerCase();
             drawLegacy();
           }),
-          picker(
-            'บริษัทของข้อมูลเดิม',
-            [['', 'ทุกบริษัท'], ...ctx.companies.map((c) => [c.code, c.code])],
-            (e) => {
+          companySelect(ctx.companies, {
+            label: 'บริษัทของข้อมูลเดิม', key: 'code', onChange: (e) => {
               code = e.target.value;
               drawLegacy();
             },
-          ),
+          }).select,
         ),
         host,
       ),
@@ -724,6 +725,7 @@ function dashboard(ctx, quotes, requests, legacy) {
             badge(q.status),
           ]),
         'ยังไม่มีใบเสนอราคา',
+        quotes.slice(0, 5).map(q => [issuer(ctx, q.company_id)]),
       ),
     ),
   );
@@ -772,7 +774,7 @@ async function trashPage(ctx) {
             table !== QT || r.status === 'draft' ? btn('ลบถาวร', () => change(table, r, true), 'danger') : null,
           )
         : '—',
-    ]);
+    ], r => table === QT ? [issuer(ctx, r.company_id)] : []);
     host.append(panel(title, null, out));
   }
   return host;
@@ -1109,7 +1111,7 @@ async function editor(ctx) {
           'qw-issuer',
         );
         b.append(
-          h('strong', null, c.code),
+          h('strong', null, companyDot(), c.code),
           note(c.name),
           h(
             'span',
@@ -1119,7 +1121,7 @@ async function editor(ctx) {
         );
         b.setAttribute('aria-pressed', String(on));
         b.disabled = locked;
-        return b;
+        return colourCompanyElement(b, c);
       }),
     );
     numbers.replaceChildren(
@@ -1297,9 +1299,11 @@ async function editor(ctx) {
           field('หน่วย', h('input', { value: l.unit, oninput: (e) => (l.unit = e.target.value) })),
           box(
             'qw-prices',
-            ...chosen.map((c) =>
-              numberInput('ราคา ' + c.code, l.prices[c.code] ?? '', (v) => (l.prices[c.code] = v)),
-            ),
+            ...chosen.map((c) => {
+              const price = numberInput('ราคา ' + c.code, l.prices[c.code] ?? '', (v) => (l.prices[c.code] = v));
+              price.classList.add('company-price');
+              return colourCompanyElement(price, c);
+            }),
           ),
           strip(
             Object.assign(btn(icon('sort-up'), () => move(i, i - 1)), { title: 'เลื่อนขึ้น', ariaLabel: 'เลื่อนขึ้น' }),

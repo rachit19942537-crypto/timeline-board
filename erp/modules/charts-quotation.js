@@ -9,7 +9,7 @@ export async function render(host, ctx = {}) {
   // value and count charts follow the shared definition; drafts are named beside the total, not added to it
   const issued = async (value, unit, type) => {
     const all = await rows(), drafts = all.filter((r) => r.status === 'draft').length;
-    const spec = monthly(all.filter(quoted), env, await companies(env), value, unit, type);
+    const spec = monthly(all.filter(quoted), env, await companies(env), value, unit, type, { companyIdentity: true });
     if (spec && drafts) spec.say = summary(spec) + ' · ฉบับร่าง ' + drafts + ' ใบ (ไม่นับรวม)';
     return spec;
   };
