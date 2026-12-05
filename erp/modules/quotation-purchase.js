@@ -249,16 +249,21 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
   const dialog = h('dialog', { class: 'qpo-dialog', 'aria-label': 'ตัวอย่างใบสั่งซื้อ' }),
     body = pad(),
     err = h('p', { class: 'qpo-error', role: 'alert' }),
-    close = () => dialog.close();
+    close = () => { if (dialog.getAttribute('aria-busy') !== 'true') dialog.close(); };
   const confirm = onIssue
     ? button(
         document.status === 'ordered' ? 'บันทึกการแก้ไข' : 'ออกใบสั่งซื้อ',
         async () => {
+          dialog.setAttribute('aria-busy', 'true');
+          savingNote(err, true);
           try {
             await onIssue();
-            if (dialog.open) close();
+            if (dialog.open) dialog.close();
           } catch (e) {
             err.textContent = message(e);
+          } finally {
+            savingNote(err, false);
+            dialog.removeAttribute('aria-busy');
           }
         },
         'primary',
@@ -271,6 +276,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
     pad(group(button(onIssue ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close), confirm)),
   );
   if (confirm) confirm.disabled = true;
+  dialog.addEventListener('cancel', (event) => { if (dialog.getAttribute('aria-busy') === 'true') event.preventDefault(); });
   ctx.root.append(dialog);
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();

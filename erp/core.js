@@ -347,7 +347,8 @@ export function closeModals(hash = location.hash) {
  * formDraft(kind, key) → { read(version) → { at, state } | null, write(state, version), drop() }
  */
 const DRAFT = 'erp-draft:';
-export function formDraft(kind, key) {
+export function formDraft(kind, key, { perTab = false } = {}) {
+  const storage = () => perTab ? sessionStorage : localStorage;
   const owner = _user?.id || '';
   const id = DRAFT + kind + ':' + owner + ':' + key;
   // Another tab may flush a timer or pagehide after explicit sign-out.
@@ -357,30 +358,39 @@ export function formDraft(kind, key) {
   let epoch, generation;
   try {
     epoch = localStorage.getItem(epochKey);
-    generation = localStorage.getItem(generationKey);
+    generation = storage().getItem(generationKey);
   } catch {}
   const active = () => owner && _user?.id === owner && epoch === localStorage.getItem(epochKey)
-    && generation === localStorage.getItem(generationKey);
+    && generation === storage().getItem(generationKey);
   return {
     read(version = null) {
       try {
         if (!active()) return null;
-        const d = JSON.parse(localStorage.getItem(id) || 'null');
+        const d = JSON.parse(storage().getItem(id) || 'null');
         if (!d) return null;
-        if (!owner || d.user !== owner || d.version !== version || !(Date.now() - d.at < 7 * 864e5)) { localStorage.removeItem(id); return null; }
+        const oldSession = perTab && (d.epoch !== epoch || d.generation !== generation);
+        if (d.user !== owner || oldSession || d.version !== version || !(Date.now() - d.at < 7 * 864e5)) {
+          storage().removeItem(id);
+          return null;
+        }
         return d;
       } catch { return null; }
     },
     write(state, version = null) {
       if (!owner) return;
-      try { if (active()) localStorage.setItem(id, JSON.stringify({ user: owner, at: Date.now(), version, state })); } catch { /* storage full or blocked */ }
+      try {
+        if (!active()) return;
+        const snapshot = { user: owner, at: Date.now(), version, state };
+        if (perTab) Object.assign(snapshot, { epoch, generation });
+        storage().setItem(id, JSON.stringify(snapshot));
+      } catch { /* storage full or blocked */ }
     },
     drop() {
       try {
         if (!active()) return;
         // A stale open form must not recreate a copy after another tab saved or discarded it.
-        localStorage.setItem(generationKey, crypto.randomUUID());
-        localStorage.removeItem(id);
+        storage().setItem(generationKey, crypto.randomUUID());
+        storage().removeItem(id);
       } catch { /* storage blocked */ }
     },
   };
@@ -390,6 +400,9 @@ export function dropFormDrafts() {
   try {
     localStorage.setItem('erp-form-session', crypto.randomUUID());
     for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT)) localStorage.removeItem(k);
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith(DRAFT) || k.startsWith('erp-fin-invoice:')) sessionStorage.removeItem(k);
+    }
   } catch { /* storage blocked */ }
 }
 

@@ -285,12 +285,17 @@ function mountMyPin(el) {
 }
 
 /* ============================================================ data backup (admin only) */
-// Every table the browser can read. Not included (not readable from the browser, by design): PIN secrets, document-number counters.
+// Business tables available to the admin. Credentials and internal import/numbering tables stay server-side.
 const BACKUP_TABLES = [
   ['erp_customers', 'ลูกค้า'],
   ['erp_suppliers', 'ผู้ขาย'],
   ['erp_products', 'สินค้าและบริการ'],
   ['erp_quotations', 'ใบเสนอราคา'],
+  ['erp_quotation_requests', 'คำขอใบเสนอราคา'],
+  ['erp_quotation_archives', 'ทะเบียนไฟล์เอกสารเก่า'],
+  ['erp_quotation_legacy_rows', 'รายการใบเสนอราคาเดิม', 'source_row'],
+  ['erp_company_counters', 'เลขรันตามบริษัทและปี', 'company_id'],
+  ['erp_cost_reports', 'ประวัติการคิดต้นทุน'],
   ['erp_quotation_items', 'รายการในใบเสนอราคา'],
   ['erp_projects', 'โครงการ'],
   ['erp_milestones', 'งวดงาน'],
@@ -305,28 +310,33 @@ const BACKUP_TABLES = [
   ['erp_users', 'ผู้ใช้ระบบ'],
   ['tasks', 'งานใน Timeline'],
   ['categories', 'หมวดงานใน Timeline'],
-].map(([name, label]) => ({ name, label }));
+].map(([name, label, key = 'id']) => ({ name, label, key }));
 const BACKUP_PAGE = 1000;
 
-/**
- * Read a whole table, BACKUP_PAGE rows at a time, ordered by its primary key `id`. Each request asks for the rows after
- * the last id already read (stable while other people add rows) and reading stops only at an empty answer, so a server
- * row cap smaller than the page size cannot cut a table short. Throws the Supabase error.
- */
-async function readWholeTable(name, onProgress) {
+// Continue from the last primary key, including a composite key for yearly issuer counters.
+async function readWholeTable({ name, key }, onProgress) {
   const rows = [];
-  let lastId = null;
+  const counters = name === 'erp_company_counters';
+  let last = null;
   for (;;) {
-    let q = sb.from(name).select('*').order('id', { ascending: true }).limit(BACKUP_PAGE);
-    if (lastId != null) q = q.gt('id', lastId);
+    let q = sb.from(name).select('*').order(key).limit(BACKUP_PAGE);
+    if (counters) {
+      q = q.order('kind').order('yy');
+      if (last) {
+        const { company_id, kind, yy } = last; // constrained integer, kind enum and two digits
+        q = q.or(`company_id.gt.${company_id},and(company_id.eq.${company_id},kind.gt.${kind}),and(company_id.eq.${company_id},kind.eq.${kind},yy.gt.${yy})`);
+      }
+    } else if (last) q = q.gt(key, last[key]);
     const { data, error } = await q;
     if (error) throw error;
     if (!Array.isArray(data)) throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง');
     if (!data.length) return rows;
-    const nextId = data[data.length - 1].id;
-    if (nextId == null || nextId === lastId) throw new Error('อ่านข้อมูลต่อเนื่องไม่ได้');
+    const next = data[data.length - 1];
+    if (next[key] == null || (last && next[key] === last[key] && (!counters || next.kind === last.kind && next.yy === last.yy))) {
+      throw new Error('อ่านข้อมูลต่อเนื่องไม่ได้');
+    }
     for (const r of data) rows.push(r);
-    lastId = nextId;
+    last = next;
     if (onProgress) onProgress(rows.length);
   }
 }
@@ -373,7 +383,7 @@ function mountBackup(el) {
   let alive = true, busy = false;
   const head = pageHeader(el, {
     title: 'สำรองข้อมูล',
-    subtitle: 'ดาวน์โหลดข้อมูลทั้งหมดของระบบเก็บไว้เอง',
+    subtitle: 'ดาวน์โหลดข้อมูลจากตารางที่แสดงเพื่อเก็บสำเนาไว้',
     actions: [{ label: 'ดาวน์โหลดสำรองทั้งหมด (.json)', icon: 'download', primary: true, onClick: backupAll }],
   });
   const allBtn = head.querySelector('.actions .btn');
@@ -388,9 +398,10 @@ function mountBackup(el) {
   el.append(
     h('div', { class: 'card', style: 'margin-bottom:14px' },
       h('ul', { style: 'margin:0;padding-left:20px;line-height:1.9' },
-        h('li', null, 'ฐานข้อมูลของระบบนี้ใช้แพ็กเกจฟรี ซึ่ง', h('b', null, 'ไม่มีการสำรองข้อมูลอัตโนมัติ'), ' จึงควรดาวน์โหลดไฟล์สำรองเป็นประจำ เช่น ทุกสัปดาห์ และทุกครั้งก่อนแก้ไขข้อมูลจำนวนมาก'),
+        h('li', null, 'ดาวน์โหลดสำเนาข้อมูลเป็นประจำ และก่อนแก้ไขข้อมูลจำนวนมาก'),
         h('li', null, 'ไฟล์สำรองมีข้อมูลลูกค้าและการเงินทั้งหมดของบริษัท ', h('b', null, 'ควรเก็บไว้ในที่ปลอดภัย'), ' (เช่น ไดรฟ์ของบริษัท และสำเนาอีกชุดนอกเครื่องนี้) และไม่ส่งต่อให้ผู้ไม่เกี่ยวข้อง'),
-        h('li', null, 'ไฟล์ .json คือไฟล์สำรองตัวจริงที่มีครบทุกตาราง ส่วนปุ่ม CSV ใช้เปิดดูทีละตารางใน Excel'),
+        h('li', null, 'ไฟล์ .json รวมตารางที่แสดงด้านล่าง ปุ่ม CSV ใช้เปิดดูทีละตารางใน Excel'),
+        h('li', null, 'ไฟล์ลายเซ็น ตราประทับ และเอกสารแนบเก็บแยกต่างหาก ในไฟล์นี้มีเพียงตำแหน่งที่เก็บไฟล์ ผู้ดูแลระบบต้องสำรองตัวไฟล์แยกด้วย'),
         h('li', null, 'การกู้คืนข้อมูลจากไฟล์สำรองต้องให้ผู้ดูแลระบบฝ่ายเทคนิค (ผู้พัฒนาระบบ) เป็นผู้ดำเนินการ หน้านี้ไม่มีการนำข้อมูลกลับเข้าระบบ'))),
     status);
 
@@ -435,7 +446,7 @@ function mountBackup(el) {
       r.count = undefined; r.error = null;
       try {
         // a normal read of one id, not a HEAD request: HEAD answers carry no error text, and a missing table would count as 0
-        const { count, error } = await sb.from(r.name).select('id', { count: 'exact' }).limit(1);
+        const { count, error } = await sb.from(r.name).select(r.key, { count: 'exact' }).limit(1);
         if (error) throw error;
         if (typeof count !== 'number') throw new Error('นับจำนวนแถวไม่ได้');
         r.count = count;
@@ -460,7 +471,7 @@ function mountBackup(el) {
       const progress = (n) => setStatus('busy', `กำลังอ่านข้อมูล ${i + 1}/${rows.length}: ${t.label} … ${fmt.num(n)} แถว (รวมแล้ว ${fmt.num(total + n)} แถว)`);
       progress(0);
       try {
-        tables[t.name] = await readWholeTable(t.name, (n) => { if (alive) progress(n); });
+        tables[t.name] = await readWholeTable(t, (n) => { if (alive) progress(n); });
       } catch (e) {
         console.warn('backup ' + t.name, e);
         if (!alive) return;
@@ -500,7 +511,7 @@ function mountBackup(el) {
     progress(0);
     let data;
     try {
-      data = await readWholeTable(t.name, (n) => { if (alive) progress(n); });
+      data = await readWholeTable(t, (n) => { if (alive) progress(n); });
     } catch (e) {
       console.warn('csv ' + t.name, e);
       if (!alive) return;

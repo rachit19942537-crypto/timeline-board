@@ -823,6 +823,9 @@
     .lane-label { width: 110px; padding: 10px; font-size: 13px; }
     .timeline-wrap, .timeline-body { min-width: 0; max-width: 100%; }
   }
+  .timeline-readonly :is(#btnAdd, #btnAddCat, #btnSave, #btnDelete, #subtaskInput, .st-del, .handle, #colorPicker .color-dot:not(.selected)) { display: none !important; }
+  .timeline-readonly .color-dot { pointer-events: none; }
+  .timeline-readonly .task-bar { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1039,6 +1042,8 @@ const DEFAULT_CONFIG = {
   url: 'https://rjgwvkqayxnrrmmcbknk.supabase.co',
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqZ3d2a3FheXhucnJtbWNia25rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTQwOTIsImV4cCI6MjExMDkzMDA5Mn0.6x9kECzAY94dVfO_-nbLVN3kUSk-JLx7ojHVVGPSY9c',
 };
+const editable = window.frameElement?.dataset.editable === 'true';
+document.documentElement.classList.toggle('timeline-readonly', !editable);
 const CFG_KEY = 'timeline-board-cfg';
 let supabase = null;
 function loadConfig() {
@@ -1205,6 +1210,7 @@ async function deleteTask(id) {
 
 /* category CRUD */
 async function createCategory() {
+  if (!editable) return;
   const used = STATE.categories.map(c => c.color);
   const color = CAT_PALETTE.find(c => !used.includes(c)) || CAT_PALETTE[0];
   const sort_order = (STATE.categories.reduce((m,c) => Math.max(m, c.sort_order ?? 0), -1)) + 1;
@@ -1346,7 +1352,7 @@ function renderSidebar() {
     item.className = 'filter-item' + (STATE.filter.catId === cat.id ? ' active' : '');
     item.dataset.cat = cat.id;
     const count = STATE.tasks.filter(t => cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id).length;
-    const isReal = cat.id !== UNCATEGORIZED.id;
+    const isReal = editable && cat.id !== UNCATEGORIZED.id;
     item.innerHTML = `
       <span class="dot cat-dot" style="cursor:${isReal ? 'pointer' : 'default'};" title="${isReal ? 'เปลี่ยนสี' : ''}"></span>
       <span class="cat-name"></span>
@@ -1451,7 +1457,7 @@ function renderTimeline() {
 
     const label = document.createElement('div');
     label.className = 'lane-label';
-    const canAdd = cat.id !== UNCATEGORIZED.id;
+    const canAdd = editable && cat.id !== UNCATEGORIZED.id;
     const laneTasksAll = tasks.filter(t =>
       cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id
     );
@@ -1663,6 +1669,7 @@ function makeSubtaskBar(parent, sub, x, w, y) {
 }
 
 function attachDragSub(bar, parent, sub) {
+  if (!editable) { bar.addEventListener('click', () => openModal(parent)); return; }
   let mode = null;
   let startX, origLeft, origWidth, origStart, origEnd;
 
@@ -1765,6 +1772,7 @@ function fmtTH(d) {
    DRAG & RESIZE (timeline bars)
    ========================================================= */
 function attachDrag(bar, task) {
+  if (!editable) { bar.addEventListener('click', () => openModal(task)); return; }
   let mode = null;    // 'move' | 'resize-l' | 'resize-r'
   let startX, origLeft, origWidth, origStart, origEnd;
 
@@ -1948,10 +1956,11 @@ function fmtDateShort(iso) {
    MODAL
    ========================================================= */
 function openModal(task=null, defaultCategoryId=null) {
+  if (!editable && !task) return;
   STATE.editingId = task?.id || null;
   const rawSubs = Array.isArray(task?.subtasks) ? task.subtasks : [];
   STATE.editingSubtasks = rawSubs.map(s => normalizeSubtask(s, task?.start_date, task?.end_date));
-  $('#modalTitle').textContent = task ? 'แก้ไขงาน' : 'เพิ่มงานใหม่';
+  $('#modalTitle').textContent = !editable ? 'รายละเอียดงาน' : task ? 'แก้ไขงาน' : 'เพิ่มงานใหม่';
   $('#btnDelete').style.display = task ? 'inline-flex' : 'none';
   const today = toISO(new Date());
   const tmr = toISO(addDays(new Date(), 2));
@@ -1970,8 +1979,12 @@ function openModal(task=null, defaultCategoryId=null) {
   $$('.color-dot').forEach(d => d.classList.toggle('selected', d.dataset.color === STATE.selectedColor));
   $('#subtaskInput').value = '';
   renderSubtasks();
+  if (!editable) {
+    for (const field of $$('#modal input, #modal textarea, #modal select, #modal .st-date-pill')) field.disabled = true;
+    $('#btnCancel').textContent = 'ปิด';
+  }
   $('#modal').classList.add('active');
-  setTimeout(() => $('#fTitle').focus(), 50);
+  setTimeout(() => $(editable ? '#fTitle' : '#btnCancel').focus(), 50);
 }
 
 function normalizeSubtask(s, parentStart, parentEnd) {
@@ -2058,6 +2071,7 @@ function renderSubtasks() {
     const titleEl = item.querySelector('.st-title');
     titleEl.textContent = s.title;
     titleEl.ondblclick = () => {
+      if (!editable) return;
       titleEl.contentEditable = 'plaintext-only';
       titleEl.focus();
       const range = document.createRange();
@@ -2099,6 +2113,7 @@ function addSubtaskFromInput() {
 function closeModal() { $('#modal').classList.remove('active'); }
 
 async function handleSave() {
+  if (!editable) return;
   const title = $('#fTitle').value.trim();
   if (!title) { toast('กรอกชื่องาน', 'error'); return; }
   const startD = $('#fStart').value, endD = $('#fEnd').value;
@@ -2138,6 +2153,7 @@ async function handleSave() {
 }
 
 async function handleDelete() {
+  if (!editable) return;
   if (!STATE.editingId) return;
   if (!confirm('ลบงานนี้?')) return;
   await deleteTask(STATE.editingId);
@@ -2220,7 +2236,7 @@ $('#filterCategory').addEventListener('click', e => {
     deleteCategory(cat.id);
     return;
   }
-  if (dot && cat) {
+  if (editable && dot && cat) {
     cycleCategoryColor(cat);
     return;
   }
@@ -2354,7 +2370,10 @@ document.addEventListener('keydown', e => {
    BOOT
    ========================================================= */
 // Opened on its own (not inside the ERP shell's iframe): go to the shell, which handles login, and load no data here.
-if (window.top === window.self) location.replace('./#/timeline/board'); else initSupabase();
+if (window.top === window.self) location.replace('./#/timeline/board'); else {
+  if (!editable) $('#empty .big + div').textContent = 'งานที่บันทึกแล้วจะแสดงที่นี่';
+  initSupabase();
+}
 </script>
 </body>
 </html>
