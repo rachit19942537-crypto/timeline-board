@@ -145,22 +145,23 @@ export const poNames = {
   received: 'รับของครบแล้ว',
   cancelled: 'ยกเลิก',
 };
-// One colour per status, the same family as the status badge in the lists (gray draft, green done, red lost/cancelled).
+// One colour per status: grey draft, blues from pale to deep while the document moves on,
+// and the meaning colours of the status badges at the end (green done, amber lost, red cancelled).
 export const quoteColors = {
   draft: '--dim',
-  ready: '--primary',
-  sent: '--purple',
-  sent_line: '--success',
-  won: '--chart-cyan',
-  lost: '--danger',
-  cancelled: '--warning',
+  ready: '--chart-4',
+  sent: '--chart-2',
+  sent_line: '--chart-3',
+  won: '--success',
+  lost: '--warning',
+  cancelled: '--danger',
 };
 export const poColors = {
   draft: '--dim',
-  issued: '--primary',
-  sent: '--warning',
-  ordered: '--purple',
-  partial: '--chart-cyan',
+  issued: '--chart-4',
+  sent: '--chart-2',
+  ordered: '--chart-3',
+  partial: '--chart-1',
   received: '--success',
   cancelled: '--danger',
 };
