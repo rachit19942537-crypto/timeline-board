@@ -65,6 +65,8 @@ supabase functions deploy erp-chat --use-api --remote=cjmolobfqoyppnveibbf --wor
 | search_receipts | finance | erp_receipts.id,doc_no,doc_date,amount,wht_amount,invoice_id และรหัสบริษัท เงินสดรับ = amount ลิงก์เปิดใบแจ้งหนี้ที่แสดงใบรับชำระนั้น |
 | search_expenses | finance | erp_expenses.id,doc_no,doc_date,amount,description,category,vat_amount,paid,paid_date และรหัสบริษัท เลือกยอดบันทึกก่อน VAT หรือยอดจ่ายจริงรวม VAT ตาม paid_date |
 | search_projects | projects | erp_projects.id,code,name,status,start_date,end_date,contract_value |
+| search_bids | projects | erp_bids.id,fiscal_year_label,fiscal_year,dept_code,dept_name,job_title,product,quantity,unit_price,total,winner,runner_up,result,bid_date,project_id นอกถังขยะ เรียงมูลค่ามากไปน้อย ปีงบเป็นตัวเลข (70) = ทุกงบของปีนั้น ข้อความเต็ม = เฉพาะงบนั้น ลิงก์เปิดงานประมูลในหน้ารายการ |
+| bid_summary | projects | erp_bids ชุดเดียวกัน รวม total ตามปีงบ กรม บริษัทชนะ สินค้า หรือผลของเรา พร้อมจำนวนงานที่ชนะ/แพ้/ไม่ได้เข้าร่วม และอัตราชนะจากงานที่เข้าร่วม |
 | search_guarantees | finance | erp_guarantees.id,company_code,subject,letter_no,agency_code,agency_name,bank,guarantee_type,guarantee_amount,job_value,start_date,end_date,returned,monthly_fee,fiscal_year เฉพาะ deleted_at ว่าง เปิดหนังสือด้วยลิงก์อ้างอิงได้ |
 | guarantee_summary | finance | อ่านคอลัมน์เดียวกับ search_guarantees รวมจำนวน ภาระที่ยังมีผล ค่าธรรมเนียม ใกล้ครบ 90 วัน เลยกำหนด และรอออก ตาม erp/guarantee-rules.js |
 | project_profit | finance | erp_project_summary.project_id,code,name,invoiced,po_cost,import_cost,expense_cost,po_missing_cost_count วางบิลก่อน VAT หักต้นทุนซื้อ นำเข้า และค่าใช้จ่ายอื่น ตรงกับฐานเริ่มต้นของรายงานกำไร |

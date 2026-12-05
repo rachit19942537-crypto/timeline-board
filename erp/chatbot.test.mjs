@@ -495,3 +495,62 @@ test('follow-up carries excerpts only within the same authenticated account and 
   assert.equal(changed.reset_history, true);
   assert.deepEqual(observed.earlier_turns, []);
 });
+
+/* ============================================================ bidding (งานประมูล) — one block */
+const bid = (n, over = {}) => ({
+  id: uuid(900 + n), fiscal_year_label: '70', fiscal_year: 70, dept_code: 'DGR', dept_name: '', job_title: 'งานทดสอบ ' + n, product: 'กล้อง',
+  quantity: 1, unit_price: 100, total: 100, winner: 'SEI', runner_up: '', result: 'won', bid_date: null, project_id: null, deleted_at: null, ...over,
+});
+fixtures.erp_bids = [
+  bid(1, { total: 1000000.1 }),
+  bid(2, { total: 2000000.2, winner: 'SH', dept_code: 'RID', product: 'โดรน', project_id: uuid(60) }),
+  bid(3, { total: 300.3, fiscal_year_label: '70 / งบกองทุน 69', winner: 'ACME', runner_up: 'BDS', result: 'lost' }),
+  bid(4, { total: 50, fiscal_year_label: '71', fiscal_year: 71, winner: '', result: 'not_joined', product: '' }),
+  bid(5, { total: 999, deleted_at: today }),
+];
+test('bidding: search is largest first, trash is left out, year number covers every budget of that year', async () => {
+  const all = await run('search_bids');
+  assert.deepEqual([all.count, all.total_baht, all.rows.map((r) => r.total_baht)], [4, 3000350.6, [2000000.2, 1000000.1, 300.3, 50]]);
+  assert.deepEqual(all.rows[0], {
+    fiscal_year_label: '70', dept_code: 'RID', dept_name: '', job_title: 'งานทดสอบ 2', product: 'โดรน', quantity: 1, unit_price: 100,
+    winner: 'SH', runner_up: '', result: 'เราชนะ', bid_date: null, total_baht: 2000000.2, has_project: true,
+  });
+  assert.equal((await run('search_bids', { year: '70' })).count, 3);
+  assert.equal((await run('search_bids', { year: 'ปีงบ 70' })).count, 3);
+  assert.equal((await run('search_bids', { year: '70 / งบกองทุน 69' })).count, 1);
+  assert.equal((await run('search_bids', { dept: 'rid' })).count, 1);
+  assert.equal((await run('search_bids', { winner: 'sei' })).count, 1);
+  assert.equal((await run('search_bids', { result: 'lost' })).rows[0].result, 'เราแพ้');
+  assert.equal((await run('search_bids', { text: 'โดรน' })).count, 1);
+  assert.equal((await run('search_bids', { product: 'กล้อง', text: 'ทดสอบ 3' })).count, 1);
+});
+test('bidding: summary groups with exact totals, results and win rate', async () => {
+  const s = await run('bid_summary');
+  assert.deepEqual([s.count, s.total_baht, s.group_by, s.results, s.win_rate_percent], [4, 3000350.6, 'winner', { won: 2, lost: 1, not_joined: 1 }, 66.7]);
+  assert.deepEqual(s.groups.map((g) => [g.name, g.count, g.baht]), [['SH', 1, 2000000.2], ['SEI', 1, 1000000.1], ['ACME', 1, 300.3], ['ไม่ระบุผู้ชนะ', 1, 50]]);
+  const y = await run('bid_summary', { group_by: 'year' });
+  assert.deepEqual(y.groups.map((g) => [g.name, g.count, g.baht]), [['70', 2, 3000000.3], ['70 / งบกองทุน 69', 1, 300.3], ['71', 1, 50]]);
+  assert.deepEqual((await run('bid_summary', { group_by: 'dept', year: '70' })).groups.map((g) => [g.name, g.baht]), [['RID', 2000000.2], ['DGR', 1000300.4]]);
+  assert.deepEqual((await run('bid_summary', { group_by: 'result', winner: 'ACME' })).groups, [{ name: 'เราแพ้', count: 1, baht: 300.3, missing: 0 }]);
+  assert.equal((await run('bid_summary', { group_by: 'product' })).groups.at(-1).name, 'ไม่ระบุสินค้า');
+  assert.equal((await run('bid_summary', { result: 'not_joined' })).win_rate_percent, null);
+});
+test('bidding: only the projects menu group, read-only, links open the job, bad arguments are refused', async () => {
+  const names = (u) => allowedTools(u).map((t) => t.name);
+  assert.ok(['search_bids', 'bid_summary'].every((n) => names({ ...viewer, menu_groups: ['projects'] }).includes(n)));
+  assert.ok(!names({ ...viewer, menu_groups: ['finance', 'quotation', 'purchase'] }).some((n) => /bid/.test(n)));
+  assert.ok(!names({ ...viewer, menu_hidden: ['bids/analysis'] }).some((n) => /bid/.test(n)));
+  assert.ok(names({ ...viewer, menu_hidden: ['projects/list'] }).includes('bid_summary'));
+  const hidden = { ...viewer, menu_groups: ['finance'] }, db = fakeDb(hidden);
+  await assert.rejects(make(hidden, db).run('search_bids', {}), /not_allowed/);
+  await assert.rejects(make(hidden, db).run('bid_summary', {}), /not_allowed/);
+  assert.equal(db.reads.length, 0);
+  const tools = make();
+  await tools.run('search_bids', { text: 'ทดสอบ 1' });
+  assert.deepEqual([...tools.refs.values()], [{ path: 'bids/list/' + uuid(901), label: 'งานทดสอบ 1', company: '' }]);
+  await assert.rejects(run('search_bids', { result: 'maybe' }), /invalid_arguments/);
+  await assert.rejects(run('bid_summary', { group_by: 'month' }), /invalid_arguments/);
+  await assert.rejects(run('search_bids', { from: '2026-01-01' }), /invalid_arguments/);
+  for (const t of catalog.filter((t) => /bid/.test(t.name))) assert.equal(t.group, 'projects');
+});
+/* ============================================================ end bidding */
