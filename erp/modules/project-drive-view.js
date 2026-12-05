@@ -23,6 +23,7 @@ import {
   parseDriveFolderUrl,
   validateDriveFolderUrl,
   sanitizeUploadFileName,
+  safeDriveWebUrl,
   formatDriveBytes,
   summarizeDocTypes,
   driveErrorMessage,
@@ -65,7 +66,9 @@ export function driveFolderPatch(rawUrl, existingProject = null) {
 export function driveOpenButton(rawUrl, { small = true, primary = false, stopRow = false } = {}) {
   const parsed = parseDriveFolderUrl(rawUrl);
   if (!parsed.ok || parsed.empty || !parsed.url) return null;
-  const cls = ['btn', small ? 'small' : '', primary ? 'primary' : 'subtle', 'pjd-open-btn'].filter(Boolean).join(' ');
+  const cls = ['btn', small ? 'small' : '', primary ? 'primary' : 'subtle', 'pjd-open-btn']
+    .filter(Boolean)
+    .join(' ');
   return h(
     'a',
     {
@@ -83,7 +86,13 @@ export function driveOpenButton(rawUrl, { small = true, primary = false, stopRow
 
 function isMissingSchemaObject(err, pattern) {
   const msg = `${err?.message || ''} ${err?.details || ''}`;
-  return err?.code === '42P01' || err?.code === '42703' || err?.code === 'PGRST204' || err?.code === 'PGRST205' || pattern.test(msg);
+  return (
+    err?.code === '42P01' ||
+    err?.code === '42703' ||
+    err?.code === 'PGRST204' ||
+    err?.code === 'PGRST205' ||
+    (/not find|does not exist|schema cache/i.test(msg) && pattern.test(msg))
+  );
 }
 
 async function extractInvokeError(error, isReadProbe = false) {
@@ -92,9 +101,11 @@ async function extractInvokeError(error, isReadProbe = false) {
   try {
     const errJson = await error.context.clone().json();
     code = typeof errJson?.code === 'string' ? errJson.code : null;
-  } catch { /* non-JSON gateway response */ }
+  } catch {
+    /* non-JSON gateway response */
+  }
 
-  if (isReadProbe && (status === 404 || (!code && !status))) {
+  if (isReadProbe && status === 404 && (!code || code === 'NOT_FOUND')) {
     return { undeployed: true };
   }
   if (code) return { message: driveErrorMessage(code), code };
@@ -136,30 +147,18 @@ function saveBlobToDisk(blob, fileName) {
 }
 
 /* ============================================================ Admin Document Types Settings */
-function renderDocTypesManager(host, { scope = 'project', compact = false, onChanged } = {}) {
+function renderDocTypesManager(host) {
+  const scope = 'project';
   ensureDriveStyles();
   let rows = [];
   let busy = false;
 
-  const wrap = h('div', { class: 'stack' });
-  if (!compact) {
-    pageHeader(wrap, {
-      title: 'หมวดเอกสาร',
-      subtitle: 'กำหนดหมวดเอกสารของโครงการ (ซ่อนหมวดที่ไม่ใช้ได้โดยไฟล์เดิมยังอยู่ครบ)',
-      actions: can('admin')
-        ? [{ label: 'เพิ่มหมวดเอกสาร', icon: 'plus', primary: true, onClick: () => openTypeDialog(null) }]
-        : [],
-    });
-  } else if (can('admin')) {
-    wrap.append(
-      h(
-        'div',
-        { class: 'row', style: 'justify-content:space-between' },
-        h('span', { class: 'muted', style: 'font-size:var(--fs-sm,13px)' }, 'จัดลำดับ เปลี่ยนชื่อ หรือซ่อนหมวดเอกสาร (หมวดที่ซ่อนจะยังเก็บไฟล์เดิมไว้)'),
-        h('button', { class: 'btn primary small', type: 'button', onclick: () => openTypeDialog(null) }, icon('plus', 'sm'), 'เพิ่มหมวดเอกสาร'),
-      ),
-    );
-  }
+  const wrap = h('div', { class: 'stack pjd-settings' });
+  pageHeader(wrap, {
+    title: 'หมวดเอกสาร',
+    subtitle: 'จัดลำดับและตั้งชื่อหมวดที่ใช้แนบไฟล์ในโครงการ',
+    actions: [{ label: 'เพิ่มหมวดเอกสาร', icon: 'plus', primary: true, onClick: () => openTypeDialog(null) }],
+  });
 
   const infoBox = h('div');
   const tableHost = h('div');
@@ -237,7 +236,11 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
         h(
           'div',
           { class: 'pj-row-actions' },
-          h('button', { class: 'btn small', type: 'button', disabled: busy, onclick: () => openTypeDialog(row) }, 'แก้ไข'),
+          h(
+            'button',
+            { class: 'btn small', type: 'button', disabled: busy, onclick: () => openTypeDialog(row) },
+            'แก้ไข',
+          ),
           h(
             'button',
             { class: 'btn small', type: 'button', disabled: busy, onclick: () => toggleActive(row) },
@@ -260,7 +263,8 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
       .select('*')
       .eq('scope', scope)
       .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .order('id');
     if (error) {
       if (isMissingSchemaObject(error, /erp_doc_types/i)) {
         rows = DEFAULT_PROJECT_DOC_TYPES.map((t) => ({ ...t }));
@@ -269,7 +273,11 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
             'div',
             { class: 'alert info' },
             icon('info'),
-            h('span', null, 'แสดงหมวดเอกสารเริ่มต้นของระบบ (จะแก้ไขและเพิ่มหมวดได้หลังจากผู้ดูแลระบบรันไฟล์ฐานข้อมูล 0016_project_docs.sql)'),
+            h(
+              'span',
+              null,
+              'แสดงตัวอย่างหมวดเริ่มต้น เมื่อเปิดใช้งานทะเบียนไฟล์แล้วจึงจะเพิ่มและแก้ไขหมวดได้',
+            ),
           ),
         );
         dt.update(rows);
@@ -328,7 +336,9 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
         active: existing ? existing.active !== false : true,
       },
       onSubmit: async (vals) => {
-        const name = String(vals.name || '').trim().replace(/\s+/g, ' ');
+        const name = String(vals.name || '')
+          .trim()
+          .replace(/\s+/g, ' ');
         const hint = String(vals.hint || '').trim();
         if (!name) throw new Error('กรุณาระบุชื่อหมวดเอกสาร');
         if (isEdit) {
@@ -336,10 +346,11 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
             .from('erp_doc_types')
             .update({ name, hint, active: Boolean(vals.active) })
             .eq('id', existing.id)
+            .eq('updated_at', existing.updated_at)
             .select('id')
             .maybeSingle();
           if (error) throw error;
-          if (!data) throw new Error('บันทึกไม่สำเร็จ: คุณอาจไม่มีสิทธิ์ผู้ดูแลระบบ');
+          if (!data) throw new Error('บันทึกไม่ได้ ข้อมูลหรือสิทธิ์อาจเปลี่ยนไป กรุณาเปิดรายการล่าสุด');
         } else {
           const { data, error } = await sb
             .from('erp_doc_types')
@@ -354,7 +365,6 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
     if (saved) {
       toast(isEdit ? 'บันทึกหมวดเอกสารแล้ว' : 'เพิ่มหมวดเอกสารแล้ว', 'ok');
       await load();
-      onChanged?.();
     }
   }
 
@@ -366,6 +376,7 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
       .from('erp_doc_types')
       .update({ active: nextActive })
       .eq('id', row.id)
+      .eq('updated_at', row.updated_at)
       .select('id')
       .maybeSingle();
     busy = false;
@@ -374,31 +385,30 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
       return;
     }
     if (!data) {
-      toast('เปลี่ยนสถานะไม่สำเร็จ', 'err');
+      toast('เปลี่ยนสถานะไม่ได้ กรุณาตรวจรายการล่าสุดอีกครั้ง', 'err');
+      await load();
       return;
     }
-    toast(nextActive ? `แสดงหมวด "${row.name}" แล้ว` : `ซ่อนหมวด "${row.name}" แล้ว (ไฟล์เดิมยังอยู่ครบ)`, 'ok');
+    toast(
+      nextActive ? `แสดงหมวด "${row.name}" แล้ว` : `ซ่อนหมวด "${row.name}" แล้ว (ไฟล์เดิมยังอยู่ครบ)`,
+      'ok',
+    );
     await load();
-    onChanged?.();
   }
 
   async function swapOrder(index, delta) {
     const otherIdx = index + delta;
     if (busy || otherIdx < 0 || otherIdx >= rows.length) return;
     busy = true;
-    // Normalize sort_order across the list first so swaps are always deterministic even if two rows shared sort_order.
-    const nextOrder = rows.map((r, i) => ({ id: r.id, sort_order: (i + 1) * 10 }));
-    const tmp = nextOrder[index].sort_order;
-    nextOrder[index].sort_order = nextOrder[otherIdx].sort_order;
-    nextOrder[otherIdx].sort_order = tmp;
-
-    const results = await Promise.all(
-      [nextOrder[index], nextOrder[otherIdx]].map((item) =>
-        sb.from('erp_doc_types').update({ sort_order: item.sort_order }).eq('id', item.id).select('id').maybeSingle(),
-      ),
-    );
+    const before = rows.map((row) => row.id);
+    const after = [...before];
+    [after[index], after[otherIdx]] = [after[otherIdx], after[index]];
+    const { error: err } = await sb.rpc('erp_reorder_doc_types', {
+      p_scope: scope,
+      p_before: before,
+      p_after: after,
+    });
     busy = false;
-    const err = results.find((r) => r.error)?.error;
     if (err) {
       toast(dbError(err), 'err');
       await load();
@@ -406,7 +416,6 @@ function renderDocTypesManager(host, { scope = 'project', compact = false, onCha
     }
     toast('จัดลำดับหมวดเอกสารแล้ว', 'ok');
     await load();
-    onChanged?.();
   }
 
   load();
@@ -426,27 +435,7 @@ export function mountDocTypes(el) {
     );
     return;
   }
-  renderDocTypesManager(el, { scope: 'project', compact: false });
-}
-
-async function openDocTypesModal(onChanged) {
-  let changed = false;
-  await openForm({
-    title: 'ตั้งค่าหมวดเอกสารโครงการ',
-    submitText: 'เสร็จสิ้น',
-    cancelText: 'ปิด',
-    wide: true,
-    fields: [],
-    extra: (bodyEl) => {
-      renderDocTypesManager(bodyEl, {
-        scope: 'project',
-        compact: true,
-        onChanged: () => { changed = true; },
-      });
-    },
-    onSubmit: async () => {},
-  });
-  if (changed) onChanged?.();
+  renderDocTypesManager(el);
 }
 
 /* ============================================================ Project Detail "เอกสาร" Section */
@@ -465,7 +454,13 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
 
   const linkHost = h('div');
   const contentHost = h('div', { class: 'stack' });
-  card.append(head, linkHost, contentHost);
+  const manualLink = h(
+    'details',
+    { class: 'pjd-manual' },
+    h('summary', null, 'ลิงก์โฟลเดอร์ของทีม'),
+    linkHost,
+  );
+  card.append(head, contentHost);
 
   let alive = true;
   const abortCtl = new AbortController();
@@ -480,6 +475,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
   };
   let busy = false;
   let busyText = '';
+  const pendingUploads = new WeakMap();
 
   const notifyFolder = (url, id = null) => {
     project.drive_folder_url = url || null;
@@ -490,8 +486,11 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
 
   function renderHeaderActions() {
     headActions.replaceChildren();
-    const openBtn = driveOpenButton(project.drive_folder_url, { small: true, primary: Boolean(project.drive_folder_url) });
-    if (openBtn) headActions.append(openBtn);
+    const openBtn = driveOpenButton(state.folderUrl, { small: true });
+    if (openBtn) {
+      openBtn.lastChild.textContent = 'เปิดโฟลเดอร์กลางของโครงการ';
+      headActions.append(openBtn);
+    }
 
     if (can('admin')) {
       headActions.append(
@@ -501,7 +500,9 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
             class: 'btn small',
             type: 'button',
             disabled: busy,
-            onclick: () => openDocTypesModal(() => loadAll()),
+            onclick: () => {
+              location.hash = '#/admin/doc-types';
+            },
           },
           icon('settings', 'sm'),
           'ตั้งค่าหมวดเอกสาร',
@@ -538,8 +539,17 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
           { class: 'pjd-link-box' },
           h('div', { class: 'pjd-link-label' }, icon('folder', 'sm'), 'โฟลเดอร์เอกสาร (Google Drive)'),
           openBtn
-            ? h('div', { class: 'pjd-viewer-link' }, h('span', { class: 'mono muted truncate' }, currentUrl), openBtn)
-            : h('div', { class: 'muted', style: 'font-size:var(--fs-sm,13px)' }, 'ยังไม่ได้ระบุลิงก์โฟลเดอร์เอกสารสำหรับโครงการนี้'),
+            ? h(
+                'div',
+                { class: 'pjd-viewer-link' },
+                h('span', { class: 'mono muted truncate' }, currentUrl),
+                openBtn,
+              )
+            : h(
+                'div',
+                { class: 'muted', style: 'font-size:var(--fs-sm,13px)' },
+                'ยังไม่ได้ระบุลิงก์โฟลเดอร์เอกสารสำหรับโครงการนี้',
+              ),
         ),
       );
       return;
@@ -553,10 +563,17 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       type: 'url',
       placeholder: 'https://drive.google.com/drive/folders/...',
       value: currentUrl,
-      oninput: () => { errEl.hidden = true; errEl.textContent = ''; },
+      oninput: () => {
+        errEl.hidden = true;
+        errEl.textContent = '';
+      },
     });
 
-    const saveBtn = h('button', { class: 'btn small' + (currentUrl ? '' : ' primary'), type: 'button' }, 'บันทึกลิงก์');
+    const saveBtn = h(
+      'button',
+      { class: 'btn small' + (currentUrl ? '' : ' primary'), type: 'button' },
+      'บันทึกลิงก์',
+    );
     const clearBtn = currentUrl
       ? h('button', { class: 'btn small ghost', type: 'button' }, 'ล้างลิงก์')
       : null;
@@ -586,7 +603,9 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
           .maybeSingle();
         if (error) {
           if (isMissingSchemaObject(error, /drive_folder_url/i)) {
-            throw new Error('ฐานข้อมูลยังไม่ได้เพิ่มช่องโฟลเดอร์เอกสาร (0015_project_drive.sql) กรุณาแจ้งผู้ดูแลระบบ');
+            throw new Error(
+              'ฐานข้อมูลยังไม่ได้เพิ่มช่องโฟลเดอร์เอกสาร (0015_project_drive.sql) กรุณาแจ้งผู้ดูแลระบบ',
+            );
           }
           throw error;
         }
@@ -617,10 +636,13 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
     });
     if (clearBtn) {
       clearBtn.addEventListener('click', async () => {
-        const ok = await confirmBox('ต้องการล้างลิงก์โฟลเดอร์เอกสารออกจากโครงการนี้ใช่หรือไม่?\n(โฟลเดอร์และไฟล์ใน Google Drive จะไม่ถูกลบ)', {
-          okText: 'ล้างลิงก์',
-          danger: true,
-        });
+        const ok = await confirmBox(
+          'ต้องการล้างลิงก์โฟลเดอร์เอกสารออกจากโครงการนี้ใช่หรือไม่?\n(โฟลเดอร์และไฟล์ใน Google Drive จะไม่ถูกลบ)',
+          {
+            okText: 'ล้างลิงก์',
+            danger: true,
+          },
+        );
         if (ok) await saveFolderLink('');
       });
     }
@@ -629,13 +651,18 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       h(
         'div',
         { class: 'pjd-link-box' },
-        h('label', { class: 'pjd-link-label', for: inputId }, icon('folder', 'sm'), 'โฟลเดอร์เอกสาร (Google Drive)'),
-        h('div', { class: 'pjd-link-row' }, urlInput, saveBtn, clearBtn),
+        h(
+          'label',
+          { class: 'pjd-link-label', for: inputId },
+          icon('folder', 'sm'),
+          'โฟลเดอร์เอกสาร (Google Drive)',
+        ),
+        h('div', { class: 'pjd-link-row' }, urlInput, saveBtn, clearBtn, driveOpenButton(currentUrl)),
         errEl,
         h(
           'div',
           { class: 'pjd-link-help' },
-          'วางลิงก์โฟลเดอร์จาก Google Drive (เช่น https://drive.google.com/drive/folders/...) หรือให้ระบบสร้างให้อัตโนมัติเมื่อแนบไฟล์ด้านล่าง',
+          'ลิงก์นี้เปิดโฟลเดอร์ที่ทีมใช้อยู่ ไฟล์ที่แนบด้านล่างจะเก็บตามหมวดใน Drive กลางของบริษัท',
         ),
       ),
     );
@@ -655,7 +682,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
         return;
       }
       if (f.size > MAX_DRIVE_UPLOAD_BYTES) {
-        toast(`ไฟล์ "${f.name}" มีขนาดเกิน 20 MB กรุณากด "เปิดโฟลเดอร์เอกสาร" เพื่ออัปโหลดใน Google Drive โดยตรง`, 'err');
+        toast(`ไฟล์ "${f.name}" มีขนาดเกิน 20 MB กรุณาแบ่งไฟล์ก่อนแนบ`, 'err');
         return;
       }
       if (!sanitizeUploadFileName(f.name)) {
@@ -664,35 +691,29 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       }
     }
 
-    let forceManaged = false;
     busy = true;
     let uploadedCount = 0;
 
-    const sendOne = async (f, allowForcePrompt) => {
+    const sendOne = async (f) => {
       const form = new FormData();
       form.set('action', 'upload');
       form.set('owner_type', 'project');
       form.set('project_id', project.id);
       form.set('type_id', docType.id);
-      form.set('note', String(noteText || '').trim().slice(0, 500));
+      form.set(
+        'note',
+        String(noteText || '')
+          .trim()
+          .slice(0, 500),
+      );
       form.set('file_name', sanitizeUploadFileName(f.name));
-      if (forceManaged) form.set('force_managed_folder', '1');
+      const pending = pendingUploads.get(f);
+      const id = pending?.type === docType.id ? pending.id : crypto.randomUUID();
+      pendingUploads.set(f, { id, type: docType.id });
+      form.set('attachment_id', id);
       form.set('file', f);
 
-      try {
-        return await invokeDrive(form, { signal: abortCtl.signal });
-      } catch (err) {
-        if (err?.code === 'folder_inaccessible' && allowForcePrompt) {
-          const ok = await confirmBox(
-            'โครงการนี้มีลิงก์โฟลเดอร์ที่วางเองภายนอกระบบ\nต้องการให้ระบบสร้างโฟลเดอร์โครงการใหม่ภายใต้ Google Drive กลางของบริษัทเพื่อเก็บเอกสารแยกหมวดใช่หรือไม่? (โฟลเดอร์เดิมใน Google Drive จะไม่ถูกลบ)',
-            { okText: 'สร้างโฟลเดอร์ในระบบแล้วแนบไฟล์' },
-          );
-          if (!ok) throw new Error('ยกเลิกการแนบไฟล์');
-          forceManaged = true;
-          return sendOne(f, false);
-        }
-        throw err;
-      }
+      return invokeDrive(form, { signal: abortCtl.signal });
     };
 
     try {
@@ -700,15 +721,20 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
         const f = files[i];
         busyText = `กำลังแนบไฟล์ (${i + 1}/${files.length}) ลงหมวด "${docType.name}": ${f.name}…`;
         renderContent();
-        const res = await sendOne(f, i === 0);
+        const res = await sendOne(f);
         if (res.folder_url) {
-          notifyFolder(res.folder_url, res.folder_id);
+          state.folderUrl = res.folder_url;
         }
         uploadedCount++;
       }
       busy = false;
       busyText = '';
-      toast(uploadedCount > 1 ? `แนบไฟล์ในหมวด "${docType.name}" แล้ว ${uploadedCount} ไฟล์` : `แนบไฟล์ในหมวด "${docType.name}" แล้ว`, 'ok');
+      toast(
+        uploadedCount > 1
+          ? `แนบไฟล์ในหมวด "${docType.name}" แล้ว ${uploadedCount} ไฟล์`
+          : `แนบไฟล์ในหมวด "${docType.name}" แล้ว`,
+        'ok',
+      );
       renderLinkBox();
       await loadFilesOnly();
     } catch (err) {
@@ -716,10 +742,13 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       busyText = '';
       if (!alive || abortCtl.signal.aborted) return;
       if (err?.message !== 'ยกเลิกการแนบไฟล์') {
-        toast(err?.message || driveErrorMessage('drive_error'), 'err');
+        toast(
+          (uploadedCount ? `บันทึกแล้ว ${uploadedCount}/${files.length} ไฟล์ · ` : '') +
+            (err?.message || driveErrorMessage('drive_error')),
+          'err',
+        );
       }
-      if (uploadedCount > 0) await loadFilesOnly();
-      else renderContent();
+      await loadFilesOnly();
     }
   }
 
@@ -730,7 +759,10 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
     }
     const origChildren = [...btnEl.childNodes];
     btnEl.disabled = true;
-    btnEl.replaceChildren(h('span', { class: 'spinner', style: 'width:13px;height:13px' }), ' กำลังดาวน์โหลด…');
+    btnEl.replaceChildren(
+      h('span', { class: 'spinner', style: 'width:13px;height:13px' }),
+      ' กำลังดาวน์โหลด…',
+    );
     try {
       const blobData = await invokeDrive(
         { action: 'download', owner_type: 'project', project_id: project.id, file_id: fileRow.id },
@@ -775,10 +807,11 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
           .from('erp_files')
           .update({ note })
           .eq('id', fileRow.id)
+          .eq('updated_at', fileRow.updated_at)
           .select('id')
           .maybeSingle();
         if (error) throw error;
-        if (!data) throw new Error('บันทึกหมายเหตุไม่สำเร็จ');
+        if (!data) throw new Error('รายการเปลี่ยนไปแล้ว กรุณาเปิดข้อมูลล่าสุด ข้อความที่กรอกยังอยู่');
       },
     });
     if (saved) {
@@ -823,19 +856,22 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
         class: 'btn small primary',
         type: 'button',
         disabled: busy || !state.connected,
-        title: state.connected ? `ดาวน์โหลด ${f.name}` : 'ต้องเชื่อม Google Drive ก่อนจึงจะดาวน์โหลดผ่านระบบได้',
+        title: state.connected
+          ? `ดาวน์โหลด ${f.name}`
+          : 'ต้องเชื่อม Google Drive ก่อนจึงจะดาวน์โหลดผ่านระบบได้',
       },
       icon('download', 'sm'),
       'ดาวน์โหลด',
     );
     dlBtn.addEventListener('click', () => handleDownloadFile(f, dlBtn));
 
-    const openInDrive = f.drive_url
+    const fileUrl = safeDriveWebUrl(f.drive_file_id, f.drive_url);
+    const openInDrive = fileUrl
       ? h(
           'a',
           {
             class: 'btn small',
-            href: f.drive_url,
+            href: fileUrl,
             target: '_blank',
             rel: 'noopener noreferrer',
           },
@@ -884,7 +920,12 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       h(
         'div',
         { class: 'pjd-file-main' },
-        h('div', { class: 'pjd-file-name-line' }, icon('quote', 'sm'), h('span', { class: 'pjd-file-name' }, f.name)),
+        h(
+          'div',
+          { class: 'pjd-file-name-line' },
+          icon('quote', 'sm'),
+          h('span', { class: 'pjd-file-name' }, f.name),
+        ),
         f.note ? h('div', { class: 'pjd-file-note' }, `หมายเหตุ: ${f.note}`) : null,
         h('div', { class: 'pjd-file-meta' }, metaParts.join(' · ')),
       ),
@@ -902,12 +943,12 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
     let noteInput = null;
 
     if (can('write')) {
-      if (state.connected) {
+      if (state.connected && state.schemaReady) {
         noteInput = h('input', {
           class: 'input small pjd-note-input',
           type: 'text',
           maxlength: 500,
-          disabled: busy || docType.active === false,
+          disabled: busy || !state.schemaReady || docType.active === false,
           placeholder: 'หมายเหตุไฟล์ (ไม่บังคับ)…',
           'aria-label': `หมายเหตุไฟล์สำหรับหมวด ${docType.name}`,
         });
@@ -945,7 +986,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
         attachControls = h(
           'div',
           { class: 'pjd-attach-bar' },
-          h('span', { class: 'badge gray' }, 'ยังไม่ได้เชื่อม Google Drive'),
+          h('span', { class: 'badge gray' }, state.error ? 'ตรวจสอบไม่ได้' : 'ยังไม่ได้เชื่อม Google Drive'),
           h(
             'button',
             {
@@ -978,13 +1019,25 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
           h(
             'div',
             { class: 'pjd-type-title-row' },
-            h('span', { class: `pjd-type-mark${hasFiles ? ' done' : ''}`, 'aria-hidden': 'true' }, hasFiles ? icon('check', 'sm') : icon('dot', 'sm')),
+            h(
+              'span',
+              { class: `pjd-type-mark${hasFiles ? ' done' : ''}`, 'aria-hidden': 'true' },
+              hasFiles ? icon('check', 'sm') : icon('dot', 'sm'),
+            ),
             h('h4', { class: 'pjd-type-title' }, docType.name),
-            h('span', { class: `badge ${hasFiles ? 'green' : 'gray'}` }, hasFiles ? `${files.length} ไฟล์` : 'ยังไม่มีไฟล์'),
+            h(
+              'span',
+              { class: `badge ${hasFiles ? 'green' : 'gray'}` },
+              hasFiles ? `${files.length} ไฟล์` : 'ยังไม่มีไฟล์',
+            ),
           ),
           docType.hint ? h('p', { class: 'pjd-type-hint' }, docType.hint) : null,
           can('write') && state.connected && docType.active !== false
-            ? h('div', { class: 'pjd-drop-caption' }, 'ลากไฟล์หลายไฟล์มาวางในกรอบหมวดนี้ได้ทันที (สูงสุดไฟล์ละ 20 MB)')
+            ? h(
+                'div',
+                { class: 'pjd-drop-caption' },
+                'ลากไฟล์หลายไฟล์มาวางในกรอบหมวดนี้ได้ทันที (สูงสุดไฟล์ละ 20 MB)',
+              )
             : null,
         ),
         attachControls,
@@ -1029,12 +1082,23 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       statusBadgeEl.className = 'badge gray';
       statusBadgeEl.textContent = 'กำลังตรวจสอบ…';
       renderHeaderActions();
-      contentHost.append(h('div', { class: 'loading', style: 'padding:20px 12px' }, h('span', { class: 'spinner' }), ' กำลังโหลดรายการเอกสารโครงการ…'));
+      contentHost.append(
+        h(
+          'div',
+          { class: 'loading', style: 'padding:20px 12px' },
+          h('span', { class: 'spinner' }),
+          ' กำลังโหลดรายการเอกสารโครงการ…',
+        ),
+      );
       return;
     }
 
     statusBadgeEl.className = state.connected ? 'badge blue' : 'badge gray';
-    statusBadgeEl.textContent = state.connected ? 'เชื่อม Google Drive แล้ว' : 'ยังไม่ได้เชื่อม Google Drive';
+    statusBadgeEl.textContent = state.connected
+      ? 'ตั้งค่า Google Drive แล้ว'
+      : state.error
+        ? 'ตรวจสอบไม่ได้'
+        : 'ยังไม่ได้เชื่อม Google Drive';
     renderHeaderActions();
 
     if (busy && busyText) {
@@ -1048,7 +1112,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       );
     }
 
-    if (!state.connected) {
+    if (!state.connected && !state.error) {
       contentHost.append(
         h(
           'div',
@@ -1058,11 +1122,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
             'div',
             { class: 'pjd-status-body' },
             h('b', null, 'ยังไม่ได้เชื่อม Google Drive'),
-            h(
-              'span',
-              null,
-              'สามารถวางลิงก์โฟลเดอร์เอกสารด้านบนเพื่อให้ทีมกดเปิดโฟลเดอร์ได้ทันที ส่วนการแนบไฟล์แยกหมวดและปุ่มดาวน์โหลดผ่านระบบจะเปิดใช้งานอัตโนมัติเมื่อผู้ดูแลระบบตั้งค่าเชื่อมต่อ Google Drive',
-            ),
+            h('span', null, 'ระหว่างรอผู้ดูแลเชื่อมต่อ คุณยังใช้ลิงก์โฟลเดอร์ของทีมได้'),
           ),
         ),
       );
@@ -1109,7 +1169,10 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
                 onclick: () => {
                   const target = card.querySelector(`#pjd-type-${CSS.escape(String(item.id))}`);
                   if (target) {
-                    target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    target.scrollIntoView({
+                      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                      block: 'start',
+                    });
                     target.classList.add('is-flash');
                     setTimeout(() => target.classList.remove('is-flash'), 900);
                   }
@@ -1124,6 +1187,8 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
       );
       contentHost.append(checklistEl);
     }
+
+    if (can('write') || project.drive_folder_url) contentHost.append(manualLink);
 
     // 2. Per-type document blocks
     if (!summary.visibleTypes.length) {
@@ -1145,43 +1210,39 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
   }
 
   async function readTypesAndFiles() {
-    const [typesRes, filesRes] = await Promise.all([
-      sb
-        .from('erp_doc_types')
-        .select('*')
-        .eq('scope', 'project')
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true }),
-      sb
-        .from('erp_files')
-        .select('*')
-        .eq('owner_type', 'project')
-        .eq('owner_id', project.id)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false })
-        .limit(500),
-    ]);
-
+    async function pages(table, configure) {
+      const all = [];
+      for (let start = 0; ; start += 200) {
+        const { data, error } = await configure(sb.from(table).select('*'))
+          .order('id')
+          .range(start, start + 199)
+          .abortSignal(abortCtl.signal);
+        if (error) throw error;
+        all.push(...data);
+        if (data.length < 200) return all;
+      }
+    }
     let schemaReady = true;
-    let types = typesRes.data || [];
-    let files = filesRes.data || [];
-
-    if (typesRes.error) {
-      if (isMissingSchemaObject(typesRes.error, /erp_doc_types/i)) {
+    const [types, files] = await Promise.all([
+      pages('erp_doc_types', (q) => q.eq('scope', 'project').order('sort_order').order('created_at')).catch(
+        (err) => {
+          if (!isMissingSchemaObject(err, /erp_doc_types/i)) throw err;
+          schemaReady = false;
+          return DEFAULT_PROJECT_DOC_TYPES;
+        },
+      ),
+      pages('erp_files', (q) =>
+        q
+          .eq('owner_type', 'project')
+          .eq('owner_id', project.id)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false }),
+      ).catch((err) => {
+        if (!isMissingSchemaObject(err, /erp_files/i)) throw err;
         schemaReady = false;
-        types = DEFAULT_PROJECT_DOC_TYPES.map((t) => ({ ...t }));
-      } else {
-        throw typesRes.error;
-      }
-    }
-    if (filesRes.error) {
-      if (isMissingSchemaObject(filesRes.error, /erp_files/i)) {
-        schemaReady = false;
-        files = [];
-      } else {
-        throw filesRes.error;
-      }
-    }
+        return [];
+      }),
+    ]);
     return { schemaReady, types, files };
   }
 
@@ -1204,16 +1265,21 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
     try {
       const [dbData, statusRes] = await Promise.all([
         readTypesAndFiles(),
-        invokeDrive({ action: 'status' }, { signal: abortCtl.signal }).catch(() => ({ connected: false })),
+        invokeDrive({ action: 'status', project_id: project.id }, { signal: abortCtl.signal }).catch(
+          (err) => ({ connected: false, error: err.message }),
+        ),
       ]);
       if (!alive || abortCtl.signal.aborted) return;
       state = {
         loading: false,
         connected: Boolean(statusRes?.connected),
+        folderUrl: statusRes?.folder_url || null,
         schemaReady: dbData.schemaReady,
         types: dbData.types,
         files: dbData.files,
-        error: '',
+        error:
+          statusRes.error ||
+          (!dbData.schemaReady ? 'ยังไม่ได้เปิดใช้งานทะเบียนไฟล์ กรุณาแจ้งผู้ดูแลระบบ' : ''),
       };
       renderContent();
     } catch (err) {

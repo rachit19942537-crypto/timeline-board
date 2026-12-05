@@ -179,7 +179,10 @@
   border: 1px solid var(--border-strong);
   background: var(--bg-0);
   color: var(--muted);
-  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s;
 }
 
 .pjd-check-pill:hover {
@@ -215,7 +218,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .pjd-type-block.has-files {
@@ -428,5 +434,83 @@
   }
   .pjd-file-actions .btn {
     flex: 1 1 auto;
+  }
+}
+
+.pjd-manual > summary {
+  cursor: pointer;
+  color: var(--primary-text);
+  font-weight: 600;
+  padding: var(--sp-2) 0;
+}
+.pjd-manual > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.pjd-manual[open] > summary {
+  margin-bottom: var(--sp-2);
+}
+@media (max-width: 640px) {
+  .pjd-manual > summary,
+  .pjd-check-pill {
+    min-height: 44px;
+  }
+  .pjd-checklist {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+  .pjd-check-pill {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    justify-content: stretch;
+    border-radius: var(--radius-sm);
+    text-align: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pjd-type-block,
+  .pjd-type-block.is-flash {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .pjd-settings .dt,
+  .pjd-settings .dt tbody,
+  .pjd-settings .dt td {
+    display: block;
+    min-width: 0;
+  }
+  .pjd-settings .dt thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .pjd-settings .dt tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .pjd-settings .dt td {
+    border: 0;
+    padding: 0;
+    white-space: normal;
+  }
+  .pjd-settings .dt td:nth-child(2) {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+  .pjd-settings .dt td:last-child {
+    grid-column: 1 / -1;
+  }
+  .pjd-settings .pjd-order-cell button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
