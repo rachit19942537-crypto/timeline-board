@@ -3,7 +3,7 @@
    the actions and the charts. Green, amber and red are kept for meaning only: done, waiting, wrong. */
 :root {
   --navy-deep: #0d2259; --navy: #14357f; --royal-deep: #1c47b0; --royal: #2257d1;
-  --azure: #0f62b5; --sky: #4a8de8; --sky-soft: #a6c6f7; --steel: #3a5fa8; --slate-blue: #33508f; --blue-grey: #6f86b3;
+  --azure: #0f62b5; --sky: #3a7cdc; --sky-soft: #a6c6f7; --steel: #3a5fa8; --slate-blue: #33508f; --blue-grey: #6f86b3;
   --night: #0d1b3d;
   /* names of the first vivid palette, kept so nothing that still reads them falls back to no colour */
   --cobalt: var(--royal); --indigo: var(--royal-deep); --turquoise: var(--navy); --tangerine: var(--azure);
@@ -138,7 +138,7 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   min-height: 150px; padding: 24px clamp(20px,2.15vw,32px); padding-right: clamp(212px,24%,310px);
   display: grid; align-content: center; gap: 12px; color: white;
   background-color: #0d2259;
-  background-image: radial-gradient(ellipse at 82% 50%,#2f6fe6 0%,transparent 52%),linear-gradient(115deg,#0d2259,#173a94);
+  background-image: radial-gradient(ellipse at 82% 50%,#2459d2 0%,transparent 52%),linear-gradient(115deg,#0d2259,#173a94);
 }
 .shell[data-area="home"] .page-head::before,.survey-cover::before {
   content: ""; position: absolute; pointer-events: none; inset: 0; z-index: -1;
@@ -164,7 +164,7 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 }
 .exec-kpis .kpi[data-metric="money"] {
   --tile-bg:#2257d1; --tile-text:#fff; --tile-ink:#2257d1;
-  background:repeating-radial-gradient(ellipse 95px 59px at 110% 0,transparent 0 13px,#ffffff0d 14px 15px,transparent 16px 22px),linear-gradient(115deg,#1f50c6,#2a63dc);
+  background:repeating-radial-gradient(ellipse 95px 59px at 110% 0,transparent 0 13px,#ffffff0d 14px 15px,transparent 16px 22px),linear-gradient(115deg,#1d4cc0,#2459d2);
 }
 .exec-kpis .kpi[data-metric="check"] { --tile-bg:#d5e6fd;--tile-text:#0f2a63;--tile-ink:#1c55c9; }
 .exec-kpis .kpi[data-metric="cart"] { --tile-bg:#f4f8ff;--tile-text:#0f2a63;--tile-ink:#3a5fa8; }
@@ -327,7 +327,7 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   --tile-bg:#0d2259; --tile-text:#fff; --tile-ink:#14357f;
   background:repeating-radial-gradient(ellipse 95px 59px at 110% 0,transparent 0 13px,#ffffff0d 14px 15px,transparent 16px 22px),linear-gradient(115deg,#0d2259,#1c47b0);
 }
-.exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) :is(.kpi-ico,.kpi-delta b) {background:#ffffff24;color:#fff;}
+.exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) :is(.kpi-ico,.kpi-delta b) {background:#ffffff1f;color:#fff;}
 .exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) .kpi-delta .icon {color:#cfe1ff;}
 .exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]):focus-visible {outline-offset:3px;outline-width:3px;}
 :root[data-theme="dark"] .exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) {--tile-text:#fff;}
