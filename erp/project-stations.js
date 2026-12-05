@@ -216,3 +216,75 @@ export function poStations({ order, shipments = [], today }) {
     label: cancelled ? 'ใบสั่งซื้อถูกยกเลิก' : where,
   };
 }
+
+// ---------------------------------------------------------------- guarantee letter (LG)
+export const LG_STATIONS = [
+  { key: 'lg_wait', name: 'รอออกหนังสือ' },
+  { key: 'lg_active', name: 'ออกแล้ว ยังมีผล' },
+  { key: 'lg_soon', name: 'ใกล้ครบกำหนด' },
+  { key: 'lg_due', name: 'ครบกำหนด รอรับคืน' },
+  { key: 'lg_back', name: 'คืนแล้ว' },
+];
+// the station a letter stands at, for each status of classify() in erp/guarantee-rules.js ('done' has passed them all)
+const LG_AT = { pend: 0, ok: 1, na: 1, warn: 2, late: 3, old: 3 };
+const dayCount = (n) => Number(n).toLocaleString('en-US');
+function shiftDays(date, by) {
+  const t = Date.parse(ymd(date) + 'T00:00:00Z');
+  return Number.isFinite(t) ? new Date(t + by * 86400000).toISOString().slice(0, 10) : '';
+}
+
+/**
+ * The stations of one guarantee letter: รอออกหนังสือ → ออกแล้ว ยังมีผล → ใกล้ครบกำหนด → ครบกำหนด รอรับคืน → คืนแล้ว.
+ * Nothing is decided here: `status` and `days` are the answer of classify() in erp/guarantee-rules.js for that letter
+ * (pend, ok, na, warn, late, old, done · days = end date − today), and this only says which station that status is.
+ *   pend → รอออกหนังสือ · ok → ออกแล้ว ยังมีผล · warn (90 days or fewer) → ใกล้ครบกำหนด · late and old → ครบกำหนด รอรับคืน,
+ *   with the days overdue as the red "late" note · done → every station passed.
+ *   na (issued, no end date) stays at ออกแล้ว ยังมีผล with the flag "ไม่ระบุวันสิ้นสุด": no date can move it on, and it is
+ *   counted apart (bucket 'no_end') because the register does not count it as a letter in force either.
+ * A letter returned before it came due did not stand at ใกล้ครบกำหนด / ครบกำหนด รอรับคืน: those are "skipped".
+ * start, end, returnedDate: 'YYYY-MM-DD' or empty · today: 'YYYY-MM-DD'. `bucket` is the key to count and filter by.
+ */
+export function guaranteeStations({ status, days = null, start = '', end = '', returnedDate = '', today = '' } = {}) {
+  const returned = status === 'done';
+  const at = returned ? LG_STATIONS.length : LG_AT[status] ?? 0;
+  // how far from its end date the letter was when it went back (the day it was returned, or today when that is not recorded)
+  const left = returned && ymd(end) ? daysBetween(ymd(returnedDate) || today, end) : null;
+  const passed = [true, true, left != null && left <= 90, left != null && left < 0, true];
+  const docs = [
+    [],
+    ymd(start) ? [{ kind: 'date', no: 'วันที่เริ่มค้ำ', date: ymd(start) }] : [],
+    ymd(end) ? [{ kind: 'date', no: 'เริ่มนับ 90 วันก่อนครบกำหนด', date: shiftDays(end, -90) }] : [],
+    ymd(end) ? [{ kind: 'date', no: 'วันที่สิ้นสุดค้ำ', date: ymd(end) }] : [],
+    returned ? [{ kind: 'date', no: 'วันที่คืนหนังสือค้ำ', date: ymd(returnedDate), status: ymd(returnedDate) ? '' : 'ไม่ได้บันทึกวันที่คืน' }] : [],
+  ];
+  const stations = LG_STATIONS.map((s, i) => ({ key: s.key, name: s.name, n: i + 1, docs: docs[i], started: false,
+    state: returned ? (passed[i] ? 'done' : 'skipped') : i < at ? 'done' : i === at ? 'current' : 'next' }));
+  const current = returned ? -1 : at;
+  const here = current >= 0 ? stations[current] : null;
+  const over = status === 'late' || status === 'old' ? Math.max(0, -Number(days || 0)) : 0;
+  let waiting = '', late = null, flag = null;
+  if (status === 'ok') waiting = 'หนังสือยังมีผล' + since('ครบกำหนด', end) + (days != null ? ` (อีก ${dayCount(days)} วัน)` : '');
+  else if (status === 'na') {
+    waiting = 'ออกหนังสือแล้ว แต่ไม่ได้ระบุวันที่สิ้นสุดค้ำ จึงยังนับวันครบกำหนดไม่ได้' + since('เริ่มค้ำเมื่อ', start);
+    flag = { label: 'ไม่ระบุวันสิ้นสุด', tone: 'amber' };
+  } else if (status === 'warn') waiting = (Number(days) > 0 ? `จะครบกำหนดในอีก ${dayCount(days)} วัน` : 'ครบกำหนดวันนี้') + since('ครบกำหนด', end) + ' · เตรียมรับคืนหนังสือ';
+  else if (status === 'late' || status === 'old') {
+    waiting = 'ครบกำหนดแล้ว ยังไม่ได้บันทึกว่ารับคืนหนังสือ' + since('ครบกำหนดเมื่อ', end);
+    if (over > 0) late = { days: over, text: `${status === 'old' ? 'หมดอายุเกิน 1 ปี · ' : ''}เลยกำหนด ${dayCount(over)} วัน`, short: `เลย ${dayCount(over)} วัน` };
+    if (status === 'old') flag = { label: 'หมดอายุเกิน 1 ปี', tone: 'red' };
+  } else if (!returned) waiting = 'ยังไม่ได้บันทึกวันที่เริ่มค้ำและวันที่สิ้นสุดค้ำ · รอออกหนังสือ';
+  const total = LG_STATIONS.length;
+  return {
+    stations, current, currentKey: here?.key || 'finished', currentName: here ? here.name : 'คืนแล้ว', total,
+    waiting, late, hold: null, holdLabel: '', flag,
+    bucket: returned ? 'lg_back' : status === 'na' ? 'no_end' : here.key,
+    label: here ? `ขั้นที่ ${here.n} จาก ${total}: ${here.name}` : 'ครบทุกขั้น: คืนแล้ว',
+  };
+}
+
+/** Letters per station: { lg_wait: 1, lg_active: 4, lg_soon: 2, lg_due: 3, lg_back: 9, no_end: 1 }. Every letter is counted once. */
+export function guaranteeCounts(results) {
+  const out = Object.fromEntries([...LG_STATIONS.map((s) => [s.key, 0]), ['no_end', 0]]);
+  for (const r of results) out[r.bucket] += 1;
+  return out;
+}

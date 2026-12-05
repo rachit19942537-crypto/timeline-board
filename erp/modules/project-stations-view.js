@@ -30,12 +30,25 @@ export const PO_STATION_RULE = {
   received: 'ผ่านเมื่อบันทึกรับของครบ',
 };
 
+// the same for a guarantee letter (guaranteeStations): the words of the status rules in erp/guarantee-rules.js
+export const LG_STATION_RULE = {
+  lg_wait: 'อยู่ที่นี่เมื่อยังไม่ได้บันทึกทั้งวันที่เริ่มค้ำและวันที่สิ้นสุดค้ำ (สถานะ “ยังไม่ออกหนังสือ”)',
+  lg_active: 'อยู่ที่นี่เมื่อเหลือมากกว่า 90 วันก่อนวันที่สิ้นสุดค้ำ (สถานะ “ปกติ”) หรือมีวันที่เริ่มค้ำแต่ไม่ได้ระบุวันที่สิ้นสุดค้ำ',
+  lg_soon: 'อยู่ที่นี่เมื่อเหลือไม่เกิน 90 วันก่อนวันที่สิ้นสุดค้ำ (สถานะ “ใกล้ครบ ≤90 วัน”)',
+  lg_due: 'อยู่ที่นี่เมื่อเลยวันที่สิ้นสุดค้ำแล้วและยังไม่ได้บันทึกว่าคืน (สถานะ “เลยกำหนด” · เกิน 365 วันเป็น “หมดอายุเกิน 1 ปี”)',
+  lg_back: 'ผ่านเมื่อกด “คืนหนังสือค้ำแล้ว” และบันทึกวันที่คืน',
+};
+
 // The colour of each station (tokens in project-stations.css). A job goes once round the colour wheel; a purchase
 // order follows the colours its status badges already use (draft grey, issued blue, sent amber, received green).
 const STATION_TONE = {
   quote: 'violet', won: 'pink', order: 'orange', receive: 'gold', deliver: 'green', invoice: 'teal', paid: 'sky', closed: 'blue',
   draft: 'slate', issued: 'blue', sent: 'orange', shipping: 'sky', customs: 'gold', received: 'green',
+  // a guarantee letter follows its status badges too (waiting grey, in force blue, near the end amber, returned green)
+  lg_wait: 'slate', lg_active: 'blue', lg_soon: 'gold', lg_due: 'pink', lg_back: 'green',
 };
+// the short red note on the current station and in list rows
+const lateWord = (late) => late.short || `ช้า ${late.days} วัน`;
 const tone = (station) => (station ? `var(--s-${STATION_TONE[station.key] || 'teal'})` : '');
 // the inline custom properties of station i: its own colour and those of its neighbours (for the gradient of the line)
 const toneStyle = (list, i) => `--i:${i};--c:${tone(list[i])};--p:${tone(list[i - 1] || list[i])};--nx:${tone(list[i + 1] || list[i])}`;
@@ -50,10 +63,11 @@ function docLine(doc, href) {
 }
 
 /**
- * The full strip. result: projectStations() or poStations(). opts: { title, href(doc) → '#/…' | function | null, rules }.
+ * The full strip. result: projectStations(), poStations() or guaranteeStations().
+ * opts: { title, href(doc) → '#/…' | function | null, rules, docWord and empty: the words for what a station lists }.
  * Each station is a button; it opens a small box with the documents of that station.
  */
-export function stationStrip(result, { title = 'สถานะงาน', href, rules = STATION_RULE, compactHead = false } = {}) {
+export function stationStrip(result, { title = 'สถานะงาน', href, rules = STATION_RULE, compactHead = false, docWord = 'เอกสาร', empty = 'ยังไม่มีเอกสารของขั้นนี้' } = {}) {
   ensureStyles();
   const total = result.total;
   // a job that is on hold or cancelled is not "here now": it stopped here
@@ -68,7 +82,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
     const isCurrent = s.state === 'current';
     const pop = h('div', { class: 'pst-pop' + (i >= total / 2 ? ' end' : ''), id: `pst-pop-${s.key}-${Math.random().toString(36).slice(2, 7)}`, hidden: true },
       h('div', { class: 'pst-pop-head' }, h('b', null, `${s.n}. ${s.name}`), h('span', { class: 'pst-pop-state ' + s.state }, word(s.state))),
-      s.docs.length ? h('ul', { class: 'pst-docs' }, s.docs.map((d) => docLine(d, href))) : h('p', { class: 'pst-pop-none' }, 'ยังไม่มีเอกสารของขั้นนี้'),
+      s.docs.length ? h('ul', { class: 'pst-docs' }, s.docs.map((d) => docLine(d, href))) : h('p', { class: 'pst-pop-none' }, empty),
       rules?.[s.key] ? h('p', { class: 'pst-pop-rule' }, rules[s.key]) : null);
     const btn = h('button', { type: 'button', class: 'pst-btn', 'aria-expanded': 'false', 'aria-controls': pop.id,
       onclick: () => { const mine = open?.btn === btn; close(); if (mine) return; pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); open = { btn, pop, li }; setTimeout(() => document.addEventListener('click', away, true)); },
@@ -76,8 +90,8 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       isCurrent ? h('span', { class: 'pst-here', 'aria-hidden': 'true' }, hereWord) : null,
       h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, s.state === 'done' ? icon('check') : null),
       h('span', { class: 'pst-name' }, s.name),
-      isCurrent && result.late ? h('span', { class: 'pst-late' }, `ช้า ${result.late.days} วัน`) : null,
-      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.docs.length ? ` · เอกสาร ${s.docs.length} รายการ` : ''}`));
+      isCurrent && result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null,
+      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
     const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}`, style: toneStyle(result.stations, i), 'aria-current': isCurrent ? 'step' : null }, btn, pop);
     li.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
     return li;
@@ -86,7 +100,8 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
   const head = h('div', { class: 'pst-head' },
     compactHead ? h('b', { class: 'pst-title' }, title) : h('h3', { class: 'pst-title' }, title),
     h('span', { class: 'pst-where' }, result.label),
-    result.hold ? h('span', { class: 'badge ' + (result.hold === 'cancelled' ? 'red' : 'amber') }, result.holdLabel) : null);
+    result.hold ? h('span', { class: 'badge ' + (result.hold === 'cancelled' ? 'red' : 'amber') }, result.holdLabel)
+      : result.flag ? h('span', { class: 'badge ' + result.flag.tone }, result.flag.label) : null);
   const wait = result.waiting || result.late
     ? h('p', { class: 'pst-wait' }, h('span', { class: 'pst-wait-ico', 'aria-hidden': 'true' }, icon(result.hold ? 'alert' : 'clock')), h('span', null, result.waiting),
       result.late ? h('span', { class: 'pst-late' }, result.late.text) : null)
@@ -108,24 +123,29 @@ export function miniStrip(result) {
       // no station to name when the line is finished or the document was cancelled: the status badge beside it says so
       result.current < 0 ? null : h('b', { 'aria-hidden': 'true' }, result.currentName),
       result.current < 0 && result.hold ? null : h('small', { 'aria-hidden': 'true' }, result.current < 0 ? `ครบ ${result.total} ขั้น` : `ขั้น ${result.current + 1}/${result.total}`),
-      result.late ? h('span', { class: 'pst-late' }, `ช้า ${result.late.days} วัน`) : null));
+      result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null));
 }
 
+const JOB_CHIPS = [['finished', 'ปิดงานแล้ว', 'ok'], ['on_hold', 'พักไว้', 'warn'], ['cancelled', 'ยกเลิก', 'bad']];
 /**
  * Jobs per station as the same line, used as a filter. counts: stationCounts(); selected: station key or '';
  * onPick(key) is called with '' when the same station is pressed again.
+ * Another kind of document passes its own line: stations, title, hint, label, unit (the word counted),
+ * chips ([key, label, tone] for what is counted apart from the stations) and fit (a short line: every station
+ * stays on a phone screen instead of scrolling sideways).
  */
-export function stationCountLine(counts, { selected = '', onPick, total = 0 } = {}) {
+export function stationCountLine(counts, { selected = '', onPick, total = 0, stations = STATIONS, title = 'งานอยู่ที่สถานีไหน',
+  hint = 'แตะสถานีเพื่อดูเฉพาะงานที่อยู่ที่นั่น', label = 'จำนวนงานในแต่ละสถานี', unit = 'งาน', chips = JOB_CHIPS, fit = false } = {}) {
   ensureStyles();
   const pick = (key) => onPick?.(selected === key ? '' : key);
   const chip = (key, label, tone = '') => h('button', { type: 'button', class: `pst-chip${tone ? ' ' + tone : ''}`, 'aria-pressed': String(selected === key), onclick: () => pick(key) }, label, h('b', null, String(key ? counts[key] || 0 : total)));
-  return h('section', { class: 'pst pst-count', 'aria-label': 'จำนวนงานในแต่ละสถานี' },
-    h('div', { class: 'pst-head' }, h('h3', { class: 'pst-title' }, 'งานอยู่ที่สถานีไหน'), h('span', { class: 'pst-where' }, 'แตะสถานีเพื่อดูเฉพาะงานที่อยู่ที่นั่น')),
-    h('div', { class: 'pst-scroll' }, h('ol', { class: 'pst-line', role: 'list', style: `--n:${STATIONS.length}` }, STATIONS.map((s, i) => {
+  return h('section', { class: 'pst pst-count' + (fit ? ' pst-fit' : ''), 'aria-label': label },
+    h('div', { class: 'pst-head' }, h('h3', { class: 'pst-title' }, title), h('span', { class: 'pst-where' }, hint)),
+    h('div', { class: 'pst-scroll' }, h('ol', { class: 'pst-line', role: 'list', style: `--n:${stations.length}` }, stations.map((s, i) => {
       const n = counts[s.key] || 0;
-      return h('li', { class: `pst-st ${n ? 'has' : 'none'}${i > 0 ? ' reached' : ''}`, style: toneStyle(STATIONS, i) },
+      return h('li', { class: `pst-st ${n ? 'has' : 'none'}${i > 0 ? ' reached' : ''}`, style: toneStyle(stations, i) },
         h('button', { type: 'button', class: 'pst-btn', 'aria-pressed': String(selected === s.key), onclick: () => pick(s.key) },
-          h('span', { class: 'pst-dot' }, String(n)), h('span', { class: 'pst-name' }, s.name), h('span', { class: 'sr-only' }, ` ${n} งาน`)));
+          h('span', { class: 'pst-dot' }, String(n)), h('span', { class: 'pst-name' }, s.name), h('span', { class: 'sr-only' }, ` ${n} ${unit}`)));
     }))),
-    h('div', { class: 'pst-chips' }, chip('', 'ทั้งหมด'), chip('finished', 'ปิดงานแล้ว', 'ok'), chip('on_hold', 'พักไว้', 'warn'), chip('cancelled', 'ยกเลิก', 'bad')));
+    h('div', { class: 'pst-chips' }, chip('', 'ทั้งหมด'), chips.map(([key, text, kind]) => chip(key, text, kind))));
 }
