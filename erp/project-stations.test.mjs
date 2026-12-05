@@ -1,0 +1,122 @@
+// Hand-worked cases for erp/project-stations.js. Run: node erp/project-stations.test.mjs
+// One letter per station: D done, C current, N still ahead, S skipped. Add a case whenever a rule changes.
+import { projectStations as PS, poStations as PO, stationCounts, thaiDate, STATIONS } from './project-stations.js';
+const TODAY = '2026-12-05';
+let pass = 0, fail = 0;
+const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
+const letters = (r) => r.stations.map((s) => ({ done: 'D', current: 'C', next: 'N', skipped: 'S' })[s.state]).join('');
+const job = (extra = {}) => PS({ project: { status: 'planning', created_at: '2026-12-01T03:00:00Z', start_date: '2026-11-25' }, today: TODAY, ...extra });
+const Q = (status, more = {}) => ({ id: 'q1', doc_no: 'QTN69-001', doc_date: '2026-11-20', total: 107000, status, ...more });
+const P = (status, more = {}) => ({ id: 'p1', doc_no: 'DPS69-152', doc_date: '2026-12-03', total: 5000, currency: 'THB', status, purchase_type: 'domestic', ...more });
+const M = (seq, status, more = {}) => ({ id: 'm' + seq, seq, title: 'งวด ' + seq, amount: 50000, status, ...more });
+const I = (status, more = {}) => ({ id: 'i1', doc_no: 'INV-2026-0001', doc_date: '2026-12-01', total: 107000, paid_amount: 0, status, ...more });
+const active = { status: 'active', start_date: '2026-11-25' };
+
+eq('station list', STATIONS.map((s) => s.name), ['เสนอราคา', 'ได้รับงาน', 'สั่งซื้อ/นำเข้า', 'รับของ', 'ส่งมอบงาน', 'วางบิล', 'รับเงินครบ', 'ปิดงาน']);
+eq('thaiDate', [thaiDate('2026-12-03'), thaiDate('2026-01-31T10:00:00Z'), thaiDate(''), thaiDate(null)], ['3 ธ.ค. 2569', '31 ม.ค. 2569', '', '']);
+
+// ---------- a new job with nothing recorded
+let r = job();
+eq('new: states', letters(r), 'CNNNNNNN');
+eq('new: label and text', [r.label, r.waiting, r.late, r.hold], ['ขั้นที่ 1 จาก 8: เสนอราคา', 'ยังไม่ได้ผูกใบเสนอราคากับโครงการนี้ · เปิดโครงการเมื่อ 1 ธ.ค. 2569', null, null]);
+
+// ---------- quotation
+r = job({ quotation: Q('draft') });
+eq('draft quotation', [letters(r), r.waiting], ['CNNNNNNN', 'ใบเสนอราคา QTN69-001 ยังเป็นฉบับร่าง · ลงวันที่ 20 พ.ย. 2569']);
+r = job({ quotation: Q('ready') });
+eq('ready quotation is not yet quoted', [letters(r), r.waiting], ['CNNNNNNN', 'ใบเสนอราคา QTN69-001 ทำเสร็จแล้ว รอส่งลูกค้า · ลงวันที่ 20 พ.ย. 2569']);
+r = job({ quotation: Q('sent', { valid_until: '2026-12-20' }) });
+eq('quoted only', [letters(r), r.label, r.waiting, r.late], ['DCNNNNNN', 'ขั้นที่ 2 จาก 8: ได้รับงาน', 'รอลูกค้าตอบรับใบเสนอราคา QTN69-001 · เสนอเมื่อ 20 พ.ย. 2569', null]);
+r = job({ quotation: Q('sent', { valid_until: '2026-11-30' }) });
+eq('quoted, price validity passed', r.late, { days: 5, text: 'เลยวันยืนราคา 5 วัน' });
+r = job({ quotation: Q('lost') });
+eq('lost quotation', [letters(r), r.waiting], ['DCNNNNNN', 'ใบเสนอราคา QTN69-001 บันทึกว่าไม่ได้งาน และโครงการยังไม่เริ่ม']);
+
+// ---------- won
+r = job({ quotation: Q('won') });
+eq('won by quotation', [letters(r), r.waiting], ['DDCNNNNN', 'ยังไม่มีใบสั่งซื้อของโครงการนี้ · เริ่มงานเมื่อ 25 พ.ย. 2569']);
+r = PS({ project: active, quotation: Q('sent'), today: TODAY });
+eq('won by project status', letters(r), 'DDCNNNNN');
+r = PS({ project: active, today: TODAY });
+eq('active job without a quotation: quote is skipped', [letters(r), r.stations[0].state], ['SDCNNNNN', 'skipped']);
+
+// ---------- purchase orders
+r = job({ quotation: Q('won'), orders: [P('draft')] });
+eq('draft PO only', [letters(r), r.waiting, r.stations[2].started], ['DDCNNNNN', 'ใบสั่งซื้อ DPS69-152 ยังเป็นฉบับร่าง รอออกเอกสาร · ลงวันที่ 3 ธ.ค. 2569', true]);
+r = job({ quotation: Q('won'), orders: [P('issued')] });
+eq('PO issued', [letters(r), r.label, r.waiting, r.late], ['DDDCNNNN', 'ขั้นที่ 4 จาก 8: รับของ', 'รอรับของจาก PO DPS69-152 · สั่งเมื่อ 3 ธ.ค. 2569', null]);
+r = job({ quotation: Q('won'), orders: [P('ordered', { expected_date: '2026-12-02' })] });
+eq('PO late', r.late, { days: 3, text: 'เลยกำหนดรับของ 3 วัน' });
+r = job({ quotation: Q('won'), orders: [P('received', { id: 'p0', doc_no: 'DPS69-150', doc_date: '2026-11-28' }), P('partial'), P('sent', { id: 'p2', doc_no: 'DPS69-153', doc_date: '2026-12-04' })] });
+eq('partly received, several POs', [letters(r), r.waiting, r.stations[3].docs.length], ['DDDCNNNN', 'รอรับของจาก PO DPS69-152 (รับแล้วบางส่วน) และอีก 1 ใบ · สั่งเมื่อ 3 ธ.ค. 2569', 3]);
+r = job({ quotation: Q('won'), orders: [P('sent', { purchase_type: 'import' })], shipments: [{ id: 's1', po_id: 'p1', ref_no: 'SH-2026-0006', status: 'in_transit', eta: '2026-12-10' }] });
+eq('waiting text names the shipment', r.waiting, 'รอรับของจาก PO DPS69-152 · สั่งเมื่อ 3 ธ.ค. 2569 · รายการขนส่ง SH-2026-0006 กำลังขนส่ง ถึงประมาณ 10 ธ.ค. 2569');
+r = job({ quotation: Q('won'), orders: [P('cancelled')] });
+eq('a cancelled PO is not an order', letters(r), 'DDCNNNNN');
+r = PS({ project: active, quotation: Q('won'), orders: [P('received')], today: TODAY });
+eq('all received, no milestones yet', [letters(r), r.waiting], ['DDDDCNNN', 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ']);
+
+// ---------- delivery
+r = PS({ project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(2, 'pending', { due_date: '2026-12-20' }), M(1, 'pending', { due_date: '2026-12-01' })], today: TODAY });
+eq('waiting for delivery', [letters(r), r.waiting, r.late], ['DDDDCNNN', 'รอส่งมอบงวดที่ 1: งวด 1 (เหลือ 2 งวด) · กำหนดส่ง 1 ธ.ค. 2569', { days: 4, text: 'เลยกำหนดส่งมอบ 4 วัน' }]);
+r = PS({ project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'delivered', { delivered_date: '2026-12-02' }), M(2, 'delivered', { delivered_date: '2026-12-04' })], today: TODAY });
+eq('delivered, not billed', [letters(r), r.waiting], ['DDDDDCNN', 'ส่งมอบงวดที่ 1 แล้ว รอวางบิล และอีก 1 งวด · ส่งมอบเมื่อ 2 ธ.ค. 2569']);
+r = PS({ project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'delivered')], invoices: [I('draft')], today: TODAY });
+eq('draft invoice does not bill', [letters(r), r.stations[5].started], ['DDDDDCNN', true]);
+
+// ---------- invoices and money
+const billed = { project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'invoiced')], today: TODAY };
+r = PS({ ...billed, invoices: [I('issued', { milestone_id: 'm1', due_date: '2026-12-31' })] });
+eq('invoiced', [letters(r), r.label, r.waiting, r.late], ['DDDDDDCN', 'ขั้นที่ 7 จาก 8: รับเงินครบ', 'รอรับเงินตามใบแจ้งหนี้ INV-2026-0001 · ค้าง 107,000.00 บาท · ครบกำหนด 31 ธ.ค. 2569', null]);
+r = PS({ ...billed, invoices: [I('partial', { milestone_id: 'm1', paid_amount: 50000, due_date: '2026-11-25' }), I('issued', { id: 'i2', doc_no: 'INV-2026-0002', milestone_id: 'm1', due_date: '2026-12-30' })] });
+eq('partly paid, several invoices, overdue', [letters(r), r.waiting, r.late], ['DDDDDDCN', 'รอรับเงินตามใบแจ้งหนี้ INV-2026-0001 และอีก 1 ใบ · ค้าง 57,000.00 บาท · ครบกำหนด 25 พ.ย. 2569', { days: 10, text: 'เกินกำหนดชำระ 10 วัน' }]);
+r = PS({ ...billed, milestones: [M(1, 'invoiced'), M(2, 'delivered', { delivered_date: '2026-12-04' })], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 })] });
+eq('one milestone still to bill: back at the invoice station, money has started', [letters(r), r.stations[6].started], ['DDDDDCNN', true]);
+r = PS({ ...billed, milestones: [M(1, 'delivered')], invoices: [I('issued')] });
+eq('invoice not tied to a milestone still counts as billed', letters(r), 'DDDDDDCN');
+r = PS({ ...billed, milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 })], receipts: [{ id: 'r1', doc_no: 'RC-1', doc_date: '2026-12-04', amount: 107000 }] });
+eq('paid, waiting to be closed', [letters(r), r.label, r.waiting], ['DDDDDDDC', 'ขั้นที่ 8 จาก 8: ปิดงาน', 'รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”) · รับเงินล่าสุดเมื่อ 4 ธ.ค. 2569']);
+r = PS({ ...billed, project: { status: 'done' }, milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 }), I('void', { id: 'i9', doc_no: 'INV-9' })] });
+eq('closed', [letters(r), r.current, r.label, r.currentKey, r.waiting], ['DDDDDDDD', -1, 'ครบทุกขั้น: ปิดงานแล้ว', 'finished', '']);
+
+// ---------- skipped steps and out-of-order work
+r = PS({ project: active, quotation: Q('won'), milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1' })], today: TODAY });
+eq('no PO needed: order and receive are skipped, not pending', letters(r), 'DDSSDDDC');
+r = PS({ project: { status: 'done' }, today: TODAY });
+eq('closed job with nothing recorded', letters(r), 'SDSSSSSD');
+r = PS({ project: active, quotation: Q('won'), orders: [P('ordered')], milestones: [M(1, 'invoiced')], invoices: [I('issued', { milestone_id: 'm1' })], today: TODAY });
+eq('billed before the goods came: still at receive, later work shown as done', [letters(r), r.currentKey], ['DDDCDDNN', 'receive']);
+r = PS({ project: { status: 'done' }, quotation: Q('won'), milestones: [M(1, 'invoiced')], invoices: [I('issued', { milestone_id: 'm1', due_date: '2026-12-01' })], today: TODAY });
+eq('marked done but money still open: the strip says so', [letters(r), r.currentKey, r.late], ['DDSSDDCD', 'paid', { days: 4, text: 'เกินกำหนดชำระ 4 วัน' }]);
+
+// ---------- stopped jobs
+r = PS({ project: { status: 'on_hold' }, quotation: Q('won'), orders: [P('ordered', { expected_date: '2026-12-01' })], today: TODAY });
+eq('on hold', [letters(r), r.hold, r.holdLabel, r.label, r.waiting, r.late], ['DDDCNNNN', 'on_hold', 'พักไว้', 'พักไว้ · หยุดที่ขั้นที่ 4 จาก 8: รับของ', 'โครงการพักไว้ · ค้างอยู่ที่ขั้น “รับของ”', null]);
+r = PS({ project: { status: 'cancelled' }, quotation: Q('sent'), today: TODAY });
+eq('cancelled', [letters(r), r.hold, r.label], ['DCNNNNNN', 'cancelled', 'ยกเลิก · หยุดที่ขั้นที่ 2 จาก 8: ได้รับงาน']);
+
+// ---------- counts per station
+eq('counts', stationCounts([job(), job({ quotation: Q('sent') }), PS({ project: { status: 'done' }, today: TODAY }), PS({ project: { status: 'cancelled' }, today: TODAY }), PS({ project: { status: 'on_hold' }, today: TODAY }), job()]),
+  { quote: 2, won: 1, order: 0, receive: 0, deliver: 0, invoice: 0, paid: 0, closed: 0, finished: 1, on_hold: 1, cancelled: 1 });
+
+// ---------- purchase orders on their own
+const po = (status, more = {}, shipments = []) => PO({ order: { doc_date: '2026-12-03', status, purchase_type: 'domestic', ...more }, shipments, today: TODAY });
+eq('PO names', [po('draft').stations.map((s) => s.name), po('draft', { purchase_type: 'import' }).stations.map((s) => s.name)],
+  [['ร่าง', 'ออกใบสั่งซื้อ', 'ส่งผู้ขาย', 'รับของครบ'], ['ร่าง', 'ออกใบสั่งซื้อ', 'ส่งผู้ขาย', 'ขนส่ง', 'ศุลกากร', 'รับของครบ']]);
+eq('PO draft', [letters(po('draft')), po('draft').label, po('draft').waiting], ['DCNN', 'ขั้นที่ 2 จาก 4: ออกใบสั่งซื้อ', 'ยังเป็นฉบับร่าง รอออกใบสั่งซื้อ · ลงวันที่ 3 ธ.ค. 2569']);
+eq('PO issued', [letters(po('issued')), po('issued').waiting], ['DDCN', 'ออกใบสั่งซื้อแล้ว รอส่งให้ผู้ขาย · ลงวันที่ 3 ธ.ค. 2569']);
+eq('PO sent and ordered are the same station', [letters(po('sent')), letters(po('ordered')), po('sent').waiting], ['DDDC', 'DDDC', 'รอรับของจากผู้ขาย · สั่งเมื่อ 3 ธ.ค. 2569']);
+eq('PO partial, late', [letters(po('partial', { expected_date: '2026-12-01' })), po('partial', { expected_date: '2026-12-01' }).waiting, po('partial', { expected_date: '2026-12-01' }).late],
+  ['DDDC', 'รับของแล้วบางส่วน รอส่วนที่เหลือ · สั่งเมื่อ 3 ธ.ค. 2569 · กำหนดรับ 1 ธ.ค. 2569', { days: 4, text: 'เลยกำหนดรับของ 4 วัน' }]);
+eq('PO received', [letters(po('received')), po('received').label, po('received').current], ['DDDD', 'ครบทุกขั้น: รับของครบแล้ว', -1]);
+eq('PO cancelled', [letters(po('cancelled')), po('cancelled').hold, po('cancelled').label, po('cancelled').current], ['DNNN', 'cancelled', 'ใบสั่งซื้อถูกยกเลิก', -1]);
+const imp = { purchase_type: 'import' };
+eq('import, no shipment yet', [letters(po('sent', imp)), po('sent', imp).waiting], ['DDDCNN', 'ส่งผู้ขายแล้ว ยังไม่มีรายการขนส่ง · สั่งเมื่อ 3 ธ.ค. 2569']);
+eq('import in transit', [letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'in_transit', eta: '2026-12-10' }])), po('sent', imp, [{ ref_no: 'SH-1', status: 'in_transit', eta: '2026-12-10' }]).waiting], ['DDDCNN', 'รายการขนส่ง SH-1 กำลังขนส่ง · ถึงประมาณ 10 ธ.ค. 2569']);
+eq('import at customs', letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'customs' }])), 'DDDDCN');
+eq('import arrived', letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'arrived' }])), 'DDDDDC');
+eq('import received without a shipment record: transport is skipped', letters(po('received', imp)), 'DDDSSD');
+eq('a cancelled shipment is ignored', letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'cancelled' }])), 'DDDCNN');
+
+console.log(`${pass} passed, ${fail} failed`);
+if (fail) process.exitCode = 1;
