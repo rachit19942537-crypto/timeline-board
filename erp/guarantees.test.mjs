@@ -211,6 +211,10 @@ test('chat tools enforce finance access and match the register total', async () 
   assert.equal((await bot.run('search_guarantees', { status: 'warn' })).rows[0].number, 'TEST-a');
   const hidden = createTools({ user: { ...viewer, menu_groups: ['projects'] }, today: iso(now), read });
   await assert.rejects(hidden.run('guarantee_summary', {}), /not_allowed/);
+  const hiddenPage = createTools({ user: { ...viewer, menu_hidden: ['finance/guarantees'] }, today: iso(now), read });
+  for (const name of ['search_guarantees', 'guarantee_summary']) {
+    await assert.rejects(hiddenPage.run(name, {}), /not_allowed/);
+  }
 });
 const file =
   process.env.LG_MASKED_FIXTURE || new URL('../../../ref/legacy-dashboards/lg-masked.csv', import.meta.url);

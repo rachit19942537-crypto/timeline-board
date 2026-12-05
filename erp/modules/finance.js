@@ -2,6 +2,7 @@ import { mountGuarantees } from './guarantees.js';
 import { overviewPeriod, periodChip, overviewChip } from '../overview-period.js';
 import { monthlyFinance, agingIndex } from '../exec-data.js';
 import { chartSlot, labelResponsiveTables } from './module-layout.js';
+import { routeAllowed } from '../nav.js';
 // Finance module: invoices, receipts & receivables, expenses, profit report. Owner: Claude 1.
 // Money rules (ERP-DEV.md): invoices are saved only through erp_save_document (totals come from the database),
 // receipts are plain rows (a database trigger keeps invoice.paid_amount / status), this module keeps the
@@ -1301,7 +1302,7 @@ async function receiptsPage(el, ctx, scope) {
           : [{ key: 'customer_name', label: 'ลูกค้า' }, { key: 'count', label: 'จำนวนใบ', align: 'right' }, ...BUCKETS.map((b) => m(b.id, b.label)), { key: 'total', label: 'รวมค้างชำระ', align: 'right', format: (v) => h('b', null, fmt.money(v)) }];
       } else {
         rows = openRows.filter(pick); search = ['doc_no', 'company_code', 'customer_name', 'project_name'];
-        onRow = (r) => ctx.navigate('finance/invoices/' + r.id);
+        if (routeAllowed(user(), 'finance/invoices')) onRow = (r) => ctx.navigate('finance/invoices/' + r.id);
         columns = narrow ? [
           { key: 'doc_no', label: 'ใบแจ้งหนี้', format: (v, r) => h('div', null, docWithIssuer(v, r.company_id), sub(r.customer_name || '—'), h('div', { style: 'margin-top:3px' }, ageCell(r))) },
           { key: 'outstanding', label: 'ค้างชำระ', align: 'right', format: (v, r) => h('div', null, h('div', null, h('b', null, fmt.money(v))), h('div', { style: 'margin-top:5px' }, receiveBtn(r))) },
@@ -1400,7 +1401,7 @@ async function receiptsPage(el, ctx, scope) {
       ];
       dataTable(tableHost, {
         columns, rows: shown(), search: ['doc_no', 'company_code', 'invoice_no', 'customer_name', 'bank_ref'], empty: 'ยังไม่มีการรับชำระ',
-        onRow: (r) => ctx.navigate('finance/invoices/' + r.invoice_id),
+        onRow: routeAllowed(user(), 'finance/invoices') ? (r) => ctx.navigate('finance/invoices/' + r.invoice_id) : null,
       });
       const box = tableHost.querySelector('.dt-search');
       if (box) { box.placeholder = 'ค้นหาเลขที่ บริษัท ลูกค้า เลขอ้างอิง…'; box.after(companySel); }

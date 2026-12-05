@@ -1,6 +1,6 @@
 import './module-layout.js';
 import { routeAllowed } from '../nav.js';
-import { h, pageHeader } from '../core.js';
+import { h, pageHeader, user } from '../core.js';
 
 // Every link leads to a list or a read-only landing screen.
 const topics = [
@@ -151,8 +151,9 @@ const topics = [
 ];
 
 function topicCard(topic) {
-  const link = ([label, path]) => routeAllowed(path) ? h('a', { class: 'btn small', href: '#/' + path }, label) : h('span', null, label);
-  const links = topic.links?.filter(([, path]) => routeAllowed(path));
+  const allowed = (path) => routeAllowed(user(), path);
+  const link = ([label, path]) => allowed(path) ? h('a', { class: 'btn small', href: '#/' + path }, label) : h('span', null, label);
+  const links = topic.links?.filter(([, path]) => allowed(path));
   const card = h('details', { class: 'card' },
     h('summary', null, topic.title),
     topic.intro && h('p', null, topic.intro),

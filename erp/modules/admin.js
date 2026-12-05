@@ -1,7 +1,7 @@
 // Settings module: users, company info, my PIN.
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
-import { NAV_GROUPS } from '../nav.js';
+import { menuCatalog, menuItemEnabled, roleCan, routeAllowed } from '../nav.js';
 import { manageLink } from './module-layout.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
@@ -33,9 +33,11 @@ async function auth(body) {
 async function mountUsers(el) {
   el.classList.add('module-users');
   const isAdmin = can('admin');
+  const menus = menuCatalog();
+  let users = [];
   pageHeader(el, {
     title: 'ผู้ใช้ระบบ',
-    subtitle: isAdmin ? 'จัดการบัญชี สิทธิ์ เมนูที่เห็นได้ และ PIN' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
+    subtitle: isAdmin ? 'เลือกสิทธิ์เมนูได้รายบัญชีจากปุ่ม ตั้งสิทธิ์เมนู' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
     actions: isAdmin ? [{ label: 'เพิ่มผู้ใช้', icon: 'plus', primary: true, onClick: addUser }] : [],
   });
 
@@ -47,14 +49,13 @@ async function mountUsers(el) {
   ];
   if (isAdmin) {
     columns.push({
-      key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false,
-      format: (groups, row) => row.role === 'admin' || groups == null ? 'ทั้งหมด' : groups.length ? groups.length + ' เมนู' : 'เฉพาะภาพรวมและคู่มือ',
+      key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false, format: (_, row) => menuSummary(row),
     });
     columns.push({
       label: 'จัดการ', align: 'right', sortable: false,
       format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end' },
         h('button', { class: 'btn small', type: 'button', onclick: () => editUser(r) }, 'แก้ไข'),
-        r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r) }, 'เมนูที่เห็นได้') : null,
+        r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r), 'aria-label': 'ตั้งสิทธิ์เมนูของ ' + r.name }, 'ตั้งสิทธิ์เมนู') : null,
         h('button', { class: 'btn small', type: 'button', onclick: () => resetPin(r) }, 'ตั้ง PIN ใหม่')),
     });
   }
@@ -64,9 +65,15 @@ async function mountUsers(el) {
   });
 
   async function load() {
-    const { data, error } = await sb.from('erp_users').select(isAdmin ? 'id,name,role,active,created_at,menu_groups' : 'id,name,role,active,created_at').order('created_at').limit(500);
-    if (error) { table.update([]); toast(dbError(error), 'err'); return; }
-    table.update(data || []);
+    const columns = 'id,name,role,active,created_at';
+    const query = (fields) => sb.from('erp_users').select(fields).order('created_at').limit(500);
+    let { data, error } = await query(isAdmin ? columns + ',menu_groups,menu_hidden' : columns);
+    if (isAdmin && error?.code === '42703' && error.message?.includes('menu_hidden')) {
+      ({ data, error } = await query(columns + ',menu_groups'));
+    }
+    users = error ? [] : data || [];
+    table.update(users);
+    if (error) toast(dbError(error), 'err');
   }
   async function changed(message) {
     lookup.clear('users');
@@ -120,30 +127,120 @@ async function mountUsers(el) {
     await changed(`บันทึกผู้ใช้ "${saved.name}" แล้ว`);
   }
 
+  const unrestricted = (row) => row.role === 'admin' || (row.menu_groups == null && !row.menu_hidden?.length);
+
+  function menuSummary(row) {
+    if (unrestricted(row)) return 'ทุกเมนูตามบทบาท';
+    const visible = menus.map(({ label, items }) => {
+      const available = items.filter(({ need }) => !need || roleCan(row, need));
+      return { label, shown: available.filter(({ route }) => routeAllowed(row, route)), total: available.length };
+    }).filter(({ shown }) => shown.length > 0);
+    if (!visible.length) return 'ยังไม่ได้เปิดเมนู';
+    return h('div', { class: 'menu-permission-summary' },
+      visible.map(({ label, shown, total }) => h('span', {
+        class: 'badge gray', title: shown.map((item) => item.label).join(' · '),
+      }, label + (shown.length < total ? ` ${shown.length}/${total}` : ''))));
+  }
+
   async function editMenus(row) {
     if (!isAdmin || row.role === 'admin') return;
-    const choices = NAV_GROUPS.filter(({ key }) => !['home', 'help'].includes(key));
-    const limited = Array.isArray(row.menu_groups);
+    let source = row;
+    let previous = null;
+    let readSelection;
+    const children = new Map();
+    const parents = new Map();
     const saved = await openForm({
-      title: 'เมนูที่เห็นได้ · ' + row.name,
-      fields: [
-        { key: 'mode', label: 'การแสดงเมนู', type: 'select', required: true, full: true,
-          options: [{ value: 'all', label: 'ทุกเมนูตามสิทธิ์' }, { value: 'selected', label: 'เลือกเมนู' }],
-          help: 'ผู้ใช้เปิดภาพรวม คู่มือ และเปลี่ยน PIN ของตนเองได้เสมอ' },
-        ...choices.map(({ key, label }) => ({ key, label, type: 'checkbox' })),
-      ],
-      values: { mode: limited ? 'selected' : 'all',
-        ...Object.fromEntries(choices.map(({ key }) => [key, !limited || row.menu_groups.includes(key)])) },
-      extra(_host, api) {
-        function toggle() {
-          for (const { key } of choices) api.field(key).closest('.field').hidden = api.field('mode').value !== 'selected';
+      title: 'ตั้งสิทธิ์เมนู · ' + row.name,
+      wide: true,
+      extra(host, api) {
+        const all = h('input', { type: 'checkbox', role: 'switch', checked: unrestricted(row) });
+        const accounts = users.filter((u) => u.id !== row.id);
+        const copy = h('select', { class: 'input', 'aria-label': 'เลือกบัญชีต้นแบบ' },
+          h('option', { value: '' }, 'เลือกบัญชีต้นแบบ…'),
+          accounts.map((u) => h('option', { value: u.id }, u.name)));
+        const copyButton = h('button', { class: 'btn', type: 'button', disabled: true, onclick: () => {
+          source = accounts.find((u) => u.id === copy.value);
+          previous = null;
+          all.checked = unrestricted(source);
+          setTicks(source);
+          update();
+          copied.textContent = 'คัดลอกเมนูจาก ' + source.name + ' แล้ว';
+          api.markDirty();
+        } }, 'คัดลอกสิทธิ์เมนู');
+        const copied = h('div', { class: 'dim', role: 'status' });
+        copy.addEventListener('change', () => { copyButton.disabled = !copy.value; copied.textContent = ''; });
+        const tree = h('div', { class: 'menu-permission-tree' });
+        const counter = h('div', { class: 'note', 'aria-live': 'polite' });
+        function update() {
+          let selected = 0;
+          for (const { key, items } of menus) {
+            const checked = items.filter(({ route }) => children.get(route).checked).length;
+            const parent = parents.get(key);
+            parent.checked = checked === items.length;
+            parent.indeterminate = checked > 0 && checked < items.length;
+            parent.disabled = all.checked;
+            for (const item of items) {
+              const input = children.get(item.route);
+              input.disabled = all.checked;
+              if (input.checked && (!item.need || roleCan(row, item.need))) selected++;
+            }
+          }
+          counter.textContent = `เปิดได้ ${selected} เมนูตามบทบาท ${ROLE_LABEL[row.role] || row.role}`;
         }
-        toggle();
-        api.onChange(toggle);
+        function setTicks(profile) {
+          for (const [route, input] of children) input.checked = menuItemEnabled(profile, route);
+        }
+        for (const { key, label, items } of menus) {
+          const parent = h('input', { type: 'checkbox', onchange: () => {
+            for (const { route } of items) children.get(route).checked = parent.checked;
+            update();
+          } });
+          parents.set(key, parent);
+          const grouped = items.length > 1;
+          const field = h('fieldset', { class: 'menu-permission-group' },
+            h('legend', null, h('label', { class: 'menu-permission-tick' }, parent, label)));
+          for (const item of items) {
+            const input = grouped ? h('input', { type: 'checkbox', onchange: update }) : parent;
+            children.set(item.route, input);
+            if (grouped) field.append(h('label', { class: 'menu-permission-tick child' }, input,
+              h('span', null, item.label, item.need && !roleCan(row, item.need) ?
+                h('small', { class: 'dim' }, 'ต้องมีบทบาทที่อนุญาต') : null)));
+          }
+          tree.append(field);
+        }
+        all.addEventListener('change', () => {
+          if (all.checked) {
+            previous = new Set([...children].filter(([, input]) => input.checked).map(([route]) => route));
+            setTicks({ role: 'admin' });
+          } else if (previous) {
+            for (const [route, input] of children) input.checked = previous.has(route);
+          }
+          update();
+        });
+        // Changing the dropdown alone does not change any permission.
+        copy.addEventListener('input', (ev) => ev.stopPropagation());
+        copy.addEventListener('change', (ev) => ev.stopPropagation());
+        setTicks(row);
+        update();
+        host.append(
+          h('p', { class: 'dim' }, 'เลือกเมนูหลักเพื่อเลือกเมนูย่อยทั้งหมด สิทธิ์ทำรายการเป็นไปตามบทบาทของบัญชี'),
+          h('div', { class: 'menu-permission-toolbar' },
+            h('label', { class: 'menu-permission-tick' }, all, 'เห็นทุกเมนู'),
+            h('div', { class: 'row menu-permission-copy' }, copy, copyButton)),
+          copied, counter, tree);
+        readSelection = () => {
+          if (all.checked) return { p_groups: null, p_hidden: null };
+          const p_groups = menus.filter(({ items }) => items.some(({ route }) => children.get(route).checked)).map(({ key }) => key);
+          const p_hidden = [...children].filter(([, input]) => !input.checked).map(([route]) => route);
+          // Keep preferences for routes/groups that may be shipped on a different version of the app.
+          for (const key of source.menu_groups || []) if (!parents.has(key)) p_groups.push(key);
+          for (const route of source.menu_hidden || []) if (!children.has(route)) p_hidden.push(route);
+          return { p_groups: menus.every(({ key }) => p_groups.includes(key)) ? null : p_groups, p_hidden };
+        };
       },
-      async onSubmit(values) {
-        const selected = values.mode === 'all' ? null : choices.filter(({ key }) => values[key]).map(({ key }) => key);
-        const { error } = await sb.rpc('erp_set_user_menu_groups', { p_user: row.id, p_groups: selected });
+      async onSubmit() {
+        const { error } = await sb.rpc('erp_set_user_menu_items', { p_user: row.id, ...readSelection() });
+        if (error?.code === 'PGRST202') throw new Error('ฐานข้อมูลยังไม่รองรับการตั้งสิทธิ์รายเมนู กรุณาแจ้งผู้ดูแลระบบ');
         if (error) throw new Error(dbError(error));
       },
     });

@@ -1,5 +1,5 @@
-import { sb, can, h, fmt, dbError, toast, openForm, pageHeader, loadingBox } from '../core.js';
-import { groupVisible } from '../nav.js';
+import { sb, user, can, h, fmt, dbError, toast, openForm, pageHeader, loadingBox } from '../core.js';
+import { routeAllowed } from '../nav.js';
 import { companyChip } from '../company-colour.js';
 import { documentListsChanged } from '../document-lists.js';
 import { chartCard } from '../charts.js';
@@ -239,10 +239,10 @@ export function mountGuarantees(el, ctx) {
     const spec = makeFields(fields),
       changed = new Set();
     try {
-      for (const [key, group, table, label, cols, describe] of [
+      for (const [key, route, table, label, cols, describe] of [
         [
           'project_id',
-          'projects',
+          'projects/list',
           'erp_projects',
           'โครงการที่เกี่ยวข้อง',
           'id,code,name',
@@ -250,14 +250,14 @@ export function mountGuarantees(el, ctx) {
         ],
         [
           'quotation_id',
-          'quotation',
+          'sales/quotations',
           'erp_quotations',
           'ใบเสนอราคาที่เกี่ยวข้อง',
           'id,doc_no,title,deleted_at,issuer:erp_company(code)',
           (r) => (r.issuer?.code || '') + ' ' + r.doc_no + ' · ' + r.title,
         ],
       ]) {
-        if (groupVisible(group)) {
+        if (routeAllowed(user(), route)) {
           const choices = await all(() => {
             const q = sb.from(table).select(cols);
             return key === 'quotation_id' ? q.is('deleted_at', null) : q;
@@ -454,11 +454,11 @@ export function mountGuarantees(el, ctx) {
         r.db.returned
           ? h('p', null, 'วันที่คืน ' + (r.db.returned_date ? fmt.date(r.db.returned_date) : 'ไม่ระบุ'))
           : null,
-        r.db.project_id && groupVisible('projects')
+        r.db.project_id && routeAllowed(user(), 'projects/list')
           ? h('a', { href: '#/projects/list/' + r.db.project_id }, 'เปิดโครงการที่เกี่ยวข้อง')
           : null,
         ' ',
-        r.db.quotation_id && groupVisible('quotation')
+        r.db.quotation_id && routeAllowed(user(), 'sales/quotations')
           ? h('a', { href: '#/sales/quotations/' + r.db.quotation_id }, 'เปิดใบเสนอราคาที่เกี่ยวข้อง')
           : null,
       ),
