@@ -3,6 +3,7 @@
 // the period in words, "what is left", what we still owe, and one follow-up line.
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
+import { amount } from './report-values.js';
 
 const be = (y) => y + 543;
 const dayBefore = (ymd) => new Date(Date.parse(ymd) - 86400000).toISOString().slice(0, 10);
@@ -96,4 +97,23 @@ const TONE_RANK = { danger: 0, warn: 1, info: 2 };
 /** Lines in reading order: overdue first, then due soon, then waiting; the order they were defined in decides ties. */
 export function followOrder(lines) {
   return lines.map((l, i) => [l, i]).sort((a, b) => (TONE_RANK[a[0].tone] ?? 9) - (TONE_RANK[b[0].tone] ?? 9) || a[1] - b[1]).map(([l]) => l);
+}
+
+/** Count every pending record, and sum only the rows that have a known value in baht. */
+export function workflowTotals(rows, amountOf) {
+  let cents = 0;
+  let valued = 0;
+  for (const row of rows) {
+    const value = amount(amountOf(row));
+    if (value === null) continue;
+    cents += satang(value);
+    valued++;
+  }
+  return { count: rows.length, baht: valued ? cents / 100 : null, valued };
+}
+
+/** Issued or part-paid invoices with a positive balance, matching the receivables list. */
+export function workflowReceivables(rows) {
+  const balances = rows.map((row) => satang(row.total) - satang(row.paid_amount)).filter((cents) => cents > 0);
+  return workflowTotals(balances, (cents) => cents / 100);
 }
