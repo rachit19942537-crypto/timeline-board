@@ -1,4 +1,5 @@
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
+import { documentListsChanged, selectShipmentList } from '../document-lists.js';
 import { supplierType, typeBadge, typeSelector } from '../purchase-type.js';
 import { poBaht } from '../chart-data.js';
 import { manageLink } from './module-layout.js';
@@ -314,6 +315,7 @@ function statusActions(row, table, flow, statuses, refresh) {
       patch.arrived_date = fmt.today();
     }
     await updateRow(table, row, patch);
+    documentListsChanged('purchase');
     toast('บันทึกสถานะแล้ว');
     await refresh();
   };
@@ -648,6 +650,7 @@ async function shipmentForm(row, selectedOrder, onSaved) {
   });
   if (saved) {
     toast(`บันทึก ${saved.ref_no} แล้ว`);
+    documentListsChanged('purchase');
     await onSaved(saved);
   }
 }
@@ -688,7 +691,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
 async function shipmentsPage(root, ctx, refresh) {
   const id = ctx.params[0];
   if (id) return shipmentDetail(root, ctx, id, refresh);
-  const raw = await readPages(() => sb.from(TABLE.shipments).select(SHIPMENT_SELECT)
+  const raw = await readPages(() => selectShipmentList(SHIPMENT_SELECT)
     .order('created_at', { ascending: false }).order('id'));
   if (!root.isConnected) return;
   root.replaceChildren();
