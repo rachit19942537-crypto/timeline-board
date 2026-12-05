@@ -35,7 +35,7 @@
   button {cursor:pointer}
   :focus-visible {outline:3px solid var(--board-focus,var(--blue));outline-offset:2px}
   .app {height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
-  .topbar,.topbar-actions,.board-title,.view-toggle,.board-tools,.zoom-row,.btn,.board-summary,.board-summary button,.row-meta,.state-tag,.detail-head {display:flex;align-items:center}
+  .topbar,.topbar-actions,.board-title,.board-tools,.zoom-row,.btn,.board-summary,.board-summary button,.row-meta,.state-tag {display:flex;align-items:center}
   .topbar {padding:13px 20px 9px;gap:18px;background:var(--panel)}
   .board-title {margin-right:auto;gap:10px;line-height:1.3}
   .board-title h1 {margin:0;font-size:22px;letter-spacing:-.04em}
@@ -43,16 +43,16 @@
   .board-icon {display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--soft);color:var(--blue)}
   .topbar-actions {gap:8px}
   #btnTheme {display:none}
-  .view-toggle,.zoom-row {gap:3px;padding:3px;border-radius:10px;background:var(--bg-0);border:1px solid var(--border)}
+  .zoom-row {gap:3px;padding:3px;border-radius:10px;background:var(--bg-0);border:1px solid var(--border)}
   .zoom-level {display:flex;align-items:center;gap:3px;flex:none}
   .zoom-level .btn {padding-inline:8px}
   #zoomValue {min-width:43px;text-align:center;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
-  .btn,.zoom-row button,.view-toggle button,.btn-mini,.cat-btn,.lane-add,.cal-date,.cal-more,.cal-count {border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;line-height:1.35}
-  .btn,.zoom-row button,.view-toggle button {justify-content:center;gap:6px;min-height:34px;padding:5px 12px;font-weight:600;font-size:13px}
+  .btn,.zoom-row button,.btn-mini,.cat-btn,.lane-add {border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;line-height:1.35}
+  .btn,.zoom-row button {justify-content:center;gap:6px;min-height:34px;padding:5px 12px;font-weight:600;font-size:13px}
   .btn.icon {padding:7px}
-  .view-toggle button,.zoom-row button {display:inline-flex;align-items:center;border:0;background:transparent}
-  .view-toggle .active,.zoom-row .active,.btn.primary {background:var(--board-primary,#235ab2);color:white;border-color:transparent}
-  .btn:hover,.cal-date:hover,.zoom-row button:hover:not(.active),.view-toggle button:hover:not(.active) {box-shadow:inset 0 0 0 1px var(--blue)}
+  .zoom-row button {display:inline-flex;align-items:center;border:0;background:transparent}
+  .zoom-row .active,.btn.primary {background:var(--board-primary,#235ab2);color:white;border-color:transparent}
+  .btn:hover,.zoom-row button:hover:not(.active) {box-shadow:inset 0 0 0 1px var(--blue)}
   .btn.danger {color:var(--rose)}
   .board-summary {background:var(--panel);padding:0 20px 13px;gap:7px;flex-wrap:wrap}
   .board-summary button {gap:7px;padding:4px 10px;border-radius:7px;border:1px solid var(--border);background:var(--panel);color:var(--muted);font-size:13px;font-weight:600}
@@ -77,8 +77,9 @@
   .cat-btn,.btn-mini,.lane-add {display:inline-grid;place-items:center;min-width:28px;min-height:28px;color:var(--blue)}
   .realtime-dot {background:var(--emerald)} .realtime-dot.off {background:var(--dim)}
   .board-stage {min-height:0;min-width:0;position:relative;isolation:isolate;background:var(--panel)}
-  .timeline-wrap,.timeline-body,.agenda,.calendar {height:100%;min-height:0;min-width:0}
-  .timeline-body,.agenda,.calendar {overflow:auto;overscroll-behavior:contain}
+  .timeline-wrap,.timeline-body,.agenda {height:100%;min-height:0;min-width:0}
+  .timeline-wrap {display:grid}
+  .timeline-body,.agenda {overflow:auto;overscroll-behavior:contain}
   .board-canvas {width:calc(var(--name-width) + var(--days-width));min-height:100%;display:flex;flex-direction:column}
   .board-row,.timeline-header {display:grid;grid-template-columns:var(--name-width) var(--days-width)}
   .timeline-header {position:sticky;top:0;height:69px;flex:none;z-index:6;background:var(--panel);border-bottom:2px solid var(--border-strong)}
@@ -159,34 +160,6 @@
   .handle.l {left:0}.handle.r {right:0}.task-bar.dragging,.subtask-bar.dragging {outline:2px solid var(--blue);z-index:5}
   .empty,.loader {position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--panel);color:var(--muted);z-index:7}
   .empty .big {font-size:20px;font-weight:700;color:var(--text)}
-  .calendar {display:none;padding:12px 16px;align-content:start}
-  .calendar.active {display:grid}
-  .cal-header {display:flex;align-items:center;gap:7px;margin-bottom:9px}
-  .cal-header h3 {margin:0;min-width:7em;text-align:center}
-  .cal-grid,.cal-weekdays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
-  .cal-weekdays {background:var(--soft);font-weight:700;text-align:center;border:1px solid var(--border);border-bottom:0}
-  .cal-weekdays div {padding:4px}
-  .cal-grid {gap:1px;border:1px solid var(--border);background:var(--border)}
-  .cal-cell {padding:5px;min-width:0;background:var(--panel)}
-  .cal-cell.weekend {background:var(--weekend)} .cal-cell.other-month .cal-date {color:var(--muted)}
-  .cal-cell.today,.cal-cell.selected {box-shadow:inset 0 0 0 2px var(--blue)}
-  .cal-date,.cal-more {border:0;background:transparent}
-  .cal-date {font-size:13px;font-weight:650;min-width:26px;min-height:25px;padding:0 4px}
-  .cal-cell.today .cal-date {background:#174b86;color:white}
-  .cal-tasks {display:grid;gap:3px}
-  .cal-task {border:0;border-inline-start:3px solid var(--blue);background:var(--soft);color:var(--text);text-align:left;font-size:12px;font-weight:550;padding:2px 5px;border-radius:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
-  .cal-task.late {background:var(--bad-bg);color:var(--rose);border-color:var(--rose)}
-  .cal-task.done {background:var(--good-bg);color:var(--emerald);border-color:var(--emerald)}
-  .cal-task-name {display:block;overflow:hidden;text-overflow:ellipsis}
-  .cal-task-meta {display:flex;gap:3px;font-size:10px;white-space:nowrap}
-  .cal-task-range {min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .cal-more {color:var(--blue);text-align:left;font-size:12px}
-  .cal-count {display:none}
-  #calDetail {grid-row:2;background:var(--soft);padding:10px;margin-bottom:8px;border-radius:8px;display:grid;gap:4px}
-  #calDetail .cal-task {white-space:normal;background:var(--panel)}
-  #calUndated {grid-row:5;display:grid;gap:5px;padding:10px;margin-top:8px;border:1px solid var(--border);border-radius:8px}
-  #calUndated h3 {margin:0;font-size:14px}
-  .detail-head {justify-content:space-between}
   .agenda {padding:0 12px 14px;background:var(--bg-0)}
   .agenda-head {margin:14px 0 7px;display:flex;align-items:center;gap:7px;font-size:15px}
   .agenda-task {display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--panel);margin:6px 0;padding:9px 12px}
@@ -425,7 +398,6 @@
     .topbar-actions {margin-left:auto}
     .topbar-actions > div:first-child {font-size:11px!important}
     #btnToday {width:34px;height:34px}
-    .topbar > div:nth-child(2) {order:3}
     .board-summary {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding-bottom:8px}
     .board-summary button {grid-column:span 2;font-size:11px;padding:3px 5px;gap:3px;justify-content:center;min-height:35px}
     .board-summary :is([data-scope="done"],[data-scope="all"]) {grid-column:span 3}
@@ -435,14 +407,7 @@
     #agendaToggle {margin-left:auto}
     .zoom-row button {padding:4px 7px}
     .sidebar {top:43px;left:10px}
-    .btn,.view-toggle button {min-height:36px}
-    .cal-grid .cal-tasks {display:none}
-    .calendar {padding:7px}
-    .cal-count {display:block;font-size:10px;color:var(--blue);border:0;background:none;padding:0;width:100%}
-    .cal-cell {min-height:43px;text-align:center;padding:1px}
-    .cal-date {width:100%}
-    #calDetail {grid-row:4;margin:8px 0 0}
-    #calDetail .cal-task {min-height:32px}
+    .btn {min-height:36px}
     .row-name {padding:4px 5px}
     .row-meta {font-size:10px;gap:3px}
     .task-name {font-size:12px}
@@ -457,9 +422,9 @@
 
   .month-band {overflow:clip;padding:0}
   .month-band span {position:sticky;left:var(--name-width);display:inline-block;max-width:100%;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:clip;vertical-align:top}
-  .view-toggle .active,.zoom-row .active,.btn.primary {background:color-mix(in srgb,var(--blue) 70%,#102b49)}
+  .zoom-row .active,.btn.primary {background:color-mix(in srgb,var(--blue) 70%,#102b49)}
   .topbar-actions .btn.primary {padding-inline:14px}
-  :root[data-theme=dark] :is(.view-toggle .active,.zoom-row .active,.btn.primary) {background:color-mix(in srgb,var(--blue) 40%,#102b49)}
+  :root[data-theme=dark] :is(.zoom-row .active,.btn.primary) {background:color-mix(in srgb,var(--blue) 40%,#102b49)}
   .board-summary button {padding:5px 11px;gap:7px;background:var(--soft);border-color:transparent;color:var(--text)}
   .board-summary button[data-scope="late"] {background:var(--bad-bg);color:var(--rose)}
   .board-summary button[data-scope="done"] {background:var(--good-bg);color:var(--emerald)}
@@ -481,19 +446,6 @@
 <div class="app">
   <header class="topbar">
     <div class="board-title"><span class="board-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v15h16M7 7h6m-3 4h8m-4 4h6"/></svg></span><div><h1>แผนงาน</h1><span id="boardDate"></span></div></div>
-    <div style="display:flex; justify-content:center;">
-      <div class="view-toggle" id="viewToggle">
-        <button data-view="timeline" class="active">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 6h7M3 12h12M3 18h5"/></svg>
-          Timeline
-        </button>
-        <button data-view="calendar">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          ปฏิทิน
-        </button>
-      </div>
-    </div>
-
     <div class="topbar-actions">
       <div style="display:flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; font-weight:500;">
         <span class="realtime-dot off" id="rtDot"></span>
@@ -562,25 +514,6 @@
         </div>
       </div>
       <div id="agendaView" class="agenda" hidden></div>
-
-      <div class="calendar" id="calendarView">
-        <div class="cal-header">
-          <button class="btn ghost icon" id="calPrev" title="เดือนก่อน">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
-          </button>
-          <h3 id="calTitle">—</h3>
-          <button class="btn ghost icon" id="calNext" title="เดือนถัดไป">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
-          </button>
-          <button class="btn ghost" id="calToday" style="margin-left:8px; font-size:13px; padding:6px 12px;">วันนี้</button>
-        </div>
-        <div class="cal-weekdays">
-          <div>อา</div><div>จ</div><div>อ</div><div>พ</div><div>พฤ</div><div>ศ</div><div>ส</div>
-        </div>
-        <div class="cal-grid" id="calGrid"></div>
-        <div id="calDetail" hidden></div>
-        <section id="calUndated" aria-label="งานไม่ระบุวันที่" hidden></section>
-      </div>
 
       <div class="loader" id="loader"><div class="spinner"></div><div>กำลังโหลด…</div></div>
       <div class="empty" id="empty" style="display:none;">
@@ -705,14 +638,11 @@ function loadConfig() {
 const STATE = {
   tasks: [],
   categories: [],            // [{id, name, color, sort_order}]
-  view: 'timeline',          // timeline | calendar
-  calMonth: new Date(),      // first day of currently-shown month
   zoom: 'week',              // day | week | month | year
   zoomLevels: {},
   zoomKey: null,
   filter: { catId: 'all', scope: null },
   phoneList: true,
-  calDay: null,
   dayWidth: 36,              // computed from zoom
   startDate: null,           // viewport start (Date, midnight)
   endDate: null,             // viewport end
@@ -1000,7 +930,7 @@ function zoomLevel() {
 }
 
 function setTimelineZoom(level, pointerX) {
-  if (!STATE.startDate || STATE.view !== 'timeline' || !gridWidth()) return;
+  if (!STATE.startDate || !gridWidth()) return;
   if (level !== 'fit') level = clamp(level,MIN_ZOOM,MAX_ZOOM);
   if (level === (STATE.zoomLevels[STATE.zoom] ?? 1) || $('.dragging')) return;
   const body = $('#timelineBody');
@@ -1067,26 +997,21 @@ function render() {
   const tasks = filteredTasks();
   const noTasks = tasks.length === 0;
   const empty = $('#empty');
-  empty.style.display = noTasks && STATE.view === 'timeline' ? 'flex' : 'none';
+  empty.style.display = noTasks ? 'flex' : 'none';
   empty.querySelector('.big').textContent = STATE.tasks.length ? 'ไม่พบงานตามตัวกรอง' : 'ยังไม่มีงาน';
   empty.querySelector('.big + div').textContent = STATE.tasks.length ? 'ลองเลือกทุกหมวด หรือกดตัวกรองสถานะเดิมอีกครั้ง' : editable ? 'กด เพิ่มงาน เพื่อวางแผนงานแรก' : 'งานที่บันทึกแล้วจะแสดงที่นี่';
   $('#boardDate').textContent = fmtTH(new Date());
   const phone = phoneWidth.matches;
-  $('#agendaToggle').hidden = !phone || STATE.view !== 'timeline';
+  const showAgenda = phone && STATE.phoneList;
+  $('#agendaToggle').hidden = !phone;
   $('#agendaToggle').textContent = STATE.phoneList ? 'ดูเส้นเวลา' : 'ดูรายการ';
-  $('#zoomRow').hidden = STATE.view !== 'timeline' || (phone && STATE.phoneList);
-  $('#zoomLevel').hidden = $('#zoomRow').hidden;
-  $('#rangeLabel').hidden = STATE.view !== 'timeline' || (phone && STATE.phoneList);
-  $('#agendaView').hidden = !(phone && STATE.phoneList && STATE.view === 'timeline');
-  if (STATE.view === 'calendar') {
-    renderCalendar();
-  } else if (!$('#agendaView').hidden) {
-    $('#timelineView').style.display = 'none';
-    $('#calendarView').classList.remove('active');
-    renderAgenda(tasks);
-  } else {
-    renderTimeline();
-  }
+  $('#zoomRow').hidden = showAgenda;
+  $('#zoomLevel').hidden = showAgenda;
+  $('#rangeLabel').hidden = showAgenda;
+  $('#agendaView').hidden = !showAgenda;
+  $('#timelineView').hidden = showAgenda;
+  if (showAgenda) renderAgenda(tasks);
+  else renderTimeline();
 }
 
 function renderSidebar() {
@@ -1264,14 +1189,6 @@ function positionTimeline() {
   else scrollToToday();
 }
 
-function positionFinishedCalendar() {
-  if (STATE.view !== 'calendar' || STATE.filter.scope !== 'done') return;
-  const task = latestFinished(filteredTasks());
-  if (!task) return;
-  STATE.calMonth = toDate(task.end_date);
-  STATE.calDay = task.end_date;
-}
-
 const trackHints = [];
 let hintFrame = 0;
 
@@ -1317,8 +1234,6 @@ function appendTrackBar(track,bar) {
 function renderTimeline() {
   const body = $('#timelineBody');
   const left = body.scrollLeft, top = body.scrollTop;
-  $('#timelineView').style.display = 'grid';
-  $('#calendarView').classList.remove('active');
   const totalDays = diffDays(STATE.startDate, STATE.endDate) + 1;
   const dayWidth = STATE.dayWidth = dayColumnWidth(), totalW = totalDays * dayWidth;
   const canvas = $('#boardCanvas'), header = $('#dateHeader'), grid = $('#timelineGrid');
@@ -1663,108 +1578,6 @@ function attachDrag(bar, task) {
   bar.addEventListener('dblclick', () => openModal(task));
 }
 
-/* =========================================================
-   CALENDAR
-   ========================================================= */
-function renderCalendar() {
-  $('#timelineView').style.display = 'none';
-  $('#calendarView').classList.add('active');
-
-  const base = STATE.calMonth;
-  const y = base.getFullYear(), m = base.getMonth();
-  $('#calTitle').textContent = `${TH_MONTHS[m]} ${y + 543}`;
-
-  const firstOfMonth = new Date(y, m, 1);
-  const lastOfMonth = new Date(y, m + 1, 0);
-  const startWeekday = firstOfMonth.getDay();              // 0=Sun
-  const gridStart = addDays(firstOfMonth, -startWeekday);
-  const totalDays = Math.ceil((startWeekday + lastOfMonth.getDate()) / 7) * 7;
-  const today = startOfDay(new Date());
-  const selected = STATE.calDay || (phoneWidth.matches && m === today.getMonth() && y === today.getFullYear() ? toISO(today) : '');
-  const detail = $('#calDetail');
-  detail.hidden = true; detail.replaceChildren();
-  const dated = [], undated = [];
-  for (const task of filteredTasks()) {
-    const add = (schedule, sub = false) => (calendarDays(schedule.start_date,schedule.end_date) ? dated : undated)
-      .push({task,schedule,sub});
-    add(task);
-    for (const raw of Array.isArray(task.subtasks) ? task.subtasks : []) {
-      add(normalizeSubtask(raw,task.start_date,task.end_date),true);
-    }
-  }
-  function itemButton({task,schedule,sub}) {
-    const state = sub ? (schedule.done ? 'done sub' : 'sub') : taskState(task);
-    const prefix = sub ? (schedule.done ? '✓ ' : '↳ ') : ({done:'✓ ',late:'! ',active:'',next:'↗ '}[state] || '');
-    const el = taskButton(task,'cal-task ' + state);
-    const dates = node('span','cal-task-meta');
-    const days = calendarDays(schedule.start_date,schedule.end_date);
-    if (days) {
-      dates.append(node('span','cal-task-range',periodText(schedule.start_date,schedule.end_date)),
-        node('span','',' · ' + daysText(days)));
-    } else dates.textContent = 'ไม่ระบุวันที่';
-    el.title = schedule.title + ' · ' + periodWithDays(schedule.start_date,schedule.end_date);
-    el.replaceChildren(node('span','cal-task-name',prefix + schedule.title),dates);
-    return el;
-  }
-  const undatedList = $('#calUndated');
-  undatedList.hidden = !undated.length;
-  undatedList.replaceChildren();
-  if (undated.length) undatedList.append(node('h3','','งานไม่ระบุวันที่'),...undated.map(itemButton));
-  const grid = $('#calGrid');
-  grid.innerHTML = '';
-
-  for (let i = 0; i < totalDays; i++) {
-    const d = addDays(gridStart, i);
-    const cell = document.createElement('div');
-    cell.className = 'cal-cell';
-    if (d.getMonth() !== m) cell.classList.add('other-month');
-    if (+d === +today) cell.classList.add('today');
-    if (d.getDay() === 0 || d.getDay() === 6) cell.classList.add('weekend');
-
-    const dayNum = document.createElement('div');
-    dayNum.innerHTML = `<span class="cal-day-num">${d.getDate()}</span>`;
-    cell.appendChild(dayNum);
-
-    const taskList = document.createElement('div');
-    taskList.className = 'cal-tasks';
-
-    const dayISO = toISO(d);
-    const SHOW_MAX = 4;
-    const hits = dated.filter(({schedule}) => schedule.start_date <= dayISO && schedule.end_date >= dayISO);
-    const allItems = [...hits.filter(item => !item.sub), ...hits.filter(item => item.sub)];
-    const isSelected = dayISO === selected;
-    cell.classList.toggle('selected',isSelected);
-    const selectDay = () => { STATE.calDay = dayISO; renderCalendar(); };
-    const dateButton = node('button','cal-date', d.getDate());
-    dateButton.setAttribute('aria-label',fmtTH(d) + ' · ' + allItems.length + ' รายการ');
-    dateButton.setAttribute('aria-pressed',String(isSelected));
-    dateButton.onclick = selectDay;
-    dayNum.replaceChildren(dateButton);
-    for (const item of allItems.slice(0, SHOW_MAX)) taskList.append(itemButton(item));
-    if (allItems.length > SHOW_MAX) {
-      const more = node('button','cal-more','+ อีก ' + (allItems.length-SHOW_MAX));
-      more.onclick = selectDay;
-      taskList.append(more);
-    }
-    if (allItems.length) {
-      const count = node('button','cal-count',allItems.length + ' งาน');
-      count.onclick = selectDay; cell.append(count);
-    }
-    if (isSelected) {
-      detail.hidden = false;
-      const head = node('div','detail-head');
-      const close = node('button','btn ghost','ปิด'); close.onclick = () => { STATE.calDay = '-'; renderCalendar(); };
-      head.append(node('strong','',fmtTH(d) + ' · ' + allItems.length + ' รายการ'),close);
-      detail.append(head);
-      for (const item of allItems) detail.append(itemButton(item));
-      if (!allItems.length) detail.append(node('p','','ไม่มีงานในวันนี้'));
-    }
-
-    cell.appendChild(taskList);
-    grid.appendChild(cell);
-  }
-}
-
 function fmtDatePill(iso) {
   const clean = safeISO(iso);
   if (!clean) return '<span style="color:var(--dim);">เลือกวัน</span>';
@@ -2024,16 +1837,6 @@ $$('.color-dot').forEach(d => d.onclick = () => {
   STATE.selectedColor = d.dataset.color;
 });
 
-$('#viewToggle').addEventListener('click', e => {
-  const btn = e.target.closest('button[data-view]');
-  if (!btn) return;
-  $$('#viewToggle button').forEach(b => b.classList.toggle('active', b === btn));
-  STATE.view = btn.dataset.view;
-  positionFinishedCalendar();
-  render();
-  if (STATE.view === 'timeline') positionTimeline();
-});
-
 $('#zoomRow').addEventListener('click', e => {
   const btn = e.target.closest('button[data-zoom]');
   if (!btn) return;
@@ -2141,7 +1944,6 @@ $('#filterCategory').addEventListener('click', e => {
   $$('#filterCategory .filter-item').forEach(x => x.classList.toggle('active', x === item));
   STATE.filter.catId = catId;
   showPanel(false);
-  positionFinishedCalendar();
   render();
   if (STATE.filter.scope === 'done') scrollToLatestFinished();
 });
@@ -2181,27 +1983,10 @@ function cycleCategoryColor(cat) {
 $('#btnAddCat').onclick = createCategory;
 
 $('#btnToday').onclick = () => {
-  if (STATE.view === 'calendar') {
-    STATE.calDay = toISO(new Date()); STATE.calMonth = new Date();
-    render();
-    return;
-  }
   if (phoneWidth.matches && STATE.phoneList) {
     $('#agendaView').scrollTop = 0;
   } else scrollToToday();
 };
-
-$('#calPrev').onclick = () => {
-  const d = STATE.calMonth;
-  STATE.calDay = null; STATE.calMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-  render();
-};
-$('#calNext').onclick = () => {
-  const d = STATE.calMonth;
-  STATE.calDay = null; STATE.calMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-  render();
-};
-$('#calToday').onclick = () => { STATE.calDay = toISO(new Date()); STATE.calMonth = new Date(); render(); };
 
 /* theme toggle */
 const THEME_KEY = 'erp-theme';
@@ -2256,7 +2041,6 @@ $('.board-summary').onclick = e => {
   if (!btn) return;
   const scope = btn.dataset.scope;
   STATE.filter.scope = scope === 'all' || STATE.filter.scope === scope ? null : scope;
-  positionFinishedCalendar();
   render();
   if (STATE.filter.scope === 'done') scrollToLatestFinished();
 };

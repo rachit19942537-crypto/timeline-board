@@ -486,7 +486,9 @@ async function logout() {
 
 /* ============================================================ router */
 function parseHash(hash = location.hash) {
-  return hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+  if (parts[0] === 'timeline' && ['calendar', 'board?view=calendar'].includes(parts[1])) return ['timeline', 'board'];
+  return parts;
 }
 
 function navigate(path) {
