@@ -196,28 +196,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .shell[data-area="home"] .page-head .btn:hover { filter:brightness(1.08); }
 .exec-period { margin: 0 0 14px; }
 .page .exec-period .seg > [aria-pressed="true"] { color: white; }
-.exec-kpis { gap: 12px; }
-.exec-kpis .kpi {
-  --tile-bg:#e4edfd; --tile-text:#0f2a63; --tile-ink:#1c47b0;
-  padding:17px; gap:9px; border:1px solid color-mix(in srgb,var(--tile-ink) 19%,var(--tile-bg)); background:var(--tile-bg);
-  border-radius:var(--radius); color:var(--tile-text); box-shadow:var(--shadow-xs);
-}
-.exec-kpis .kpi[data-metric="money"] {
-  --tile-bg:#2257d1; --tile-text:#fff; --tile-ink:#2257d1;
-  background:repeating-radial-gradient(ellipse 95px 59px at 110% 0,transparent 0 13px,#ffffff0d 14px 15px,transparent 16px 22px),linear-gradient(115deg,#1d4cc0,#2459d2);
-}
-.exec-kpis .kpi[data-metric="check"] { --tile-bg:#d5e6fd;--tile-text:#0f2a63;--tile-ink:#1c55c9; }
-.exec-kpis .kpi[data-metric="cart"] { --tile-bg:#f4f8ff;--tile-text:#0f2a63;--tile-ink:#3a5fa8; }
-.exec-kpis .kpi-label { color: var(--tile-text); font-weight:700; }
-.exec-kpis .kpi-ico { color:white; background:var(--tile-ink); width:30px; height:30px; }
-.exec-kpis .kpi-value { color:var(--tile-text); font-size:clamp(28px,2.5vw,40px); line-height:1.22; letter-spacing:-.045em; }
-.exec-kpis .kpi-value small { color:var(--tile-text); letter-spacing:normal; }
-.exec-kpis .kpi-hint, .exec-kpis .kpi-delta { color:var(--tile-text); }
-.exec-kpis .kpi-delta { min-height:22px; }
-.exec-kpis .kpi-delta b { color: var(--tile-text); background:#ffffffa8; }
-.exec-kpis .kpi-delta .icon { color:var(--tile-ink); }
-:root[data-theme="dark"] .exec-kpis .kpi { --tile-bg:color-mix(in srgb,var(--tile-ink) 30%,#121c30); --tile-text:#eff5ff; }
-:root[data-theme="dark"] .exec-kpis .kpi-delta b { background:#ffffff16; }
 .page .exec-card { padding:20px; border-top:3px solid var(--area); }
 .exec-q { display:flex; align-items:center; gap:10px; line-height:1.45; font-size:clamp(16px,1.35vw,20px); }
 .question-symbol {width:32px;height:32px;}
@@ -252,7 +230,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .survey-login .login-card h2 {font-size:26px;letter-spacing:-.035em;}
 .survey-login .login-card .sub {margin:3px 0 21px;}
 .survey-login .login-card .btn {min-height:46px;}
-@media(min-width:1100px) { .exec-kpis {grid-template-columns:repeat(4,minmax(0,1fr));} }
 @media(max-width:800px) {
   .page .page-head { padding:16px; }
   .shell[data-area="home"] .page .page-head {padding:18px 21px; padding-right:22%; min-height:135px;}
@@ -264,13 +241,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .shell[data-area="home"] .page-head .titles {position:relative;max-width:72%;min-height:77px;}
   .shell[data-area="home"] .page-head::after {width:32%;height:82px;top:12px;right:0;}
   .shell[data-area="home"] .page-head .actions {margin-top:8px;}
-  .exec-kpis { gap:8px; }
-  .exec-kpis .kpi { padding:12px 10px; gap:6px; }
-  .exec-kpis .kpi-value { font-size:clamp(23px,6.6vw,31px); }
-  .exec-kpis .kpi-label { gap:6px; }
-  .exec-kpis .kpi-ico { height:24px;width:24px;border-radius:7px; }
-  .exec-kpis .kpi-ico .icon { height:15px;width:15px; }
-  .exec-kpis .kpi-hint,.exec-kpis .kpi-delta {font-size:12px;}
   .page .exec-card {padding:15px;}
   .topbar .crumb-symbol {display:none;}
   .survey-login {max-width:410px;grid-template-columns:1fr;}
@@ -285,8 +255,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 @media(prefers-reduced-motion:no-preference) {
   @keyframes survey-arrive {from{opacity:.75;transform:translateY(4px)}to{opacity:1;transform:none}}
   .page .page-head, .survey-login {animation:survey-arrive .22s ease-out;}
-  .exec-kpis .kpi {transition:box-shadow .18s,transform .18s;}
-  @media(hover:hover){.exec-kpis .kpi:hover {transform:translateY(-2px);box-shadow:var(--shadow-md);}}
 }
 
 
@@ -331,8 +299,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .page .card-head h3::before {content:"";display:inline-block;width:4px;height:1em;border-radius:4px;background:var(--area);flex:none;}
 .erp-chart-grid {--primary:var(--royal);}
 .page .exec-say {min-height:0;padding:9px 12px;}
-.exec-kpis .kpi {min-height:0;}
-.exec-kpis .kpi-delta,.exec-kpis .kpi-hint {line-height:1.5;}
 /* billed, received, spent (the chart with exactly three rows): the same three blues here, in the monthly table and in the finance chart */
 .exec-card[data-area="finance"] .hbars:not(:has(> .hbar:nth-child(4))) .hbar:not(.warn):not(.danger):not(.neg):nth-child(1) .hbar-track i {background:var(--navy);}
 .exec-card[data-area="finance"] .hbars:not(:has(> .hbar:nth-child(4))) .hbar:not(.warn):not(.danger):not(.neg):nth-child(2) .hbar-track i {background:var(--sky);}
@@ -354,29 +320,9 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .shell:not([data-area="home"]) .page .page-head .page-symbol {width:36px;height:36px;border-radius:10px;}
   .shell:not([data-area="home"]) .page .page-head .page-symbol .icon {width:21px;height:21px;}
   .shell:not([data-area="home"]) .page .page-head .actions {grid-column:1/-1;}
-  .page .kpi-grid.exec-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
-  .exec-kpis .kpi-delta {min-height:0;padding-left:0;}
-  .exec-kpis .kpi-delta .icon {position:static;vertical-align:-3px;margin-right:3px;}
-  .exec-kpis .kpi-delta b {margin:2px 0 0 3px;}
-}
-@media(max-width:330px) {
-  .page .kpi-grid.exec-kpis {grid-template-columns:1fr;}
 }
 
-.exec-kpis .kpi[data-metric="quote"] {
-  --tile-bg:#0d2259; --tile-text:#fff; --tile-ink:#14357f;
-  background:repeating-radial-gradient(ellipse 95px 59px at 110% 0,transparent 0 13px,#ffffff0d 14px 15px,transparent 16px 22px),linear-gradient(115deg,#0d2259,#1c47b0);
-}
-.exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) :is(.kpi-ico,.kpi-delta b) {background:#ffffff1f;color:#fff;}
-.exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) .kpi-delta .icon {color:#cfe1ff;}
-.exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]):focus-visible {outline-offset:3px;outline-width:3px;}
-:root[data-theme="dark"] .exec-kpis .kpi:is([data-metric="quote"],[data-metric="money"]) {--tile-text:#fff;}
-:root[data-theme="dark"] .exec-kpis .kpi[data-metric="money"] {background:linear-gradient(115deg,#1b47b3,#2457cc);}
 .page .card .exec-q {margin:0;}
-@media(min-width:801px) {
-  .page .exec-kpis .kpi {gap:7px;}
-  .page .exec-kpis .kpi-hint {margin-top:4px;}
-}
 
 .page .qw-companies .qw-issuer[aria-pressed="true"] {
   opacity:1; color:var(--area); background:var(--area-wash);
@@ -417,4 +363,22 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .survey-login .login-card .field input {min-height:44px;font-size:16px;}
   .modal .field.check label {display:inline-flex;align-items:center;min-height:44px;flex:1;}
   .nav .nav-sub a {min-height:44px;}
+}
+/* overview: each follow-up line carries the colour of its menu group on its icon tile */
+.ov-item[data-group] {
+  --hue: var(--m-home);
+  --hue-ink: color-mix(in srgb, var(--hue) 85%, #0a1020);
+  --hue-wash: color-mix(in srgb, var(--hue) var(--m-tint), var(--panel));
+}
+:root[data-theme="dark"] .ov-item[data-group] { --hue-ink: var(--hue); }
+.ov-item[data-group="quotation"] { --hue: var(--m-quotation); }
+.ov-item[data-group="purchase"] { --hue: var(--m-purchase); }
+.ov-item[data-group="projects"] { --hue: var(--m-projects); }
+.ov-item[data-group="finance"] { --hue: var(--m-finance); }
+.ov-item[data-group="cost"] { --hue: var(--m-cost); }
+.ov-period { margin: 0 0 16px; }
+.ov-card-value { letter-spacing: -.04em; }
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  .ov-card { transition: border-color .15s, box-shadow .18s, transform .18s; }
+  a.ov-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 }
