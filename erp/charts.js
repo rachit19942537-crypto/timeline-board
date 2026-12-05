@@ -32,8 +32,9 @@ function axis(value) {
   if (size >= 1e3) return number.format(value / 1e3) + ' พัน';
   return number.format(value);
 }
-// --info is the same blue as --primary, so the sixth series colour is a cyan of its own (charts.css).
-const tokens = ['--primary', '--success', '--warning', '--danger', '--purple', '--chart-cyan', '--dim'];
+// One blue family (charts.css): neighbours differ in depth, not in hue. Green, amber and red are not series colours;
+// a chart asks for them by name (spec.colors) only where the colour means done, waiting or wrong.
+const tokens = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--dim'];
 // custom: colour tokens per label (spec.colors), e.g. a status donut that follows the status badge colours.
 function colors(host, custom) {
   const css = getComputedStyle(host);
