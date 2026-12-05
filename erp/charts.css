@@ -126,11 +126,22 @@ erp-chart-graphic {
   height: 0.65em;
   border-radius: 50%;
 }
+/* Series colours: one blue family ordered so that neighbours differ in depth (dark, light, mid, ...).
+   Series are also named on the chart or in its key, and lines differ by dash. */
 :root {
-  --chart-cyan: #0891b2;
+  --chart-1: #102a66;
+  --chart-2: #3a7cdc;
+  --chart-3: #2257d1;
+  --chart-4: #9dbff5;
+  --chart-5: #6f86b3;
+  --chart-cyan: var(--chart-2);
 }
 :root[data-theme='dark'] {
-  --chart-cyan: #22d3ee;
+  --chart-1: #c3d3f7;
+  --chart-2: #4f8fe8;
+  --chart-3: #86aefb;
+  --chart-4: #2f55a3;
+  --chart-5: #8395b8;
 }
 /* a card without data keeps its title but not the full chart height */
 .chart-card.chart-card-empty > .chart-box {
