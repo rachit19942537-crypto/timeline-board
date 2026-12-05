@@ -275,11 +275,14 @@ function signatureOverlay(c) {
 const markHtml = (q) => (q.mark ? `<div class="qp-mark">${esc(q.mark)}</div>` : '');
 
 // One sheet. `q` = { c, d, t, no, mark, vatRate, plan }.
+// .pdf-sheet is the old form in its own proportions (SEI, BDS and SWE were drawn on US Letter) and every position in
+// it is a percentage of that box. .pdf-page around it is the A4 page: the form stands in the middle of its height
+// at full width and is never stretched (see "A4 pages" in quotation-print.css).
 function quoteSheet(q, pageItems, startIndex, pageIndex, pageCount, compact = false, tight = false) {
   const { c, d, t, plan } = q, id = c.key, isLast = pageIndex === pageCount - 1;
   const headerStyle = (field) => (plan?.styles?.[field] ? ` style="${plan.styles[field]}"` : '');
   const headerText = (field) => (plan && Object.hasOwn(plan.fields, field) ? plan.fields[field] : d[field]);
-  return `<div class="pdf-sheet pdf-${id} ${isLast ? 'is-last-page' : 'has-next-page'}${compact ? ' qtn-compact' : ''}${tight && isLast ? ' block-tight' : ''}">
+  return `<div class="pdf-page"><div class="pdf-sheet pdf-${id} ${isLast ? 'is-last-page' : 'has-next-page'}${compact ? ' qtn-compact' : ''}${tight && isLast ? ' block-tight' : ''}">
   <img src="${esc(asset(`template-${id}.png`))}" alt="">
   ${cleanLayer(id)}
   ${isLast ? '' : continuationLayer(id)}
@@ -309,7 +312,7 @@ function quoteSheet(q, pageItems, startIndex, pageIndex, pageCount, compact = fa
   <div class="pdf-fill fill-approver">(${esc(c.approver)})<br><span>${esc(c.approverRole)}</span></div>
   ${isLast ? signatureOverlay(c) : ''}</div>
   ${pageCount > 1 ? `<div class="pdf-page-badge">หน้า ${pageIndex + 1} / ${pageCount}</div>` : ''}
- </div>`;
+ </div></div>`;
 }
 
 // A customer name or address that does not fit its box: shrink, then squeeze one line, then move it into the item list.
