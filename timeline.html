@@ -118,13 +118,14 @@
   .lane-add {margin-left:auto;font-size:17px;line-height:1}
   .row-name,.sub-name {appearance:none;border:0;border-right:1px solid var(--border-strong);padding:6px 12px;line-height:var(--line-compact)}
   .row-name:hover,.sub-name:hover {background:var(--soft)}
-  .task-name {overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--type-body);font-weight:600}
+  .task-name {overflow-wrap:anywhere;display:block;max-height:3lh;overflow:clip;font-size:var(--type-body);font-weight:600}
   .row-meta {font-size:var(--type-caption);gap:2px 6px;color:var(--muted);margin-top:3px;flex-wrap:wrap}
   .state-tag {gap:3px;color:var(--blue);font-weight:600;white-space:nowrap}
   .state-tag.late {color:var(--rose)} .state-tag.done {color:var(--emerald)}
   .task-row {min-height:52px}
   .sub-row {min-height:34px}
   .sub-name {padding:4px 8px 4px 24px;display:flex;align-items:center;gap:5px;color:var(--muted)}
+  .sub-name > span:last-child {min-width:0}
   .sub-name .row-period {display:block;font-size:var(--type-caption);white-space:normal}
   .sub-name .task-name {font-size:var(--type-control);font-weight:500}
   .task-bar,.subtask-bar {position:absolute;top:50%!important;transform:translateY(-50%);display:flex;align-items:center;gap:6px;border-radius:6px;height:32px;padding:0 7px;
@@ -135,12 +136,12 @@
   .task-bar.late {--bar-bg:var(--bad-bg);color:var(--rose);border-color:currentColor}
   .task-bar.late:before {content:'!';font-weight:700}
   .task-bar[data-narrow=true],.subtask-bar {padding:0 2px;min-width:0}
-  [data-narrow=true] .bar-name,.task-bar[data-narrow=true]:before,.done[data-callout] .done-mark {display:none}
+  [data-name-outside] .bar-name,.task-bar[data-narrow=true]:before,.done[data-callout] .done-mark {display:none}
   .task-bar[data-narrow=true].late {border-style:dashed}
-  .bar-name {min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
+  .bar-name {min-width:0;overflow:hidden}
+  .bar-name > span {display:inline-block}
+  :is(.task-bar,.subtask-bar):not([data-callout]) .bar-name > span::after {content:'·';margin-inline-start:5px}
   .bar-days {flex:none;font-size:var(--type-caption);font-variant-numeric:tabular-nums}
-  .bar-name + .bar-days::before {content:'·';margin-inline-end:5px}
-  [data-narrow=true] .bar-days::before {content:none}
   [data-callout] .bar-days {
     position:absolute;left:calc(100% + 3px);top:50%;transform:translateY(-50%);padding:0 4px;
     border:1px solid currentColor;border-radius:4px;background:var(--bar-bg);pointer-events:none
@@ -152,6 +153,17 @@
   .progress-fill {position:absolute;bottom:0;left:0;height:3px;background:currentColor;opacity:.8;pointer-events:none}
   .done-mark {flex:none;font-size:var(--type-caption);font-weight:700}
   .subtask-bar {height:24px;border-radius:4px;--bar-bg:var(--soft);border-color:var(--blue);color:var(--text)}
+  .lane-track {display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
+  .track-label {
+    position:relative;z-index:1;justify-self:start;width:max-content;max-width:var(--label-space);
+    margin:3px 0 3px var(--label-inset);padding:2px 6px;border:1px solid var(--border);border-radius:5px;
+    background:var(--panel);color:var(--text);font-size:var(--type-control);font-weight:600;
+    line-height:var(--line-compact);white-space:normal;overflow-wrap:anywhere;pointer-events:none
+  }
+  .track-label[data-side=left] {justify-self:end;margin-inline:0 var(--label-inset)}
+  .lane-track[data-label-above] {align-content:start;padding-bottom:36px}
+  .sub-row .lane-track[data-label-above] {padding-bottom:28px}
+  .lane-track[data-label-above] :is(.task-bar,.subtask-bar) {top:auto!important;bottom:3px;transform:none}
   .track-hint {
     position:absolute;top:50%;transform:translateY(-50%);z-index:2;display:flex;align-items:center;gap:4px;
     max-width:calc(var(--hint-width) - 10px);min-height:24px;padding:0 6px;border-radius:7px;
@@ -168,10 +180,10 @@
   .agenda {padding:0 12px 14px;background:var(--bg-0)}
   .agenda-head {margin:14px 0 7px;display:flex;align-items:center;gap:7px;font-size:var(--type-section)}
   .agenda-task {display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--panel);margin:6px 0;padding:9px 12px}
-  .agenda-task strong {display:block;font-size:var(--type-body);margin:3px 0;overflow-wrap:anywhere}
+  .agenda-task strong {display:block;font-size:var(--type-body);margin:3px 0;white-space:normal;overflow-wrap:anywhere}
   .agenda-meta {display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;color:var(--muted);font-size:var(--type-caption)}
   .agenda-subs {color:var(--muted);font-size:var(--type-caption)}
-  .agenda-sub {display:block;color:var(--muted);font-size:var(--type-control);margin-top:3px;overflow-wrap:anywhere}
+  .agenda-sub {display:block;color:var(--muted);font-size:var(--type-control);margin-top:3px;white-space:normal;overflow-wrap:anywhere}
   .btn:disabled {opacity:.65}
 
   /* ============== MODAL ============== */
@@ -1186,10 +1198,61 @@ function positionTimeline() {
 }
 
 const trackHints = [];
+let barNameMetrics = new WeakMap();
 let hintFrame = 0;
 
 function queueTrackHints() {
   if (!hintFrame) hintFrame = requestAnimationFrame(updateTrackHints);
+}
+
+document.fonts?.addEventListener('loadingdone', () => {
+  barNameMetrics = new WeakMap();
+  queueTrackHints();
+});
+
+function measureBarNames() {
+  const pending = trackHints.filter(({ bar }) => !barNameMetrics.has(bar));
+  // Read the fitted slot and the full text after all the title slots are shown.
+  for (const { bar } of pending) bar.removeAttribute('data-name-outside');
+  for (const { bar } of pending) {
+    const slot = bar.querySelector('.bar-name');
+    const name = slot.firstElementChild.getBoundingClientRect();
+    barNameMetrics.set(bar, {
+      width: name.width,
+      offset: name.left - bar.getBoundingClientRect().left,
+      fits: name.width <= slot.getBoundingClientRect().width,
+      callout: bar.hasAttribute('data-callout') ? bar.querySelector('.bar-days').offsetWidth + 3 : 0,
+    });
+  }
+}
+
+function positionTrackLabel(bar, label, start, end, left, right, trackWidth, offscreen) {
+  const { width, offset, fits, callout } = barNameMetrics.get(bar);
+  const inside = fits && start + offset >= left && start + offset + width <= right;
+  bar.toggleAttribute('data-name-outside', !inside);
+  label.hidden = inside || offscreen;
+  const track = label.parentElement;
+  if (label.hidden) {
+    track.removeAttribute('data-label-above');
+    return;
+  }
+
+  const gap = 6;
+  const before = start - (bar.dataset.callout === 'before' ? callout : 0) - gap;
+  const after = end + (bar.dataset.callout === 'after' ? callout : 0) + gap;
+  const beforeSpace = before - left - gap;
+  const afterSpace = right - after - gap;
+  const labelWidth = width + 14; // Include the label's padding and border.
+  const side = afterSpace >= labelWidth || (beforeSpace < labelWidth && afterSpace >= beforeSpace) ? 'right' : 'left';
+  const space = side === 'right' ? afterSpace : beforeSpace;
+  // With little room on both sides, wrap above the bar within the same row.
+  const above = space < Math.min(labelWidth, 150);
+  const inset = above ? left + gap : side === 'right' ? after : trackWidth - before;
+  const available = above ? right - left - 2 * gap : space;
+  track.toggleAttribute('data-label-above', above);
+  label.dataset.side = above ? 'above' : side;
+  label.style.setProperty('--label-inset', inset + 'px');
+  label.style.setProperty('--label-space', Math.max(0, available) + 'px');
 }
 
 function updateTrackHints() {
@@ -1197,14 +1260,17 @@ function updateTrackHints() {
   const width = gridWidth();
   if (!width) return;
   const left = $('#timelineBody').scrollLeft, right = left + width;
+  const trackWidth = $('#dateHeader').getBoundingClientRect().width;
   const style = $('#timelineGrid').style;
   style.setProperty('--hint-left',left + 'px');
   style.setProperty('--hint-right',right + 'px');
   style.setProperty('--hint-width',width + 'px');
-  for (const { bar,hint,arrow,period } of trackHints) {
+  measureBarNames();
+  for (const { bar,label,hint,arrow,period } of trackHints) {
     const start = parseFloat(bar.style.left);
     const end = start + parseFloat(bar.style.width);
     const side = end <= left ? 'left' : start >= right ? 'right' : '';
+    positionTrackLabel(bar,label,start,end,left,Math.min(right,trackWidth),trackWidth,Boolean(side));
     hint.hidden = !side || bar.classList.contains('dragging');
     if (hint.hidden) continue;
     hint.dataset.side = side;
@@ -1216,6 +1282,9 @@ function updateTrackHints() {
 
 function appendTrackBar(track,bar) {
   const done = bar.classList.contains('done');
+  const label = node('span','track-label',bar.querySelector('.bar-name').textContent);
+  label.hidden = true;
+  label.setAttribute('aria-hidden','true');
   const hint = node('button','track-hint' + (done ? ' done' : ''));
   const arrow = node('span',''), period = node('span','hint-period');
   hint.type = 'button';
@@ -1223,8 +1292,8 @@ function appendTrackBar(track,bar) {
   hint.append(arrow,period);
   if (done) hint.append(node('span','','✓'));
   hint.onclick = () => scrollToBar(bar,true);
-  trackHints.push({bar,hint,arrow,period});
-  track.append(bar,hint);
+  trackHints.push({bar,label,hint,arrow,period});
+  track.append(bar,label,hint);
 }
 
 function renderTimeline() {
@@ -1387,7 +1456,14 @@ function paintBarDates(bar, item, start, end) {
   bar.setAttribute('aria-label',(isSub ? 'งานย่อย ' : '') + item.title + ' · ' + detail);
   const rowPeriod = bar.closest('.board-row')?.querySelector('.row-period');
   if (rowPeriod) rowPeriod.textContent = period;
-  if (bar.classList.contains('dragging')) queueTrackHints();
+  barNameMetrics.delete(bar);
+  if (bar.isConnected) queueTrackHints();
+}
+
+function barName(title) {
+  const slot = node('span','bar-name');
+  slot.append(node('span','',title));
+  return slot;
 }
 
 function appendDoneMark(bar) {
@@ -1413,7 +1489,7 @@ function makeTaskBar(t) {
 
   if (isDone) appendDoneMark(bar);
 
-  bar.append(node('span','bar-name',t.title),node('span','bar-days'),node('span','percent'));
+  bar.append(barName(t.title),node('span','bar-days'),node('span','percent'));
 
   const hl = document.createElement('div'); hl.className = 'handle l'; bar.appendChild(hl);
   const hr = document.createElement('div'); hr.className = 'handle r'; bar.appendChild(hr);
@@ -1433,7 +1509,7 @@ function makeSubtaskBar(parent, sub) {
   bar.onkeydown = e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); openModal(parent); } };
 
   if (sub.done) appendDoneMark(bar);
-  bar.append(node('span','bar-name',sub.title),node('span','bar-days'));
+  bar.append(barName(sub.title),node('span','bar-days'));
 
   const hl = document.createElement('div'); hl.className = 'handle l'; bar.appendChild(hl);
   const hr = document.createElement('div'); hr.className = 'handle r'; bar.appendChild(hr);
