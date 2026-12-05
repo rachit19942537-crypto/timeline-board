@@ -151,3 +151,70 @@ test('bot totals and salary search follow visible categories, year and menu perm
     /not_allowed/,
   );
 });
+
+/* ------------------------------------------------------------------ shapes for the redesigned screens */
+import {
+  yearComparison, lastMonthWithData, monthlyTotals, monthStats, shares, categoryTotals, donationTotals,
+} from './company-cost-data.js';
+import { ICON_PATHS, TONES, groupIcon, groupTone, categoryIcon, DEFAULT_ICON, DEFAULT_TONE } from './company-cost-icons.js';
+
+const row = (category_code, year_be, month, amount, company_code = 'SEI', more = {}) => ({ category_code, year_be, month, amount, company_code, ...more });
+test('year comparison uses only categories recorded in both years and the same months', () => {
+  const rows = [
+    row('tax', 2569, 1, '100.10'), row('tax', 2569, 2, '50.05'), row('tax', 2569, 11, '9.00'),
+    row('tax', 2568, 1, '80.00'), row('tax', 2568, 2, '20.15'), row('tax', 2568, 12, '999.99'),
+    row('ai', 2569, 1, '40.00'),                       // new this year: nothing to compare with
+    row('flights', 2568, 2, '70.00'),                  // only last year
+    row('tax', 2569, 1, '5.00', 'BDS'), row('tax', 2568, 1, '1.00', 'BDS'),
+    row('tax', 2569, 1, '777.00', 'SEI', { deleted_at: '2026-01-01' }),
+  ];
+  const all = yearComparison(rows, 2569);              // whole years, every company
+  assert.deepEqual([all.comparable, all.categories, all.onlyCurrent, all.onlyPrior, all.complete], [true, ['tax'], ['ai'], ['flights'], false]);
+  assert.deepEqual([all.current, all.prior, all.diff], [16415, 110114, -93699]);
+  const sameMonths = yearComparison(rows, 2569, 'SEI', 2);   // January and February of one company
+  assert.deepEqual([sameMonths.current, sameMonths.prior, sameMonths.diff, sameMonths.percent, sameMonths.throughMonth], [15015, 10015, 5000, 49.9, 2]);
+  const none = yearComparison(rows, 2567);
+  assert.deepEqual([none.comparable, none.current, none.prior, none.percent], [false, 0, 0, null]);
+  assert.equal(yearComparison([row('tax', 2569, 1, '5'), row('tax', 2568, 1, '0')], 2569).percent, null);
+  assert.equal(yearComparison([row('tax', 2569, 1, '5'), row('tax', 2568, 1, '5')], 2569).complete, true);
+  assert.equal(lastMonthWithData(rows, 2569), 11);
+  assert.equal(lastMonthWithData(rows, 2569, 'BDS'), 1);
+  assert.equal(lastMonthWithData(rows, 2566), 0);
+});
+test('monthly sums, the peak month and the average of the months that have entries', () => {
+  const months = monthlyTotals([row('tax', 2569, 1, '10.10'), row('ai', 2569, 1, '0.05'), row('tax', 2569, 3, '30'), row('tax', 2569, 4, '30'), row('tax', 2569, 5, '0')]);
+  assert.deepEqual(months, [1015, null, 3000, 3000, 0, null, null, null, null, null, null, null]);
+  assert.deepEqual(monthStats(months), { filled: 4, total: 7015, average: 1754, peak: 3000, peakIndex: 2 });
+  assert.deepEqual(monthStats(Array(12).fill(null)), { filled: 0, total: 0, average: 0, peak: null, peakIndex: -1 });
+  assert.deepEqual(monthStats([null, -500, null]), { filled: 1, total: -500, average: -500, peak: -500, peakIndex: 1 });
+});
+test('shares are of the positive whole, largest first, and add up within rounding', () => {
+  const list = shares([{ code: 'a', amount: 2500 }, { code: 'b', amount: 7500 }, { code: 'c', amount: 0 }, { code: 'd', amount: -100 }]);
+  assert.deepEqual(list.map((p) => [p.code, p.amount, p.share]), [['b', 7500, 75], ['a', 2500, 25], ['c', 0, 0], ['d', -100, 0]]);
+  assert.deepEqual(shares([{ n: 1 }, { n: 2 }], (p) => p.n * 100).map((p) => p.share), [66.7, 33.3]);
+  assert.deepEqual(shares([{ amount: 0 }]).map((p) => p.share), [0]);
+  const totals = categoryTotals([row('tax', 2569, 1, '10.10'), row('tax', 2569, 2, '0.20'), row('ai', 2569, 1, '5')]);
+  assert.deepEqual([...totals], [['tax', { amount: 1030, count: 2 }], ['ai', { amount: 500, count: 1 }]]);
+});
+test('donation totals keep a missing estimate apart from zero', () => {
+  const gifts = [
+    { estimate: '1000', general: '300.50', education: '100', reported_remaining: '599.50' },
+    { estimate: null, general: '50', education: null, reported_remaining: null },
+  ];
+  assert.deepEqual(donationTotals(gifts), { estimate: 100000, general: 35050, education: 10000, used: 45050, left: 59950, reportedRemaining: 59950, rows: 2 });
+  assert.deepEqual(donationTotals([gifts[1]]), { estimate: null, general: 5000, education: 0, used: 5000, left: null, reportedRemaining: null, rows: 1 });
+  assert.deepEqual(donationTotals([]), { estimate: null, general: 0, education: 0, used: 0, left: null, reportedRemaining: null, rows: 0 });
+});
+test('every seeded group and category has its own picture; later ones get the neutral one', () => {
+  const groups = ['people', 'finance', 'travel', 'office', 'social'];
+  const cats = ['salary', 'training', 'tax', 'accounting', 'petty-cash', 'transport', 'shipping', 'flights', 'utilities', 'ai', 'subscriptions', 'donations'];
+  const used = [...groups.map(groupIcon), ...cats.map(categoryIcon)];
+  assert.equal(new Set(used).size, 17);                               // nothing shares a picture
+  for (const name of [...used, DEFAULT_ICON]) assert.match(ICON_PATHS[name], /^<(path|rect|circle|ellipse)/, name);
+  assert.ok(!used.includes(DEFAULT_ICON));
+  assert.equal(new Set(groups.map(groupTone)).size, 5);
+  for (const g of groups) assert.ok(TONES.includes(groupTone(g)));
+  assert.deepEqual([groupIcon('x-new'), groupTone('x-new'), categoryIcon('9d3c0a1e-new')], [DEFAULT_ICON, DEFAULT_TONE, DEFAULT_ICON]);
+  assert.ok(TONES.includes(DEFAULT_TONE));
+  for (const markup of Object.values(ICON_PATHS)) assert.doesNotMatch(markup, /fill=|<script|on\w+=/);
+});
