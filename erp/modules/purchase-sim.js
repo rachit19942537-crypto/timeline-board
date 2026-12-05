@@ -3,6 +3,8 @@ import { user, can, confirmBox, fmt, h, pageHeader, round2, toast } from '../cor
 const TITLE = 'จำลองค่าขนส่ง';
 const DISCLAIMER = 'ประมาณการคร่าว ๆ ไม่ใช่ราคาจริงจากผู้ขนส่ง';
 const ratesKey = () => 'erp-shiprates:' + user().id;
+// Rates saved before they became per-account (one shared key per browser): still read until this account saves or resets its own.
+const SHARED_RATES_KEY = 'erp-shiprates';
 const VAT_RATE = 0.07;
 const MONEY_LIMIT = Number.MAX_SAFE_INTEGER / 100;
 const LOW_VALUE_CEILING = 1500;
@@ -124,7 +126,7 @@ function validTariff(tariff, mode) {
 function readRates() {
   const rates = structuredClone(DEFAULT_RATES);
   try {
-    const saved = JSON.parse(localStorage.getItem(ratesKey()));
+    const saved = JSON.parse(localStorage.getItem(ratesKey()) ?? localStorage.getItem(SHARED_RATES_KEY));
     for (const region of Object.keys(REGIONS)) {
       for (const mode of Object.keys(MODES)) {
         const tariff = saved?.[region]?.[mode];
@@ -208,7 +210,7 @@ function rateEditor(readCurrent, apply) {
     const yes = await confirmBox('คืนอัตราเริ่มต้นทุกภูมิภาคของบัญชีนี้บนเครื่องนี้หรือไม่', { okText: 'คืนค่าเริ่มต้น' });
     if (!yes) return;
     try {
-      localStorage.removeItem(ratesKey());
+      localStorage.setItem(ratesKey(), '{}');   // an own empty set, so the old shared rates do not come back
       apply(structuredClone(DEFAULT_RATES));
       draw();
       toast('คืนอัตราเริ่มต้นทุกภูมิภาคแล้ว');
