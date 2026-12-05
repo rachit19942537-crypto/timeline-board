@@ -313,7 +313,8 @@ async function transition(ctx, o, to) {
 async function trash(ctx, o, remove) {
   if (remove) {
     let message = `ย้าย ${o.doc_no} ไปถังขยะ? กู้คืนได้ภายหลัง`;
-    if (o.status === 'received') {
+    // The note about the profit report is information only: when it cannot be read, moving to the trash still works.
+    if (o.status === 'received') try {
       const order = await run(sb.from(PO)
         .select('project_id,subtotal,shipping,exchange_rate,project:erp_projects(code,name)')
         .eq('id', o.id).single());
@@ -336,6 +337,9 @@ async function trash(ctx, o, remove) {
       } else {
         message += '\nใบนี้ไม่ได้ผูกโครงการ ต้นทุนในรายงานกำไรโครงการจะไม่เปลี่ยน';
       }
+    } catch (error) {
+      console.warn('po trash note', error);
+      message = `ย้าย ${o.doc_no} ไปถังขยะ? กู้คืนได้ภายหลัง` + '\n\nใบนี้รับของครบแล้ว ถ้าผูกโครงการ ต้นทุนในรายงานกำไรจะลดลงจนกว่าจะกู้คืน (ขณะนี้คำนวณยอดที่ลดไม่ได้)';
     }
     if (!(await confirmBox(message, { okText: 'ย้ายไปถังขยะ', danger: true }))) return;
   }
