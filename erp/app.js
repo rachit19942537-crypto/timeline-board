@@ -1,6 +1,7 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
+import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
 import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
@@ -20,6 +21,7 @@ let modules = null;      // loaded once per page load
 let ui = null;           // shell elements while logged in
 let cleanup = null;      // cleanup function of the mounted page
 let navToken = 0;
+let disposeChat = null;
 
 /* ============================================================ theme (shared with timeline.html) */
 const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -411,6 +413,8 @@ async function enterShell() {
 
   ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
   app.replaceChildren(shell);
+  disposeChat?.();
+  disposeChat = mountChat(shell, { visible: groupVisible, ask: (body, signal) => invokeChat(sb, body, signal) });
   applyTheme(currentTheme(), { save: false });
   buildNav();
   drawUser();
@@ -423,6 +427,7 @@ async function logout() {
   if (!(await confirmBox('ออกจากระบบตอนนี้?', { okText: 'ออกจากระบบ' }))) return;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   setLeaveGuard(null);   // the user chose to sign out: no question about the form left behind after the next sign-in
+  disposeChat?.(); disposeChat = null;
   dropFormDrafts();
   navToken++;
   await session.signOut();
@@ -584,8 +589,18 @@ window.addEventListener('erp:user-changed', () => {
 });
 
 // Signed out elsewhere (another tab, expired login): start clean at the login screen.
-sb.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT' && user()) setTimeout(() => location.reload(), 0);
+let authIdentity = null;
+sb.auth.onAuthStateChange((event, next) => {
+  const nextId = next?.user?.id || null;
+  if (event === 'SIGNED_IN' && authIdentity && nextId !== authIdentity && ui) {
+    disposeChat?.(); disposeChat = null;
+    setTimeout(() => location.reload(), 0);
+  }
+  authIdentity = nextId;
+  if (event === 'SIGNED_OUT') {
+    disposeChat?.(); disposeChat = null;
+    if (user()) setTimeout(() => location.reload(), 0);
+  }
 });
 
 boot();
