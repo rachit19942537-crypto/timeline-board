@@ -59,17 +59,16 @@
   stroke-linecap: round;
   opacity: .6;
 }
-.workflow-breath {
-  inset: 0;
-  transform-origin: 36% 92%;
-  animation: workflow-shift-weight 1.2s ease-in-out infinite alternate paused;
+.workflow-gesture {
+  position: absolute;
+  pointer-events: none;
+  background-image: var(--meeting-image);
+  mask-image: radial-gradient(ellipse closest-side, black 52%, transparent 98%);
+  transform-origin: 48% 88%;
+  animation: meeting-nod 3.3s ease-in-out infinite paused;
 }
-.workflow-runner:nth-of-type(even) .workflow-breath { animation-delay: -.6s; }
-.workflow-running .workflow-breath { animation-play-state: running; }
-@keyframes workflow-shift-weight {
-  from { transform: rotate(-.7deg) translateY(.3px); }
-  to { transform: rotate(.7deg) translateY(-1px); }
-}
+.workflow-running .workflow-gesture { animation-play-state: running; }
+@keyframes meeting-nod { 50% { transform: rotate(.9deg) translateY(.5px); } }
 .workflow-pin, .workflow-number {
   display: inline-grid;
   place-content: center;
@@ -272,7 +271,7 @@
 }
 @media (max-width: 320px) { .workflow-steps { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce), print {
-  .workflow-breath { animation: none; }
+  .workflow-gesture { animation: none; }
   .workflow-pause { display: none; }
 }
 
