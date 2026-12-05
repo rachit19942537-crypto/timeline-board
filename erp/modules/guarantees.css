@@ -126,6 +126,20 @@
   .lg-table td:first-child:before {
     display: none;
   }
+  .lg-table td:last-child:before {
+    flex: none;
+  }
+  .lg-table .lg-status-cell,
+  .lg-table .lg-status-cell > .badge {
+    justify-items: end;
+    justify-self: end;
+  }
+  .lg-table .lg-status-cell .pst-mini {
+    align-items: flex-end;
+  }
+  .lg-table .lg-status-cell .pst-mini-text {
+    justify-content: flex-end;
+  }
   .lg-tabs .tab {
     min-height: 44px;
   }
