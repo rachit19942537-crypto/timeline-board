@@ -1,10 +1,10 @@
 // Home: the overview. The executive view (erp/modules/home-exec.js), "to follow up" lists, links to the detailed charts.
 // - Every block loads on its own: one failing query shows its own error and never breaks the page.
-// - A block belongs to a menu group (erp/nav.js); it is not drawn, and its query is not sent, when that group is hidden for the user.
+// - Home only shows shortcuts and blocks that point to a visible menu.
 // - Soft-deleted quotations and purchase orders are left out; amounts come from `total` (imported old quotations have no subtotal).
-import { sb, user, can, h, icon, fmt, dbError, pageHeader, statusBadge } from '../core.js';
-import { groupVisible } from '../nav.js';
-import { mountExec } from './home-exec.js';
+import { sb, user, h, icon, fmt, dbError, pageHeader, statusBadge } from '../core.js';
+import { routeAllowed } from '../nav.js';
+import { mountExec, hasExecMenu } from './home-exec.js';
 
 const LIST_MAX = 6;      // rows shown per list
 const FETCH_MAX = 200;   // rows read per query
@@ -58,7 +58,7 @@ function sources(today) {
 /* ---------- "to follow up" lists. row(record, today) → { href, main, sub, companyId, top, due, late } */
 const LISTS = [
   {
-    key: 'milestones', group: 'projects', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
+    key: 'milestones', parent: 'projects/list', title: 'งวดงานถึงกำหนดส่งมอบ', hint: 'ยังไม่ส่งมอบ · เกินกำหนดหรือครบกำหนดภายใน 14 วัน', all: 'projects/milestones',
     row(r, today) {
       const due = dueInfo(r.due_date, today);
       return {
@@ -70,7 +70,7 @@ const LISTS = [
     },
   },
   {
-    key: 'invoices', group: 'finance', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้วหรือชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/receipts',
+    key: 'invoices', parent: 'finance/invoices', title: 'ใบแจ้งหนี้ค้างรับชำระ', hint: 'ออกแล้วหรือชำระบางส่วน · ตัวเลขคือยอดค้าง (บาท)', all: 'finance/receipts',
     order: (a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || String(a.doc_no).localeCompare(String(b.doc_no)),
     row(r, today) {
       const due = dueInfo(r.due_date, today);
@@ -81,7 +81,7 @@ const LISTS = [
     },
   },
   {
-    key: 'shipments', group: 'purchase', title: 'ของนำเข้าใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · กำหนดถึงภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
+    key: 'shipments', title: 'ของนำเข้าใกล้ถึงหรือเลยกำหนด', hint: 'ยังไม่ถึง · กำหนดถึงภายใน 7 วันหรือเลยมาแล้ว', all: 'purchase/shipments',
     accept: (r) => !r.po?.deleted_at,
     row(r, today) {
       const due = dueInfo(r.eta, today);
@@ -94,7 +94,7 @@ const LISTS = [
     },
   },
   {
-    key: 'quotations', group: 'quotation', title: 'ใบเสนอราคาใกล้หมดอายุ', hint: 'ยังรอผล · ยืนราคาถึงภายใน 7 วันหรือหมดอายุแล้ว', all: 'quotation/quotes',
+    key: 'quotations', title: 'ใบเสนอราคาใกล้หมดอายุ', hint: 'ยังรอผล · ยืนราคาถึงภายใน 7 วันหรือหมดอายุแล้ว', all: 'quotation/quotes',
     row(r, today) {
       const due = dueInfo(r.valid_until, today);
       return {
@@ -109,14 +109,15 @@ const LISTS = [
 /* ---------- page */
 function mount(el, ctx) {
   const u = user();
+  const visible = (path) => routeAllowed(u, path);
   const today = fmt.today();
   const src = sources(today);
   let alive = true;
   let chartCleanup = null;
 
   const actions = [];
-  if (can('write') && groupVisible('quotation')) actions.push({ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') });
-  if (can('write') && groupVisible('purchase')) actions.push({ label: 'สร้างใบสั่งซื้อ', icon: 'plus', onClick: () => ctx.navigate('quotation-purchase/create') });
+  if (visible('quotation/create')) actions.push({ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') });
+  if (visible('quotation-purchase/create')) actions.push({ label: 'สร้างใบสั่งซื้อ', icon: 'plus', onClick: () => ctx.navigate('quotation-purchase/create') });
   pageHeader(el, { title: `สวัสดี คุณ ${u.name}`, subtitle: `ภาพรวมงาน ณ วันที่ ${fmt.date(today)}`, actions });
 
   const section = (title, note) => h('div', { class: 'section-head' }, h('h3', null, title), note ? h('span', { class: 'note' }, note) : null);
@@ -125,8 +126,7 @@ function mount(el, ctx) {
     retry ? h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: retry }, 'ลองใหม่')) : null);
 
   /* --- executive view: period switch, numbers against the period before, five questions with a sentence and a chart */
-  const execGroups = ['quotation', 'purchase', 'finance', 'cost'].filter(groupVisible);
-  const stopExec = mountExec(el, { today, groupVisible });
+  const stopExec = mountExec(el, { today, visible });
 
   /* --- to follow up: each list loads, fails and retries on its own */
   function listCard(def) {
@@ -169,15 +169,22 @@ function mount(el, ctx) {
     load(false);
     return card;
   }
-  const lists = LISTS.filter((d) => groupVisible(d.group));
+  const lists = LISTS.filter((d) => visible(d.all) && (!d.parent || visible(d.parent)));
   if (lists.length) el.append(section('ต้องติดตาม', 'เรียงตามวันที่ใกล้ที่สุด · สีแดงคือเกินกำหนดแล้ว'), h('div', { class: 'grid-2' }, lists.map(listCard)));
 
   /* --- the detailed charts stay one click away: module dashboards, and the full set folded below (drawn on first open) */
-  if (execGroups.length) {
-    const more = [
-      ['quotation', 'quotation/dashboard', 'ภาพรวมใบเสนอราคา'], ['purchase', 'quotation-purchase/dashboard', 'ภาพรวมจัดซื้อ'],
-      ['finance', 'finance/invoices', 'ใบแจ้งหนี้'], ['finance', 'finance/profit', 'รายงานกำไร'], ['cost', 'cost/history', 'ประวัติการคิดต้นทุน'],
-    ].filter(([g]) => groupVisible(g));
+  const more = [
+    ['quotation/dashboard', 'ภาพรวมใบเสนอราคา'], ['quotation-purchase/dashboard', 'ภาพรวมจัดซื้อ'],
+    ['finance/invoices', 'ใบแจ้งหนี้'], ['finance/profit', 'รายงานกำไร'], ['cost/history', 'ประวัติการคิดต้นทุน'],
+  ].filter(([to]) => visible(to));
+  const chartParts = {
+    quotation: visible('quotation/quotes'),
+    purchase: visible('quotation-purchase/dashboard'),
+    finance: visible('finance/receipts'),
+    cost: visible('cost/history'),
+  };
+  const showCharts = Object.values(chartParts).some(Boolean);
+  if (more.length || showCharts) {
     const host = h('div', { class: 'home-charts' });
     const fold = h('details', { class: 'exec-more' }, h('summary', null, 'กราฟทั้งหมดแบบละเอียด'), host);
     let asked = false;
@@ -189,19 +196,19 @@ function mount(el, ctx) {
       import('./charts-home.js').then(async (mod) => {
         if (!alive) return;
         host.replaceChildren();
-        const ret = await mod.render(host, { navigate: ctx.navigate, params: [], today, groupVisible, groups: execGroups });
+        const ret = await mod.render(host, { navigate: ctx.navigate, params: [], today, parts: chartParts });
         if (typeof ret === 'function') { if (alive) chartCleanup = ret; else ret(); }
       }).catch((e) => { console.warn('home: charts', e); if (alive) unavailable(); });
     });
     el.append(section('ดูรายละเอียดเพิ่ม', 'เปิดหน้าของแต่ละงานเพื่อดูตัวเลขและกราฟแบบละเอียด'),
-      h('div', { class: 'exec-links' }, more.map(([, to, label]) => h('a', { class: 'btn subtle small', href: '#/' + to }, label, icon('arrow', 'sm')))),
-      fold);
+      h('div', { class: 'exec-links' }, more.map(([to, label]) => h('a', { class: 'btn subtle small', href: '#/' + to }, label, icon('arrow', 'sm')))),
+      ...(showCharts ? [fold] : []));
   }
 
   // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
-  if (!lists.length && !execGroups.length) {
+  if (!lists.length && !more.length && !showCharts && !hasExecMenu(visible)) {
     el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
-      h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูทางซ้ายเพื่อเริ่มทำงาน หรือดูวิธีใช้ที่เมนู คู่มือ')));
+      h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูหลักเพื่อเริ่มทำงาน')));
   }
 
   return () => {
