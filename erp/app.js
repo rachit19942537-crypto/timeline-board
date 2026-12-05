@@ -3,7 +3,7 @@
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
-import { buildMenu, routeInfo, routeAllowed, groupVisible, PIN_ROUTE } from './nav.js';
+import { buildMenu, routeInfo, routeAllowed, PIN_ROUTE } from './nav.js';
 import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
 import { DOCUMENT_YEAR_CHANGED } from './document-year.js';
 
@@ -22,6 +22,7 @@ let ui = null;           // shell elements while logged in
 let cleanup = null;      // cleanup function of the mounted page
 let navToken = 0;
 let disposeChat = null;
+let disposeMenuLinks = null;
 
 /* ============================================================ theme (shared with timeline.html) */
 const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -218,6 +219,7 @@ async function loadModules() {
 }
 
 const visiblePages = (mod) => mod.pages.filter((p) => typeof p.visible !== 'function' || p.visible());
+const allowed = (path) => routeAllowed(user(), path);
 
 /** The page a route ('module/page') opens for this user, or null. A module that failed to load answers every route with its error page. */
 function findPage(routeKey) {
@@ -230,13 +232,13 @@ function findPage(routeKey) {
 
 /** Menu from nav.js, plus any module page nav.js does not know yet (so a new page is never unreachable). */
 function menuForUser() {
-  const menu = buildMenu((r) => !!findPage(r));
+  const menu = buildMenu(user(), (r) => !!findPage(r));
   for (const mod of modules) {
     if (mod.broken) continue;
     for (const p of visiblePages(mod)) {
       const r = `${mod.id}/${p.id}`;
       const info = routeInfo(r);
-      if (info.label || !groupVisible(info.group)) continue;
+      if (info.label || !allowed(r)) continue;
       let g = menu.find((x) => x.key === (info.group || `x-${mod.id}`));
       if (!g) { g = { key: info.group || `x-${mod.id}`, label: info.groupLabel || mod.title || mod.id, icon: 'dot', single: false, items: [] }; menu.push(g); }
       g.single = false;
@@ -244,6 +246,41 @@ function menuForUser() {
     }
   }
   return menu;
+}
+
+/** Apply the same rule to route links rendered by modules, including their local tabs. */
+function watchMenuLinks() {
+  const profile = user();
+  if (profile.role === 'admin' || (!profile.menu_groups && !profile.menu_hidden)) return null;
+  const selector = 'a[href^="#/"]';
+  function sync(link) {
+    if (!link.matches(selector)) {
+      link.removeAttribute('data-menu-denied');
+      return;
+    }
+    const [id, page] = parseHash(link.getAttribute('href'));
+    const mod = modules.find((m) => m.id === id);
+    const blocked = mod && (page ? !allowed(`${id}/${page}`) :
+      !visiblePages(mod).some((p) => allowed(`${id}/${p.id}`)));
+    link.toggleAttribute('data-menu-denied', !!blocked);
+  }
+  function scan(node) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.matches(selector)) sync(node);
+    node.querySelectorAll(selector).forEach(sync);
+  }
+  scan(document.body);
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'attributes') sync(record.target);
+      else record.addedNodes.forEach(scan);
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  return () => {
+    observer.disconnect();
+    document.querySelectorAll('[data-menu-denied]').forEach((link) => link.removeAttribute('data-menu-denied'));
+  };
 }
 
 /* ============================================================ shell */
@@ -399,7 +436,7 @@ async function enterShell() {
   const page = h('main', { class: 'page', id: 'page', tabindex: '-1' });
   const frameHost = h('div', { class: 'frame-host', hidden: true });
   const sidebar = h('aside', { class: 'sidebar' },
-    h('a', { class: 'side-brand', href: '#/home', onclick: () => closeDrawer() },
+    h('a', { class: 'side-brand', href: '#/', onclick: (ev) => { ev.preventDefault(); navigate(''); } },
       surveyMark(),
       h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
     nav);
@@ -414,10 +451,12 @@ async function enterShell() {
   ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
   app.replaceChildren(shell);
   disposeChat?.();
-  disposeChat = mountChat(shell, { visible: groupVisible, ask: (body, signal) => invokeChat(sb, body, signal) });
+  disposeChat = mountChat(shell, { visible: allowed, ask: (body, signal) => invokeChat(sb, body, signal) });
   applyTheme(currentTheme(), { save: false });
   buildNav();
   drawUser();
+  disposeMenuLinks?.();
+  disposeMenuLinks = watchMenuLinks();
   await route();
 }
 
@@ -428,6 +467,7 @@ async function logout() {
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   setLeaveGuard(null);   // the user chose to sign out: no question about the form left behind after the next sign-in
   disposeChat?.(); disposeChat = null;
+  disposeMenuLinks?.(); disposeMenuLinks = null;
   dropFormDrafts();
   navToken++;
   await session.signOut();
@@ -436,8 +476,8 @@ async function logout() {
 }
 
 /* ============================================================ router */
-function parseHash() {
-  return location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+function parseHash(hash = location.hash) {
+  return hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
 }
 
 function navigate(path) {
@@ -482,7 +522,8 @@ function pageMessage(el, { icon: ico, title, text, action }) {
 async function route() {
   if (!ui || !user()) return;
   const parts = parseHash();
-  if (!parts.length) { history.replaceState(null, '', '#/home'); return route(); }
+  const first = ui.menu[0]?.items[0]?.route;
+  if (!parts.length && first) { history.replaceState(null, '', '#/' + first); return route(); }
 
   const token = ++navToken;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
@@ -494,16 +535,19 @@ async function route() {
   // Which page? '#/module' alone opens the first page of that module this user may see.
   const mod = modules.find((m) => m.id === parts[0]);
   let page = null;
-  let denied = false;
-  if (mod?.broken) page = mod.pages[0];
+  let denied = !parts.length;
+  if (mod?.broken) {
+    page = mod.pages[0];
+    denied = !allowed(`${mod.id}/${parts[1] || page.id}`);
+  }
   else if (mod && parts[1]) {
     const known = mod.pages.find((p) => p.id === parts[1]);
     page = findPage(`${mod.id}/${parts[1]}`);
     // the page exists but the role (page.visible / nav need) or the user's menu setting hides it
-    denied = !!known && (!page || !routeAllowed(`${mod.id}/${parts[1]}`));
+    denied = !!known && (!page || !allowed(`${mod.id}/${parts[1]}`));
   } else if (mod) {
     const pages = visiblePages(mod);
-    page = pages.find((p) => routeAllowed(`${mod.id}/${p.id}`)) || null;
+    page = pages.find((p) => allowed(`${mod.id}/${p.id}`)) || null;
     denied = !page && mod.pages.length > 0;
   }
   const routeKey = mod && page && !mod.broken ? `${mod.id}/${page.id}` : (mod && parts[1] ? `${mod.id}/${parts[1]}` : '');
@@ -527,13 +571,15 @@ async function route() {
   ui.page.scrollTop = 0;
 
   if (denied) {
-    setActive('', 'ไม่มีสิทธิ์เปิดหน้านี้');
-    pageMessage(inner, { icon: 'lock', title: 'ไม่มีสิทธิ์เปิดหน้านี้', text: 'บัญชีของคุณไม่ได้เปิดใช้เมนูนี้ หากต้องใช้งาน กรุณาแจ้งผู้ดูแลระบบ', action: { label: 'กลับหน้าภาพรวม', onClick: () => navigate('home') } });
+    setActive('', 'ไม่มีสิทธิ์เข้าเมนูนี้');
+    pageMessage(inner, { icon: 'lock', title: 'ไม่มีสิทธิ์เข้าเมนูนี้', text: 'บัญชีของคุณไม่ได้เปิดใช้เมนูนี้ หากต้องใช้งาน กรุณาแจ้งผู้ดูแลระบบ',
+      action: first ? { label: 'ไปยัง' + ui.menu[0].items[0].label, onClick: () => navigate(first) } : null });
     return;
   }
   if (!page) {
     setActive('', 'ไม่พบหน้านี้');
-    pageMessage(inner, { icon: 'compass', title: 'ไม่พบหน้านี้', text: 'ลิงก์อาจไม่ถูกต้อง หรือหน้านี้ถูกย้ายแล้ว', action: { label: 'กลับหน้าภาพรวม', onClick: () => navigate('home') } });
+    pageMessage(inner, { icon: 'compass', title: 'ไม่พบหน้านี้', text: 'ลิงก์อาจไม่ถูกต้อง หรือหน้านี้ถูกย้ายแล้ว',
+      action: first ? { label: 'ไปยัง' + ui.menu[0].items[0].label, onClick: () => navigate(first) } : null });
     return;
   }
 
@@ -583,8 +629,10 @@ window.addEventListener('erp:user-changed', () => {
   if (!ui) return;
   drawUser();
   buildNav();
+  disposeMenuLinks?.();
+  disposeMenuLinks = watchMenuLinks();
   const open = ui.active?.routeKey;
-  if (open && (!findPage(open) || !routeAllowed(open))) route();
+  if (open && (!findPage(open) || !allowed(open))) route();
   else if (ui.active) setActive(ui.active.routeKey, ui.active.title);
 });
 
