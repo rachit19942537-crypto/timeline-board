@@ -1,0 +1,230 @@
+.lg-register .lg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  align-items: center;
+}
+.lg-tabs a {
+  text-decoration: none;
+}
+.lg-tabs a[aria-current='page'] {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+.lg-filters label {
+  display: grid;
+  gap: var(--sp-1);
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+.lg-filters input,
+.lg-filters select {
+  width: 100%;
+}
+.lg-register .lg-section {
+  min-width: 0;
+}
+.lg-section .card-body {
+  overflow-wrap: anywhere;
+}
+.lg-finding,
+.lg-month {
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.lg-finding small,
+.lg-sub {
+  display: block;
+  color: var(--dim);
+}
+.lg-actions,
+.lg-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.lg-pages {
+  justify-content: flex-end;
+  padding-top: var(--sp-3);
+}
+.lg-table td:nth-child(6) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lg-table td:first-child {
+  max-width: 32em;
+}
+.lg-table a {
+  color: var(--primary-text);
+  text-decoration: none;
+}
+.lg-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-4);
+  margin-block: var(--sp-3);
+}
+.lg-details dt {
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.lg-details dd {
+  margin: 0;
+}
+.lg-month summary {
+  cursor: pointer;
+  color: var(--primary-text);
+  padding: var(--sp-2);
+}
+.lg-print {
+  display: none;
+}
+@media (max-width: 800px) {
+  .lg-register .lg-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lg-filters .grow {
+    grid-column: 1/-1;
+  }
+  .lg-table,
+  .lg-table tbody,
+  .lg-table tr,
+  .lg-table td {
+    display: block;
+  }
+  .lg-table thead {
+    display: none;
+  }
+  .lg-table tr {
+    padding: var(--sp-3);
+    margin-block: var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .lg-table td:before {
+    content: attr(data-label);
+    color: var(--dim);
+    font-size: var(--fs-sm);
+  }
+  .lg-table td,
+  .lg-table td:nth-child(6) {
+    display: flex;
+    gap: var(--sp-2);
+    justify-content: space-between;
+    align-items: baseline;
+    text-align: end;
+    white-space: normal;
+  }
+  .lg-table td:first-child {
+    display: block;
+    text-align: start;
+  }
+  .lg-table td:first-child:before {
+    display: none;
+  }
+  .lg-tabs .tab {
+    min-height: 44px;
+  }
+  .lg-register .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .lg-register .actions,
+  .lg-tabs,
+  .lg-filters,
+  .lg-pages,
+  .lg-register .btn,
+  .lg-screen {
+    display: none !important;
+  }
+  .lg-print {
+    display: block;
+  }
+  .lg-print tr {
+    break-inside: avoid;
+  }
+  .lg-print thead {
+    display: table-header-group;
+  }
+  .lg-register .table-wrap,
+  .lg-register .card {
+    overflow: visible;
+    height: auto;
+    box-shadow: none;
+  }
+  .lg-register .lg-table td {
+    font-size: 9pt;
+  }
+  .lg-register .lg-month {
+    break-inside: avoid;
+  }
+}
+
+.lg-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.lg-kpi {
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.lg-kpi .kpi-value {
+  font-variant-numeric: tabular-nums;
+}
+.lg-kpi:hover {
+  border-color: var(--primary);
+}
+.lg-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-6);
+  padding-inline-start: var(--sp-4);
+  margin: 0;
+}
+.lg-facts li::marker {
+  color: var(--primary);
+}
+@media (max-width: 650px) {
+  .lg-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lg-kpi:first-child {
+    grid-column: 1/-1;
+  }
+  .lg-kpi .kpi-value {
+    font-size: var(--fs-xl);
+  }
+  .lg-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lg-filters > label {
+  flex: 1 1 7rem;
+}
+.lg-filters > label.grow {
+  flex: 3 1 15rem;
+}
+.lg-section.card {
+  padding: 0;
+}
+.lg-section .card-body {
+  padding: var(--sp-4);
+}
+
+.lg-form-heading {
+  grid-column: 1/-1;
+  color: var(--primary-text);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+  margin: var(--sp-2) 0 0;
+  padding-bottom: var(--sp-2);
+}
