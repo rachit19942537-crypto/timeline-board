@@ -8,6 +8,7 @@ import {
 import { agingStory, monthlyFinance, satang } from '../../../erp/exec-data.js';
 import { documentDate, poBaht } from '../../../erp/report-values.js';
 import { routeAllowed } from '../../../erp/nav.js';
+import { projectJobs, RESULT_LABEL } from '../../../erp/bids-data.js';
 import { groupCosts, totalCost, donationUsed } from '../../../erp/company-cost-data.js';
 
 const text = { type: 'string', minLength: 1, maxLength: 100 };
@@ -114,10 +115,15 @@ export const catalog = [
     'Expenses booked or actually paid. paid_date basis includes only paid expenses.',
     { ...range, text, basis: choice('doc_date', 'paid_date') },
   ),
-  tool('search_projects', 'projects', 'Projects by code or name, scheduled dates and status.', {
-    text,
-    status: choice('planning', 'active', 'on_hold', 'done', 'cancelled'),
-  }),
+  tool(
+    'search_projects',
+    'projects',
+    'Projects by code or name, scheduled dates and status. A bidding job (งานประมูล) is a project: bid_result is given when the outcome is recorded. Bid facts of the same projects: search_bids.',
+    {
+      text,
+      status: choice('planning', 'active', 'on_hold', 'done', 'cancelled'),
+    },
+  ),
   tool(
     'project_profit',
     'finance',
@@ -324,13 +330,15 @@ function dateFilter(q, col, a) {
   return q;
 }
 /* ============================================================ bidding (งานประมูล) — one block
-   Tools search_bids and bid_summary, menu group projects. Table erp_bids (migration 0013), read-only.
+   A bidding job IS a project (migration 0017). search_bids and bid_summary are thin views of erp_projects with its
+   bid columns: the records search_projects lists, cited by the same link, so a job is never answered twice.
+   Outcome rule and row shape come from erp/bids-data.js (the page ภาพรวมโครงการ reads the same). Read-only.
    Everything for these two tools is between this line and "end bidding"; run() only forwards to runBidTool. */
-const bidResult = choice('won', 'lost', 'not_joined');
+const bidResult = choice('won', 'lost', 'not_joined', 'pending');
 const bidFilters = {
   year: { ...text, description: 'Fiscal year. A number (70) matches every budget of that year; a full label ("70 / งบกองทุน 69") matches only that label.' },
   dept: { ...text, description: 'Department code, e.g. DGR' },
-  winner: { ...text, description: 'Winning company, e.g. SEI' },
+  winner: { ...text, description: 'Company that got the job, e.g. SEI' },
   product: text,
   result: bidResult,
   text,
@@ -339,40 +347,57 @@ catalog.push(
   tool(
     'search_bids',
     'projects',
-    'Government bidding jobs (งานประมูล), largest first. Search job, product, department or company. result: won = one of our companies won.',
+    'Bid facts of projects (งานประมูล = โครงการ), largest first: fiscal year, department, product, quantity, unit price, value, company that got the job, runner-up, outcome. Same records as search_projects: name each job once, by its project code. result: won = our company got the job, pending = no outcome yet.',
     bidFilters,
   ),
   tool(
     'bid_summary',
     'projects',
-    'Bidding value and job counts grouped by fiscal year, department, winner, product or result. Exact totals of the recorded job value, trash excluded.',
+    'Project value and job counts grouped by fiscal year, department, company that got the job, product or outcome. Exact totals of the contract value. Projects cancelled by hand without a bid outcome are left out.',
     { ...bidFilters, group_by: choice('year', 'dept', 'winner', 'product', 'result') },
   ),
 );
-// hidden together with the menu entry งานประมูล (per-account menu visibility)
-toolMenus.search_bids = toolMenus.bid_summary = ['bids/analysis'];
-const BID_RESULT = { won: 'เราชนะ', lost: 'เราแพ้', not_joined: 'ไม่ได้เข้าร่วม' };
+// Shown with the menu entry ภาพรวมโครงการ. bids/analysis is the key of the former entry งานประมูล: an account that
+// had it hidden keeps these tools hidden (nav.js files the old key under projects/analysis).
+toolMenus.search_bids = toolMenus.bid_summary = ['projects/analysis', 'bids/analysis'];
 const bidText = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 async function runBidTool(name, a, read, cite) {
   const year = a.year ? bidText(a.year).replace(/^ปีงบ(?:ประมาณ)?\s*/, '') : '';
-  const all = await read(
-    'erp_bids',
-    'id,fiscal_year_label,fiscal_year,dept_code,dept_name,job_title,product,quantity,unit_price,total,winner,runner_up,result,bid_date,project_id',
-    (q) => {
-      q = q.is('deleted_at', null);
-      if (a.result) q = q.eq('result', a.result);
-      if (/^\d+$/.test(year)) q = q.eq('fiscal_year', Number(year));
-      return q;
-    },
-  );
-  const rows = all
+  const [projects, companies] = await Promise.all([
+    read(
+      'erp_projects',
+      'id,code,name,status,company_id,quotation_id,contract_value,fiscal_year_label,fiscal_year,dept_code,dept_name,product,quantity,unit_price,bid_result,winner,runner_up,bid_date',
+    ),
+    read('erp_company', 'id,code'),
+  ]);
+  // a project still in planning counts as ours when its quotation was won: only those quotations are looked up
+  const ask = [
+    ...new Set(
+      projects
+        .filter((p) => !p.bid_result && p.quotation_id && (p.status === 'planning' || p.status === 'on_hold'))
+        .map((p) => p.quotation_id),
+    ),
+  ];
+  const wonQuote = new Set();
+  for (let i = 0; i < ask.length; i += 100)
+    for (const q of await read('erp_quotations', 'id', (q) =>
+      q.in('id', ask.slice(i, i + 100)).eq('status', 'won').is('deleted_at', null),
+    ))
+      wonQuote.add(q.id);
+  const code = new Map(companies.map((c) => [c.id, c.code]));
+  const fiscal = new Map(projects.map((p) => [p.id, p.fiscal_year]));
+  const rows = projectJobs(projects, {
+    companyCode: (p) => code.get(p.company_id) || '',
+    quotationStatus: (p) => (wonQuote.has(p.quotation_id) ? 'won' : ''),
+  })
     .filter(
       (r) =>
-        (!year || /^\d+$/.test(year) || bidText(r.fiscal_year_label) === year) &&
-        (!a.dept || bidText(r.dept_code).toUpperCase() === bidText(a.dept).toUpperCase() || contains(r.dept_name, a.dept)) &&
+        (!a.result || r.result === a.result) &&
+        (!year || (/^\d+$/.test(year) ? fiscal.get(r.id) === Number(year) : r.fiscal_year_label === year)) &&
+        (!a.dept || r.dept_code === bidText(a.dept).toUpperCase() || contains(r.dept_name, a.dept)) &&
         contains(r.winner, a.winner) &&
         contains(r.product, a.product) &&
-        match([r.job_title, r.product, r.dept_code, r.dept_name, r.winner, r.runner_up], a.text),
+        match([r.job_title, r.code, r.product, r.dept_code, r.dept_name, r.winner, r.runner_up], a.text),
     )
     .sort((x, y) => satang(y.total) - satang(x.total) || String(x.id).localeCompare(String(y.id)));
   const total = baht(rows.reduce((n, r) => n + satang(r.total), 0));
@@ -383,19 +408,33 @@ async function runBidTool(name, a, read, cite) {
       ...list,
       total_baht: total,
       filters,
-      rows: list.rows.map(({ id, project_id, total: value, fiscal_year, ...r }) => {
-        cite('bids/list', id, bidText(r.job_title).slice(0, 100) || r.dept_code);
-        return { ...r, total_baht: value, result: BID_RESULT[r.result] || r.result, has_project: Boolean(project_id) };
+      rows: list.rows.map((r) => {
+        cite('projects/list', r.id, r.code);
+        return {
+          code: r.code,
+          name: r.job_title,
+          fiscal_year_label: r.fiscal_year_label,
+          dept_code: r.dept_code,
+          dept_name: r.dept_name,
+          product: r.product,
+          quantity: r.quantity,
+          unit_price: r.unit_price,
+          winner: r.winner,
+          runner_up: r.runner_up,
+          result: RESULT_LABEL[r.result],
+          bid_date: r.bid_date,
+          total_baht: r.total,
+        };
       }),
     };
   }
   const group = a.group_by || 'winner';
   const key = {
-    year: (r) => bidText(r.fiscal_year_label) || 'ไม่ระบุปีงบ',
+    year: (r) => r.fiscal_year_label || 'ไม่ระบุปีงบ',
     dept: (r) => r.dept_code || 'ไม่ระบุกรม',
-    winner: (r) => r.winner || 'ไม่ระบุผู้ชนะ',
+    winner: (r) => r.winner || 'ยังไม่ทราบผู้ได้งาน',
     product: (r) => r.product || 'ไม่ระบุสินค้า',
-    result: (r) => BID_RESULT[r.result] || r.result,
+    result: (r) => RESULT_LABEL[r.result],
   }[group];
   const count = (result) => rows.filter((r) => r.result === result).length;
   const joined = count('won') + count('lost');
@@ -403,10 +442,10 @@ async function runBidTool(name, a, read, cite) {
     ...bucket(rows, key, (r) => r.total),
     group_by: group,
     filters,
-    results: { won: count('won'), lost: count('lost'), not_joined: count('not_joined') },
+    results: { won: count('won'), lost: count('lost'), not_joined: count('not_joined'), pending: count('pending') },
     win_rate_percent: joined ? Math.round((count('won') / joined) * 1000) / 10 : null,
     definition:
-      'มูลค่างานประมูลตามราคารวมที่บันทึก (บาท) ไม่รวมรายการในถังขยะ · เราชนะ = บริษัทที่ชนะเป็นบริษัทของเรา · อัตราชนะคิดจากงานที่เราเข้าร่วม (ชนะ + แพ้)',
+      'มูลค่างานตามมูลค่าสัญญา (ราคารวม) ที่บันทึกในโครงการ (บาท) · ได้รับงาน = บริษัทของเราได้งาน · รอผล = ยังไม่มีผล ไม่นับในอัตราได้งาน · อัตราได้งานคิดจากงานที่เราเข้าร่วม (ได้รับงาน + ไม่ได้งาน) · โครงการที่ยกเลิกเองโดยไม่มีผลการเสนองานไม่นับ',
   };
 }
 /* ============================================================ end bidding */
@@ -740,15 +779,15 @@ export function createTools({ user, today, read }) {
     if (name === 'search_projects') {
       const rows = await read(
         'erp_projects',
-        'id,code,name,status,start_date,end_date,contract_value',
+        'id,code,name,status,start_date,end_date,contract_value,bid_result',
         (q) => (a.status ? q.eq('status', a.status) : q),
       );
       const list = boundedList(rows.filter((r) => match([r.name, r.code], a.text)));
       return {
         ...list,
-        rows: list.rows.map(({ id, ...r }) => {
+        rows: list.rows.map(({ id, bid_result, ...r }) => {
           cite('projects/list', id, r.code);
-          return r;
+          return bid_result ? { ...r, bid_result: RESULT_LABEL[bid_result] || bid_result } : r;
         }),
       };
     }
