@@ -10,8 +10,8 @@ function ensureStyles() {
 const STATE_WORD = { done: 'ผ่านแล้ว', current: 'ตอนนี้อยู่ที่นี่', next: 'ยังไม่ถึง', skipped: 'ข้าม (ไม่มีรายการของขั้นนี้)' };
 // what makes each station count as passed, in the words of the screens
 export const STATION_RULE = {
-  quote: 'ผ่านเมื่อใบเสนอราคาที่ผูกกับโครงการถูกส่งให้ลูกค้าแล้ว',
-  won: 'ผ่านเมื่อใบเสนอราคามีสถานะ “ได้รับงาน” หรือโครงการมีสถานะ “กำลังดำเนินการ”',
+  quote: 'ผ่านเมื่อใบเสนอราคาที่ผูกกับโครงการถูกส่งให้ลูกค้าแล้ว หรือบันทึกผลการเสนองานของโครงการเป็น “ได้รับงาน”',
+  won: 'ผ่านเมื่อใบเสนอราคามีสถานะ “ได้รับงาน” ผลการเสนองานของโครงการเป็น “ได้รับงาน” หรือโครงการมีสถานะ “กำลังดำเนินการ”',
   order: 'ผ่านเมื่อมีใบสั่งซื้อของโครงการที่ออกเอกสารแล้วอย่างน้อย 1 ใบ',
   receive: 'ผ่านเมื่อใบสั่งซื้อที่ออกแล้วทุกใบมีสถานะ “รับของครบแล้ว”',
   deliver: 'ผ่านเมื่องวดงานทุกงวดถูกบันทึกว่าส่งมอบแล้ว',
@@ -47,6 +47,9 @@ const STATION_TONE = {
   // a guarantee letter follows its status badges too (waiting grey, in force blue, near the end amber, returned green)
   lg_wait: 'slate', lg_active: 'blue', lg_soon: 'gold', lg_due: 'pink', lg_back: 'green',
 };
+// A job that was offered and not won (projectStations: hold 'lost' / 'not_joined') ends at its first station. It is
+// drawn as an ending, not as a pause: a cross on that station, the badge colour below, the rest of the line dashed.
+const ENDED = { lost: 'red', not_joined: 'gray' };
 // the short red note on the current station and in list rows
 const lateWord = (late) => late.short || `ช้า ${late.days} วัน`;
 const tone = (station) => (station ? `var(--s-${STATION_TONE[station.key] || 'teal'})` : '');
@@ -70,9 +73,10 @@ function docLine(doc, href) {
 export function stationStrip(result, { title = 'สถานะงาน', href, rules = STATION_RULE, compactHead = false, docWord = 'เอกสาร', empty = 'ยังไม่มีเอกสารของขั้นนี้' } = {}) {
   ensureStyles();
   const total = result.total;
-  // a job that is on hold or cancelled is not "here now": it stopped here
-  const hereWord = result.hold ? 'หยุดที่นี่' : STATE_WORD.current;
-  const word = (state) => (state === 'current' ? hereWord : STATE_WORD[state]);
+  // a job that is on hold or cancelled is not "here now": it stopped here; a job that was not won ended here
+  const ended = ENDED[result.hold] ? result.hold : '';
+  const hereWord = ended ? 'จบที่นี่' : result.hold ? 'หยุดที่นี่' : STATE_WORD.current;
+  const word = (state) => (state === 'current' ? hereWord : ended && state === 'next' ? 'ไม่ได้ไปต่อ' : STATE_WORD[state]);
   const reachedTo = result.current < 0 ? (result.hold ? -1 : total - 1) : result.current;
   let open = null;
   const close = () => { if (!open) return; open.pop.hidden = true; open.btn.setAttribute('aria-expanded', 'false'); open = null; document.removeEventListener('click', away, true); };
@@ -88,7 +92,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       onclick: () => { const mine = open?.btn === btn; close(); if (mine) return; pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); open = { btn, pop, li }; setTimeout(() => document.addEventListener('click', away, true)); },
       onkeydown: (e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); btn.focus(); } } },
       isCurrent ? h('span', { class: 'pst-here', 'aria-hidden': 'true' }, hereWord) : null,
-      h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, s.state === 'done' ? icon('check') : null),
+      h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, s.state === 'done' ? icon('check') : ended && isCurrent ? icon('close') : null),
       h('span', { class: 'pst-name' }, s.name),
       isCurrent && result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null,
       h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
@@ -100,14 +104,14 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
   const head = h('div', { class: 'pst-head' },
     compactHead ? h('b', { class: 'pst-title' }, title) : h('h3', { class: 'pst-title' }, title),
     h('span', { class: 'pst-where' }, result.label),
-    result.hold ? h('span', { class: 'badge ' + (result.hold === 'cancelled' ? 'red' : 'amber') }, result.holdLabel)
+    result.hold ? h('span', { class: 'badge ' + (ENDED[result.hold] || (result.hold === 'cancelled' ? 'red' : 'amber')) }, result.holdLabel)
       : result.flag ? h('span', { class: 'badge ' + result.flag.tone }, result.flag.label) : null);
   const wait = result.waiting || result.late
-    ? h('p', { class: 'pst-wait' }, h('span', { class: 'pst-wait-ico', 'aria-hidden': 'true' }, icon(result.hold ? 'alert' : 'clock')), h('span', null, result.waiting),
+    ? h('p', { class: 'pst-wait' }, h('span', { class: 'pst-wait-ico', 'aria-hidden': 'true' }, icon(ended ? 'close' : result.hold ? 'alert' : 'clock')), h('span', null, result.waiting),
       result.late ? h('span', { class: 'pst-late' }, result.late.text) : null)
     : null;
   const line = h('ol', { class: 'pst-line', role: 'list', style: `--n:${total}` }, items);
-  const box = h('section', { class: 'pst' + (result.hold ? ' hold' : ''), 'aria-label': `${title}: ${result.label}`, style: result.current >= 0 ? `--cur:${tone(result.stations[result.current])}` : null }, head, h('div', { class: 'pst-scroll' }, line), wait);
+  const box = h('section', { class: 'pst' + (result.hold ? ' hold' : '') + (ended ? ' ended ended-' + ended : ''), 'aria-label': `${title}: ${result.label}`, style: result.current >= 0 ? `--cur:${tone(result.stations[result.current])}` : null }, head, h('div', { class: 'pst-scroll' }, line), wait);
   // on a narrow screen the strip stands upright, so nothing needs to be scrolled into view
   return box;
 }
@@ -116,17 +120,21 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
 export function miniStrip(result) {
   ensureStyles();
   const reachedTo = result.current < 0 ? (result.hold ? -1 : result.total - 1) : result.current;
-  return h('span', { class: 'pst-mini' + (result.hold ? ' hold' : ''), title: result.waiting || result.label },
+  return h('span', { class: 'pst-mini' + (result.hold ? ' hold' : '') + (ENDED[result.hold] ? ' ended ended-' + result.hold : ''), title: result.waiting || result.label },
     h('span', { class: 'pst-mini-dots', 'aria-hidden': 'true' }, result.stations.map((s, i) => h('i', { class: s.state + (i <= reachedTo && i > 0 ? ' reached' : ''), style: toneStyle(result.stations, i) }))),
     h('span', { class: 'pst-mini-text' },
       h('span', { class: 'sr-only' }, result.label),
       // no station to name when the line is finished or the document was cancelled: the status badge beside it says so
       result.current < 0 ? null : h('b', { 'aria-hidden': 'true' }, result.currentName),
-      result.current < 0 && result.hold ? null : h('small', { 'aria-hidden': 'true' }, result.current < 0 ? `ครบ ${result.total} ขั้น` : `ขั้น ${result.current + 1}/${result.total}`),
+      result.current < 0 && result.hold ? null : h('small', { 'aria-hidden': 'true' }, result.current < 0 ? `ครบ ${result.total} ขั้น` : `${ENDED[result.hold] ? 'จบที่ขั้น' : 'ขั้น'} ${result.current + 1}/${result.total}`),
       result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null));
 }
 
 const JOB_CHIPS = [['finished', 'ปิดงานแล้ว', 'ok'], ['on_hold', 'พักไว้', 'warn'], ['cancelled', 'ยกเลิก', 'bad']];
+/** The chips of the job line; the two for jobs that were not won are added only when the list has such jobs. */
+export function jobChips(counts = {}) {
+  return [...JOB_CHIPS, ...(counts.lost ? [['lost', 'ไม่ได้งาน', 'bad']] : []), ...(counts.not_joined ? [['not_joined', 'ไม่ได้เข้าร่วม', 'off']] : [])];
+}
 /**
  * Jobs per station as the same line, used as a filter. counts: stationCounts(); selected: station key or '';
  * onPick(key) is called with '' when the same station is pressed again.

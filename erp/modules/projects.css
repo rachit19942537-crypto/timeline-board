@@ -265,6 +265,10 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
   @media screen and (min-width: 1000px) {
     & table.dt td:nth-child(5) { white-space: nowrap; }
   }
+  /* the name carries the bidding line under it: it gets the room an empty customer column would take */
+  @media screen and (min-width: 1150px) {
+    & table.dt th:nth-child(2) { width: 32%; }
+  }
 }
 
 @media screen and (800px < width <= 1150px) {
@@ -317,11 +321,25 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 /* Project rows include a 12px inline note style from the module renderer. */
 .dt td .muted[style*="font-size: var(--fs-xs, 12px)"] { font-size: var(--fs-sm, 13px) !important; }
 
-/* Where a project came from: the bid it started as (erp_bids). */
-.pj-origin { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; }
+/* The bidding side of a project (migration 0017): a line under the name in the list, a card on the project page,
+   a heading inside the form. */
+.pj-bid-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; }
+.pj-tag { display: inline-block; padding: 0 7px; border-radius: var(--radius-full); background: var(--bg-2); color: var(--text); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 20px; white-space: nowrap; }
+.pj-winner { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.pj-form-heading { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }
+.pj-form-heading b { color: var(--primary-text); font-size: var(--fs-md); }
+.pj-form-heading span { color: var(--muted); font-size: var(--fs-sm); }
+.pj-bid { padding: 14px 16px 16px; }
+.pj-bid-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.pj-bid-head h3 { margin: 0; font-size: var(--fs-lg); }
+.pj-bid-source { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.pj-bid-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 20px; margin: 0; }
+.pj-bid-fact { min-width: 0; }
+.pj-bid-fact dt { color: var(--muted); font-size: var(--fs-sm); }
+.pj-bid-fact dd { margin: 2px 0 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .pj-bid-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pj-bid-source { margin-left: 0; flex-basis: 100%; }
+}
 .pj-origin-ico { flex: none; width: 30px; height: 30px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary-text); display: inline-flex; align-items: center; justify-content: center; }
 .pj-origin-ico .icon { width: 17px; height: 17px; }
-.pj-origin-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-md); }
-.pj-origin-row { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; min-height: 28px; overflow-wrap: anywhere; }
-.pj-origin-meta { color: var(--muted); font-size: var(--fs-sm); }
-@media (max-width: 640px) { .pj-origin-row { min-height: 44px; align-content: center; } }

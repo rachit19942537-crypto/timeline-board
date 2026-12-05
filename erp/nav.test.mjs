@@ -92,3 +92,16 @@ test('chat tools and cross-domain counts honor hidden submenus', async () => {
   assert.deepEqual(queried, ['erp_invoices']);
   await assert.rejects(runtime.run('search_receipts', {}), /not_allowed/);
 });
+
+test('one project module: no bidding entry, old bidding links follow the page they lead to', () => {
+  const items = (profile) => buildMenu(profile).find(({ key }) => key === 'projects')?.items.map(({ route }) => route);
+  assert.deepEqual(items(staff), ['projects/list', 'projects/analysis', 'projects/milestones']);
+  assert.deepEqual(items({ ...staff, menu_hidden: ['projects/analysis'] }), ['projects/list', 'projects/milestones']);
+  // the redirects #/bids/... are allowed exactly when their target is
+  assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/analysis'] }, 'bids/analysis'), false);
+  assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/list'] }, 'bids/list/123'), false);
+  assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/list'] }, 'bids/analysis'), true);
+  assert.equal(routeAllowed(fallback, 'bids/analysis'), false); // projects group not granted
+  // the old key alone no longer hides the page (migration 0017 gave such accounts the new key)
+  assert.deepEqual(items({ ...staff, menu_hidden: ['bids/analysis'] }), ['projects/list', 'projects/analysis', 'projects/milestones']);
+});

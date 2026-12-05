@@ -56,8 +56,8 @@ const MENU = {
   ],
   projects: [
     { route: 'projects/list', label: 'รายการโครงการ' },
+    { route: 'projects/analysis', label: 'ภาพรวมโครงการ' },
     { route: 'projects/milestones', label: 'งวดงานและส่งมอบ' },
-    { route: 'bids/analysis', label: 'งานประมูล' },
   ],
   finance: [
     { route: 'finance/invoices', label: 'ใบแจ้งหนี้' },
@@ -91,7 +91,11 @@ const OFF_MENU = {
   'quotation/library': { group: 'master', under: 'sales/customers', also: ['sales/products'], label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
   'quotation-purchase/vendors': { group: 'master', under: 'purchase/suppliers', label: 'ผู้ขาย (ในใบสั่งซื้อ)' },
   'admin/company': { group: 'master', under: 'quotation/company', label: 'บริษัท' },
-  'bids/list': { group: 'projects', under: 'bids/analysis', label: 'รายการงานประมูล' },
+  // A bidding job is a project (migration 0017): the two bidding pages only redirect. The old key bids/analysis
+  // may still be in erp_users.menu_hidden: it no longer hides anything by itself (the migration gave every account
+  // that had it the new key projects/analysis as well, which is the one the rights dialog ticks from now on).
+  'bids/analysis': { group: 'projects', under: 'projects/analysis', label: 'ภาพรวมโครงการ' },
+  'bids/list': { group: 'projects', under: 'projects/list', label: 'รายการโครงการ' },
   'cost/history': { group: 'cost', under: 'cost/calc', label: 'ประวัติการคิดต้นทุน' },
   'admin/pin': { group: null, under: '', label: 'เปลี่ยน PIN' },
 };
