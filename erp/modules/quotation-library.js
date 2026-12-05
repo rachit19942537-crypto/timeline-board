@@ -1,9 +1,10 @@
 import {documentYear,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged, selectLegacyQuotations, selectQuotationArchives } from '../document-lists.js';
-import { heading, manageLink } from './module-layout.js';
+import { heading, manageLink, loadFailed, savingNote } from './module-layout.js';
+import { routeAllowed } from '../nav.js';
 import { companyChip, companyColours, companySelect, colourCompanyRow } from '../company-colour.js';
 // Masters and archive for the four-company quotation module: legacy sheet, file archive, customer/product library, company settings.
-import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, company } from '../core.js';
+import { icon, sb, h, can, fmt, toast, dbError, confirmBox, lookup, company, user, loadingBox } from '../core.js';
 import { renderQuotationPreview } from '../quotation-print.js';
 
 const sheet = new URL('./quotation-library.css', import.meta.url).href;
@@ -1137,7 +1138,7 @@ async function pngFile(file) {
   return { file, buffer };
 }
 
-function mountCompany(root) {
+export function mountCompany(root) {
   root.classList.add('ql');
   root.dataset.ql = 'company';
   let token = 0;
@@ -1279,15 +1280,17 @@ function mountCompany(root) {
     const local = pending.get(row.id) || {};
     const form = h('form', { class: 'ql-stack' });
     const control = (name, label, value, wide = false, area = false) => field(label, area ? h('textarea', { name, rows: '2', disabled: !manage() }, value || '') : input({ name, value: value || '', disabled: !manage(), type: name === 'email' ? 'email' : 'text' }), wide);
-    const vat = h('select', { name: 'vat_mode', disabled: !manage() }, h('option', { value: 'exclusive' }, 'ราคาก่อน VAT 7%'), h('option', { value: 'inclusive' }, 'ราคารวม VAT 7%'));
-    vat.value = row.vat_mode === 'exclusive' ? 'exclusive' : 'inclusive';
+    // The old admin/company page let managers set the shared VAT rate for SEI.
+    const rate = row.id === 1 ? input({ name: 'vat_rate', type: 'number', value: row.vat_rate,
+      required: true, min: 0, max: 100, step: '0.01', disabled: !manage() }) : null;
     const signature = input({ type: 'file', accept: 'image/png,.png', disabled: !manage() });
     const stamp = input({ type: 'file', accept: 'image/png,.png', disabled: !manage() });
     const media = (file, src, alt) => h('div', { class: 'ql-media' }, file, src ? h('img', { src, alt }) : h('small', { class: 'ql-note' }, 'ยังไม่มีไฟล์'));
     form.append(h('div', { class: 'ql-form' },
       control('name', 'ชื่อบริษัทภาษาไทย', row.name, true), control('name_en', 'ชื่อบริษัทภาษาอังกฤษ', row.name_en, true),
       control('address', 'ที่อยู่', row.address, true, true), control('tax_id', 'เลขประจำตัวผู้เสียภาษี', row.tax_id), control('phone', 'โทรศัพท์', row.phone),
-      control('email', 'อีเมล', row.email), field('การคำนวณ VAT', vat), control('approver', 'ชื่อผู้ลงนาม', row.approver), control('approver_role', 'ตำแหน่งผู้ลงนาม', row.approver_role),
+      control('email', 'อีเมล', row.email), rate ? field('อัตรา VAT ตั้งต้น (%)', rate) : null,
+      control('approver', 'ชื่อผู้ลงนาม', row.approver), control('approver_role', 'ตำแหน่งผู้ลงนาม', row.approver_role),
       field('ไฟล์ลายเซ็น PNG', media(signature, imageUrl(local.signatureUrl || images.signature), 'ลายเซ็น ' + row.code)),
       field('ไฟล์ตราประทับ PNG', media(stamp, imageUrl(local.stampUrl || images.stamp), 'ตราประทับ ' + row.code))));
     const readFile = async (inputEl, kind) => {
@@ -1314,15 +1317,16 @@ function mountCompany(root) {
     stamp.addEventListener('change', () => readFile(stamp, 'stamp'));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (form.inert) return;
+      if (!manage() || form.inert) return;
       form.inert = true;
       try {
         const data = new FormData(form);
         const patch = {
           name: text(data.get('name')), name_en: text(data.get('name_en')), address: text(data.get('address')), tax_id: text(data.get('tax_id')),
-          phone: text(data.get('phone')), email: text(data.get('email')), vat_mode: data.get('vat_mode') === 'exclusive' ? 'exclusive' : 'inclusive',
+          phone: text(data.get('phone')), email: text(data.get('email')),
           approver: text(data.get('approver')), approver_role: text(data.get('approver_role')),
         };
+        if (rate && Number(data.get('vat_rate')) !== Number(row.vat_rate)) patch.vat_rate = Number(data.get('vat_rate'));
         if (!patch.name) fail('กรุณากรอกชื่อบริษัท');
         const files = pending.get(row.id) || {};
         for (const kind of ['signature', 'stamp']) {
@@ -1408,10 +1412,70 @@ function mountCompany(root) {
   };
 }
 
+function mountQuotationSettings(root) {
+  root.classList.add('ql');
+  const editable = manage();
+  const host = h('div', { class: 'ql-stack' });
+  root.replaceChildren(heading('ตั้งค่าใบเสนอราคา', 'ดูรูปแบบเลขที่และกำหนดวิธีคิด VAT ตั้งต้นของแต่ละบริษัท',
+    routeAllowed(user(), 'quotation/company') ? manageLink('quotation/company', 'ข้อมูลบริษัท ลายเซ็น และตราประทับ') : null), host);
+  if (!editable) host.before(h('p', { class: 'ql-note' }, 'แก้ไขได้เฉพาะผู้ดูแลระบบและผู้จัดการ'));
+
+  const year = String((Number(fmt.today().slice(0, 4)) + 543) % 100).padStart(2, '0');
+  async function load() {
+    host.replaceChildren();
+    loadingBox(host);
+    try {
+      const rows = await query(sb.from('erp_company')
+        .select('id,code,name,quote_prefix,quote_separator,vat_mode').order('id'));
+      if (!host.isConnected) return;
+      host.replaceChildren(...rows.map(card));
+    } catch (error) {
+      if (host.isConnected) host.replaceChildren(loadFailed(shown(error), load));
+    }
+  }
+  function card(row) {
+    const vat = h('select', { name: 'vat_mode', disabled: !editable },
+      h('option', { value: 'exclusive' }, 'ราคาก่อน VAT'), h('option', { value: 'inclusive' }, 'ราคารวม VAT'));
+    vat.value = row.vat_mode;
+    const form = h('form', { class: 'ql-stack' },
+      h('div', { class: 'ql-form' },
+        field('ตัวอย่างรูปแบบเลขที่', input({ value: row.quote_prefix + year + row.quote_separator + '001', readOnly: true })),
+        field('การคำนวณ VAT', vat)),
+      editable ? h('div', { class: 'ql-actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'บันทึกการตั้งค่า ' + row.code)) : null);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!editable || form.inert || vat.value === row.vat_mode) return;
+      form.inert = true;
+      savingNote(form, true);
+      try {
+        const mode = vat.value;
+        const saved = await query(sb.from('erp_company').update({ vat_mode: mode }).eq('id', row.id)
+          .eq('vat_mode', row.vat_mode).select('vat_mode').maybeSingle());
+        if (!saved) {
+          const latest = await query(sb.from('erp_company').select('vat_mode').eq('id', row.id).single());
+          row.vat_mode = latest.vat_mode;
+          fail('การตั้งค่ามีการเปลี่ยนแปลง ข้อมูลที่คุณเลือกยังอยู่ กรุณาตรวจแล้วกดบันทึกอีกครั้ง');
+        }
+        row.vat_mode = saved.vat_mode;
+        if (row.id === 1) company.clear();
+        toast('บันทึกการตั้งค่า ' + row.code + ' แล้ว');
+      } catch (error) {
+        toast(shown(error), 'err');
+      } finally {
+        form.inert = false;
+        savingNote(form, false);
+      }
+    });
+    return panel(row.code + ' · ' + row.name, null, form);
+  }
+  return load();
+}
+
 export function libraryPages() {
   return [
     { id: 'legacy', title: 'ข้อมูลเก่า', mount: mountLegacy },
     { id: 'library', title: 'ลูกค้าและสินค้า', mount: mountLibrary },
     { id: 'company', title: 'บริษัท', mount: mountCompany },
+    { id: 'settings', title: 'ตั้งค่าใบเสนอราคา', mount: mountQuotationSettings },
   ];
 }

@@ -2,6 +2,7 @@ import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectPurchaseOrderList, WAITING_PO_STATUSES as waiting } from '../document-lists.js';
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
+import { routeAllowed } from '../nav.js';
 import { poBaht, months } from '../report-values.js';
 import { ageLabels, matchesPurchaseScope, purchaseHref, purchaseScope, purchaseSummary } from '../purchase-overview-data.js';
 import { purchaseColumn, baht } from './charts-purchase.js';
@@ -11,6 +12,7 @@ import { companyChip, companyDot, companySelect, colourCompanyElement, colourCom
 import {
   icon,
   sb,
+  user,
   h,
   can,
   fmt,
@@ -1477,7 +1479,8 @@ async function mount(root, routeCtx, page) {
       if (rev === revision && root.isConnected) {
         root.replaceChildren(result);
         if (page === 'vendors') root.prepend(heading(pages.vendors, 'บันทึกผู้ขายเพื่อเลือกใช้ในใบสั่งซื้อ', manageLink('purchase/suppliers', 'จัดการผู้ขาย')));
-        if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท'));
+        if (page === 'settings') root.prepend(heading(pages.settings, 'กำหนดรูปแบบเลขที่และค่าเริ่มต้นของแต่ละบริษัท',
+          routeAllowed(user(), 'quotation/company') ? manageLink('quotation/company', 'ข้อมูลบริษัท ลายเซ็น และตราประทับ') : null));
         if (page === 'trash') root.prepend(heading(pages.trash, 'ตรวจและกู้คืนใบสั่งซื้อหรือผู้ขายที่ลบ'));
         if (page === 'list' && ctx.params[0] && ctx.params[0] !== 'scope') await savedPreview(ctx, ctx.params[0]);
       }
