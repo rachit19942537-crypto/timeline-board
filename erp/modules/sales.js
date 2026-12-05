@@ -1,6 +1,7 @@
 import {documentYear,yearParams,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged } from '../document-lists.js';
 import { labelResponsiveTables, manageLink } from './module-layout.js';
+import { routeAllowed } from '../nav.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   itemsEditor, lookup, nextDocNo, company, printDoc, fmt, statusBadge, dbError, esc, round2,
@@ -370,7 +371,7 @@ async function renderMaster(root, ctx, config) {
       subtitle: config.title,
       actions: [
         backAction(ctx, config.page),
-        config === CUSTOMER && record.active && can('write') && { label: 'ใช้ทำใบเสนอราคา', onClick: () => ctx.navigate('quotation/create/customer/' + record.id) },
+        config === CUSTOMER && record.active && routeAllowed(user(), 'quotation/create') && { label: 'ใช้ทำใบเสนอราคา', onClick: () => ctx.navigate('quotation/create/customer/' + record.id) },
         can('write') && { label: 'แก้ไข', primary: true, onClick: guardedAction(() => editMaster(config, record, availableSuppliers, refresh)) },
         can('delete') && {
           label: `ลบ${config.label}`, danger: true,

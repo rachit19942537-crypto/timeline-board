@@ -20,14 +20,13 @@ import {
   poColors,
 } from '../chart-data.js';
 import {typeNames} from '../purchase-type.js';
-import { groupVisible } from '../nav.js';
 import { render as costCharts } from './charts-cost.js';
 
 export async function render(host, ctx = {}) {
   const env = context(ctx),
     cards = [],
-    visible = ctx.groupVisible || groupVisible;
-  if (visible('quotation')) {
+    parts = ctx.parts || {};
+  if (parts.quotation) {
     const rows = () => quotes(env, 'customer_id,party:form_data->>customer,customer:erp_customers(name)');
     cards.push(
       [
@@ -59,7 +58,7 @@ export async function render(host, ctx = {}) {
       ],
     );
   }
-  if (visible('purchase'))
+  if (parts.purchase)
     cards.push([
       'สถานะใบสั่งซื้อ',
       'จำนวนใบทั้งหมดตามสถานะปัจจุบัน',
@@ -67,14 +66,14 @@ export async function render(host, ctx = {}) {
         field: 'purchase_type', groups: typeNames,
       }),
     ]);
-  if (visible('finance'))
+  if (parts.finance)
     cards.push([
       'อายุลูกหนี้ค้างชำระ',
       'ยอดคงเหลือหลังหักยอดชำระ นับตามวันครบกำหนด',
       async () => aging(await invoices(env), env.today),
     ]);
   const work = [mount(host, cards)];
-  if (visible('cost')) {
+  if (parts.cost) {
     // The four cost charts fold away: open on a wide screen, closed on a phone (the page was over five screens long).
     // They are drawn the first time the section opens; the choice is kept for the next visit.
     const section = document.createElement('details'),

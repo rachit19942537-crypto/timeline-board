@@ -3,7 +3,7 @@ import { periodRoute } from '../overview-period.js';
 // and at most five charts that each answer one plain question with a sentence computed from the data.
 // - Numbers and sentences come from erp/exec-data.js (pure functions, checked by hand); this file only reads rows and draws.
 // - Charts are plain HTML bars with the value written beside each bar: no legend to decode, readable on a phone and on paper.
-// - A block belongs to a menu group (erp/nav.js): hidden group → not drawn and not queried. Every block loads and fails on its own.
+// - A block loads only when its menu is visible. Every block loads and fails on its own.
 import { h, icon, fmt, dbError } from '../core.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
@@ -68,13 +68,23 @@ function mbars(labels, values, { text, hi = -1, future = [] }) {
   })));
 }
 
+const executiveMenus = {
+  quotation: 'quotation/quotes',
+  invoices: 'finance/invoices',
+  receipts: 'finance/receipts',
+  expenses: 'finance/expenses',
+  purchase: 'quotation-purchase/receive',
+  cost: 'cost/history',
+};
+export const hasExecMenu = (visible) => Object.values(executiveMenus).some(visible);
+
 /* ---------- the view */
 /**
- * Draws the executive view into el. opts: { today: 'YYYY-MM-DD', groupVisible(key) }.
+ * Draws the executive view into el. opts: { today: 'YYYY-MM-DD', visible(route) }.
  * → cleanup function (stops late answers from drawing into a page that is gone).
  */
-export function mountExec(el, { today, groupVisible }) {
-  const show = { quotation: groupVisible('quotation'), finance: groupVisible('finance'), purchase: groupVisible('purchase'), cost: groupVisible('cost') };
+export function mountExec(el, { today, visible }) {
+  const show = Object.fromEntries(Object.entries(executiveMenus).map(([key, route]) => [key, visible(route)]));
   if (!Object.values(show).some(Boolean)) return () => {};
   let alive = true;
   let src = sources(today);
@@ -93,8 +103,8 @@ export function mountExec(el, { today, groupVisible }) {
   yearSel.hidden = true;
   // Older years are offered only when the data has them (this year and last year have their own buttons).
   async function fillYears() {
-    const lists = await Promise.allSettled([show.quotation && src.quotes(), show.finance && src.invoices(), show.finance && src.receipts(),
-      show.finance && src.expenses(), show.cost && src.jobs()]);
+    const lists = await Promise.allSettled([show.quotation && src.quotes(), show.invoices && src.invoices(), show.receipts && src.receipts(),
+      show.expenses && src.expenses(), show.cost && src.jobs()]);
     if (!alive) return;
     const years = new Set(kind === 'pick' && pickYear ? [pickYear] : []);
     for (const r of lists) if (r.status === 'fulfilled' && Array.isArray(r.value))
@@ -107,11 +117,12 @@ export function mountExec(el, { today, groupVisible }) {
   const now = h('span', { class: 'exec-period-now', role: 'status' });
   const kpiHost = h('div', { class: 'kpi-grid exec-kpis' });
   const grid = h('div', { class: 'exec-grid' });
+  const questions = h('div', { class: 'section-head' }, h('h3', null, 'คำถามที่ผู้บริหารถามบ่อย'), h('span', { class: 'note' }, 'ประโยคใต้หัวข้อคือคำตอบ กราฟช่วยให้เห็นภาพ'));
   el.append(
     h('div', { class: 'exec-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
       h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now),
     kpiHost,
-    h('div', { class: 'section-head' }, h('h3', null, 'คำถามที่ผู้บริหารถามบ่อย'), h('span', { class: 'note' }, 'ประโยคใต้หัวข้อคือคำตอบ กราฟช่วยให้เห็นภาพ')),
+    questions,
     grid);
 
   function choose(k, year) {
@@ -157,7 +168,7 @@ export function mountExec(el, { today, groupVisible }) {
     const body = h('div', { class: 'exec-body', 'aria-busy': 'true' });
     const foot = h('div', { class: 'exec-foot' },
       h('a', { class: 'exec-link', href: '#/' + list[1] }, list[0], icon('arrow')),
-      more ? h('a', { class: 'exec-link quiet', href: '#/' + more[1] }, more[0]) : null,
+      more && visible(more[1]) ? h('a', { class: 'exec-link quiet', href: '#/' + more[1] }, more[0]) : null,
       h('details', { class: 'exec-how' }, h('summary', null, 'อ่านกราฟนี้อย่างไร'), h('p', null, how)));
     const box = h('section', { class: 'card exec-card', dataset: { area } },
       h('h3', { class: 'exec-q' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), q), say, body, foot);
@@ -192,12 +203,9 @@ export function mountExec(el, { today, groupVisible }) {
 
     const kpis = [];
     if (show.quotation) kpis.push(kpi({ label: 'เสนอราคา', ico: 'quote', to: 'quotation/quotes', unit: 'ใบ', hint: 'ไม่นับฉบับร่างและที่ยกเลิก', load: async (p) => pair(await src.quotes(), p) }, period));
-    if (show.finance) {
-      kpis.push(
-        kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period),
-        kpi({ label: 'รับเงินแล้ว', ico: 'check', to: 'finance/receipts/history', unit: 'รายการ', hint: 'เงินที่ได้รับจริง', load: async (p) => pair(await src.receipts(), p) }, period),
-        kpi({ label: 'จ่ายค่าใช้จ่าย', ico: 'cart', to: 'finance/expenses', unit: 'รายการ', hint: 'จ่ายเงินจริงตามวันที่จ่าย รวม VAT', load: async (p) => pair(await src.expenses(), p, 'expense') }, period));
-    }
+    if (show.invoices) kpis.push(kpi({ label: 'วางบิลลูกค้า', ico: 'money', to: 'finance/invoices', unit: 'ใบ', hint: 'ใบแจ้งหนี้ที่ออกแล้ว รวม VAT', load: async (p) => pair(await invoicedRows(), p) }, period));
+    if (show.receipts) kpis.push(kpi({ label: 'รับเงินแล้ว', ico: 'check', to: 'finance/receipts/history', unit: 'รายการ', hint: 'เงินที่ได้รับจริง', load: async (p) => pair(await src.receipts(), p) }, period));
+    if (show.expenses) kpis.push(kpi({ label: 'จ่ายค่าใช้จ่าย', ico: 'cart', to: 'finance/expenses', unit: 'รายการ', hint: 'จ่ายเงินจริงตามวันที่จ่าย รวม VAT', load: async (p) => pair(await src.expenses(), p, 'expense') }, period));
     kpiHost.replaceChildren(...kpis);
     kpiHost.hidden = !kpis.length;
 
@@ -214,7 +222,7 @@ export function mountExec(el, { today, groupVisible }) {
         return { story, unit: unit.label, chart: mbars(story.labels, story.values, { text: unit.text, hi: story.hi, future: story.future }) };
       },
     }, period));
-    if (show.finance) {
+    if (show.invoices && show.receipts && show.expenses) {
       cards.push(card({
         area: 'finance', symbol: 'trend-up',
         q: 'เงินเข้าและเงินออกเป็นอย่างไร',
@@ -227,6 +235,8 @@ export function mountExec(el, { today, groupVisible }) {
           return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
         },
       }, period));
+    }
+    if (show.receipts) {
       cards.push(card({
         area: 'finance', symbol: 'money',
         q: 'ลูกค้าค้างจ่ายเท่าไร และค้างนานแค่ไหน',
@@ -264,6 +274,8 @@ export function mountExec(el, { today, groupVisible }) {
         return { story, unit: unit.label, chart: hbars(story.labels, story.values, { text: unit.text, full: exact, hi: story.hi }) };
       },
     }, period));
+    questions.hidden = !cards.length;
+    grid.hidden = !cards.length;
     grid.replaceChildren(...cards);
   }
   draw();

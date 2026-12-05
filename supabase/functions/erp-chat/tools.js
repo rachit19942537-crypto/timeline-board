@@ -1,5 +1,6 @@
 import { agingStory, monthlyFinance, satang } from '../../../erp/exec-data.js';
 import { documentDate, poBaht } from '../../../erp/report-values.js';
+import { routeAllowed } from '../../../erp/nav.js';
 
 const text = { type: 'string', minLength: 1, maxLength: 100 };
 const day = { type: 'string', description: 'Gregorian YYYY-MM-DD, inclusive (Bangkok)', format: 'date' };
@@ -120,15 +121,40 @@ export const catalog = [
     dates,
   ),
 ];
-const domains = ['quotation', 'purchase', 'finance'];
-const permitted = (u, g) =>
+// Cross-list tools may return rows from each of their menus, so all must be available.
+const quoteLists = ['quotation/quotes', 'quotation/drafts'];
+const purchaseLists = ['quotation-purchase/domestic', 'quotation-purchase/import'];
+const countMenus = { quotation: quoteLists, purchase: purchaseLists, finance: ['finance/invoices'] };
+const domains = Object.keys(countMenus);
+const toolMenus = {
+  search_quotations: quoteLists,
+  get_quotation: quoteLists,
+  quotation_totals: ['quotation/dashboard'],
+  search_purchase_orders: purchaseLists,
+  get_purchase_order: purchaseLists,
+  purchase_totals: ['quotation-purchase/dashboard'],
+  search_invoices: ['finance/invoices'],
+  receivables_aging: ['finance/receipts'],
+  search_receipts: ['finance/receipts'],
+  search_expenses: ['finance/expenses'],
+  search_projects: ['projects/list'],
+  project_profit: ['finance/profit'],
+  monthly_finance: ['finance/profit'],
+  cost_jobs: ['cost/history'],
+  lookup_customers: ['sales/customers'],
+  lookup_suppliers: ['purchase/suppliers'],
+  timeline_tasks: ['timeline/board'],
+};
+const permitted = (u, g, routes = []) =>
   u.active === true &&
   (u.role === 'admin' ||
     u.menu_groups === null ||
-    (Array.isArray(u.menu_groups) && u.menu_groups.includes(g)));
+    (Array.isArray(u.menu_groups) && u.menu_groups.includes(g))) &&
+  routes.every((route) => routeAllowed(u, route));
+const countPermitted = (u, g) => permitted(u, g, countMenus[g]);
 export function allowedTools(u) {
   return catalog.filter((t) =>
-    t.group === 'scoped' ? domains.some((g) => permitted(u, g)) : permitted(u, t.group),
+    t.group === 'scoped' ? domains.some((g) => countPermitted(u, g)) : permitted(u, t.group, toolMenus[t.name]),
   );
 }
 function validate(t, a) {
@@ -267,7 +293,7 @@ export function createTools({ user, today, read }) {
   const allowed = allowedTools(user);
   const refs = new Map();
   function cite(route, id, label, company) {
-    if (!route || !label || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return;
+    if (!route || !routeAllowed(user, route) || !label || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return;
     const path = route + '/' + id;
     const key = path + '|' + label;
     if (!refs.has(key) && refs.size < 50)
@@ -332,7 +358,7 @@ export function createTools({ user, today, read }) {
       const counts = {};
       await Promise.all(
         domains
-          .filter((g) => permitted(user, g))
+          .filter((g) => countPermitted(user, g))
           .map(async (g) => {
             const d = { quotation: QT, purchase: PO, finance: INV }[g];
             const live = (q) => (d === INV ? q : q.is('deleted_at', null));
@@ -531,7 +557,7 @@ export function createTools({ user, today, read }) {
         ...list,
         definition: 'ตลอดโครงการ วางบิลก่อน VAT หักต้นทุนซื้อ ขนส่งนำเข้า และค่าใช้จ่ายอื่น',
         rows: list.rows.map(({ project_id, ...r }) => {
-          if (permitted(user, 'projects')) cite('projects/list', project_id, r.code);
+          cite('projects/list', project_id, r.code);
           const cost = satang(r.po_cost) + satang(r.import_cost) + satang(r.expense_cost);
           return { ...r, cost: baht(cost), profit: baht(satang(r.invoiced) - cost) };
         }),
