@@ -266,6 +266,13 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 .nav-group.open > .nav-title .chev { transform: rotate(90deg); }
 .nav-group.current > .nav-title { color: var(--text); font-weight: var(--fw-semibold); }
 .nav-group.current > .nav-title .ico { color: var(--primary); }
+.nav .nav-title-split { gap: 0; padding: 0; cursor: default; }
+.nav .nav-title-split a { flex: 1; min-width: 0; gap: 12px; color: inherit; font-weight: inherit; }
+.nav-title-split button {
+  align-self: stretch; display: grid; place-items: center; flex: 0 0 44px;
+  padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer;
+}
+.nav-title-split button:hover { background: var(--panel-strong); }
 .nav-sub { display: none; flex-direction: column; gap: 1px; padding: 1px 0 6px; }
 .nav-group.open > .nav-sub { display: flex; }
 .nav-sub a { padding-left: 40px; min-height: 34px; font-size: var(--fs-md); position: relative; }

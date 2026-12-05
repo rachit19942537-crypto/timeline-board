@@ -5,7 +5,7 @@ import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { buildMenu, routeInfo, routeAllowed, PIN_ROUTE } from './nav.js';
 import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
-import { DOCUMENT_YEAR_CHANGED } from './document-year.js';
+import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear } from './document-year.js';
 
 const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
@@ -291,7 +291,7 @@ function pinnedGroups() {
 function showGroup(el, open) {
   const opened = open && !el.classList.contains('open');
   el.classList.toggle('open', open);
-  el.querySelector('.nav-title')?.setAttribute('aria-expanded', String(open));
+  el.querySelector('button[aria-expanded]')?.setAttribute('aria-expanded', String(open));
   if (opened) refreshMenuCounts({ group: el.dataset.group });
 }
 function toggleGroup(el) {
@@ -352,11 +352,20 @@ function buildNav() {
     }
     const isOpen = open.has(g.key);
     const subId = `nav-sub-${g.key}`;
+    const groupIcon = h('span', { class: 'ico' }, icon(g.icon));
+    const groupLabel = h('span', { class: 'lbl' }, g.label);
+    const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('chevron', 'sm'));
+    const toggle = {
+      type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
+      onclick: (ev) => toggleGroup(ev.currentTarget.closest('.nav-group')),
+    };
+    const title = g.landing
+      ? h('div', { class: 'nav-title nav-title-split' },
+          h('a', { href: '#/' + g.landing.route, onclick: closeDrawer }, groupIcon, groupLabel),
+          h('button', { ...toggle, 'aria-label': 'เมนูย่อย' + g.label }, chevron))
+      : h('button', { ...toggle, class: 'nav-title' }, groupIcon, groupLabel, chevron);
     return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
-      h('button', {
-        class: 'nav-title', type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
-        onclick: (ev) => toggleGroup(ev.currentTarget.parentElement),
-      }, h('span', { class: 'ico' }, icon(g.icon)), h('span', { class: 'lbl' }, g.label), h('span', { class: 'chev' }, icon('chevron', 'sm'))),
+      title,
       h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label, null, g.key))));
   }));
   refreshMenuCounts();
@@ -521,7 +530,7 @@ function pageMessage(el, { icon: ico, title, text, action }) {
 
 async function route() {
   if (!ui || !user()) return;
-  const parts = parseHash();
+  let parts = parseHash();
   const first = ui.menu[0]?.items[0]?.route;
   if (!parts.length && first) { history.replaceState(null, '', '#/' + first); return route(); }
 
@@ -545,6 +554,21 @@ async function route() {
     page = findPage(`${mod.id}/${parts[1]}`);
     // the page exists but the role (page.visible / nav need) or the user's menu setting hides it
     denied = !!known && (!page || !allowed(`${mod.id}/${parts[1]}`));
+    if (!denied && page?.redirect) {
+      const target = findPage(page.redirect);
+      if (target && allowed(page.redirect)) {
+        const tail = parts.slice(2);
+        const year = !tail.length && rememberedDocumentYear(parts.slice(0, 2).join('/'));
+        parts = [...page.redirect.split('/'), ...(year ? ['year', year] : tail)];
+        history.replaceState(history.state, '', '#/' + parts.map(encodeURIComponent).join('/'));
+        page = target;
+      } else denied = true;
+    }
+  } else if (mod?.id === 'quotation') {
+    const landing = ui.menu.find(({ key }) => key === mod.id)?.landing;
+    page = landing ? findPage(landing.route) : null;
+    denied = !page;
+    if (page) history.replaceState(history.state, '', '#/' + landing.route);
   } else if (mod) {
     const pages = visiblePages(mod);
     page = pages.find((p) => allowed(`${mod.id}/${p.id}`)) || null;
