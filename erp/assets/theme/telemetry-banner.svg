@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 216">
+  <defs>
+    <pattern id="grid" width="34" height="24" patternUnits="userSpaceOnUse">
+      <path d="M34 0H0v24" fill="none" stroke="white" opacity=".36"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".5" stop-color="white"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#fade)" d="M0 0h840v216H0z"/></mask>
+  </defs>
+  <g mask="url(#edge)">
+    <path fill="url(#grid)" d="M0 0h840v216H0z"/>
+    <g fill="none" stroke="white">
+      <path d="M0 119c74 12 118 17 181-17 42-23 79-32 125-14 47 18 70 26 113 8 52-22 79-55 132-46 48 8 70 44 115 41 52-4 77-32 174-67" stroke-width="2.4"/>
+      <path d="M0 143c78 13 137 7 190-17 43-19 76-24 116-13 56 15 81 29 128 10 51-20 81-34 126-23 41 10 63 27 110 20 59-9 98-26 170-49" stroke-dasharray="3 6" opacity=".74"/>
+      <path d="M0 182c118 3 172-29 252-27 85 2 121 13 200 2 121-17 142 19 228 0 65-15 119-24 160-23M0 202c118 3 172-30 252-27 85 3 121 13 200 2 121-17 142 19 228 0 65-15 119-24 160-23" opacity=".68"/>
+      <path d="M310 28v148M550 30v142M666 34v135" stroke-dasharray="2 7" opacity=".68"/>
+    </g>
+    <g fill="white">
+      <circle cx="306" cy="88" r="3.8"/><circle cx="550" cy="50" r="4.4"/><circle cx="666" cy="91" r="3.8"/>
+    </g>
+    <circle cx="550" cy="50" r="10" fill="none" stroke="white" opacity=".8"/>
+  </g>
+</svg>

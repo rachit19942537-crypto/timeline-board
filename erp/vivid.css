@@ -2,8 +2,8 @@
    Tone: blue and white. One blue family (navy, royal, sky, pale tints) carries the brand, the areas,
    the actions and the charts. Green, amber and red are kept for meaning only: done, waiting, wrong. */
 :root {
-  --navy-deep: #0d2259; --navy: #14357f; --royal-deep: #1c47b0; --royal: #2257d1;
-  --azure: #0f62b5; --sky: #3a7cdc; --sky-soft: #a6c6f7; --steel: #3a5fa8; --slate-blue: #33508f; --blue-grey: #6f86b3;
+  --navy-deep: var(--survey-navy); --navy: #183d74; --royal-deep: #194e92; --royal: var(--survey-blue);
+  --azure: var(--survey-blue); --sky: #3a7ccc; --sky-soft: var(--survey-sky); --steel: #3a5fa8; --slate-blue: #33508f; --blue-grey: #6f86b3;
   --night: #0d1b3d;
   /* names of the first vivid palette, kept so nothing that still reads them falls back to no colour */
   --cobalt: var(--royal); --indigo: var(--royal-deep); --turquoise: var(--navy); --tangerine: var(--azure);
@@ -27,12 +27,9 @@
   --wash-base: #f5f9ff;
   --area: var(--royal); --area-ink: var(--area);
   --area-wash: color-mix(in srgb, var(--area) 11%, var(--wash-base));
-  /* survey-terrain.png is drawn in green. On screen only its light and shade are used (grey + luminosity blend),
-     so it takes the blue of the band behind it. */
-  --terrain-blue: grayscale(1) brightness(1.15) contrast(1.1);
 }
 :root[data-theme="dark"] {
-  --navy-deep: #0d2259; --navy: #c3d3f7; --royal-deep: #b3c8ff; --royal: #9dbcff;
+  --navy-deep: var(--survey-navy); --navy: var(--survey-pale); --royal-deep: #b3c8ff; --royal: #9dbcff;
   --azure: #8cc4ff; --sky: #6ea8f5; --sky-soft: #3f66ad; --steel: #a9c0ea; --slate-blue: #a7b4cf; --blue-grey: #8395b8; --ocean: #8ccbf5;
   --bg-0: #0e1628; --bg-2: #232f49; --panel-strong: #1d2942;
   --text: #f1f5ff; --muted: #bac6de; --dim: #a7b4cf;
@@ -96,15 +93,12 @@
   --btn-primary-bg: color-mix(in srgb, var(--area) 37%, #14244d);
   --btn-primary-hover: color-mix(in srgb, var(--area) 45%, #101d40);
 }
-/* The symbol is three strata viewed from above. */
-.survey-mark { width: 40px; height: 40px; position: relative; display: inline-block; flex: none; }
-.survey-mark i { position: absolute; inset: 2px 1px 17px; clip-path: polygon(50% 0,100% 49%,50% 100%,0 50%); background: #ffffff; z-index: 3; }
-.survey-mark i:nth-child(2) { transform: translateY(7px); background: #8fbcff; z-index: 2; }
-.survey-mark i:nth-child(3) { transform: translateY(14px); background: #3f7ae0; z-index: 1; }
 .side-brand {
+  --survey-mark: var(--survey-mark-light);
   height: 78px; padding: 0 20px; gap: 12px; color: white;
-  background-color:#0d2259; background-image:linear-gradient(115deg,#0d2259 35%,#1c47b0); border-bottom: 0;
+  background-color:var(--survey-navy); background-image:linear-gradient(115deg,var(--survey-navy) 35%,var(--survey-rail-end)); border-bottom: 0;
 }
+@media (min-width:961px) { .shell.nav-collapsed .side-brand .survey-mark { width:32px; height:32px; } }
 .side-brand:hover { color: white; }
 .side-brand .name { color: #fff; font-size: 19px; letter-spacing: -.035em; }
 .side-brand .tag { color: #d6e4ff; font-size: 12px; padding-top: 4px; }
@@ -171,28 +165,25 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .empty .big, .empty .big-ico, .exec-empty > .icon {
   color: var(--area); background: var(--area-wash); border-radius: 14px; display: inline-grid; place-items: center;
 }
+.empty .big.survey-empty { width:82px; background:var(--survey-empty-art) center/contain no-repeat; opacity:1; filter:none; }
+.empty .survey-empty .icon { visibility:hidden; }
 .exec-empty > .icon { box-sizing: content-box; padding: 12px; opacity: 1; }
-/* Executive page. The map is decorative; every number and caption is live. */
+/* The telemetry layer stays decorative and cannot receive pointer input. */
+.shell .page .page-head {position:relative;isolation:isolate;}
+.shell .page .page-head::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
+  background:var(--survey-hero-lines); mask:var(--survey-hero-art) right center/auto 100% no-repeat;
+}
 .shell[data-area="home"] .page .page-head {
   position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: var(--radius-lg);
   min-height: 150px; padding: 24px clamp(20px,2.15vw,32px); padding-right: clamp(212px,24%,310px);
   display: grid; align-content: center; gap: 12px; color: white;
-  background-color: #0d2259;
-  background-image: radial-gradient(ellipse at 82% 50%,#2459d2 0%,transparent 52%),linear-gradient(115deg,#0d2259,#173a94);
+  background: var(--survey-hero-bg);
 }
-.shell[data-area="home"] .page-head::before,.survey-cover::before {
-  content: ""; position: absolute; pointer-events: none; inset: 0; z-index: -1;
-  background-image: linear-gradient(#d7e9ff14 1px,transparent 1px),linear-gradient(90deg,#d7e9ff14 1px,transparent 1px);
-  background-size: 26px 26px; mask-image: linear-gradient(90deg,transparent 15%,black);
-}
-.shell[data-area="home"] .page-head::after {
-  content:"";position:absolute;right: 8px;top:4%;bottom:3%;width:25%;z-index:-1;
-  background: url("./survey-terrain.png") center/contain no-repeat; filter: var(--terrain-blue); mix-blend-mode: luminosity;
-}
-.shell[data-area="home"] .page-head h2 { color: white; font-size: clamp(24px,2.15vw,34px); }
-.shell[data-area="home"] .page-head .subtitle { color: #dce8ff; }
-.shell[data-area="home"] .page-head .btn { border-color: #ffffff8c; color: #fff; background: #0d225966; }
-.shell[data-area="home"] .page-head .btn.primary { color:#0d2259; background:#fff; border-color:#fff; }
+.shell[data-area="home"] .page-head h2 { color: var(--survey-hero-ink); font-size: clamp(24px,2.15vw,34px); }
+.shell[data-area="home"] .page-head .subtitle { color: var(--survey-hero-muted); }
+.shell[data-area="home"] .page-head .btn { border-color: #ffffff8c; color: var(--survey-hero-ink); background: var(--survey-hero-bg); }
+.shell[data-area="home"] .page-head .btn.primary { color:var(--survey-hero-bg); background:#fff; border-color:#fff; }
 .shell[data-area="home"] .page-head .btn:hover { filter:brightness(1.08); }
 .exec-period { margin: 0 0 14px; }
 .page .exec-period .seg > [aria-pressed="true"] { color: white; }
@@ -221,11 +212,11 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   background-size:18px 18px;
 }
 .survey-login {display:grid;grid-template-columns:1.1fr 1fr; width:min(880px,100%); border:1px solid var(--border);border-radius:24px; overflow:hidden;box-shadow:0 20px 68px #0d22591c;background:var(--panel);}
-.survey-cover {position:relative;isolation:isolate;min-height:435px;color:white;background:radial-gradient(ellipse at 35% 66%,#2a63dc,transparent 62%),#0d2259; padding:38px;}
-.survey-cover::after {content:"";position:absolute; inset:26% 1% 1%; background:url("./survey-terrain.png") center/contain no-repeat;z-index:-1;filter:var(--terrain-blue);mix-blend-mode:luminosity;}
+.survey-cover {--survey-mark:var(--survey-mark-light);position:relative;isolation:isolate;min-height:435px;color:white;background:linear-gradient(150deg,var(--survey-cover-deep),var(--survey-cover-bg)); padding:38px;}
+.survey-cover::after {content:"";position:absolute;inset:26% 1% 1%;background:var(--survey-cover-art) center/contain no-repeat;z-index:-1;pointer-events:none;}
 .survey-cover .login-brand {align-items:flex-start;gap:14px;}
 .survey-cover .login-brand h1 {font-size:clamp(24px,3.2vw,42px);line-height:1.12;letter-spacing:-.055em;color:white;}
-.survey-cover .tag {color:#dce8ff;margin-top:5px;font-size:14px;}
+.survey-cover .tag {color:var(--survey-hero-muted);margin-top:5px;font-size:14px;}
 .survey-login .login-card {align-self:center;max-width:none;padding:34px;border:0;box-shadow:none;}
 .survey-login .login-card h2 {font-size:26px;letter-spacing:-.035em;}
 .survey-login .login-card .sub {margin:3px 0 21px;}
@@ -239,7 +230,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .page .page-head .titles { min-width:0; flex-basis:100%; }
   .shell[data-area="home"] .page .page-head { display:block; padding:18px 16px 14px; }
   .shell[data-area="home"] .page-head .titles {position:relative;max-width:72%;min-height:77px;}
-  .shell[data-area="home"] .page-head::after {width:32%;height:82px;top:12px;right:0;}
   .shell[data-area="home"] .page-head .actions {margin-top:8px;}
   .page .exec-card {padding:15px;}
   .topbar .crumb-symbol {display:none;}
@@ -260,15 +250,12 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 
 /* Use one identity per module, echoed in its rail tile, banner and form actions. */
 .shell:not([data-area="home"]) .page-head {
-  --banner:color-mix(in srgb,var(--area) 74%,#0d2259);
-  color:#fff; background-color:var(--banner);
-  background-image: repeating-radial-gradient(ellipse 195px 78px at 88% 135%,transparent 0 18px,#ffffff10 19px 20px,transparent 21px 27px),
-    linear-gradient(115deg,transparent 40%,color-mix(in srgb,var(--area) 78%,transparent));
+  --banner:var(--survey-hero-bg);
+  color:var(--survey-hero-ink); background:var(--banner);
   border:0; padding:20px 22px; gap:12px 16px;
 }
-:root[data-theme="dark"] .shell:not([data-area="home"]) .page-head {--banner:color-mix(in srgb,var(--area) 25%,#14244d);background-image:repeating-radial-gradient(ellipse 195px 78px at 88% 135%,transparent 0 18px,#ffffff10 19px 20px,transparent 21px 27px);}
-.shell:not([data-area="home"]) .page-head h2 {color:#fff;}
-.shell:not([data-area="home"]) .page-head .subtitle {color:#eef4ff;}
+.shell:not([data-area="home"]) .page-head h2 {color:var(--survey-hero-ink);}
+.shell:not([data-area="home"]) .page-head .subtitle {color:var(--survey-hero-muted);}
 .shell:not([data-area="home"]) .page-head .page-symbol {
   display:inline-flex;align-items:center;justify-content:center;flex:none;height:46px;width:46px;border-radius:14px;
   color:var(--m-on);background:var(--hue);border:1px solid #ffffff8c;box-shadow:0 3px 10px #0a163847;
