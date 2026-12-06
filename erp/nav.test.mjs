@@ -16,7 +16,7 @@ test('hidden entries are absent from the sidebar and blocked at detail URLs', ()
   const profile = { ...staff, menu_hidden: ['finance/invoices', 'home/dashboard', 'help/guide'] };
   const menu = buildMenu(profile);
   assert.deepEqual(menu.find(({ key }) => key === 'finance').items.map(({ route }) => route),
-    ['finance/receipts', 'finance/expenses', 'finance/company-costs', 'finance/profit', 'finance/guarantees']);
+    ['finance/receipts', 'finance/income-register', 'finance/expenses', 'finance/company-costs', 'finance/profit', 'finance/guarantees']);
   assert.equal(routeAllowed({ ...staff, menu_hidden: ['finance/company-costs'] }, '#/finance/company-costs/entries'), false);
   assert.ok(!menu.some(({ key }) => ['home', 'help'].includes(key)));
   assert.equal(routeAllowed(profile, '#/finance/invoices/123/edit'), false);

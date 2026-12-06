@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 476 318">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0v24" fill="none" stroke="#7fb4e8" stroke-opacity=".16"/>
+    </pattern>
+    <linearGradient id="water" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#7fb4e8" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#7fb4e8" stop-opacity=".03"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#grid)" d="M38 36h400v238H38z"/>
+  <g fill="none" stroke="#7fb4e8">
+    <path d="M15 197c42-10 65-33 108-34 35-2 71 24 105 19 42-6 61-43 103-44 41-1 70 29 130 16v106H15Z" fill="url(#water)" stroke="none"/>
+    <path d="M15 197c42-10 65-33 108-34 35-2 71 24 105 19 42-6 61-43 103-44 41-1 70 29 130 16" stroke="#a2c8ef" stroke-width="2.6"/>
+    <path d="M15 220c49-6 69-30 111-31 38-1 66 20 105 19 41-3 64-40 103-41 38-1 69 28 127 13" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="3 6"/>
+    <path d="M15 252c59 4 69-20 126-20 51 0 67 19 105 14 53-8 68-37 113-34 36 3 69 14 102 6m-446 56c59 4 69-20 126-20 51 0 67 19 105 14 53-8 68-37 113-34 36 3 69 14 102 6m-446 56c59 4 69-20 126-20 51 0 67 19 105 14 53-8 68-37 113-34 36 3 69 14 102 6" stroke-opacity=".5"/>
+    <path d="M124 65v146m104-109v125m103-129v135" stroke-dasharray="3 6" stroke-opacity=".48"/>
+    <path d="M309 131a25 25 0 0 1 45-1m-53-10a35 35 0 0 1 61 0m-69-10a45 45 0 0 1 77 0" stroke-opacity=".61" stroke-linecap="round"/>
+    <path d="M82 79c31-21 58-24 83-16 23 8 34 8 51 1m-124 32c26-15 49-14 72-8" stroke-opacity=".55" stroke-linecap="round"/>
+  </g>
+  <g fill="#c4d6ec">
+    <circle cx="124" cy="163" r="4"/><circle cx="228" cy="182" r="3.5"/><circle cx="331" cy="138" r="5"/>
+  </g>
+</svg>

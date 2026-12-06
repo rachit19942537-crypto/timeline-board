@@ -493,7 +493,7 @@ export function loadingBox(el, text = 'กำลังโหลด…') {
 /** Empty / placeholder card. icon: a name from the icon set ('inbox', 'search', 'lock', …). */
 export function emptyBox(el, { icon: ico = 'inbox', title = 'ยังไม่มีข้อมูล', text = '', action } = {}) {
   const box = h('div', { class: 'card empty' },
-    h('div', { class: 'big' }, glyph(ico)), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
+    h('div', { class: ico === 'inbox' ? 'big survey-empty' : 'big' }, glyph(ico)), h('div', { class: 't' }, title), text ? h('div', null, text) : null,
     action ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: action.onClick }, action.label)) : null);
   el.append(box);
   return box;
@@ -561,7 +561,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     if (!slice.length) {
       const msg = q ? `ไม่พบรายการที่ตรงกับ "${q}"` : empty;
       tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 },
-        h('div', { class: 'empty' }, h('div', { class: 'big' }, icon(q ? 'search' : 'inbox')), h('div', null, msg)))));
+        h('div', { class: 'empty' }, h('div', { class: q ? 'big' : 'big survey-empty' }, icon(q ? 'search' : 'inbox')), h('div', null, msg)))));
     } else {
       tbody.replaceChildren(...slice.map((row) => {
         const tr = h('tr', onRow ? { class: 'click', tabindex: '0' } : null, columns.map((c) => {
