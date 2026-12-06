@@ -211,6 +211,32 @@ test('adapter: saving a job sends database columns and returns page rows', async
   assert.equal(sb.calls[1][2].p_items, null);
 });
 
+test('adapter: a save carries the time the page last saw; a save over a newer save of another person is refused in Thai', async () => {
+  let clock = 0;
+  const sb = fakeSupabase({ rpc: {
+    erp_price_bootstrap: () => ({ contracts: [{ id: 'C0001', updated_at: '2026-01-10T02:00:00.123456+00:00' }], items: [], serials: [], catalog: [], lists: [], write: true }),
+    erp_price_save_contract: (a) => ({ contract: { ...a.p_contract, id: a.p_contract.id || 'C0002', updated_at: 'T' + ++clock }, items: [] }),
+    erp_price_delete_contract: () => null } });
+  const api = createPriceApi(sb);
+  const expected = () => sb.calls.filter((c) => c[1] === 'erp_price_save_contract').at(-1)[2].p_expected;
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
+  assert.equal(expected(), null);   // nothing loaded yet: no check
+  await api.call('bootstrap');
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
+  assert.equal(expected(), '2026-01-10T02:00:00.123456+00:00');
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'y' } });
+  assert.equal(expected(), 'T2');   // the time its own last save returned
+  await api.call('saveContract', { contract: { brand: 'TEST' } });
+  assert.equal(expected(), null);   // a new job
+  await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
+  assert.equal(expected(), 'T4');
+  await api.call('deleteContract', { id: 'C0002' });
+  await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
+  assert.equal(expected(), null);
+  sb.rpc = async () => ({ data: null, error: { message: 'changed_elsewhere', hint: 'saved by TEST ผู้จัดการ' } });
+  await assert.rejects(api.call('saveContract', { contract: { id: 'C0001', note: 'late' } }), /ถูกบันทึกโดย TEST ผู้จัดการไปก่อนแล้ว.*โหลดหน้าใหม่/);
+});
+
 test('adapter: lists, catalog, lines in place, deletes', async () => {
   const sb = fakeSupabase({ rpc: { erp_price_save_catalog: (a) => a.p_rows.map((r, i) => ({ active: true, ...r, code: r.code || 'I10' + i })), erp_price_delete_catalog: () => null,
     erp_price_delete_contract: () => null, erp_price_save_serials: (a) => a.p_rows.map((r, i) => ({ ...r, id: 'SN0000' + i, contract_id: a.p_contract_id, seq: i + 1 })) } });

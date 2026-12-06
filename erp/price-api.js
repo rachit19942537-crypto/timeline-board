@@ -13,7 +13,17 @@ const SIGNED_FOR = 24 * 3600;   // seconds a picture address stays valid; "โ�
  */
 export function createPriceApi(sb, { explain = (e) => e?.message || String(e), autoSku = () => '' } = {}) {
   const urls = new Map();   // object name → signed address
-  const check = ({ data, error }) => { if (error) throw new Error(explain(error)); return data; };
+  const seen = new Map();   // job id → the updated_at the page last got; sent back on save to catch a save by somebody else
+  const check = ({ data, error }) => {
+    if (error) {
+      if (/changed_elsewhere/.test(error.message || '')) {
+        const who = String(error.hint || '').replace(/^saved by\s*/, '').trim();
+        throw new Error(`งานนี้ถูกบันทึกโดย${who ? ' ' + who : 'คนอื่น'}ไปก่อนแล้ว จึงยังไม่ได้บันทึกของคุณ — กดโหลดหน้าใหม่ (F5) เพื่อดูข้อมูลล่าสุด ตัวเลขที่คุณพิมพ์ค้างยังเก็บไว้ในเครื่องนี้`);
+      }
+      throw new Error(explain(error));
+    }
+    return data;
+  };
   const rpc = async (fn, args) => check(await sb.rpc(fn, args));
   const images = () => sb.storage.from(IMAGE_BUCKET);
 
@@ -33,7 +43,8 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       const rows = (name, list) => (list || []).map((row) => fromDb(name, row));
       const tables = { Contracts: rows('Contracts', d.contracts), Items: rows('Items', d.items), Serials: rows('Serials', d.serials),
         Catalog: rows('Catalog', d.catalog), Lists: rows('Lists', d.lists), Users: [] };
-      urls.clear();
+      urls.clear(); seen.clear();
+      for (const row of d.contracts || []) seen.set(row.id, row.updated_at);
       await sign(tables.Catalog.map((c) => c.image));
       return { tables, write: !!d.write };
     },
@@ -42,11 +53,13 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       const d = await rpc('erp_price_save_contract', {
         p_contract: toDb('Contracts', { ...contract, id: contract?.id || '' }),
         p_items: Array.isArray(items) ? items.map((item) => toDb('Items', item)) : null,
+        p_expected: (contract?.id && seen.get(contract.id)) || null,
       });
+      if (d.contract?.id) seen.set(d.contract.id, d.contract.updated_at);
       return { contract: fromDb('Contracts', d.contract), items: (d.items || []).map((row) => fromDb('Items', row)) };
     },
 
-    async deleteContract({ id }) { await rpc('erp_price_delete_contract', { p_id: id }); return {}; },
+    async deleteContract({ id }) { await rpc('erp_price_delete_contract', { p_id: id }); seen.delete(id); return {}; },
 
     async saveSerials({ contract_id: contractId, rows }) {
       const d = await rpc('erp_price_save_serials', { p_contract_id: contractId, p_rows: (rows || []).map((row) => toDb('Serials', row)) });

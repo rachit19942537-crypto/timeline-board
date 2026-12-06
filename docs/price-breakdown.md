@@ -33,9 +33,13 @@ One menu right, `price/breakdown`, in the group ใบเสนอราคา (
 | staff | แก้ไขได้ | jobs, lines, serials, catalog items, pictures |
 | viewer | ดูอย่างเดียว | read, print, export; no cost column, no edit buttons |
 
-A view-only account gets the lines without `cost_unit` from `erp_price_bootstrap()`. The table itself is still
-readable with that account's token (one database role for all signed-in users), so treat the hidden cost as
-"not shown", not as a secret.
+Cost is closed in the database, not only on the screen: the column `erp_price_items.cost_unit` is not readable
+through the table by any signed-in account. The lines with their cost come only from `erp_price_lines()`, which gives
+`cost_unit` to accounts that may edit and leaves it out for a view-only account.
+
+Two people on the same job: every save carries the time the page last saw for that job. When somebody else saved it
+in between, nothing is written and the page says who saved it and asks to reload; what was typed stays in the browser
+and is offered back after the reload.
 
 ## Rollout
 
@@ -90,6 +94,6 @@ an id has another shape.
 
 - The old `Users` sheet (PIN sign-in) — replaced by ERP accounts, never imported.
 - The `Log` sheet is imported into `erp_price_log` and new saves are logged there, but there is no screen for it.
-- Two people saving the same job: the last save wins, as in the old site (no conflict warning).
+- The well/serial list of a job has no such check between two people: the last save wins, as in the old site.
 - HEIC and TIFF pictures are still converted with two libraries loaded from cdn.jsdelivr.net when such a file is picked.
 - Export is CSV (opens in Excel), as before; there is no .xlsx export.

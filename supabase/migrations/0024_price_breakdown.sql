@@ -190,8 +190,12 @@ revoke all on public.erp_price_log from public, anon, authenticated;
 grant select, insert (user_name, action, table_name, ref, detail) on public.erp_price_log to authenticated;
 
 -- created_at, updated_at, updated_by, updated_by_id are written by the trigger, never by the page
-grant select on public.erp_price_contracts, public.erp_price_items, public.erp_price_serials,
+grant select on public.erp_price_contracts, public.erp_price_serials,
   public.erp_price_catalog, public.erp_price_lists to authenticated;
+-- the cost of a line is for accounts that may edit: the table gives every column except cost_unit, and the lines
+-- with their cost come from erp_price_lines() only
+grant select (id, contract_id, seq, item_group, catalog_code, name, spec, unit, qty, price_unit, price_total, note)
+  on public.erp_price_items to authenticated;
 grant insert (id, brand, product, fiscal_year, company, agency, contract_no, contract_ref, description, cable_length,
     qty, budget_unit, budget_total, sale_unit, sale_total, status, note, contract_date),
   update (brand, product, fiscal_year, company, agency, contract_no, contract_ref, description, cable_length,
@@ -234,16 +238,27 @@ language sql security invoker set search_path = '' as $$
   values (coalesce((select u.name from public.erp_users u where u.id = (select public.erp_my_id())), ''), p_action, p_table, p_ref, left(p_detail, 500));
 $$;
 
+/* ------------------------------------------------------------------ the lines of the jobs */
+-- The only way to read cost_unit. p_contract_id null = the lines of every job that is not deleted.
+-- Runs with the owner's rights (the column is closed to signed-in users), so it checks the caller itself:
+-- no right on the menu entry = no rows; a view-only account gets the lines without cost_unit.
+create or replace function public.erp_price_lines(p_contract_id text default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(case when w.ok then to_jsonb(i) else to_jsonb(i) - 'cost_unit' end order by i.contract_id, i.seq, i.id), '[]'::jsonb)
+  from public.erp_price_items i
+  join public.erp_price_contracts c on c.id = i.contract_id
+  cross join (select public.erp_price_write() as ok) w
+  where (select public.erp_price_access())
+    and case when p_contract_id is null then c.deleted_at is null else i.contract_id = p_contract_id end;
+$$;
+
 /* ------------------------------------------------------------------ everything the page shows, in one call */
--- A view-only account gets the lines without cost_unit (the page shows no cost to it).
 create or replace function public.erp_price_bootstrap() returns jsonb
 language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
     'contracts', coalesce((select jsonb_agg(to_jsonb(c) - 'deleted_at' - 'deleted_by' - 'updated_by_id' order by c.id)
       from public.erp_price_contracts c where c.deleted_at is null), '[]'::jsonb),
-    'items', coalesce((select jsonb_agg(case when public.erp_price_write() then to_jsonb(i) else to_jsonb(i) - 'cost_unit' end
-        order by i.contract_id, i.seq, i.id)
-      from public.erp_price_items i join public.erp_price_contracts c on c.id = i.contract_id and c.deleted_at is null), '[]'::jsonb),
+    'items', public.erp_price_lines(null),
     'serials', coalesce((select jsonb_agg(to_jsonb(s) order by s.contract_id, s.seq, s.id)
       from public.erp_price_serials s join public.erp_price_contracts c on c.id = s.contract_id and c.deleted_at is null), '[]'::jsonb),
     'catalog', coalesce((select jsonb_agg(to_jsonb(k) - 'deleted_at' - 'updated_at' order by k.code)
@@ -255,7 +270,11 @@ $$;
 /* ------------------------------------------------------------------ save a job with all its lines (one transaction) */
 -- p_contract: the fields of the job; only the keys that are present are written. id missing or '' = a new job.
 -- p_items: every line of the job in order, or null to leave the lines as they are. Lines get new ids and seq 1…n.
-create or replace function public.erp_price_save_contract(p_contract jsonb, p_items jsonb default null) returns jsonb
+-- p_expected: the updated_at the page last saw for this job. When the job was saved by somebody else since then,
+--   nothing is written and the call fails with 'changed_elsewhere' (null = no check).
+drop function if exists public.erp_price_save_contract(jsonb, jsonb);
+create or replace function public.erp_price_save_contract(p_contract jsonb, p_items jsonb default null,
+  p_expected timestamptz default null) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
   v_id text := nullif(btrim(coalesce(p_contract ->> 'id', '')), '');
@@ -280,6 +299,11 @@ begin
   end if;
   select * into r from public.erp_price_contracts c where c.id = v_id for update;
   if r.deleted_at is not null then raise exception 'deleted' using errcode = 'P0001', hint = 'the job was deleted'; end if;
+  -- (a second save of the same person, for example from another tab, is let through)
+  if not v_new and p_expected is not null and r.updated_at <> p_expected
+     and r.updated_by_id is distinct from (select public.erp_my_id()) then
+    raise exception 'changed_elsewhere' using errcode = 'P0001', hint = 'saved by ' || r.updated_by;
+  end if;
 
   -- text fields: a key that is present is written as text ('' for null); numbers go through erp_price_num
   foreach k in array array['brand', 'product', 'fiscal_year', 'company', 'agency', 'contract_no', 'contract_ref',
@@ -318,8 +342,7 @@ begin
       public.erp_price_num(e.item -> 'price_unit'), public.erp_price_num(e.item -> 'price_total'), coalesce(e.item ->> 'note', '')
     from jsonb_array_elements(p_items) with ordinality as e(item, n);
   end if;
-  select coalesce(jsonb_agg(to_jsonb(i) order by i.seq, i.id), '[]'::jsonb) into v_items
-    from public.erp_price_items i where i.contract_id = v_id;
+  v_items := public.erp_price_lines(v_id);
 
   perform public.erp_price_note(case when v_new then 'create' else 'save' end, 'Contracts', v_id,
     coalesce(nullif(r.contract_no, ''), r.agency) || ' · ' || jsonb_array_length(v_items) || ' รายการ');
@@ -447,12 +470,14 @@ end $$;
 
 revoke all on function public.erp_price_access(), public.erp_price_write(), public.erp_price_touch(),
   public.erp_price_num(jsonb), public.erp_price_next_no(text, text), public.erp_price_note(text, text, text, text),
-  public.erp_price_bootstrap(), public.erp_price_save_contract(jsonb, jsonb), public.erp_price_delete_contract(text),
+  public.erp_price_lines(text), public.erp_price_bootstrap(), public.erp_price_save_contract(jsonb, jsonb, timestamptz),
+  public.erp_price_delete_contract(text),
   public.erp_price_save_serials(text, jsonb), public.erp_price_save_catalog(jsonb), public.erp_price_delete_catalog(text),
   public.erp_price_link_images() from public, anon, authenticated;
 grant execute on function public.erp_price_access(), public.erp_price_write(), public.erp_price_num(jsonb),
   public.erp_price_next_no(text, text), public.erp_price_note(text, text, text, text),
-  public.erp_price_bootstrap(), public.erp_price_save_contract(jsonb, jsonb), public.erp_price_delete_contract(text),
+  public.erp_price_lines(text), public.erp_price_bootstrap(), public.erp_price_save_contract(jsonb, jsonb, timestamptz),
+  public.erp_price_delete_contract(text),
   public.erp_price_save_serials(text, jsonb), public.erp_price_save_catalog(jsonb), public.erp_price_delete_catalog(text)
   to authenticated;
 notify pgrst, 'reload schema';
@@ -462,7 +487,7 @@ commit;
 -- begin;
 -- drop function public.erp_price_link_images(), public.erp_price_delete_catalog(text), public.erp_price_save_catalog(jsonb),
 --   public.erp_price_save_serials(text, jsonb), public.erp_price_delete_contract(text),
---   public.erp_price_save_contract(jsonb, jsonb), public.erp_price_bootstrap(),
+--   public.erp_price_save_contract(jsonb, jsonb, timestamptz), public.erp_price_bootstrap(), public.erp_price_lines(text),
 --   public.erp_price_note(text, text, text, text), public.erp_price_next_no(text, text), public.erp_price_num(jsonb);
 -- drop table public.erp_price_log, public.erp_price_lists, public.erp_price_catalog, public.erp_price_serials,
 --   public.erp_price_items, public.erp_price_contracts;
