@@ -432,6 +432,9 @@ function requestState(r, quotes, waiting) {
   return { linked, drafts, finished, open, label };
 }
 async function fromRequest(ctx, r, quotes) {
+  if (r.sheet_received_at && !r.sheet_opened_at) {
+    await run(sb.from(REQUEST).update({sheet_opened_at:new Date().toISOString()}).eq('id',r.id).is('sheet_opened_at',null));
+  }
   const existing = quotes.find(
     (q) => q.status === 'draft' && txt(nameOf(q)).toLowerCase() === txt(r.customer).toLowerCase(),
   );
@@ -539,7 +542,7 @@ function requestList(ctx, requests, quotes, waiting) {
                     : null,
               );
         return [
-          box('qw-job', h('b', null, r.product || '—'), note(r.spec || '')),
+          box('qw-job', h('b', null, r.product || '—'), st.open && r.sheet_received_at && !r.sheet_opened_at ? h('small',{class:'qw-new'},'ใหม่') : null, note(r.spec || '')),
           box('qw-job', r.customer || '—', note(r.contact || '')),
           r.qty || '—',
           r.budget || '—',
@@ -628,10 +631,32 @@ async function trashPage(ctx) {
   }
   return host;
 }
+const syncErrors = {
+  config:'ให้ผู้ดูแลตั้งค่าชีทและบัญชี Google', google_denied:'ให้ผู้ดูแลตรวจสิทธิ์บัญชี Google ที่อ่านชีท',
+  google_export:'ให้ผู้ดูแลตรวจชื่อแท็บและการเชื่อมต่อ Google', headers:'ให้ผู้ดูแลตรวจหัวคอลัมน์ทั้ง 12 ช่อง',
+  format:'ให้ผู้ดูแลตรวจรูปแบบ CSV', identity:'ให้ผู้ดูแลตรวจ ID ซ้ำและลำดับแถวเดิม',
+  limit:'ให้ผู้ดูแลตรวจขนาดชีท', drop:'จำนวนแถวลดลงมาก ให้ผู้ดูแลตรวจว่าเลือกแท็บถูกต้อง',
+  permission:'ตรวจสิทธิ์เมนูคำขอใบเสนอราคา', session:'เข้าสู่ระบบอีกครั้ง', timeout:'ลองดึงอีกครั้งในอีกสักครู่',
+};
 async function mountPage(root, route, page) {
   root.classList.add('qw');
   let revision = 0;
   const ctx = { ...route, root, printCompany: companyForPreview(sb.storage), refresh: load };
+  let autoChecked=false, syncMessage='', syncedBatch=null;
+  async function syncRequests(seq) {
+    const {data,error}=await sb.functions.invoke('erp-request-sync',{body:{}});
+    if (revision!==seq) return;
+    let code=data?.error;
+    if (error) {
+      try { code=(await error.context.json()).error; } catch { code='connection'; }
+    }
+    syncedBatch=code || data?.throttled ? null : data?.batch_at;
+    syncMessage=code ? 'ดึงไม่สำเร็จ · '+(syncErrors[code] || 'ให้ผู้ดูแลตรวจบริการดึงคำขอ')
+      : data?.throttled ? 'เพิ่งตรวจคำขอไป กรุณาเว้น 90 วินาทีก่อนดึงอีกครั้ง'
+      : '';
+    if (data?.added || data?.updated) documentListsChanged('quotation');
+    await load();
+  }
   async function load() {
     const seq = ++revision;
     root.replaceChildren();
@@ -640,7 +665,7 @@ async function mountPage(root, route, page) {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       ctx.overview = page === 'quotes' ? overviewPeriod(ctx.params) : null;
       if (!ctx.overview && ['quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
-      let body;
+      let body, newCount=0;
       if (page === 'create') body = await editor(ctx);
       else if (page === 'trash') body = await trashPage(ctx);
       else if (page === 'requests') {
@@ -649,6 +674,10 @@ async function mountPage(root, route, page) {
           allRequests(),
           all(() => selectWaitingQuotationRequests().order('id')),
         ]);
+        if (syncedBatch) {
+          const open=new Set(waiting.map(r=>r.id));
+          newCount=requests.filter(r=>open.has(r.id) && !r.sheet_opened_at && Date.parse(r.sheet_received_at)===Date.parse(syncedBatch)).length;
+        }
         body = requestList(ctx, requests, quotes, waiting);
       } else {
         let list;
@@ -667,7 +696,22 @@ async function mountPage(root, route, page) {
       }
       if (revision === seq) {
         root.replaceChildren(body);
-        if (page === 'requests') root.prepend(heading(TITLES.requests, 'เลือกคำขอเพื่อนำข้อมูลลูกค้าและสินค้ามาสร้างใบเสนอราคา', btn('โหลดใหม่', load)));
+        if (page === 'requests') {
+          const state=await sb.from('erp_request_sync_state').select('started_at,last_success,error_code,result').maybeSingle();
+          if (revision!==seq) return;
+          const last=state.data;
+          const batchMessage=syncedBatch ? (newCount ? 'มีคำขอใหม่ '+newCount+' รายการ' : 'ตรวจแล้ว ไม่มีคำขอใหม่') : '';
+          const sharedError=last?.error_code ? 'ดึงไม่สำเร็จ · '+(syncErrors[last.error_code] || 'ให้ผู้ดูแลตรวจบริการดึงคำขอ') : '';
+          const summary=last?.result ? 'รอบล่าสุด · อัปเดต '+last.result.updated+' · คงเดิม '+last.result.unchanged+' · หายจากชีท '+last.result.missing : '';
+          const message=sharedError || syncMessage || batchMessage || summary;
+          root.prepend(heading(TITLES.requests, 'ข้อมูลจาก AppSheet · '+(last?.last_success ? 'ดึงล่าสุดเมื่อ '+fmt.dateTime(last.last_success) : 'ยังไม่มีเวลาดึงล่าสุด'),
+            btn('ดึงคำขอใหม่', () => syncRequests(seq),'primary')), h('p',{role:'status',class:'qw-sync-status'},message));
+          if (!autoChecked) {
+            autoChecked=true;
+            if (!last?.started_at || Date.now()-Date.parse(last.started_at)>=90000)
+              void syncRequests(seq).catch(() => { if (revision===seq) toast('ดึงไม่สำเร็จ กรุณาลองอีกครั้ง','err'); });
+          }
+        }
         if (page === 'trash') root.prepend(heading(TITLES.trash, 'ตรวจและกู้คืนใบเสนอราคา ลูกค้า หรือสินค้าที่ลบ'));
       }
     } catch (e) {
@@ -756,6 +800,9 @@ async function editor(ctx) {
     type === 'edit' ? detail(id) : null,
     type === 'request' ? run(sb.from(REQUEST).select('*').eq('id', id).single()) : null,
   ]);
+  if (request?.sheet_received_at && !request.sheet_opened_at && can('write')) {
+    await run(sb.from(REQUEST).update({sheet_opened_at:new Date().toISOString()}).eq('id',request.id).is('sheet_opened_at',null));
+  }
   if (original && (original.deleted_at || ['won', 'lost'].includes(original.status)))
     return box('qw-empty', 'สถานะเอกสารนี้แก้ไขไม่ได้');
   const companies = ctx.companies,

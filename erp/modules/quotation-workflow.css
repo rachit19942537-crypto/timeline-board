@@ -312,3 +312,4 @@
 .qw-related[open] .qw-tools {
   margin-top: 0.65rem;
 }
+.qw-new {color:#075c46;background:#def6ea;border-radius:1rem;padding:.1rem .5rem;width:fit-content;font-weight:700} .qw-sync-status:empty {display:none} .qw-sync-status {margin:.4rem 0 1rem}
