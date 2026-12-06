@@ -11,7 +11,8 @@ export const NAV_GROUPS = [
   { key: 'home', label: 'ภาพรวม' },
   { key: 'timeline', label: 'Timeline งาน' },
   { key: 'quotation', label: 'ใบเสนอราคา', landing: 'quotation/quotes' },
-  { key: 'purchase', label: 'จัดซื้อและนำเข้า' },
+  { key: 'purchase', label: 'สั่งซื้อในประเทศ' },
+  { key: 'purchase-import', label: 'สั่งซื้อต่างประเทศ', permissionGroup: 'purchase' },
   { key: 'projects', label: 'โครงการ' },
   { key: 'finance', label: 'การเงิน' },
   { key: 'cost', label: 'คิดต้นทุนนำเข้า' },
@@ -24,7 +25,7 @@ export const NAV_GROUPS = [
 const LEGACY_VISIBLE_GROUPS = ['home', 'help'];
 
 const GROUP_ICON = {
-  home: 'home', timeline: 'calendar', quotation: 'quote', purchase: 'cart', projects: 'folder',
+  home: 'home', timeline: 'calendar', quotation: 'quote', purchase: 'cart', 'purchase-import': 'truck', projects: 'folder',
   finance: 'money', cost: 'calculator', master: 'database', settings: 'settings', help: 'help',
 };
 
@@ -49,14 +50,17 @@ const MENU = {
     { route: 'quotation-purchase/history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history' },
     { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
     { route: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อในประเทศ' },
-    { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
-    { route: 'quotation-purchase/receive', label: 'รอรับของ' },
-    // the one right of the imported purchase history: overview page, register, row policies (0021) and chat tool
+    { route: 'quotation-purchase/domestic-receive', label: 'รอรับของ', right: 'quotation-purchase/receive' },
     { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ', rightLabel: 'ประวัติการสั่งซื้อ (ภาพรวมและทะเบียน)' },
+  ],
+  'purchase-import': [
+    { route: 'quotation-purchase/import-history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history', also: ['quotation-purchase/history-overview'] },
+    { route: 'quotation-purchase/import-create', label: 'สร้างใบสั่งซื้อ', right: 'quotation-purchase/create', need: 'write' },
+    { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
+    { route: 'quotation-purchase/import-receive', label: 'รอรับของ', right: 'quotation-purchase/receive' },
+    { route: 'quotation-purchase/import-history', label: 'ประวัติการสั่งซื้อ', right: 'quotation-purchase/history' },
     { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
     { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
-    { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
-    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ', permissionGroup: 'settings' },
   ],
   projects: [
     { route: 'projects/list', label: 'รายการโครงการ' },
@@ -79,6 +83,8 @@ const MENU = {
     { route: 'quotation/company', label: 'บริษัท' },
   ],
   settings: [
+    { route: 'quotation-purchase/trash', label: 'ถังขยะใบสั่งซื้อ', permissionGroup: 'purchase' },
+    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
     { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
     { route: 'admin/doc-types', label: 'หมวดเอกสาร', need: 'admin' },
     { route: 'admin/backup', label: 'สำรองข้อมูล', need: 'admin' },
@@ -89,6 +95,7 @@ const MENU = {
 // Pages that left the menu. They still open by URL and from links inside pages (old bookmarks keep working).
 // group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
 const OFF_MENU = {
+  'quotation-purchase/receive': { group: 'purchase', under: 'quotation-purchase/domestic-receive', label: 'รอรับของทุกประเภท' },
   'quotation/dashboard': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
   // "ภาพรวมจัดซื้อ" was removed; its address redirects to the overview of the purchase history (quotation-purchase.js)
@@ -137,8 +144,15 @@ export function roleCan(profile, action) {
  * An entry that follows another entry's right (`right`) has no tick of its own.
  */
 export function menuCatalog() {
-  return NAV_GROUPS.map((g) => ({ ...g, items: (MENU[g.key] || []).filter((item) => !item.right)
-    .map(({ rightLabel, ...item }) => (rightLabel ? { ...item, label: rightLabel } : item)) }));
+  // Both sidebars use the original purchase grant. Keep one editable set of stored rights.
+  return NAV_GROUPS.filter(g => !g.permissionGroup).map((g) => {
+    const purchase = g.key === 'purchase';
+    const entries = purchase ? [...MENU.purchase, ...MENU['purchase-import'],
+      { route: 'quotation-purchase/receive', label: 'รอรับของ (ทั้งสองประเภท)' }] : MENU[g.key];
+    const items = entries.filter(item => !item.right)
+      .map(({ rightLabel, ...item }) => rightLabel ? { ...item, label: rightLabel } : item);
+    return { ...g, label: purchase ? 'สั่งซื้อในประเทศและต่างประเทศ' : g.label, items };
+  });
 }
 
 function groupEnabled(profile, key) {
@@ -152,9 +166,9 @@ export function menuItemEnabled(profile, route) {
   const { group, under } = routeInfo(route);
   if (profile.role === 'admin' || !group) return true;
   // A moved menu may keep the group key under which accounts originally granted it.
-  if (!groupEnabled(profile, ENTRY_BY_ROUTE.get(route)?.permissionGroup || group)) return false;
+  if (!groupEnabled(profile, ENTRY_BY_ROUTE.get(route)?.permissionGroup || GROUP_BY_KEY.get(group)?.permissionGroup || group)) return false;
   const hidden = profile.menu_hidden || [];
-  const keys = [route, under, ...(OFF_MENU[route]?.also || [])];
+  const keys = [route, under, ...(OFF_MENU[route]?.also || ENTRY_BY_ROUTE.get(route)?.also || [])];
   // a page that shares another entry's right is hidden with it (also when reached through an old address)
   for (const key of [route, under]) if (ENTRY_BY_ROUTE.get(key)?.right) keys.push(ENTRY_BY_ROUTE.get(key).right);
   return keys.every((key) => !hidden.includes(key));

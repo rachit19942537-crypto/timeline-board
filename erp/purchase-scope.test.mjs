@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesPurchaseScope, purchaseHref, purchaseScope } from './purchase-scope.js';
+import { matchesPurchaseScope, purchaseHref, purchaseScope, purchaseBookmark } from './purchase-scope.js';
 
 const today = '2026-12-06';
 const row = (currency, total, exchange_rate, extra = {}) => ({currency,total,exchange_rate,status:'sent',
@@ -17,4 +17,14 @@ test('drill-downs apply the same company, month, currency, status, supplier and 
   const scope={company:'3',supplier:'A/B & C',month:'12',basis:'known'};
   const url=purchaseHref('import','all',scope);
   assert.deepEqual(purchaseScope(url.split('/').slice(3,-2).map(decodeURIComponent)),scope);
+});
+
+test('old type-specific bookmarks retain their filter and open the corresponding sidebar group',()=>{
+  for(const [old,current] of [
+    [['create','import'],['import-create']],[['create','domestic'],['create']],
+    [['history-overview','2569','SEI','import'],['import-history-overview','2569','SEI','import']],
+    [['history','doc','id','find','kind=import&buyer=SEI'],['import-history','doc','id','find','kind=import&buyer=SEI']],
+    [['history-overview','all','all','all'],['history-overview','all','all','all']],
+    [['receive','waiting','year','all'],['receive','waiting','year','all']]
+  ]) assert.deepEqual(purchaseBookmark(['quotation-purchase',...old]),['quotation-purchase',...current]);
 });

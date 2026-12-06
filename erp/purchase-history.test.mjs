@@ -217,9 +217,9 @@ test('kinds: a page opens on the domestic orders; import and all stand in the ad
   assert.deepEqual(['domestic','import','all','',undefined].map(kindArg),['domestic','import',null,null,null]);
   // the overview: the kind is the third part; the default is left out so old addresses stay as they were
   assert.equal(overviewHref(2569,'SEI','domestic'),'#/quotation-purchase/history-overview/2569/SEI');
-  assert.equal(overviewHref(null,'','import'),'#/quotation-purchase/history-overview/all/all/import');
+  assert.equal(overviewHref(null,'','import'),'#/quotation-purchase/import-history-overview/all/all/import');
   assert.equal(overviewHref(2569,'','all'),'#/quotation-purchase/history-overview/2569/all/all');
-  assert.equal(overviewHref(null,'A/B','import'),'#/quotation-purchase/history-overview/all/A%2FB/import');
+  assert.equal(overviewHref(null,'A/B','import'),'#/quotation-purchase/import-history-overview/all/A%2FB/import');
   for(const [year,buyer,kind] of [[null,'','import'],[2569,'','all'],[2568,'SEI','import'],[null,'PC','domestic'],[null,'','domestic']])
     assert.deepEqual(overviewScope(overviewHref(year,buyer,kind).split('/').slice(3)),{year,buyer,kind},[year,buyer,kind].join());
   assert.equal(overviewScope(['all','all','junk']).kind,'domestic');

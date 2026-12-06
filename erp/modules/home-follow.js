@@ -65,14 +65,14 @@ export const FOLLOW_UPS = [
     need: ['quotation-purchase/receive'], all: 'quotation-purchase/receive/waiting/year/all', allLabel: 'เปิดหน้ารอรับของทั้งหมด',
     words: { late: 'ใบสั่งซื้อเลยกำหนดรับของ', soon: 'ใบสั่งซื้อรอรับของ', unit: 'ใบ', calm: true },
     query: () => sb.from('erp_purchase_orders')
-      .select('id,company_id,doc_no,status,total,currency,expected_date,supplier:erp_suppliers(name)')
+      .select('id,purchase_type,company_id,doc_no,status,total,currency,expected_date,supplier:erp_suppliers(name)')
       .is('deleted_at', null).in('status', PO_WAITING)
       .order('expected_date', { ascending: true, nullsFirst: false }).order('doc_no').limit(FETCH_MAX),
     row(r, today, visible) {
       const due = dueInfo(r.expected_date, today, 'ไม่กำหนดวันรับของ');
       const cur = r.currency && r.currency !== 'THB' ? ' ' + r.currency : '';
       return {
-        href: visible('quotation-purchase/list') ? '#/quotation-purchase/list/' + encodeURIComponent(r.id) : '#/quotation-purchase/receive/waiting/year/all',
+        href: visible('quotation-purchase/list') ? '#/quotation-purchase/list/' + encodeURIComponent(r.id) : '#/quotation-purchase/'+r.purchase_type+'-receive/waiting/year/all',
         main: r.supplier?.name || '—', sub: r.doc_no, companyId: r.company_id,
         top: moneyOrDash(r.total) + (r.total == null ? '' : cur), due: r.expected_date ? 'กำหนดรับ ' + due.text : due.text, late: due.late,
       };
@@ -187,6 +187,10 @@ export function mountFollow(el, { today, visible }) {
     const [tagText, tagTone] = TAG[line.tone];
     const first = rows[0];
     const rest = rows.length - LIST_MAX;
+    const more = def.key === 'orders' ? [
+      ['quotation-purchase/domestic-receive/waiting/year/all','รอรับของในประเทศ'],
+      ['quotation-purchase/import-receive/waiting/year/all','รอรับของต่างประเทศ'],
+    ] : [[def.all, rest > 0 ? `และอีก ${fmt.num(rest)}${line.cut ? '+' : ''} รายการ · ${def.allLabel}` : def.allLabel]];
     const node = h('details', { class: 'ov-item ' + line.tone, dataset: { follow: def.key, group: def.group } },
       h('summary', null,
         h('span', { class: 'ov-item-ico', 'aria-hidden': 'true' }, icon(def.icon)),
@@ -200,7 +204,7 @@ export function mountFollow(el, { today, visible }) {
         rows.slice(0, LIST_MAX).map((r) => h('a', { class: 'list-row', href: r.href },
           h('div', { class: 'l' }, h('div', { class: 'a' }, r.main), h('div', { class: 'b' }, r.sub || '—', r.companyId != null ? [' ', issuerBadge(r.companyId)] : null)),
           h('div', { class: 'r' }, h('div', { class: 'a' }, r.top), h('div', { class: 'b' + (r.late ? ' late' : '') }, r.due)))),
-        h('a', { class: 'list-row list-more', href: '#/' + def.all }, rest > 0 ? `และอีก ${fmt.num(rest)}${line.cut ? '+' : ''} รายการ · ${def.allLabel}` : def.allLabel, icon('arrow', 'sm'))));
+        more.map(([route,label]) => h('a',{class:'list-row list-more',href:'#/'+route},label,icon('arrow','sm')))));
     node.open = opened.has(def.key);
     node.addEventListener('toggle', () => { if (node.open) opened.add(def.key); else opened.delete(def.key); });
     return node;
