@@ -8,7 +8,7 @@ import {
   roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
-import { buildMenu, routeAllowed } from './nav.js';
+import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
 import { buildImport, driveId, reportText, sheetRows } from '../tools/import-price-breakdown.mjs';
 
 /* ------------------------------------------------------------------ price math */
@@ -141,10 +141,15 @@ test('roles and the menu right', () => {
   assert.equal(routeAllowed({ ...staff, menu_hidden: [PRICE_ROUTE] }, PRICE_ROUTE), false);
   assert.equal(routeAllowed({ ...staff, menu_hidden: [PRICE_ROUTE] }, PRICE_ROUTE + '/compare/PT'), false);
   assert.equal(routeAllowed({ ...staff, menu_groups: ['finance'] }, PRICE_ROUTE), false);
-  const quotation = buildMenu(staff).find((g) => g.key === 'quotation');
-  const labels = quotation.items.map((i) => i.label);
-  assert.equal(labels[labels.indexOf('ใบเสนอราคาทั้งหมด') + 1], 'แตกราคา');
-  assert.ok(!buildMenu({ ...staff, menu_hidden: [PRICE_ROUTE] }).find((g) => g.key === 'quotation').items.some((i) => i.route === PRICE_ROUTE));
+  // its own main menu, right after the quotation group; the right still comes from the quotation group
+  const keys = buildMenu(staff).map((g) => g.key);
+  assert.equal(keys[keys.indexOf('quotation') + 1], 'price');
+  assert.ok(buildMenu(staff).find((g) => g.key === 'price').items.some((i) => i.route === PRICE_ROUTE));
+  assert.ok(!buildMenu(staff).find((g) => g.key === 'quotation').items.some((i) => i.route === PRICE_ROUTE));
+  assert.ok(!buildMenu({ ...staff, menu_hidden: [PRICE_ROUTE] }).some((g) => (g.items || []).some((i) => i.route === PRICE_ROUTE)));
+  assert.ok(!buildMenu({ ...staff, menu_groups: ['finance'] }).some((g) => g.key === 'price'));
+  assert.ok(buildMenu({ ...staff, menu_groups: ['quotation'] }).some((g) => g.key === 'price'));
+  assert.ok(menuCatalog().find((g) => g.key === 'quotation').items.some((i) => i.route === PRICE_ROUTE));
 });
 
 /* ------------------------------------------------------------------ the adapter (a Supabase double) */

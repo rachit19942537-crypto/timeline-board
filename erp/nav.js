@@ -11,6 +11,8 @@ export const NAV_GROUPS = [
   { key: 'home', label: 'ภาพรวม' },
   { key: 'timeline', label: 'Timeline งาน' },
   { key: 'quotation', label: 'ใบเสนอราคา', landing: 'quotation/quotes' },
+  // its own main menu (the owner asked on 2026-12-06); accounts keep the right through the quotation group
+  { key: 'price', label: 'แตกราคา', permissionGroup: 'quotation' },
   { key: 'purchase', label: 'สั่งซื้อในประเทศ' },
   { key: 'purchase-import', label: 'สั่งซื้อต่างประเทศ', permissionGroup: 'purchase' },
   { key: 'projects', label: 'โครงการ' },
@@ -25,7 +27,7 @@ export const NAV_GROUPS = [
 const LEGACY_VISIBLE_GROUPS = ['home', 'help'];
 
 const GROUP_ICON = {
-  home: 'home', timeline: 'calendar', quotation: 'quote', purchase: 'cart', 'purchase-import': 'truck', projects: 'folder',
+  home: 'home', timeline: 'calendar', quotation: 'quote', price: 'chart', purchase: 'cart', 'purchase-import': 'truck', projects: 'folder',
   finance: 'money', cost: 'calculator', master: 'database', settings: 'settings', help: 'help',
 };
 
@@ -42,12 +44,12 @@ const MENU = {
     { route: 'quotation/create', label: 'สร้างใบเสนอราคา', need: 'write' },
     { route: 'quotation/drafts', label: 'ฉบับร่าง' },
     { route: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
-    // the price breakdown of a sale (old "ระบบแตกราคา"): one right for the page, its tables and its pictures (migration 0024)
-    { route: 'price/breakdown', label: 'แตกราคา' },
     { route: 'quotation/legacy', label: 'ข้อมูลเก่า' },
     { route: 'quotation/trash', label: 'ถังขยะ' },
     { route: 'quotation/settings', label: 'ตั้งค่าใบเสนอราคา' },
   ],
+  // the price breakdown of a sale (old "ระบบแตกราคา"): one right for the page, its tables and its pictures (migration 0024)
+  price: [{ route: 'price/breakdown', label: 'แตกราคา' }],
   purchase: [
     { route: 'quotation-purchase/history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history' },
     { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
@@ -119,7 +121,7 @@ const OFF_MENU = {
 
 // Fallback for a route that is listed nowhere above (a page added to a module later): group by module id.
 const MODULE_GROUP = {
-  home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation', price: 'quotation',
+  home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation', price: 'price',
   'quotation-purchase': 'purchase', purchase: 'purchase', projects: 'projects', bids: 'projects', finance: 'finance',
   cost: 'cost', admin: 'settings', help: 'help',
 };
@@ -151,7 +153,8 @@ export function menuCatalog() {
   return NAV_GROUPS.filter(g => !g.permissionGroup).map((g) => {
     const purchase = g.key === 'purchase';
     const entries = purchase ? [...MENU.purchase, ...MENU['purchase-import'],
-      { route: 'quotation-purchase/receive', label: 'รอรับของ (ทั้งสองประเภท)' }] : MENU[g.key];
+      { route: 'quotation-purchase/receive', label: 'รอรับของ (ทั้งสองประเภท)' }]
+      : [...MENU[g.key], ...NAV_GROUPS.filter(x => x.permissionGroup === g.key).flatMap(x => MENU[x.key])];
     const items = entries.filter(item => !item.right)
       .map(({ rightLabel, ...item }) => rightLabel ? { ...item, label: rightLabel } : item);
     return { ...g, label: purchase ? 'สั่งซื้อในประเทศและต่างประเทศ' : g.label, items };
