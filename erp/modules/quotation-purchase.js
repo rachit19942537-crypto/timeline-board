@@ -5,7 +5,6 @@ import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-ty
 import { routeAllowed } from '../nav.js';
 import { poBaht, months } from '../report-values.js';
 import { ageLabels, matchesPurchaseScope, purchaseHref, purchaseScope } from '../purchase-scope.js';
-import { historyHref } from '../purchase-history-data.js';
 import { heading, manageLink, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
@@ -185,7 +184,7 @@ const listCols =
   'id,purchase_type,company_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
 async function orders(ctx) {
   const list = await all(() => {
-    let q = selectPurchaseOrderList(ctx.page, listCols);
+    let q = selectPurchaseOrderList(ctx.routePage, listCols);
     if (ctx.year) q = ctx.year.apply(q);
     return q.order('updated_at', { ascending: false }).order('id');
   });
@@ -376,7 +375,7 @@ async function trash(ctx, o, remove) {
   documentListsChanged('purchase');
   if (ctx.page === 'create') {
     setLeaveGuard(null); // the document on this form is in the trash now: nothing left to ask about
-    ctx.navigate(route('list'));
+    ctx.navigate(route(o.purchase_type));
   }
   else await ctx.refresh();
 }
@@ -396,7 +395,7 @@ function actions(ctx, o) {
     if (last && ['ordered', 'partial'].includes(last.from)) next[0] = last.from;
   }
   return group(
-    write && ['draft', 'issued', 'ordered'].includes(o.status) ? go('create', 'แก้ไข', o.id, true) : null,
+    write && ['draft', 'issued', 'ordered'].includes(o.status) ? go(o.purchase_type==='import'?'import-create':'create', 'แก้ไข', o.id, true) : null,
     button('พิมพ์', () => savedPreview(ctx, o.id)),
     write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
     write && !['received', 'cancelled'].includes(o.status)
@@ -417,7 +416,7 @@ function listPage(ctx, rows, receive) {
   ];
   const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
     co = companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: () => {
-      if (ctx.params[0] === 'scope') location.hash = purchaseHref(ctx.page, ctx.year.value, {...scope, company:co.value});
+      if (ctx.params[0] === 'scope') location.hash = purchaseHref(ctx.routePage, ctx.year.value, {...scope, company:co.value});
       else draw();
     } }).select,
     types = typeSelector(),
@@ -491,14 +490,13 @@ function listPage(ctx, rows, receive) {
   draw();
   return col(
     heading(pages[ctx.page], receive ? 'เลือกใบสั่งซื้อเพื่อบันทึกการรับสินค้า' : 'ค้นหาใบสั่งซื้อและตรวจสถานะของแต่ละบริษัท',
-      can('write') ? go('create', 'สร้างใบสั่งซื้อ', ctx.fixedType, true) : null),
-    receive && ctx.params[0] === 'waiting' ? overviewChip('ใบสั่งซื้อที่ยังรับของไม่ครบ ณ วันนี้', 'quotation-purchase/list/year/all') : null,
+      can('write') ? go(ctx.fixedType==='import'?'import-create':'create', 'สร้างใบสั่งซื้อ', null, true) : null),
+    receive && ctx.params[0] === 'waiting' ? overviewChip('ใบสั่งซื้อที่ยังรับของไม่ครบ ณ วันนี้', 'quotation-purchase/'+(ctx.fixedType || 'list')+'/year/all') : null,
     ctx.year?.control,
-    drillLabel ? group(h('span', {class:'chip'}, drillLabel), h('a',{href:purchaseHref(ctx.page,ctx.year.value,{company:co.value})},'ล้างตัวกรองจากภาพรวม')) : null,
-    receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
+    drillLabel ? group(h('span', {class:'chip'}, drillLabel), h('a',{href:purchaseHref(ctx.routePage,ctx.year.value,{company:co.value})},'ล้างตัวกรองจากภาพรวม')) : null,
+    receive || ctx.fixedType ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
       ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:purchaseHref(page,ctx.year.value,{company:co.value}),
-        'aria-current':page===ctx.page?'page':null},pages[page])),
-      ctx.page==='domestic' && routeAllowed(user(), 'quotation-purchase/history') && h('a',{class:'btn qpo-btn',href:historyHref()},'ประวัติการสั่งซื้อ')),
+        'aria-current':page===ctx.page?'page':null},pages[page]))),
     h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
       ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
@@ -1006,8 +1004,8 @@ function editor(ctx, original, vendors, projects) {
     [['', '— เลือกผู้ขายที่บันทึกไว้ —'], ...active.map((v) => [v.id, v.name])],
     supplierId,
   );
-  let purchaseType=original?.purchase_type || (ctx.params[0]==='import'?'import':'domestic');
-  let manualType=!!original || Object.hasOwn(typeNames,ctx.params[0]);
+  let purchaseType=original?.purchase_type || (ctx.fixedType || 'domestic');
+  let manualType=!!original || !!ctx.fixedType;
   let importCurrency=original?.purchase_type==='import'?currency.value:'', importRate=original?.purchase_type==='import'?fx.value:'';
   const typeButtons=h('div',{class:'seg po-type-choice',role:'radiogroup','aria-label':'ประเภทการซื้อ'});
   const currencyField = field('สกุลเงิน', currency);
@@ -1032,6 +1030,7 @@ function editor(ctx, original, vendors, projects) {
     drawItems();
   }
   for(const [key,label] of Object.entries(typeNames)){
+    if (!original && ctx.fixedType && key!==ctx.fixedType) continue;
     typeButtons.append(h('label',{class:'chip'},h('input',{type:'radio',name:'purchase_type',value:key,
       checked:key===purchaseType, disabled:!!original?.shipmentLocked,onchange:()=>{manualType=true;selectType(key);}}),label));
   }
@@ -1295,7 +1294,7 @@ function editor(ctx, original, vendors, projects) {
           dirty = false;
           toast('บันทึก ' + saved.doc_no + ' แล้ว · ' + statusText[saved.status]);
           documentListsChanged('purchase');
-          ctx.navigate(route(draft ? 'create' : 'list', draft ? id : null));
+          ctx.navigate(route(draft ? (purchaseType==='import'?'import-create':'create') : purchaseType, draft ? id : null));
           if (draft && original && ctx.root.isConnected) await ctx.refresh();
         } finally {
           saving = false;
@@ -1390,15 +1389,18 @@ function editor(ctx, original, vendors, projects) {
   return form;
 }
 
-async function mount(root, routeCtx, page) {
+async function mount(root, routeCtx, routePage) {
+  const scoped = /^(domestic|import)-(receive|create|history-overview|history)$/.exec(routePage);
+  const page = scoped?.[2] || routePage;
+  const fixedType = scoped?.[1] || (Object.hasOwn(typeNames,page) ? page : page==='create' ? 'domestic' : null);
   // The imported purchase history (old reports) has its own two pages; both follow the menu right of 'history'.
   if (page === 'history-overview') {
     const { mountHistoryOverview } = await import('./purchase-history-overview.js');
-    return mountHistoryOverview(root, routeCtx.params);
+    return mountHistoryOverview(root, routeCtx.params, fixedType);
   }
   if (page === 'history') {
     const { mountHistory } = await import('./purchase-history.js');
-    return mountHistory(root, routeCtx.params);
+    return mountHistory(root, routeCtx.params, fixedType);
   }
   // the first address of the register (before it had its own menu entry): old links and chat answers still open it
   if (page === 'domestic' && routeCtx.params[0] === 'history') {
@@ -1407,7 +1409,7 @@ async function mount(root, routeCtx, page) {
   }
   root.classList.add('qpo');
   let revision = 0;
-  const ctx = { ...routeCtx, params:yearParams(routeCtx.params),fixedType:Object.hasOwn(typeNames,page)?page:null, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
+  const ctx = { ...routeCtx, params:yearParams(routeCtx.params),fixedType, routePage, root, page, printCompany: companyForPreview(sb.storage), refresh: load, cleanup: null };
   async function load() {
     ctx.cleanup?.();
     ctx.cleanup = null;
@@ -1417,7 +1419,7 @@ async function mount(root, routeCtx, page) {
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       if (['list','domestic','import','trash','receive'].includes(page))
-        ctx.year=await documentYear(BASE+'/'+page,'po',{scope:page==='trash'?'trash':page==='receive'?'waiting':'live',type:ctx.fixedType});
+        ctx.year=await documentYear(BASE+'/'+routePage,'po',{scope:page==='trash'?'trash':page==='receive'?'waiting':'live',type:ctx.fixedType});
       let result;
       if (page === 'create') {
         const [doc, vendors, projects, counters] = await Promise.all([
@@ -1427,6 +1429,10 @@ async function mount(root, routeCtx, page) {
           loadCounters(),
         ]);
         if (rev !== revision || !root.isConnected) return;
+        if (doc && doc.purchase_type !== fixedType) {
+          location.replace('#/'+route(doc.purchase_type==='import'?'import-create':'create',doc.id));
+          return;
+        }
         ctx.counters = counters;
         if(doc) doc.shipmentLocked=(await run(sb.from('erp_shipments').select('id').eq('po_id',doc.id).limit(1))).length>0;
         if (doc && !['draft', 'issued', 'ordered'].includes(doc.status)) {
@@ -1487,6 +1493,10 @@ export default {
       id,
       title,
       visible: id === 'create' ? () => can('write') : undefined,
+      mount: (root, ctx) => mount(root, ctx, id),
+    })),
+    ...['domestic-receive','import-receive','import-create','import-history','import-history-overview'].map(id => ({
+      id, title: pages[id.slice(id.indexOf('-')+1)], visible: id==='import-create' ? () => can('write') : undefined,
       mount: (root, ctx) => mount(root, ctx, id),
     })),
     // "ภาพรวมจัดซื้อ" was removed (the owner: its place is taken by the overview of the purchase history).

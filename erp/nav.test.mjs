@@ -36,17 +36,33 @@ test('old links inherit permission from every menu they combine', () => {
   assert.equal(routeAllowed(profile, 'cost/history'), false);
 });
 
-test('PO settings moved visually but retain the saved group and submenu permissions', () => {
-  const route = 'quotation-purchase/settings';
-  const settingsOnly = { ...staff, menu_groups: ['settings'] };
-  const purchaseOnly = { ...staff, menu_groups: ['purchase'] };
-  const purchase = (profile) => buildMenu(profile).find(({ key }) => key === 'purchase');
-  assert.deepEqual(purchase(settingsOnly).items.map((item) => item.route), [route]);
-  assert.equal(purchase(staff).items.at(-1).route, route);
-  assert.equal(buildMenu(staff).find(({ key }) => key === 'settings').items.some((item) => item.route === route), false);
-  assert.equal(routeAllowed(purchaseOnly, route), false);
-  assert.equal(routeAllowed({ ...settingsOnly, menu_hidden: [route] }, route), false);
-  assert.equal(routeAllowed({ ...purchaseOnly, role: 'admin', menu_hidden: [route] }, route), true);
+test('shared PO settings and trash have a single home and retain their original grants', () => {
+  for (const [page,grant] of [['settings','settings'],['trash','purchase']]) {
+    const route='quotation-purchase/'+page;
+    const profile={...staff,menu_groups:[grant]};
+    const menu=buildMenu(profile);
+    assert.deepEqual(menu.filter(g=>g.items.some(i=>i.route===route)).map(g=>g.key),['settings']);
+    assert.equal(routeAllowed({...profile,menu_hidden:[route]},route),false);
+    assert.equal(routeAllowed({...staff,menu_groups:[grant==='purchase'?'settings':'purchase']},route),false);
+  }
+});
+test('purchase sidebar groups share saved grants, menu overrides and role rules', () => {
+  for (const role of ['admin','manager','staff','viewer']) {
+    const profile={...staff,role,menu_groups:['purchase']};
+    const groups=buildMenu(profile).filter(g=>g.key.startsWith('purchase'));
+    assert.deepEqual(groups.map(g=>g.key),['purchase','purchase-import']);
+    assert.notEqual(groups[0].icon,groups[1].icon);
+    for (const [shared,aliases] of [
+      ['create',['create','import-create']],['receive',['domestic-receive','import-receive']],
+      ['history',['history','import-history','history-overview','import-history-overview']],
+      ['history-overview',['history-overview','import-history-overview']]
+    ]) for (const page of aliases) {
+      const route='quotation-purchase/'+page;
+      assert.equal(routeAllowed(profile,route),role!=='viewer' || shared!=='create');
+      assert.equal(routeAllowed({...profile,menu_hidden:['quotation-purchase/'+shared]},route),role==='admin');
+    }
+    if(role!=='admin') assert.ok(!buildMenu({...profile,menu_groups:['settings']}).some(g=>g.key.startsWith('purchase')));
+  }
 });
 
 test('quotation landing prefers the list and the old dashboard honors both saved keys', () => {
@@ -71,10 +87,10 @@ test('quotation landing prefers the list and the old dashboard honors both saved
 test('admin bypasses preferences and viewer ticks never confer a role permission', () => {
   const everyRoute = menuCatalog().flatMap(({ items }) => items.map(({ route }) => route));
   const admin = { role: 'admin', menu_groups: [], menu_hidden: everyRoute };
-  // the menu has every tick of the rights dialog, plus the entries that follow another entry's tick
-  const shared = ['quotation-purchase/history-overview'];
-  assert.deepEqual(buildMenu(admin).flatMap(({ items }) => items.map(({ route }) => route)).filter((route) => !shared.includes(route)), everyRoute);
-  assert.ok(buildMenu(admin).some(({ items }) => items.some(({ route }) => route === shared[0])));
+  const adminRoutes=new Set(buildMenu(admin).flatMap(g=>g.items.map(i=>i.route)));
+  for(const route of everyRoute) assert.ok(routeAllowed(admin,route));
+  assert.ok(adminRoutes.has('quotation-purchase/import-history-overview'));
+  assert.ok(!adminRoutes.has('quotation-purchase/receive')); // aggregate bookmark, one tick for both queues
   const viewer = { ...staff, role: 'viewer' };
   assert.equal(menuItemEnabled(viewer, 'quotation/create'), true);
   assert.equal(routeAllowed(viewer, 'quotation/create'), false);

@@ -35,7 +35,8 @@ export function selectQuotationArchives(fields, options) {
 export function selectPurchaseOrderList(page, fields, options) {
   let query = trashScope(sb.from('erp_purchase_orders').select(fields, options), page === 'trash');
   if (page === 'domestic' || page === 'import') query = query.eq('purchase_type', page);
-  if (page === 'receive') query = query.in('status', WAITING_PO_STATUSES);
+  if (page === 'domestic-receive' || page === 'import-receive') query = query.eq('purchase_type',page.split('-')[0]);
+  if (page === 'receive' || page.endsWith('-receive')) query = query.in('status', WAITING_PO_STATUSES);
   return query;
 }
 
@@ -65,6 +66,7 @@ const counts = new Map([
   ['quotation/trash', { year: true, unit: 'ใบ', queries: [quotation('trash')] }],
   ['quotation-purchase/domestic', { year: true, unit: 'ใบ', queries: [purchase('domestic')] }],
   ['quotation-purchase/import', { year: true, unit: 'ใบ', queries: [purchase('import')] }],
+  ...['domestic-receive','import-receive'].map(page => ['quotation-purchase/'+page,{year:true,unit:'ใบ',queries:[purchase(page)]}]),
   ['quotation-purchase/receive', { year: true, unit: 'ใบ', queries: [purchase('receive')] }],
   ['purchase/shipments', { unit: 'รายการ', queries: [() => selectShipmentList('id', countOptions)] }],
   ['quotation-purchase/trash', { year: true, unit: 'ใบ', queries: [purchase('trash')] }],

@@ -81,11 +81,11 @@ function workflowStages(visible) {
       key: 'delivery', title: 'รับของและส่งมอบ',
       alt: 'เจ้าหน้าที่รับของสแกนบาร์โค้ดบนกล่อง',
       metrics: [
-        {
-          route: 'quotation-purchase/receive', href: '#/quotation-purchase/receive/waiting/year/all',
-          label: 'ใบสั่งซื้อรอรับของ', unit: 'ใบ', title: stationNames.receive,
-          read: readTotals(() => selectPurchaseOrderList('receive', poFields), poBaht),
-        },
+        ...[['domestic','รอรับในประเทศ'],['import','รอรับต่างประเทศ']].map(([kind,label]) => ({
+          route: 'quotation-purchase/'+kind+'-receive', href: '#/quotation-purchase/'+kind+'-receive/waiting/year/all',
+          label, unit: 'ใบ', title: stationNames.receive,
+          read: readTotals(() => selectPurchaseOrderList(kind+'-receive', poFields), poBaht),
+        })),
         {
           route: 'projects/milestones', label: 'งวดรอส่งมอบ', unit: 'งวด', title: stationNames.deliver,
           read: readTotals(() => sb.from('erp_milestones').select('id,amount').eq('status', 'pending'), (row) => row.amount),
