@@ -1,3 +1,5 @@
+// The scope a link can put on a purchase-order list (ใบสั่งซื้อในประเทศ / ต่างประเทศ / ทั้งหมด): the home page and its
+// work flow open a list already narrowed to a status, a company, a month… The list applies the same rule to its rows.
 import { amount, dateKey, poBaht } from './report-values.js';
 
 export const purchaseWaiting = ['issued', 'sent', 'ordered', 'partial'];
@@ -14,7 +16,7 @@ function ageBucket(row, today) {
 }
 const missingRate = row => currencyOf(row) !== 'THB' && !(amount(row.exchange_rate) > 0);
 
-// The dashboard and its destination lists share each drill-down predicate.
+// A link and its destination list share each drill-down predicate.
 export function matchesPurchaseScope(row, scope, today) {
   return (!scope.company || String(row.company_id) === scope.company)
     && (!scope.status || row.status === scope.status)
@@ -38,43 +40,4 @@ export function purchaseScope(params) {
     if (scopeKeys.includes(params[i])) scope[params[i]] = params[i + 1];
   }
   return scope;
-}
-const cents = value => Math.round(value * 100);
-function add(map, key, value) {
-  map.set(key, (map.get(key) || 0) + value);
-}
-
-export function purchaseSummary(rows, today) {
-  const currencies = new Map(), monthly = new Map(), suppliers = new Map(), names = new Map();
-  const statuses = new Map(), ages = Array(ageLabels.length).fill(0);
-  let baht = 0, valued = 0, waitBaht = 0, waitValued = 0, waiting = 0, noRate = 0, noTotal = 0;
-  for (const row of rows) {
-    const currency = currencyOf(row), value = amount(row.total), converted = poBaht(row);
-    const isWaiting = purchaseWaiting.includes(row.status);
-    const original = currencies.get(currency) || { sum: 0, count: 0, valued: 0 };
-    original.count++;
-    if (value !== null) { original.sum += cents(value); original.valued++; }
-    currencies.set(currency, original);
-    if (missingRate(row)) noRate++;
-    if (value === null) noTotal++;
-    add(statuses, row.status, 1);
-    if (isWaiting) { waiting++; ages[ageBucket(row, today)]++; }
-    if (converted === null) continue;
-    valued++;
-    const satang = cents(converted);
-    baht += satang;
-    if (isWaiting) { waitValued++; waitBaht += satang; }
-    const month = monthKey(row), key = supplierKey(row);
-    if (!monthly.has(month)) monthly.set(month, { sum: 0, companies: new Map() });
-    monthly.get(month).sum += satang;
-    add(monthly.get(month).companies, String(row.company_id), satang);
-    add(suppliers, key, satang);
-    if (!names.has(key)) names.set(key, supplierName(row));
-  }
-  return { count: rows.length, baht, valued, waiting, waitBaht, waitValued, noRate, noTotal, ages, statuses,
-    currencies: [...currencies].sort(([a], [b]) => a.localeCompare(b)),
-    monthly: [...monthly].sort(([a], [b]) => a.localeCompare(b)),
-    suppliers: [...suppliers].sort((a,b) => b[1]-a[1] || names.get(a[0]).localeCompare(names.get(b[0]), 'th'))
-      .slice(0,5).map(([key,sum]) => ({key, name:names.get(key), sum})),
-  };
 }

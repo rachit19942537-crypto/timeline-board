@@ -4,8 +4,8 @@ import { documentListsChanged, selectPurchaseOrderList, WAITING_PO_STATUSES as w
 import { supplierType, typeNames, typeBadge, typeSelector } from '../purchase-type.js';
 import { routeAllowed } from '../nav.js';
 import { poBaht, months } from '../report-values.js';
-import { ageLabels, matchesPurchaseScope, purchaseHref, purchaseScope, purchaseSummary } from '../purchase-overview-data.js';
-import { purchaseColumn, baht } from './charts-purchase.js';
+import { ageLabels, matchesPurchaseScope, purchaseHref, purchaseScope } from '../purchase-scope.js';
+import { historyHref } from '../purchase-history-data.js';
 import { heading, manageLink, loadFailed, savingNote, amountColumn } from './module-layout.js';
 import { companyForPreview } from '../quotation-company-images.js';
 import { companyChip, companyDot, companySelect, colourCompanyElement, colourCompanyRow } from '../company-colour.js';
@@ -37,7 +37,7 @@ const PO = 'erp_purchase_orders',
   VENDORS = 'erp_suppliers',
   BASE = 'quotation-purchase';
 const pages = {
-  dashboard: 'ภาพรวมจัดซื้อ',
+  'history-overview': 'ภาพรวมประวัติการจัดซื้อ',
   create: 'สร้างใบสั่งซื้อ',
   list: 'ใบสั่งซื้อทั้งหมด',
   domestic: 'ใบสั่งซื้อในประเทศ',
@@ -498,47 +498,11 @@ function listPage(ctx, rows, receive) {
     receive ? null : h('nav',{class:'qpo-group qpo-list-links','aria-label':'ประเภทใบสั่งซื้อ'},
       ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:purchaseHref(page,ctx.year.value,{company:co.value}),
         'aria-current':page===ctx.page?'page':null},pages[page])),
-      ctx.page==='domestic' && h('a',{class:'btn qpo-btn',href:'#/quotation-purchase/domestic/history'},'ประวัติการสั่งซื้อ')),
+      ctx.page==='domestic' && routeAllowed(user(), 'quotation-purchase/history') && h('a',{class:'btn qpo-btn',href:historyHref()},'ประวัติการสั่งซื้อ')),
     h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
       ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
 
 }
-function dashboard(ctx, rows) {
-  const company = purchaseScope(ctx.params).company || '';
-  const selected = rows.filter(o => !company || String(o.company_id) === company);
-  const day = today(), total = purchaseSummary(selected,day);
-  const href = (page, filters = {}) => purchaseHref(page, ctx.year.value, {company, ...filters});
-  const co = companySelect(ctx.companies, {label:'กรองบริษัท', onChange: () => {
-    location.hash = href('dashboard',{company:co.value});
-  }}).select;
-  co.value = company;
-  ctx.year.control.append(field('บริษัท',co));
-  const columns = Object.keys(typeNames).map(type => {
-    const docs = selected.filter(o => o.purchase_type === type);
-    const recent = h('section', {class:'po-report-chart'}, h('h3',{},'ใบสั่งซื้อล่าสุด'),
-      docs.length ? h('ul',{class:'po-report-recent'},docs.slice(0,8).map(o =>
-        h('li',{},h('button',{type:'button',onclick:()=>savedPreview(ctx,o.id).catch(e=>toast(message(e),'error'))},
-          h('span',{},h('b',{},o.doc_no), h('small',{},vendorName(o)+' · '+date(o.doc_date))),
-          h('span',{},h('b',{},o.total == null ? 'ไม่ระบุยอด' : fmt.money(o.total)+' '+o.currency), status(o)))))) : hint('ยังไม่มีใบสั่งซื้อ'),
-      h('a',{href:href(type)},'ดูใบสั่งซื้อ'+(type==='import'?'ต่างประเทศ':'ในประเทศ')+'ทั้งหมด'));
-    return purchaseColumn({type,rows:docs,today:day,href:filters=>href(type,filters),companies:ctx.companies,statusText,recent});
-  });
-  const jumps = h('nav',{class:'po-report-jumps','aria-label':'ไปยังประเภทการซื้อ'},
-    columns.map(column=>h('button',{type:'button',class:'btn small',onclick:()=>{
-      column.scrollIntoView({block:'start'}); column.querySelector('h2').focus({preventScroll:true});
-    }},column.getAttribute('aria-label'))));
-  return col(
-    heading(pages.dashboard, 'ยอดตามปีเอกสารและบริษัท รวมฉบับร่างและใบที่ยกเลิก',
-      h('a',{class:'btn qpo-btn',href:href('receive')},'ดูรายการรอรับของ'),
-      can('write') ? go('create','สร้างใบสั่งซื้อ',null,true) : null),
-    ctx.year.control,
-    h('div',{class:'po-report-combined'},h('strong',{},'รวมทั้งหมด'),
-      h('a',{href:href('list')},fmt.num(total.count)+' ใบ'),h('span',{},'·'),
-      h('a',{href:href('list',{basis:'known'})},total.count && !total.valued ? 'ยังคำนวณเป็นบาทไม่ได้' : baht(total.baht)),
-      total.valued < total.count ? hint('เฉพาะ '+fmt.num(total.valued)+' ใบที่คำนวณเป็นบาทได้') : null),
-    jumps, h('div',{class:'po-report-grid'},columns));
-}
-
 async function vendorTrash(ctx, v, remove) {
   if (
     remove &&
@@ -1427,14 +1391,19 @@ function editor(ctx, original, vendors, projects) {
 }
 
 async function mount(root, routeCtx, page) {
-  // menu entry 'quotation-purchase/history' opens the same imported-history screen
+  // The imported purchase history (old reports) has its own two pages; both follow the menu right of 'history'.
+  if (page === 'history-overview') {
+    const { mountHistoryOverview } = await import('./purchase-history-overview.js');
+    return mountHistoryOverview(root, routeCtx.params);
+  }
   if (page === 'history') {
     const { mountHistory } = await import('./purchase-history.js');
     return mountHistory(root, routeCtx.params);
   }
+  // the first address of the register (before it had its own menu entry): old links and chat answers still open it
   if (page === 'domestic' && routeCtx.params[0] === 'history') {
-    const { mountHistory } = await import('./purchase-history.js');
-    return mountHistory(root, routeCtx.params.slice(1));
+    location.replace('#/' + [BASE, 'history', ...routeCtx.params.slice(1).map(encodeURIComponent)].join('/'));
+    return () => {};
   }
   root.classList.add('qpo');
   let revision = 0;
@@ -1447,7 +1416,7 @@ async function mount(root, routeCtx, page) {
     loadingBox(root);
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
-      if (['list','domestic','import','trash','receive','dashboard'].includes(page))
+      if (['list','domestic','import','trash','receive'].includes(page))
         ctx.year=await documentYear(BASE+'/'+page,'po',{scope:page==='trash'?'trash':page==='receive'?'waiting':'live',type:ctx.fixedType});
       let result;
       if (page === 'create') {
@@ -1483,9 +1452,9 @@ async function mount(root, routeCtx, page) {
         ]);
         result = vendorPage(ctx, vs, docs);
       } else {
-        const [docs, shipments] = await Promise.all([orders(ctx), page === 'dashboard' ? null : shipmentsByOrder()]);
+        const [docs, shipments] = await Promise.all([orders(ctx), shipmentsByOrder()]);
         ctx.shipments = shipments;
-        result = page === 'dashboard' ? dashboard(ctx, docs) : listPage(ctx, docs, page === 'receive');
+        result = listPage(ctx, docs, page === 'receive');
       }
       if (rev === revision && root.isConnected) {
         root.replaceChildren(result);
@@ -1513,10 +1482,15 @@ export default {
   title: 'ใบสั่งซื้อ',
   icon: 'cart',
   order: 29,
-  pages: Object.entries(pages).map(([id, title]) => ({
-    id,
-    title,
-    visible: id === 'create' ? () => can('write') : undefined,
-    mount: (root, ctx) => mount(root, ctx, id),
-  })),
+  pages: [
+    ...Object.entries(pages).map(([id, title]) => ({
+      id,
+      title,
+      visible: id === 'create' ? () => can('write') : undefined,
+      mount: (root, ctx) => mount(root, ctx, id),
+    })),
+    // "ภาพรวมจัดซื้อ" was removed (the owner: its place is taken by the overview of the purchase history).
+    // Its address keeps working: bookmarks and old links open the new page.
+    { id: 'dashboard', title: pages['history-overview'], redirect: BASE + '/history-overview' },
+  ],
 };
