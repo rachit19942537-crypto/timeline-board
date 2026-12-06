@@ -325,6 +325,19 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 .frame-host { flex: 1; min-height: 0; display: flex; }
 .frame-host iframe { flex: 1; border: 0; width: 100%; height: 100%; display: block; }
 .scrim { display: none; }
+.nav-collapse {
+  display: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; flex: none;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-1); color: var(--text);
+  font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer;
+}
+.nav-collapse:hover { background: var(--panel-strong); }
+.nav-collapse .icon { width: 18px; height: 18px; }
+.nav-dot { display: none; }
+.nav-tip {
+  position: fixed; z-index: 80; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px;
+  background: var(--text); color: var(--bg-1); font-size: 12px; font-weight: 600; line-height: 1.3;
+  pointer-events: none; white-space: nowrap; box-shadow: var(--shadow-md);
+}
 .skip-link { position: fixed; left: 12px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--radius-md); background: var(--btn-primary-bg); color: var(--on-primary); font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 10px; }
 
@@ -346,6 +359,51 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 .menu-item.danger { color: var(--danger-text); } .menu-item.danger .icon { color: currentColor; }
 .menu-sep { height: 1px; background: var(--border); margin: 6px 0; }
 
+@media (min-width: 961px) {
+  .shell { transition: grid-template-columns .18s ease; }
+  .topbar .nav-collapse { display: inline-flex; }
+  .shell.nav-collapsed { --sidebar-w: 72px; }
+  .shell.nav-collapsed .side-brand { justify-content: center; padding: 0 8px; height: var(--topbar-h); gap: 0; }
+  .shell.nav-collapsed .side-brand > div { display: none; }
+  .shell.nav-collapsed .nav { padding: 8px; overflow-x: hidden; }
+  .shell.nav-collapsed .nav > a,
+  .shell.nav-collapsed .nav-group > .nav-title,
+  .shell.nav-collapsed .nav-group > .nav-title-split,
+  .shell.nav-collapsed .nav-title-split > a {
+    width: 48px; min-width: 48px; justify-content: center; padding: 4px; gap: 0;
+  }
+  .shell.nav-collapsed .nav .lbl,
+  .shell.nav-collapsed .nav .chev {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .shell.nav-collapsed .nav-title-split > button { display: none; }
+  .shell.nav-collapsed .nav-group { position: relative; }
+  .shell.nav-collapsed .nav-group.open:not(.current) > .nav-title { background: transparent; background-image: none; }
+  .shell.nav-collapsed .nav-group.open > .nav-sub { display: none; }
+  .shell.nav-collapsed .nav-group.fly > .nav-title { background: var(--panel-strong); }
+  .shell.nav-collapsed .nav-group.fly > .nav-sub {
+    display: flex; position: fixed; z-index: 70; min-width: 232px; max-height: min(70vh, 480px); overflow: auto;
+    margin: 0; padding: 6px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+  }
+  .shell.nav-collapsed .nav-group.fly > .nav-sub a { padding-left: 10px; }
+  .shell.nav-collapsed .nav-group.fly > .nav-sub a::before { content: none; }
+  .shell.nav-collapsed .nav-group.fly > .nav-sub .lbl {
+    position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: normal;
+  }
+  .shell.nav-collapsed .nav > a { position: relative; }
+  .shell.nav-collapsed .nav > a .nav-count {
+    position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px;
+    font-size: 10px; line-height: 16px;
+  }
+  .shell.nav-collapsed .nav > a .nav-count.zero { display: none; }
+  .shell.nav-collapsed .ico { position: relative; }
+  .shell.nav-collapsed .nav-dot:not([hidden]) {
+    display: block; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--primary); box-shadow: 0 0 0 2px var(--sidebar-bg);
+  }
+}
 @media (max-width: 960px) {
   :root { --page-pad: 20px; }
   .shell { grid-template-columns: minmax(0, 1fr); }

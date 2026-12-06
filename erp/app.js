@@ -11,6 +11,7 @@ const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
 const LAST_NAME_KEY = 'erp-last-name';
 const NAV_OPEN_KEY = 'erp-nav-open';
+const NAV_COLLAPSE_KEY = 'erp-nav-collapsed';
 const APP_NAME = 'ERP Survey';
 const PIN_RE = /^[0-9]{4,8}$/;
 
@@ -23,6 +24,7 @@ let cleanup = null;      // cleanup function of the mounted page
 let navToken = 0;
 let disposeChat = null;
 let disposeMenuLinks = null;
+let shellEvents = null;
 
 /* ============================================================ theme (shared with timeline.html) */
 const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -288,18 +290,133 @@ function watchMenuLinks() {
 function pinnedGroups() {
   try { const v = JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
 }
+function rail() {
+  return !!ui?.shell.classList.contains('nav-collapsed') && window.matchMedia('(min-width: 961px)').matches;
+}
+function navCollapsedSaved() {
+  try { return localStorage.getItem(NAV_COLLAPSE_KEY) === '1'; } catch { return false; }
+}
 function showGroup(el, open) {
   const opened = open && !el.classList.contains('open');
   el.classList.toggle('open', open);
-  el.querySelector('button[aria-expanded]')?.setAttribute('aria-expanded', String(open));
+  if (!rail()) syncFlyAria(el, false);
   if (opened) refreshMenuCounts({ group: el.dataset.group });
 }
-function toggleGroup(el) {
+function toggleGroup(el, ev) {
+  if (rail()) { toggleFly(el, { focus: ev?.detail === 0 }); return; }
   const open = !el.classList.contains('open');
   showGroup(el, open);
   const set = pinnedGroups();
   if (open) set.add(el.dataset.group); else set.delete(el.dataset.group);
   try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
+}
+function hideNavTip() { if (ui?.navTip) ui.navTip.hidden = true; }
+function showNavTip(el) {
+  if (!rail() || !ui?.navTip || !el || el.closest('.nav-group.fly')) { hideNavTip(); return; }
+  const label = el.querySelector('.lbl')?.textContent?.trim();
+  if (!label) { hideNavTip(); return; }
+  const tip = ui.navTip;
+  tip.textContent = label;
+  tip.hidden = false;
+  const box = el.getBoundingClientRect();
+  const railBox = ui.sidebar.getBoundingClientRect();
+  tip.style.left = Math.round(railBox.right + 8) + 'px';
+  tip.style.top = Math.round(box.top + box.height / 2) + 'px';
+}
+function railItem(node) {
+  return node?.closest?.('.nav > a, .nav-group > .nav-title, .nav-group > .nav-title-split') || null;
+}
+function placeFly(el) {
+  const sub = el.querySelector('.nav-sub');
+  const anchor = el.querySelector(':scope > .nav-title, :scope > .nav-title-split');
+  if (!sub || !anchor) return;
+  const box = anchor.getBoundingClientRect();
+  const railBox = ui.sidebar.getBoundingClientRect();
+  sub.style.position = 'fixed';
+  sub.style.left = Math.round(railBox.right + 8) + 'px';
+  let top = Math.round(box.top);
+  sub.style.top = top + 'px';
+  const height = sub.getBoundingClientRect().height;
+  if (top + height > window.innerHeight - 8) sub.style.top = Math.max(8, Math.round(window.innerHeight - 8 - height)) + 'px';
+}
+function syncFlyAria(el, open) {
+  const split = el.querySelector(':scope > .nav-title-split');
+  const link = split?.querySelector(':scope > a');
+  const btn = split ? split.querySelector('button') : el.querySelector(':scope > button.nav-title');
+  const onRail = rail();
+  if (link) {
+    if (onRail) {
+      link.setAttribute('aria-expanded', String(open));
+      link.setAttribute('aria-haspopup', 'menu');
+      const id = el.querySelector('.nav-sub')?.id;
+      if (id) link.setAttribute('aria-controls', id);
+    } else {
+      link.removeAttribute('aria-expanded');
+      link.removeAttribute('aria-haspopup');
+      link.removeAttribute('aria-controls');
+    }
+  }
+  if (!btn) return;
+  if (onRail && split) { btn.tabIndex = -1; btn.setAttribute('aria-hidden', 'true'); }
+  else { btn.tabIndex = 0; btn.removeAttribute('aria-hidden'); }
+  btn.setAttribute('aria-expanded', String(onRail ? open : el.classList.contains('open')));
+}
+function closeFlyouts({ focus = false } = {}) {
+  if (!ui) return;
+  for (const el of ui.nav.querySelectorAll('.nav-group.fly')) {
+    el.classList.remove('fly');
+    const sub = el.querySelector('.nav-sub');
+    if (sub) { sub.style.position = ''; sub.style.left = ''; sub.style.top = ''; }
+    syncFlyAria(el, false);
+    if (focus) (el.querySelector('.nav-title-split > a') || el.querySelector('.nav-title'))?.focus();
+  }
+}
+function toggleFly(el, { focus = false } = {}) {
+  if (!el) return;
+  const was = el.classList.contains('fly');
+  closeFlyouts();
+  hideNavTip();
+  if (was) return;
+  el.classList.add('fly');
+  placeFly(el);
+  syncFlyAria(el, true);
+  if (focus) el.querySelector('.nav-sub a')?.focus();
+}
+function syncRailControls() {
+  if (!ui) return;
+  for (const el of ui.nav.querySelectorAll('.nav-group')) syncFlyAria(el, el.classList.contains('fly'));
+}
+function syncRailDots() {
+  if (!ui) return;
+  for (const group of ui.nav.querySelectorAll('.nav-group')) {
+    const dot = group.querySelector('.nav-dot');
+    if (!dot) continue;
+    dot.hidden = ![...group.querySelectorAll('.nav-count')].some((pill) => !pill.hidden && !pill.classList.contains('zero'));
+  }
+}
+function notifyLayout() {
+  const fire = () => {
+    window.dispatchEvent(new Event('resize'));
+    for (const frame of document.querySelectorAll('iframe')) {
+      try { frame.contentWindow?.dispatchEvent(new Event('resize')); } catch { /* another origin */ }
+    }
+  };
+  fire();
+  window.setTimeout(fire, 220);
+}
+function applyNavCollapsed(collapsed, { save = true } = {}) {
+  if (!ui) return;
+  ui.shell.classList.toggle('nav-collapsed', collapsed);
+  const label = collapsed ? 'กางเมนูหลัก' : 'พับเมนูหลัก';
+  ui.collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+  ui.collapseBtn.setAttribute('aria-label', label);
+  ui.collapseBtn.title = label;
+  ui.collapseLabel.textContent = collapsed ? 'กางเมนู' : 'พับเมนู';
+  if (!collapsed || !rail()) closeFlyouts();
+  hideNavTip();
+  syncRailControls();
+  if (save) { try { localStorage.setItem(NAV_COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* storage blocked */ } }
+  notifyLayout();
 }
 
 function refreshMenuCounts({ group, route, force = false } = {}) {
@@ -321,8 +438,10 @@ function refreshMenuCounts({ group, route, force = false } = {}) {
       entry.pill.textContent = count >= 1000 ? '999+' : label;
       entry.pill.classList.toggle('zero', count === 0);
       entry.link.setAttribute('aria-label', `${entry.label} ${label} ${entry.unit}`);
+      syncRailDots();
     });
   }
+  syncRailDots();
 }
 
 window.addEventListener(DOCUMENT_LISTS_CHANGED, event => refreshMenuCounts({ group: event.detail, force: true }));
@@ -337,7 +456,7 @@ function buildNav() {
     const pill = unit ? h('span', { class: 'nav-count', hidden: true, 'aria-hidden': 'true' }) : null;
     const el = h('a', {
       href: `#/${item.route}`, dataset: { route: item.route },
-      onclick: (ev) => { closeDrawer(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
+      onclick: (ev) => { closeDrawer(); closeFlyouts(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
     }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label), pill);
     if (pill) ui.menuCounts.push({ route: item.route, group, label, unit, link: el, pill });
     return el;
@@ -352,16 +471,19 @@ function buildNav() {
     }
     const isOpen = open.has(g.key);
     const subId = `nav-sub-${g.key}`;
-    const groupIcon = h('span', { class: 'ico' }, icon(g.icon));
+    const groupIcon = h('span', { class: 'ico' }, icon(g.icon), h('span', { class: 'nav-dot', hidden: true, 'aria-hidden': 'true' }));
     const groupLabel = h('span', { class: 'lbl' }, g.label);
     const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('chevron', 'sm'));
     const toggle = {
       type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
-      onclick: (ev) => toggleGroup(ev.currentTarget.closest('.nav-group')),
+      onclick: (ev) => toggleGroup(ev.currentTarget.closest('.nav-group'), ev),
     };
     const title = g.landing
       ? h('div', { class: 'nav-title nav-title-split' },
-          h('a', { href: '#/' + g.landing.route, onclick: closeDrawer }, groupIcon, groupLabel),
+          h('a', { href: '#/' + g.landing.route, onclick: (ev) => {
+            if (rail()) { ev.preventDefault(); toggleFly(ev.currentTarget.closest('.nav-group'), { focus: ev.detail === 0 }); return; }
+            closeDrawer();
+          } }, groupIcon, groupLabel),
           h('button', { ...toggle, 'aria-label': 'เมนูย่อย' + g.label }, chevron))
       : h('button', { ...toggle, class: 'nav-title' }, groupIcon, groupLabel, chevron);
     return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
@@ -414,7 +536,16 @@ async function enterShell() {
   splash('กำลังโหลดเมนู…');
   await loadModules();
 
-  const nav = h('nav', { class: 'nav', 'aria-label': 'เมนูหลัก' });
+  const collapsed = navCollapsedSaved();
+  const collapseLabel = h('span', { class: 'lbl' }, collapsed ? 'กางเมนู' : 'พับเมนู');
+  const collapseBtn = h('button', {
+    class: 'nav-collapse', type: 'button', 'aria-controls': 'erp-nav',
+    'aria-expanded': String(!collapsed),
+    'aria-label': collapsed ? 'กางเมนูหลัก' : 'พับเมนูหลัก',
+    title: collapsed ? 'กางเมนูหลัก' : 'พับเมนูหลัก',
+    onclick: () => applyNavCollapsed(!ui.shell.classList.contains('nav-collapsed')),
+  }, icon('panel'), collapseLabel);
+  const nav = h('nav', { class: 'nav', id: 'erp-nav', 'aria-label': 'เมนูหลัก' });
   const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' });
   const whoName = h('span', { class: 'n' });
   const whoRole = h('span', { class: 'r' });
@@ -449,20 +580,45 @@ async function enterShell() {
       surveyMark(),
       h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
     nav);
-  const shell = h('div', { class: 'shell' },
+  const navTip = h('div', { class: 'nav-tip', role: 'tooltip', hidden: true });
+  const shell = h('div', { class: collapsed ? 'shell nav-collapsed' : 'shell' },
     h('a', { class: 'skip-link', href: '#/', onclick: (ev) => { ev.preventDefault(); (ui.frameHost.hidden ? ui.page : ui.frame)?.focus(); } }, 'ข้ามไปที่เนื้อหา'),
     sidebar,
     h('div', { class: 'scrim', onclick: () => closeDrawer() }),
     h('div', { class: 'main' },
-      h('header', { class: 'topbar' }, menuBtn, crumbs, themeBtn, h('div', { class: 'menu-wrap' }, userBtn, userMenu)),
-      page, frameHost));
+      h('header', { class: 'topbar' }, menuBtn, collapseBtn, crumbs, themeBtn, h('div', { class: 'menu-wrap' }, userBtn, userMenu)),
+      page, frameHost),
+    navTip);
 
-  ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
+  ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, collapseBtn, collapseLabel, navTip, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
   app.replaceChildren(shell);
+  shellEvents?.abort();
+  shellEvents = new AbortController();
+  const listen = { signal: shellEvents.signal };
+  nav.addEventListener('mouseover', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
+  nav.addEventListener('mouseout', (ev) => { if (!railItem(ev.relatedTarget)) hideNavTip(); }, listen);
+  nav.addEventListener('focusin', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
+  nav.addEventListener('focusout', () => hideNavTip(), listen);
+  nav.addEventListener('scroll', () => { const open = nav.querySelector('.nav-group.fly'); if (open) placeFly(open); }, { ...listen, passive: true });
+  document.addEventListener('pointerdown', (ev) => {
+    if (!ui?.nav.querySelector('.fly')) return;
+    if (ev.target.closest?.('.nav-group.fly')) return;
+    closeFlyouts();
+  }, listen);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !ui?.nav.querySelector('.fly')) return;
+    if (document.querySelector('dialog[open], .modal')) return;
+    ev.preventDefault();
+    closeFlyouts({ focus: true });
+  }, listen);
+  window.matchMedia('(min-width: 961px)').addEventListener('change', () => {
+    closeFlyouts(); hideNavTip(); syncRailControls(); notifyLayout();
+  }, listen);
   disposeChat?.();
   disposeChat = mountChat(shell, { visible: allowed, ask: (body, signal) => invokeChat(sb, body, signal) });
   applyTheme(currentTheme(), { save: false });
   buildNav();
+  syncRailControls();
   drawUser();
   disposeMenuLinks?.();
   disposeMenuLinks = watchMenuLinks();
@@ -477,6 +633,7 @@ async function logout() {
   setLeaveGuard(null);   // the user chose to sign out: no question about the form left behind after the next sign-in
   disposeChat?.(); disposeChat = null;
   disposeMenuLinks?.(); disposeMenuLinks = null;
+  shellEvents?.abort(); shellEvents = null;
   dropFormDrafts();
   navToken++;
   await session.signOut();
@@ -541,6 +698,7 @@ async function route() {
   closeModals(); // a question asked by the page the user just left must not hang over the next page
   setLeaveGuard(null);
   closeDrawer();
+  closeFlyouts();
   closeUserMenu();
 
   // Which page? '#/module' alone opens the first page of that module this user may see.
