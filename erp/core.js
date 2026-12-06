@@ -411,7 +411,7 @@ let leaveGuardFn = null;
 export function setLeaveGuard(fn) { leaveGuardFn = typeof fn === 'function' ? fn : null; }
 export function leaveGuard() { return leaveGuardFn; }
 
-function openModal({ title, size = '', onRequestClose, onLeave }) {
+export function openModal({ title, size = '', onRequestClose, onLeave }) {
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
   const foot = h('div', { class: 'modal-foot' });

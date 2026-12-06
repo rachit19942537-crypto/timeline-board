@@ -4,13 +4,13 @@ const QUOTATION_TOTALS_PERMISSION = 'quotation/dashboard';
 const PURCHASE_TOTALS_PERMISSION = 'quotation-purchase/list';
 const SUGGESTIONS = [
   [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้เสนอราคาไปเท่าไร'],
-  ['finance/receipts', 'ลูกค้าคนไหนค้างชำระมากที่สุด'],
+  ['finance/income-register', 'เดือนนี้รับเงินตามงานใดบ้าง'],
   [PURCHASE_TOTALS_PERMISSION, 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ', 'quotation-purchase/receive'],
   ['timeline/board', 'งานไหนเลยกำหนด'],
   ['projects/list', 'โครงการไหนอยู่ระหว่างดำเนินการ'],
   ['cost/history', 'มีงานคิดต้นทุนอะไรบ้าง'],
   ['purchase/suppliers', 'มีผู้ขายในทะเบียนกี่ราย'],
-  ['finance/profit', 'ปีนี้รับเงินจริงเดือนละเท่าไร'],
+  ['finance/profit', 'ปีนี้รับเงินจริงเดือนละเท่าไร','finance/income-register'],
   [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
   [PURCHASE_TOTALS_PERMISSION, 'เดือนนี้สั่งซื้อในประเทศเท่าไร', 'quotation-purchase/domestic'],
   ['quotation/drafts', 'เดือนนี้มีใบเสนอราคาฉบับร่างกี่ใบ', 'quotation/quotes'],
@@ -18,7 +18,7 @@ const SUGGESTIONS = [
   [PURCHASE_TOTALS_PERMISSION, 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร', 'quotation-purchase/import'],
   [PURCHASE_TOTALS_PERMISSION, 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
   ['finance/expenses', 'เดือนนี้จ่ายค่าใช้จ่ายจริงเท่าไร'],
-  ['finance/receipts', 'มีลูกหนี้ที่ไม่กำหนดวันครบกี่ใบ'],
+  ['finance/receipts', 'มีใบแจ้งหนี้ค้างชำระที่ไม่กำหนดวันครบกี่ใบ'],
   ['timeline/board', 'วันนี้มีงานอะไรอยู่ระหว่างทำ'],
   ['timeline/board', 'งานไหนจะเริ่มใน 7 วันข้างหน้า'],
   ['timeline/board', 'มีงานที่เสร็จแล้วกี่งาน'],
@@ -86,7 +86,7 @@ function button(label, cls, ico) {
   return b;
 }
 const route =
-  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/(?:list|domestic\/history\/doc)|finance\/(?:invoices|expenses|guarantees))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  /^(?:projects\/list|bids\/list|sales\/quotations|quotation-purchase\/(?:list|domestic\/history\/doc)|finance\/(?:invoices|expenses|guarantees|income-register))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // Link an exact document number in the text only when it identifies one source.
 function answerText(text, refs) {
   const p = node('p');

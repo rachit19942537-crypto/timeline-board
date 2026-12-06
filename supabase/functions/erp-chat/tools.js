@@ -109,7 +109,7 @@ export const catalog = [
   tool(
     'search_receipts',
     'finance',
-    'Cash received and WHT by receipt date. Receipt opens within its invoice.',
+    'Payments in the job register. Unknown dates count only in all-time results.',
     { ...range, text },
   ),
   tool(
@@ -137,7 +137,7 @@ export const catalog = [
   tool(
     'monthly_finance',
     'finance',
-    'Monthly billed before VAT, applied receipts including WHT, real cash in/out and net cash. CE year; current year to today.',
+    'Monthly billed before VAT, job-register payments, real cash in/out and net cash. CE year; current year to today.',
     { year: { type: 'integer', minimum: 1900, maximum: 2200 }, company },
     ['year'],
   ),
@@ -179,11 +179,11 @@ const toolMenus = {
   purchase_totals: purchaseLists,   // the overview page it used to follow was removed; the sums cover both lists
   search_invoices: ['finance/invoices'],
   receivables_aging: ['finance/receipts'],
-  search_receipts: ['finance/receipts'],
+  search_receipts: ['finance/income-register'],
   search_expenses: ['finance/expenses'],
   search_projects: ['projects/list'],
   project_profit: ['finance/profit'],
-  monthly_finance: ['finance/profit'],
+  monthly_finance: ['finance/profit','finance/income-register'],
   cost_jobs: ['cost/history'],
   lookup_customers: ['sales/customers'],
   lookup_suppliers: ['purchase/suppliers'],
@@ -732,7 +732,7 @@ export function createTools({ user, today, read }) {
           'id,doc_date,subtotal',
           dated('doc_date', (q) => q.in('status', BILLED)),
         ),
-        read('erp_receipts', 'id,doc_date,amount,wht_amount', dated('doc_date')),
+        read('erp_income_cash', 'id,doc_date,amount', dated('doc_date')),
         read('erp_expenses', 'id,doc_date,amount', dated('doc_date')),
         read(
           'erp_expenses',
@@ -748,21 +748,30 @@ export function createTools({ user, today, read }) {
           booked_expenses: e.length,
           paid_expenses: p.length,
         },
-        definition: 'วางบิลก่อน VAT เงินสดรับไม่รวม WHT จ่ายตามวันจ่ายจริงรวม VAT เงินสุทธิ = เงินสดรับ − เงินจ่ายจริง',
+        definition: 'วางบิลก่อน VAT เงินรับตามทะเบียนงาน จ่ายตามวันจ่ายจริงรวม VAT เงินสุทธิ = เงินสดรับ − เงินจ่ายจริง',
         months: monthlyFinance(a.year, i, r, e, p).filter((m) => m.ym <= bounds.to.slice(0, 7)),
         missing_subtotal: i.filter((r) => r.subtotal == null).length,
       };
     }
-    if (name === 'search_receipts' || name === 'search_expenses') {
-      const rc = name === 'search_receipts',
-        col = rc ? 'doc_date' : a.basis || 'doc_date',
+    if (name === 'search_receipts') {
+      const cid = await companyId(a.company);
+      const payments = await read('erp_income_cash','id,job_id,job_no,agency,item,doc_date,amount,tax_invoice_text,company_id',
+        q => dateFilter(cid === null ? q : q.eq('company_id',cid),'doc_date',a));
+      const rows = payments.filter(r=>match([r.job_no,r.agency,r.item,r.tax_invoice_text],a.text))
+        .sort((a,b)=>(b.doc_date||'').localeCompare(a.doc_date||''));
+      const list = boundedList(rows);
+      for (const r of list.rows) cite('finance/income-register',r.job_id,r.job_no||r.item);
+      return {...list,period:period(a),basis:'doc_date',total_baht:baht(rows.reduce((sum,r)=>sum+satang(r.amount),0))};
+    }
+    if (name === 'search_expenses') {
+      const col = a.basis || 'doc_date',
         cid = await companyId(a.company);
       const rows = (
         await read(
-          rc ? 'erp_receipts' : 'erp_expenses',
+          'erp_expenses',
           'id,doc_no,doc_date,amount,' +
             issuer +
-            (rc ? ',wht_amount,invoice_id' : ',description,category,vat_amount,paid,paid_date'),
+            ',description,category,vat_amount,paid,paid_date',
           (q) => {
             if (cid !== null) q = q.eq('company_id', cid);
             if (col === 'paid_date') q = q.eq('paid', true);
@@ -777,8 +786,8 @@ export function createTools({ user, today, read }) {
         ...list,
         period: period(a),
         basis: col,
-        rows: list.rows.map(({ id, invoice_id, issuer, ...r }) => {
-          cite(rc ? 'finance/invoices' : 'finance/expenses', rc ? invoice_id : id, r.doc_no, issuer?.code);
+        rows: list.rows.map(({ id, issuer, ...r }) => {
+          cite('finance/expenses', id, r.doc_no, issuer?.code);
           return { ...r, company: issuer?.code };
         }),
         total_baht: baht(
