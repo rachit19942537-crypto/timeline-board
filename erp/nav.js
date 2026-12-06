@@ -73,7 +73,6 @@ const MENU = {
   ],
   finance: [
     { route: 'finance/invoices', label: 'ใบแจ้งหนี้' },
-    { route: 'finance/receipts', label: 'รับชำระเงิน' },
     { route: 'finance/income-register', label: 'ทะเบียนรับเงินตามงาน' },
     { route: 'finance/expenses', label: 'ค่าใช้จ่าย' },
     { route: 'finance/company-costs', label: 'ค่าใช้จ่ายบริษัท' },
@@ -115,6 +114,9 @@ const OFF_MENU = {
   // that had it the new key projects/analysis as well, which is the one the rights dialog ticks from now on).
   'bids/analysis': { group: 'projects', under: 'projects/analysis', label: 'ภาพรวมโครงการ' },
   'bids/list': { group: 'projects', under: 'projects/list', label: 'รายการโครงการ' },
+  // "รับชำระเงิน" and the register of payments per job are one thing for the owner (2026-12-06): one menu entry, the register.
+  // The invoice-based page still opens from links inside pages and by its old address.
+  'finance/receipts': { group: 'finance', under: 'finance/income-register', label: 'รับชำระเงินตามใบแจ้งหนี้' },
   'cost/history': { group: 'cost', under: 'cost/calc', label: 'ประวัติการคิดต้นทุน' },
   'admin/pin': { group: null, under: '', label: 'เปลี่ยน PIN' },
 };
