@@ -72,6 +72,7 @@ const MENU = {
   finance: [
     { route: 'finance/invoices', label: 'ใบแจ้งหนี้' },
     { route: 'finance/receipts', label: 'รับชำระเงิน' },
+    { route: 'finance/income-register', label: 'ทะเบียนรับเงินตามงาน' },
     { route: 'finance/expenses', label: 'ค่าใช้จ่าย' },
     { route: 'finance/company-costs', label: 'ค่าใช้จ่ายบริษัท' },
     { route: 'finance/profit', label: 'รายงานกำไร' },

@@ -1,3 +1,4 @@
+import { mountIncomeRegister } from './income-register.js';
 import { mountGuarantees } from './guarantees.js';
 import { mountCompanyCosts } from './company-costs.js';
 import { overviewPeriod, periodChip, overviewChip } from '../overview-period.js';
@@ -1851,6 +1852,7 @@ export default {
   pages: [
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },
     { id: 'receipts', title: 'รับชำระเงิน', mount: page(receiptsPage) },
+    { id: 'income-register', title: 'ทะเบียนรับเงินตามงาน', mount: root => mountIncomeRegister(root,downloadCsv) },
     { id: 'expenses', title: 'ค่าใช้จ่าย', mount: page(expensesPage) },
     { id: 'company-costs', title: 'ค่าใช้จ่ายบริษัท', mount: mountCompanyCosts },
     { id: 'guarantees', title: 'หนังสือค้ำประกัน (LG)', mount: mountGuarantees },

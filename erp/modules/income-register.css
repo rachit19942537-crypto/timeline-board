@@ -1,0 +1,18 @@
+.income-kpis {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.income-kpis .card {display:grid;gap:8px;padding:16px}
+.income-counts,.income-filters {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.income-filters .input {width:auto;max-width:100%}
+.income-section {margin:14px 0;overflow:auto;padding:12px}
+.income-table {width:100%;border-collapse:collapse}
+.income-table th,.income-table td {padding:9px;text-align:start;vertical-align:top}
+.income-table small {display:block;white-space:pre-line}
+.income-table .btn {margin:2px}
+@media(max-width:700px){
+ .income-kpis{grid-template-columns:1fr;gap:6px}
+ .income-kpis .card{display:flex;justify-content:space-between;padding:10px}
+ .income-table,.income-table tbody,.income-table tr{display:block}
+ .income-table thead{display:none}
+ .income-table td{display:grid;grid-template-columns:minmax(65px,28%) 1fr;gap:4px;padding:5px;overflow-wrap:anywhere}
+ .income-table td::before{content:attr(data-label);grid-column:1;grid-row:1 / span 6}
+ .income-table tr+tr{margin-top:12px;border-top:1px solid var(--line)}
+}
