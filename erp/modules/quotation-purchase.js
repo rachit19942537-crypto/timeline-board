@@ -28,6 +28,7 @@ import {
 import { renderPurchaseOrderPreview } from '../quotation-print.js';
 import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
+import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -160,7 +161,11 @@ async function shipmentsByOrder() {
 }
 const vendorName = (o) => o.form_data?.vendorName || o.supplier?.name || '—';
 const job = (o) => (o.items || []).find((i) => i.description?.trim())?.description.split(/\r?\n/)[0] || '';
-const vendorCell = (o) => col(h('b', null, vendorName(o)), hint(job(o)));
+// the job (project) a PO belongs to: its job number, or the project code while it has none; opens the project
+const jobTag = (p) => !p ? null : routeAllowed(user(), 'projects/list')
+  ? h('a', { class: 'job-tag', href: '#/projects/list/' + p.id, title: 'เปิดโครงการ ' + projectLabel(p) }, p.job_no ? 'งาน ' + p.job_no : p.code)
+  : h('span', { class: 'job-tag', title: projectLabel(p) }, p.job_no ? 'งาน ' + p.job_no : p.code);
+const vendorCell = (o, jobs) => col(h('b', null, vendorName(o)), hint(job(o)), jobTag(jobs?.get(o.project_id)));
 const yy = () =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(new Date());
 const year = () => String((Number(yy()) + 543) % 100).padStart(2, '0');
@@ -181,7 +186,7 @@ const loadCounters = () =>
 const currentVendors = () =>
   all(() => sb.from(VENDORS).select('*').is('deleted_at', null).order('name').order('id'));
 const listCols =
-  'id,purchase_type,company_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
+  'id,purchase_type,company_id,project_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
 async function orders(ctx) {
   const list = await all(() => {
     let q = selectPurchaseOrderList(ctx.routePage, listCols);
@@ -414,7 +419,7 @@ function listPage(ctx, rows, receive) {
     ['received', 'รับของแล้ว'],
     ['cancelled', 'ยกเลิก'],
   ];
-  const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
+  const search = input('search', 'search', '', { placeholder: 'ค้นหาเลขที่ ผู้ขาย งาน เลขจ๊อบ', 'aria-label': 'ค้นหาใบสั่งซื้อ' }),
     co = companySelect(ctx.companies, { label: 'กรองบริษัท', onChange: () => {
       if (ctx.params[0] === 'scope') location.hash = purchaseHref(ctx.routePage, ctx.year.value, {...scope, company:co.value});
       else draw();
@@ -456,11 +461,14 @@ function listPage(ctx, rows, receive) {
         issuer(ctx, o.company_id)?.code,
         vendorName(o),
         o.form_data?.ref,
+        projectLabel(ctx.jobs?.get(o.project_id)),
         ...o.items.map((i) => i.description),
       ]
         .join(' ')
         .toLowerCase()
-        .includes(term);
+        .includes(term)
+        // a job number is found with or without its spaces
+        || (Boolean(jobKey(term)) && jobKey(ctx.jobs?.get(o.project_id)?.job_no).includes(jobKey(term)));
     });
     if (receive) visible.sort((a, b) => (a.expected_date || '9999').localeCompare(b.expected_date || '9999'));
     count.textContent = documentSummary(visible, ctx.year.total, poBaht);
@@ -472,7 +480,7 @@ function listPage(ctx, rows, receive) {
         (o) => [
           col(h('b', null, o.doc_no), typeBadge(o.purchase_type)),
           companyChip(issuer(ctx, o.company_id)),
-          vendorCell(o),
+          vendorCell(o, ctx.jobs),
           o.form_data?.ref || '—',
           date(o.doc_date),
           date(o.expected_date),
@@ -931,6 +939,7 @@ function editor(ctx, original, vendors, projects) {
       placeholder: '1 หน่วย = กี่บาท เช่น 35.50',
     });
   const projectSelect = select('project_id', []),
+    projectPicker = jobPicker(projectSelect),
     numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
     vatBox = group(),
     summary = h('dl', { class: 'qpo-totals' }),
@@ -952,12 +961,11 @@ function editor(ctx, original, vendors, projects) {
       note: s.terms,
     }))
       fields[k].value = v || '';
-    projectSelect.replaceChildren(
-      h('option', { value: '' }, '— ไม่ระบุโครงการ —'),
-      ...projects
-        .filter((p) => p.company_id === c.id)
-        .map((p) => h('option', { value: p.id }, [p.code, p.name].filter(Boolean).join(' · '))),
-    );
+    // the job number comes first in each option; the box above the list finds a project by number or name
+    projectPicker.setOptions([
+      { value: '', label: '— ไม่ระบุโครงการ —' },
+      ...projects.filter((p) => p.company_id === c.id).map((p) => ({ value: p.id, label: projectLabel(p) })),
+    ]);
     if (isNew) {
       number.value = '';
       manual = false;
@@ -1014,7 +1022,7 @@ function editor(ctx, original, vendors, projects) {
     h('a',{href:original?'#/purchase/orders/'+id:'#/purchase/shipments'},'การขนส่งนำเข้า'));
   const projectDetails = h('details', {class: 'qpo-extra', open: !!original?.project_id},
     h('summary', null, 'โครงการและสกุลเงิน'),
-    h('div', {class:'qpo-grid'}, field('โครงการ', projectSelect), currencyField, rateField, field('อัตรา VAT (%)', rate)),
+    h('div', {class:'qpo-grid'}, field('โครงการ', col(projectPicker.input, projectSelect)), currencyField, rateField, field('อัตรา VAT (%)', rate)),
     importLinks);
   function selectType(type) {
     if(purchaseType==='import' && type!==purchaseType){ importCurrency=currency.value; importRate=fx.value; }
@@ -1425,7 +1433,7 @@ async function mount(root, routeCtx, routePage) {
         const [doc, vendors, projects, counters] = await Promise.all([
           ctx.params[0] && !Object.hasOwn(typeNames,ctx.params[0]) ? detail(ctx.params[0]) : null,
           currentVendors(),
-          all(() => sb.from('erp_projects').select('id,code,name,company_id').order('id')),
+          loadJobProjects(sb),
           loadCounters(),
         ]);
         if (rev !== revision || !root.isConnected) return;
@@ -1458,8 +1466,11 @@ async function mount(root, routeCtx, routePage) {
         ]);
         result = vendorPage(ctx, vs, docs);
       } else {
-        const [docs, shipments] = await Promise.all([orders(ctx), shipmentsByOrder()]);
+        // the job numbers are extra information: the list opens without them
+        const [docs, shipments, projects] = await Promise.all([orders(ctx), shipmentsByOrder(),
+          loadJobProjects(sb, 'id,code,name').catch((error) => (console.warn('po list: projects', error), []))]);
         ctx.shipments = shipments;
+        ctx.jobs = new Map(projects.map((x) => [x.id, x]));
         result = listPage(ctx, docs, page === 'receive');
       }
       if (rev === revision && root.isConnected) {

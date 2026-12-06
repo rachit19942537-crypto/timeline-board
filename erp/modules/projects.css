@@ -343,3 +343,25 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 }
 .pj-origin-ico { flex: none; width: 30px; height: 30px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary-text); display: inline-flex; align-items: center; justify-content: center; }
 .pj-origin-ico .icon { width: 17px; height: 17px; }
+
+/* "งานนี้" on the project page (project-job.js): purchase orders, income rows and LG of the job */
+.pj-job-body { display: grid; gap: var(--sp-5, 20px); }
+.pj-job-block { display: grid; gap: var(--sp-2, 8px); min-width: 0; }
+.pj-job-block + .pj-job-block { padding-top: var(--sp-4, 16px); border-top: 1px solid var(--border); }
+.pj-job-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pj-job-head h4 { margin: 0; font-size: var(--fs-md); }
+.pj-job-head a { font-size: var(--fs-sm); }
+.pj-job-sum { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 24px; }
+.pj-job-sum:empty { display: none; }
+.pj-job-fig { display: grid; gap: 1px; }
+.pj-job-fig small { color: var(--muted); font-size: var(--fs-xs, 12px); }
+.pj-job-fig b { font-size: var(--fs-md); }
+.pj-job-fig.strong b { color: var(--primary-text); }
+.pj-job-fig.good b { color: var(--success-text); }
+.pj-job-fig.warn b { color: var(--warning-text); }
+.pj-job-note { flex-basis: 100%; color: var(--muted); font-size: var(--fs-xs, 12px); }
+.pj-job-rows { display: grid; gap: var(--sp-2, 8px); min-width: 0; }
+.pj-job-rows .btn { margin-top: 6px; }
+.pj-job-sub { margin: var(--sp-2, 8px) 0 0; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-semibold); }
+.pj-job-table td.right, .pj-job-table th.right { text-align: right; white-space: nowrap; }
+.pj-list-code .job-tag { margin-left: 6px; }
