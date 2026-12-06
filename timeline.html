@@ -415,7 +415,7 @@
     #btnToday {width:34px;height:34px}
     .board-summary {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding-bottom:8px}
     .board-summary button {grid-column:span 2;padding:4px;gap:3px;justify-content:center;min-height:38px}
-    .board-summary :is([data-scope="done"],[data-scope="all"]) {grid-column:span 3}
+    .board-summary button {grid-column:span 3}
     .board-summary strong {font-size:var(--type-section)}
     .board-tools {gap:5px;flex-wrap:wrap;padding-block:5px}
     .range-label {display:none}
@@ -475,9 +475,6 @@
 
   <div class="board-summary" aria-label="สรุปงาน">
     <button data-scope="active" title="งานที่ยังไม่เสร็จและวันนี้อยู่ระหว่างวันเริ่มกับวันสิ้นสุด"><i aria-hidden="true">▶</i> งานวันนี้ <strong>0</strong></button>
-    <button data-scope="late" title="งานที่พ้นวันสิ้นสุดและยังไม่ได้ทำเครื่องหมายเสร็จแล้ว"><i aria-hidden="true">!</i> เลยกำหนด <strong>0</strong></button>
-    <button data-scope="next" title="งานที่เริ่มตั้งแต่พรุ่งนี้ถึงอีก 7 วัน"><i aria-hidden="true">↗</i> เริ่มใน 7 วัน <strong>0</strong></button>
-    <button data-scope="done" title="แสดงงานที่เสร็จแล้ว"><i aria-hidden="true">✓</i> เสร็จแล้ว <strong>0</strong></button>
     <button data-scope="all" title="แสดงงานทุกสถานะในหมวดที่เลือก">ทั้งหมด <strong>0</strong></button>
   </div>
   <main>
