@@ -18,7 +18,7 @@
 .pho-kind[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 -3px 0 var(--primary); }
 .pho-kind-ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-2); color: var(--muted); }
 .pho-kind[aria-pressed="true"] .pho-kind-ico { background: var(--primary); color: var(--on-primary, #fff); }
-.pho-kind-text { display: grid; min-width: 0; line-height: 1.3; }
+.pho-kind-text { display: grid; min-width: 0; line-height: var(--lh-tight); }
 .pho-kind-text b { font-size: var(--fs-base); }
 .pho-kind[aria-pressed="true"] .pho-kind-text b { color: var(--primary-text); }
 .pho-kind-text small { font-size: var(--fs-sm); color: var(--muted); }
@@ -29,10 +29,10 @@
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .pho-scope-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.pho-scope-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.pho-scope-label { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .pho-seg { flex-wrap: wrap; max-width: 100%; }
 .pho-seg > button { min-height: 34px; }
-.pho-seg > button.pho-none:not([aria-pressed="true"]) { color: var(--dim); font-weight: 400; }
+.pho-seg > button.pho-none:not([aria-pressed="true"]) { color: var(--dim); font-weight: var(--fw-normal); }
 .pho-fresh { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--dim); }
 
 /* ---- what the sums leave out ---- */
@@ -49,10 +49,10 @@
 /* ---- the answers ---- */
 .pho-answers a.kpi { color: inherit; text-decoration: none; }
 .pho-answers a.kpi:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
-.pho-answer-main .kpi-value { font-size: 32px; color: var(--primary-text); }
-.pho-answers .kpi-value.pho-answer-text { font-size: 20px; line-height: 33px; }
-.pho-answers .kpi-value.pho-answer-name { font-size: 20px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.pho-answer-lead { display: block; font-size: var(--fs-md); font-weight: 600; color: var(--muted); line-height: 1.2; }
+.pho-answer-main .kpi-value { font-size: var(--fs-3xl); color: var(--primary-text); }
+.pho-answers .kpi-value.pho-answer-text { font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.pho-answers .kpi-value.pho-answer-name { font-size: var(--fs-xl); line-height: var(--lh-snug); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pho-answer-lead { display: block; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--muted); line-height: var(--lh-tight); }
 .pho-answers .kpi-hint { line-height: 1.5; }
 
 /* ---- the charts ---- */
@@ -69,8 +69,8 @@
 .pho-years .mbar:hover .mbar-track i { background: var(--primary); }
 .pho-years .mbar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
 .pho-years .mbar-track { max-width: 64px; }
-.pho-years .mbar-name { display: grid; justify-items: center; line-height: 1.35; font-size: var(--fs-sm); color: var(--text); font-weight: 600; }
-.pho-years .mbar-name small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.pho-years .mbar-name { display: grid; justify-items: center; line-height: var(--lh-tight); font-size: var(--fs-sm); color: var(--text); font-weight: var(--fw-semibold); }
+.pho-years .mbar-name small { font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--muted); }
 .pho-years .mbar-val { font-size: var(--fs-sm); }
 @container (max-width: 620px) {
   .pho .pho-years { grid-template-columns: max-content minmax(60px, 1fr) max-content; }
@@ -87,9 +87,9 @@
 }
 .pho-bar:hover { background: var(--panel-strong); border-color: var(--border); }
 .pho-bar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
-.pho-bar-no { text-align: center; font-size: var(--fs-sm); font-weight: 700; color: var(--dim); }
-.pho-bar-name { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.pho-bar-more { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.pho-bar-no { text-align: center; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--dim); }
+.pho-bar-name { font-weight: var(--fw-semibold); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.pho-bar-more { display: block; font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--muted); }
 .pho-bar-track { height: 14px; border-radius: var(--radius-full); background: var(--bg-2); overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .pho-bar-track i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .pho-bar.hi .pho-bar-track i, .pho-bar:hover .pho-bar-track i { background: var(--primary); }

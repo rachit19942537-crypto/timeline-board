@@ -45,8 +45,8 @@
 }
 
 .pjd-link-label {
-  font-size: var(--fs-sm, 13px);
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--text);
   display: flex;
   align-items: center;
@@ -70,14 +70,14 @@
 }
 
 .pjd-link-help {
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
 .pjd-link-err {
-  font-size: var(--fs-sm, 13px);
+  font-size: var(--fs-sm);
   color: var(--danger-text);
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
 }
 
 .pjd-viewer-link {
@@ -86,7 +86,7 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: var(--fs-md, 14px);
+  font-size: var(--fs-md);
 }
 
 /* Dormant / informational notice */
@@ -99,8 +99,8 @@
   border: 1px solid var(--border);
   background: var(--bg-0);
   color: var(--muted);
-  font-size: var(--fs-sm, 13px);
-  line-height: 1.55;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
 }
 
 .pjd-status-ico {
@@ -125,7 +125,7 @@
 
 .pjd-status-body b {
   color: var(--text);
-  font-size: var(--fs-md, 14px);
+  font-size: var(--fs-md);
 }
 
 /* One-glance document type checklist */
@@ -148,13 +148,13 @@
 }
 
 .pjd-checklist-title {
-  font-size: var(--fs-sm, 13px);
-  font-weight: 700;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
   color: var(--text);
 }
 
 .pjd-checklist-summary {
-  font-size: var(--fs-sm, 13px);
+  font-size: var(--fs-sm);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -173,8 +173,8 @@
   padding: 4px 11px;
   border-radius: var(--radius-full);
   font: inherit;
-  font-size: var(--fs-xs, 12px);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
   cursor: pointer;
   border: 1px solid var(--border-strong);
   background: var(--bg-0);
@@ -281,16 +281,16 @@
 
 .pjd-type-title {
   margin: 0;
-  font-size: var(--fs-base, 15px);
-  font-weight: 700;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
   color: var(--text);
 }
 
 .pjd-type-hint {
   margin: 0;
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--lh-snug);
 }
 
 /* Attach controls on each type block */
@@ -307,7 +307,7 @@
 }
 
 .pjd-drop-caption {
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   color: var(--dim);
 }
 
@@ -350,14 +350,14 @@
 }
 
 .pjd-file-name {
-  font-weight: 600;
-  font-size: var(--fs-md, 14px);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-md);
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .pjd-file-note {
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   color: var(--primary-text);
   background: color-mix(in srgb, var(--primary-soft) 70%, var(--panel));
   padding: 1px 8px;
@@ -368,7 +368,7 @@
 }
 
 .pjd-file-meta {
-  font-size: var(--fs-xs, 12px);
+  font-size: var(--fs-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -440,7 +440,7 @@
 .pjd-manual > summary {
   cursor: pointer;
   color: var(--primary-text);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   padding: var(--sp-2) 0;
 }
 .pjd-manual > summary:focus-visible {

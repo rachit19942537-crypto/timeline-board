@@ -177,11 +177,11 @@ function renderDocTypesManager(host) {
       width: '96px',
       format: (_v, row) => {
         const idx = rows.findIndex((r) => r.id === row.id);
-        if (!can('admin')) return h('span', { class: 'mono' }, String(idx + 1));
+        if (!can('admin')) return h('span', { class: 'num' }, String(idx + 1));
         return h(
           'div',
           { class: 'pjd-order-cell' },
-          h('span', { class: 'mono', style: 'min-width:20px' }, String(idx + 1)),
+          h('span', { class: 'num', style: 'min-width:20px' }, String(idx + 1)),
           h(
             'button',
             {
@@ -215,7 +215,7 @@ function renderDocTypesManager(host) {
           'div',
           null,
           h('b', null, v),
-          row.hint ? h('div', { class: 'muted', style: 'font-size:var(--fs-xs,12px)' }, row.hint) : null,
+          row.hint ? h('div', { class: 'muted', style: 'font-size:var(--fs-xs)' }, row.hint) : null,
         ),
     },
     {
@@ -547,7 +547,7 @@ export function projectDocumentsSection(project, { onFolderChanged } = {}) {
               )
             : h(
                 'div',
-                { class: 'muted', style: 'font-size:var(--fs-sm,13px)' },
+                { class: 'muted', style: 'font-size:var(--fs-sm)' },
                 'ยังไม่ได้ระบุลิงก์โฟลเดอร์เอกสารสำหรับโครงการนี้',
               ),
         ),

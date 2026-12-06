@@ -1,24 +1,24 @@
 .ql { min-width: 0; display: grid; gap: 14px; color: var(--text); }
 .ql * { box-sizing: border-box; }
 .ql h2, .ql h3, .ql p { margin: 0; }
-.ql h2 { font-size: var(--fs-xl, 18px); }
-.ql h3 { font-size: var(--fs-lg, 16px); }
+.ql h2 { font-size: var(--fs-xl); }
+.ql h3 { font-size: var(--fs-lg); }
 .ql-stack { display: grid; gap: 14px; min-width: 0; }
 .ql-head, .ql-row, .ql-actions, .ql-pager, .ql-tabs {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
 .ql-head { justify-content: space-between; }
 .ql-card { min-width: 0; }
-.ql-note { color: var(--muted); font-size: var(--fs-sm, 13px); line-height: 1.45; }
+.ql-note { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .ql-tabs { margin-bottom: 2px; }
 .ql-tabs button[aria-selected="true"] { background: var(--panel-strong); color: var(--text); border-color: var(--border-strong); }
 .ql-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .ql-form .wide { grid-column: 1 / -1; }
 .ql .card, .ql-wrap { min-width: 0; }
 .ql-wrap { overflow-x: auto; max-width: 100%; }
-.ql-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md, 14px); }
+.ql-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .ql-table th, .ql-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.ql-table th { font-size: var(--fs-sm, 13px); color: var(--muted); font-weight: 650; white-space: nowrap; }
+.ql-table th { font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-semibold); white-space: nowrap; }
 .ql-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ql-actions { justify-content: flex-start; }
 .ql-empty { padding: 18px 10px; color: var(--muted); }
@@ -31,14 +31,14 @@
 .ql-drop strong, .ql-drop small { display: block; }
 .ql-queue { display: grid; gap: 6px; }
 .ql-queue div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
-.ql-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--panel-strong); font-size: var(--fs-xs, 12px); }
-.ql-dup { color: var(--amber); font-weight: 650; }
+.ql-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--panel-strong); font-size: var(--fs-xs); }
+.ql-dup { color: var(--amber); font-weight: var(--fw-semibold); }
 .ql-search { min-width: min(100%, 240px); }
 .ql-company {
   display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start;
 }
 .ql-mark {
-  width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; color: var(--on-primary, white); font-weight: 750;
+  width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; color: var(--on-primary, white); font-weight: var(--fw-bold);
   background: var(--btn-primary-bg, var(--primary));
 }
 .ql-media { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -59,7 +59,7 @@
   position: absolute; box-sizing: border-box; border: 2px dashed; pointer-events: auto; touch-action: none; cursor: move;
   background: transparent;
 }
-.ql-box b { position: absolute; left: 0; top: 0; font-size: var(--fs-xs, 12px); line-height: 1.2; padding: 1px 4px; color: var(--on-primary, white); }
+.ql-box b { position: absolute; left: 0; top: 0; font-size: var(--fs-xs); line-height: var(--lh-tight); padding: 1px 4px; color: var(--on-primary, white); }
 .ql-box.stamp { border-color: var(--warning, var(--amber)); }
 .ql-box.stamp b { background: var(--warning, var(--amber)); }
 .ql-box.signature { border-color: var(--primary); }
@@ -77,5 +77,5 @@
 .ql-form { margin-block-start: var(--space-3, .75rem); }
 .ql .ql-tabs { border-bottom: 1px solid var(--border); padding-bottom: .6em; }
 
-.ql-register-form summary { cursor: pointer; font-weight: var(--fw-semibold,600); }
+.ql-register-form summary { cursor: pointer; font-weight: var(--fw-semibold); }
 .ql-register-form:not([open]) { padding-block: var(--sp-3,.75rem); }
