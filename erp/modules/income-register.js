@@ -49,12 +49,26 @@ export async function mountIncomeRegister(root,downloadCsv) {
         // The full amount of the job and what was paid so far, above the fields; the last figure follows the amount being typed.
         const after=h('strong',null,''), total=cents(row.total), paid=cents(row.received);
         const show=()=>{let n=0n;try{n=incomeCents(api.getValues().increment||'0');}catch{}
-          after.textContent=total==null?'ไม่ระบุ':money(total-paid-(n>0n?n:0n))+' บาท';};
+          if(n<0n)n=0n;
+          const left=total==null?null:total-paid-n;
+          after.textContent=left==null?'ไม่ระบุ':left<0n?'รับเกิน '+money(-left)+' บาท':money(left)+' บาท';
+          after.style.color=left!=null&&left<0n?'var(--danger-text)':'';
+          if(!bar)return;
+          const now=pct(paid), next=pct(paid+n), w=x=>Math.max(0,Math.min(100,x))+'%';
+          barPaid.style.width=w(now);barNew.style.width=w(Math.min(100,next)-Math.min(100,now));
+          pctText.textContent=n>0n?'จ่ายแล้ว '+now+'% → หลังรับครั้งนี้ '+next+'%':'จ่ายแล้ว '+now+'%';
+          bar.classList.toggle('over',paid+n>total);
+          bar.setAttribute('aria-valuenow',String(Math.min(100,next)));};
+        // Share of the full amount paid: solid part = paid before, lighter part = this payment.
+        const pct=x=>Number(x*1000n/total)/10;
+        const barPaid=h('i',{class:'paid'}), barNew=h('i',{class:'new'}), pctText=h('span',{class:'income-pay-pct'},'');
+        const bar=total!=null&&total>0n?h('div',{class:'income-pay-bar',role:'progressbar','aria-valuemin':'0','aria-valuemax':'100','aria-label':'สัดส่วนที่จ่ายแล้ว'},barPaid,barNew):null;
         const fact=(label,value)=>h('div',{class:'income-pay-fact'},h('span',null,label),value);
         host.append(h('div',{class:'income-pay-summary'},
           fact('ยอดเต็มของงาน',h('strong',null,money(total)+(total==null?'':' บาท'))),
           fact('จ่ายมาแล้ว',h('strong',null,money(paid)+' บาท')),
-          fact('คงค้างหลังรับครั้งนี้',after)));
+          fact('คงค้างหลังรับครั้งนี้',after),
+          bar?h('div',{class:'income-pay-progress'},bar,pctText):null));
         host.parentNode.insertBefore(host,host.previousSibling);
         api.onChange(show);show();
       }:undefined,
