@@ -28,7 +28,7 @@
     --rose: var(--board-bad,#a32a42); --emerald: var(--board-good,#066047);
     --good-bg: var(--board-goodbg,#e4f5ed); --bad-bg: var(--board-badbg,#ffebeb);
     --modal-bg: var(--panel); --backdrop: rgb(19 37 58 / .46);
-    --name-width: clamp(194px,24vw,250px);
+    --default-name-width: clamp(194px,24vw,250px);
   }
   :root[data-theme="dark"] {color-scheme:dark}
   * {box-sizing:border-box}
@@ -85,11 +85,20 @@
   .timeline-wrap,.timeline-body,.agenda {height:100%;min-height:0;min-width:0}
   .timeline-wrap {display:grid}
   .timeline-body,.agenda {overflow:auto;overscroll-behavior:contain}
-  .board-canvas {width:calc(var(--name-width) + var(--days-width));min-height:100%;display:flex;flex-direction:column}
+  .timeline-body {container-type:inline-size}
+  .board-canvas {
+    --min-name-width:min(110px,55cqw);
+    --max-name-width:min(480px,55cqw);
+    --name-width:clamp(var(--min-name-width),var(--saved-name-width,var(--default-name-width)),var(--max-name-width));
+    width:calc(var(--name-width) + var(--days-width));min-height:100%;display:flex;flex-direction:column
+  }
   .board-row,.timeline-header {display:grid;grid-template-columns:var(--name-width) var(--days-width)}
   .timeline-header {position:sticky;top:0;height:82px;flex:none;z-index:6;background:var(--panel);border-bottom:2px solid var(--border-strong)}
   .head-name,.name-cell {position:sticky;left:0;z-index:3;background:var(--panel);border-right:1px solid var(--border-strong);text-align:left;min-width:0}
   .head-name {display:flex;align-items:flex-end;padding:9px 14px;font-size:var(--type-control);font-weight:700;background:var(--soft);color:var(--text)}
+  .name-column-grip {position:absolute;inset:0 -8px 0 auto;width:16px;cursor:col-resize;touch-action:none;user-select:none}
+  .name-column-grip::before {content:'';position:absolute;inset:50% 6px auto;height:24px;transform:translateY(-50%);border-radius:3px;background:var(--border-strong)}
+  .name-column-grip:is(:hover,:focus-visible,[data-resizing])::before {inset-inline:5px;background:var(--blue)}
   .timeline-header-inner,.timeline-grid,.lane-track,.board-row {position:relative}
   .timeline-grid {flex:0 0 auto;isolation:isolate}
   .month-band {position:absolute;top:0;height:var(--month-height);overflow:clip;white-space:nowrap;font-size:var(--type-control);font-weight:700;border-inline-start:2px solid var(--blue);background:var(--soft)}
@@ -407,7 +416,7 @@
     .board-summary {padding-inline:12px}
   }
   @media (max-width:620px) {
-    :root {--name-width:134px;--type-title:22px;--type-field:16px}
+    :root {--default-name-width:134px;--type-title:22px;--type-field:16px}
     .topbar {flex-wrap:wrap;gap:6px 10px;padding:8px 12px}
     .board-title {gap:6px}
     .board-icon {width:32px;height:32px}
@@ -420,6 +429,7 @@
     .board-tools {gap:5px;flex-wrap:wrap;padding-block:5px}
     .range-label {display:none}
     #agendaToggle {margin-left:auto}
+    #agendaToggle,#exportPdf {padding-inline:8px}
     .zoom-row button {padding:4px 7px}
     .sidebar {top:43px;left:10px}
     .row-name {padding:4px 5px}
@@ -569,7 +579,13 @@
       <div class="timeline-wrap" id="timelineView">
         <div class="timeline-body" id="timelineBody" tabindex="0" aria-label="ตารางแผนงาน เลื่อนเพื่อดูวันอื่น">
           <div class="board-canvas" id="boardCanvas">
-            <div class="timeline-header"><div class="head-name">หมวด / ชื่องาน</div><div class="timeline-header-inner" id="dateHeader"></div></div>
+            <div class="timeline-header">
+              <div class="head-name">หมวด / ชื่องาน
+                <div class="name-column-grip" id="nameColumnGrip" role="separator" tabindex="0" aria-label="ปรับความกว้างคอลัมน์ชื่องาน"
+                  aria-orientation="vertical" aria-controls="timelineGrid" title="ลากหรือใช้ลูกศรซ้าย–ขวาเพื่อปรับความกว้าง ดับเบิลคลิกเพื่อคืนค่า"></div>
+              </div>
+              <div class="timeline-header-inner" id="dateHeader"></div>
+            </div>
             <div class="timeline-grid" id="timelineGrid"></div>
           </div>
         </div>
@@ -2208,7 +2224,72 @@ timelineBody.addEventListener('gestureend', e => {
   gestureLevel = null;
 }, { passive: false });
 let fitFrame = 0;
-new ResizeObserver(() => {
+const nameColumn = $('.head-name');
+const nameGrip = $('#nameColumnGrip');
+const nameWidthKey = 'tb-timeline-name-width';
+const canvas = $('#boardCanvas');
+let savedNameWidth = 0;
+try { savedNameWidth = Number(localStorage.getItem(nameWidthKey)); } catch {}
+if (Number.isFinite(savedNameWidth) && savedNameWidth > 0) {
+  canvas.style.setProperty('--saved-name-width',savedNameWidth + 'px');
+}
+
+function nameWidthLimits() {
+  const max = Math.min(480,Math.floor(timelineBody.clientWidth * .55));
+  return { min:Math.min(110,max), max };
+}
+
+function setNameColumnWidth(width) {
+  const { min, max } = nameWidthLimits();
+  const next = clamp(Math.round(width),min,max);
+  canvas.style.setProperty('--saved-name-width',next + 'px');
+  return next;
+}
+
+function saveNameColumnWidth(width) {
+  try {
+    if (width == null) localStorage.removeItem(nameWidthKey);
+    else localStorage.setItem(nameWidthKey,String(width));
+  } catch {}
+}
+
+let nameDrag;
+nameGrip.addEventListener('pointerdown',e => {
+  if (!e.isPrimary || e.button !== 0) return;
+  if (e.pointerType === 'mouse') {
+    e.preventDefault();
+    nameGrip.focus({ preventScroll:true });
+  }
+  nameGrip.setPointerCapture(e.pointerId);
+  nameGrip.setAttribute('data-resizing','');
+  nameDrag = { id:e.pointerId, x:e.clientX, start:nameColumn.offsetWidth };
+});
+nameGrip.addEventListener('pointermove',e => {
+  if (nameDrag?.id !== e.pointerId || (e.clientX === nameDrag.x && nameDrag.width == null)) return;
+  nameDrag.width = setNameColumnWidth(nameDrag.start + e.clientX - nameDrag.x);
+});
+nameGrip.addEventListener('lostpointercapture',e => {
+  if (nameDrag?.id !== e.pointerId) return;
+  if (nameDrag.width != null) saveNameColumnWidth(nameDrag.width);
+  nameDrag = null;
+  nameGrip.removeAttribute('data-resizing');
+});
+nameGrip.addEventListener('keydown',e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const step = e.key === 'ArrowLeft' ? -12 : 12;
+  saveNameColumnWidth(setNameColumnWidth(nameColumn.offsetWidth + step));
+});
+nameGrip.addEventListener('dblclick',() => {
+  canvas.style.removeProperty('--saved-name-width');
+  saveNameColumnWidth(null);
+});
+
+const timelineResize = new ResizeObserver(() => {
+  const { min, max } = nameWidthLimits();
+  nameGrip.setAttribute('aria-valuemin',String(min));
+  nameGrip.setAttribute('aria-valuemax',String(max));
+  nameGrip.setAttribute('aria-valuenow',String(nameColumn.offsetWidth));
   queueTrackHints();
   if (fitFrame || STATE.zoomLevels[STATE.zoom] !== 'fit') return;
   fitFrame = requestAnimationFrame(() => {
@@ -2216,7 +2297,9 @@ new ResizeObserver(() => {
     if (!STATE.startDate || STATE.zoomLevels[STATE.zoom] !== 'fit' || !gridWidth() || $('.dragging')) return;
     if (Math.abs(dayColumnWidth() - STATE.dayWidth) > 0.0001) renderTimeline();
   });
-}).observe(timelineBody);
+});
+timelineResize.observe(timelineBody);
+timelineResize.observe(nameColumn);
 
 /* category filter + inline management */
 $('#filterCategory').addEventListener('click', e => {
