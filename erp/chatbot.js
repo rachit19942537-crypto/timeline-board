@@ -1,20 +1,22 @@
 // Totals continue to honor the removed dashboard's saved menu restriction.
 const QUOTATION_TOTALS_PERMISSION = 'quotation/dashboard';
+// The page "ภาพรวมจัดซื้อ" was removed: totals of the current purchase orders follow both order lists.
+const PURCHASE_TOTALS_PERMISSION = 'quotation-purchase/list';
 const SUGGESTIONS = [
   [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้เสนอราคาไปเท่าไร'],
   ['finance/receipts', 'ลูกค้าคนไหนค้างชำระมากที่สุด'],
-  ['quotation-purchase/dashboard', 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ', 'quotation-purchase/receive'],
+  [PURCHASE_TOTALS_PERMISSION, 'ใบสั่งซื้อที่ยังรอรับของมีกี่ใบ', 'quotation-purchase/receive'],
   ['timeline/board', 'งานไหนเลยกำหนด'],
   ['projects/list', 'โครงการไหนอยู่ระหว่างดำเนินการ'],
   ['cost/history', 'มีงานคิดต้นทุนอะไรบ้าง'],
   ['purchase/suppliers', 'มีผู้ขายในทะเบียนกี่ราย'],
   ['finance/profit', 'ปีนี้รับเงินจริงเดือนละเท่าไร'],
   [QUOTATION_TOTALS_PERMISSION, 'เดือนนี้บริษัทไหนเสนอมูลค่าสูงที่สุด'],
-  ['quotation-purchase/dashboard', 'เดือนนี้สั่งซื้อในประเทศเท่าไร', 'quotation-purchase/domestic'],
+  [PURCHASE_TOTALS_PERMISSION, 'เดือนนี้สั่งซื้อในประเทศเท่าไร', 'quotation-purchase/domestic'],
   ['quotation/drafts', 'เดือนนี้มีใบเสนอราคาฉบับร่างกี่ใบ', 'quotation/quotes'],
   [QUOTATION_TOTALS_PERMISSION, 'ปีนี้ลูกค้ารายไหนมียอดเสนอราคาสูงที่สุด'],
-  ['quotation-purchase/dashboard', 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร', 'quotation-purchase/import'],
-  ['quotation-purchase/dashboard', 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
+  [PURCHASE_TOTALS_PERMISSION, 'ปีนี้สั่งซื้อจากต่างประเทศเท่าไร', 'quotation-purchase/import'],
+  [PURCHASE_TOTALS_PERMISSION, 'มีใบสั่งซื้อฉบับร่างกี่ใบ'],
   ['finance/expenses', 'เดือนนี้จ่ายค่าใช้จ่ายจริงเท่าไร'],
   ['finance/receipts', 'มีลูกหนี้ที่ไม่กำหนดวันครบกี่ใบ'],
   ['timeline/board', 'วันนี้มีงานอะไรอยู่ระหว่างทำ'],

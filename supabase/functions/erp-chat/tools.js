@@ -1,4 +1,4 @@
-import { filterHistory, historyTable, historyListFields } from '../../../erp/purchase-history-data.js';
+import { filterHistory, historyTable, historyListFields, HISTORY_ROUTE } from '../../../erp/purchase-history-data.js';
 import {
   fromDB,
   parseThaiDate,
@@ -166,7 +166,7 @@ const purchaseLists = ['quotation-purchase/domestic', 'quotation-purchase/import
 const countMenus = { quotation: quoteLists, purchase: purchaseLists, finance: ['finance/invoices'] };
 const domains = Object.keys(countMenus);
 const toolMenus = {
-  search_purchase_history: ['quotation-purchase/domestic'],
+  search_purchase_history: [HISTORY_ROUTE],   // the one right of the imported history (menu "ประวัติการสั่งซื้อ", row policies of 0021)
   search_company_costs: ['finance/company-costs'],
   company_cost_summary: ['finance/company-costs'],
   search_guarantees: ['finance/guarantees'],
@@ -176,7 +176,7 @@ const toolMenus = {
   quotation_totals: ['quotation/dashboard'],
   search_purchase_orders: purchaseLists,
   get_purchase_order: purchaseLists,
-  purchase_totals: ['quotation-purchase/dashboard'],
+  purchase_totals: purchaseLists,   // the overview page it used to follow was removed; the sums cover both lists
   search_invoices: ['finance/invoices'],
   receivables_aging: ['finance/receipts'],
   search_receipts: ['finance/receipts'],
@@ -520,7 +520,7 @@ export function createTools({ user, today, read }) {
     validate(t, a);
     if (name === 'search_purchase_history') {
       const rows = await read(historyTable, historyListFields, q => filterHistory(q, a), 'id', 50);
-      for (const r of rows) cite('quotation-purchase/domestic/history/doc', r.id, r.po || 'ใบประวัติ '+r.report_year, r.buyer);
+      for (const r of rows) cite(HISTORY_ROUTE + '/doc', r.id, r.po || 'ใบประวัติ '+r.report_year, r.buyer);
       return { source:'รายงานจัดซื้อในประเทศเก่า', currency:'THB', limit:50, rows };
     }
     if (name === 'search_company_costs' || name === 'company_cost_summary') {
