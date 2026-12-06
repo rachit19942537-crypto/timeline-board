@@ -40,8 +40,8 @@ const lgFilters = {
 };
 const costFilters = {company, year_be:{type:'integer',minimum:2400,maximum:2799}, month:{type:'integer',minimum:1,maximum:12},category:text,text};
 export const catalog = [
-  tool('search_purchase_history','purchase','Search up to 50 imported domestic purchase orders from old reports. year is the original Buddhist report year. net is the recorded baht value; null is unknown. These are archived purchases, separate from active queues and cash paid.',
-    { year:{type:'integer',minimum:2400,maximum:2799},buyer:text,vendor:text,po:text,item_names:text,job:text }),
+  tool('search_purchase_history','purchase','Search up to 50 imported purchase orders from old reports. kind: domestic (ในประเทศ) or import (ต่างประเทศ); leave it out for both. year is the original Buddhist report year. net is the value in baht; null is unknown. An import order may have currency, net_foreign (the amount in that currency) and fx_rate (baht per unit); net_foreign without net means no rate was recorded, so it has no baht value. Never add amounts of different currencies; add only net (baht) and say how many orders have none. These are archived purchases, separate from active queues and cash paid.',
+    { kind:choice('domestic','import'),year:{type:'integer',minimum:2400,maximum:2799},buyer:text,vendor:text,po:text,item_names:text,job:text,currency:text }),
   tool('search_company_costs','finance','Monthly company operating costs by Buddhist year, category code or Thai name, company and item. Annual donations are separate. Only caller-visible rows.',costFilters),
   tool('company_cost_summary','finance','Sum monthly company operating costs (THB) by category for one Buddhist year. Report annual donations separately from monthly costs and cash paid. Totals only cover accessible categories.',costFilters),
   tool(
@@ -521,7 +521,8 @@ export function createTools({ user, today, read }) {
     if (name === 'search_purchase_history') {
       const rows = await read(historyTable, historyListFields, q => filterHistory(q, a), 'id', 50);
       for (const r of rows) cite(HISTORY_ROUTE + '/doc', r.id, r.po || 'ใบประวัติ '+r.report_year, r.buyer);
-      return { source:'รายงานจัดซื้อในประเทศเก่า', currency:'THB', limit:50, rows };
+      // net is baht for every row; a row's own currency / net_foreign / fx_rate describe a foreign order
+      return { source:'รายงานจัดซื้อเก่า (ในประเทศและต่างประเทศ)', kind:a.kind || 'all', net_currency:'THB', limit:50, rows };
     }
     if (name === 'search_company_costs' || name === 'company_cost_summary') {
       const year = a.year_be ?? Number(today.slice(0,4))+543;
