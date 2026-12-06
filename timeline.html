@@ -169,6 +169,8 @@
     background:var(--panel);color:var(--text);font-size:var(--type-control);font-weight:600;
     line-height:var(--line-compact);white-space:normal;overflow-wrap:anywhere;pointer-events:none
   }
+  .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:500;white-space:nowrap}
+  .track-end:empty {display:none}
   .track-label[data-side=left] {justify-self:end;margin-inline:0 var(--label-inset)}
   .lane-track[data-label-above] {align-content:start;padding-bottom:36px}
   .sub-row .lane-track[data-label-above] {padding-bottom:28px}
@@ -1311,7 +1313,11 @@ function positionTrackLabel(bar, label, start, end, left, right, trackWidth, off
   const after = end + (bar.dataset.callout === 'after' ? callout : 0) + gap;
   const beforeSpace = before - left - gap;
   const afterSpace = right - after - gap;
-  const labelWidth = width + 14; // Include the label's padding and border.
+  // The label also says when the task ends.
+  const endText = bar.dataset.end ? 'ถึง ' + bar.dataset.end : '';
+  const endNote = label.querySelector('.track-end');
+  if (endNote && endNote.textContent !== endText) endNote.textContent = endText;
+  const labelWidth = width + 14 + (endText ? endText.length * 7.5 + 12 : 0); // Include the label's padding and border.
   const side = afterSpace >= labelWidth || (beforeSpace < labelWidth && afterSpace >= beforeSpace) ? 'right' : 'left';
   const space = side === 'right' ? afterSpace : beforeSpace;
   // With little room on both sides, wrap above the bar within the same row.
@@ -1352,6 +1358,7 @@ function updateTrackHints() {
 function appendTrackBar(track,bar) {
   const done = bar.classList.contains('done');
   const label = node('span','track-label',bar.querySelector('.bar-name').textContent);
+  label.append(node('span','track-end',''));
   label.hidden = true;
   label.setAttribute('aria-hidden','true');
   const hint = node('button','track-hint' + (done ? ' done' : ''));
@@ -1684,6 +1691,7 @@ function paintBarDates(bar, item, start, end) {
   bar.style.left = left + 'px';
   bar.style.width = width + 'px';
   bar.dataset.period = period;
+  bar.dataset.end = fmtDateShort(end);
   bar.dataset.narrow = String(narrow);
   bar.toggleAttribute('data-hairline',width < 12);
   if (callout) {
