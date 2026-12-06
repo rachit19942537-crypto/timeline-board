@@ -15,14 +15,14 @@
 
 .pj-toolbar .pj-summary-pill {
   margin-left: auto;
-  font-size: var(--fs-sm, 13px);
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
 .pj-code-link {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--primary);
   cursor: pointer;
 }
@@ -36,10 +36,10 @@
 }
 
 .pj-stat-val {
-  font-size: var(--fs-xl, 18px);
-  font-weight: 700;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: var(--lh-tight);
 }
 
 .pj-stat-val.pos { color: var(--emerald); }
@@ -86,7 +86,7 @@
   color: var(--amber);
   border-radius: 10px;
   padding: 10px 14px;
-  font-size: var(--fs-sm, 13px);
+  font-size: var(--fs-sm);
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -143,7 +143,7 @@
 
 .pj-overdue-text {
   color: var(--rose);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 
@@ -176,7 +176,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pj-stat-val {
-    font-size: var(--fs-lg, 16px);
+    font-size: var(--fs-lg);
   }
   .pj-two-col {
     grid-template-columns: 1fr;
@@ -195,7 +195,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     --heading-7: "จำนวนเงิน";
     --heading-8: "สถานะ";
     --heading-9: "วันที่ส่งมอบ";
-    & td:nth-child(4) { order: -1; font-weight: 600; }
+    & td:nth-child(4) { order: -1; font-weight: var(--fw-semibold); }
     & td:first-child { order: -2; }
   }
   .pj-progress-card ~ div:last-child {
@@ -206,7 +206,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
     --heading-5: "จำนวนเงิน";
     --heading-6: "สถานะ";
     --heading-7: "วันที่ส่งมอบ";
-    & td:nth-child(2) { order: -1; font-weight: 600; }
+    & td:nth-child(2) { order: -1; font-weight: var(--fw-semibold); }
   }
   :is(.pj-toolbar:has([aria-label="กรองสถานะงวดงาน"]) + div, .pj-progress-card ~ div:last-child) {
 
@@ -236,7 +236,7 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm, 13px); }
+    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm); }
     & td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td:nth-child(1) { --heading: var(--heading-1); }
@@ -300,13 +300,13 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm, 13px); font-weight: 400; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }
     & td > .nowrap { white-space: normal; }
     & td:nth-child(1) { --heading: "รหัส"; order: -3; }
-    & td:nth-child(2) { --heading: "ชื่อโครงการ"; order: -4; font-weight: 600; }
+    & td:nth-child(2) { --heading: "ชื่อโครงการ"; order: -4; font-weight: var(--fw-semibold); }
     & td:nth-child(3) { --heading: "ลูกค้า"; }
     & td:nth-child(4) { --heading: "สถานะ"; order: -2; }
     & td:nth-child(5) { --heading: "มูลค่าสัญญา"; order: -1; }
@@ -319,11 +319,11 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 }
 
 /* Project rows include a 12px inline note style from the module renderer. */
-.dt td .muted[style*="font-size: var(--fs-xs, 12px)"] { font-size: var(--fs-sm, 13px) !important; }
+.dt td .muted[style*="font-size:var(--fs-xs)"] { font-size: var(--fs-sm) !important; }
 
 /* The bidding side of a project (migration 0017): a line under the name in the list, a card on the project page,
    a heading inside the form. */
-.pj-bid-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; }
+.pj-bid-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); line-height: 1.5; }
 .pj-tag { display: inline-block; padding: 0 7px; border-radius: var(--radius-full); background: var(--bg-2); color: var(--text); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 20px; white-space: nowrap; }
 .pj-winner { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .pj-form-heading { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }

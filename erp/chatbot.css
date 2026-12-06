@@ -88,7 +88,7 @@
 .chat-head h2 {
   margin: 0;
   flex: 1;
-  font-size: 1.08rem;
+  font-size: var(--fs-lg);
   color: var(--primary-text);
 }
 .chat-icon,
@@ -116,7 +116,7 @@
   padding: 20px 16px;
 }
 .chat-welcome h3 {
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
   margin: 0 0 6px;
 }
 .chat-welcome p,
@@ -125,7 +125,7 @@
 }
 .chat-welcome p {
   margin: 0 0 16px;
-  font-size: 0.88rem;
+  font-size: var(--fs-md);
 }
 .chat-picks {
   display: grid;
@@ -164,11 +164,11 @@
 .chat-message p {
   margin: 4px 0 0;
   white-space: pre-wrap;
-  line-height: 1.6;
-  font-size: 0.92rem;
+  line-height: var(--lh);
+  font-size: var(--fs-md);
 }
 .chat-speaker {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--primary-text);
 }
 .chat-sources {
@@ -185,7 +185,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--primary-text);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   background: var(--bg-1);
 }
 .chat-sources svg {
@@ -198,7 +198,7 @@
 }
 .chat-state {
   color: var(--primary-text);
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   margin: 0 0 8px;
 }
 .chat-state:empty {
@@ -236,7 +236,7 @@
   background: transparent;
   font: inherit;
   padding: 4px;
-  line-height: 1.4;
+  line-height: var(--lh-snug);
 }
 .chat-send {
   flex: none;
@@ -254,7 +254,7 @@
 .chat-privacy {
   display: block;
   margin-top: 6px;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 @media (max-width: 480px) {
   .chat-panel {
@@ -277,7 +277,7 @@
     min-width: 44px;
   }
   .chat-field textarea {
-    font-size: 16px;
+    font-size: var(--fs-lg);
   }
 }
 @media print {

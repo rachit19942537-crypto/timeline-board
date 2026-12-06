@@ -10,13 +10,13 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: light;
-    --font: 'Inter', 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font: 'Anuphan', system-ui, -apple-system, 'Leelawadee UI', Tahoma, sans-serif;
     --type-caption: 12px; --type-control: 14px; --type-body: 15px; --type-section: 16px;
-    --type-dialog: 20px; --type-title: 26px; --type-field: var(--type-body);
+    --type-dialog: 18px; --type-title: 22px; --type-field: var(--type-body);
     --line-text: 1.6; --line-compact: 1.5;
     --month-height: 30px;
     --bg-0: var(--board-canvas,#f3f6fa); --panel: var(--board-surface,#fff);
@@ -36,6 +36,7 @@
   html,body {height:100%;margin:0;overflow:hidden}
   body {color:var(--text);background:var(--bg-0);font:var(--type-body)/var(--line-text) var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   button,input,select,textarea {font:inherit;color:inherit}
+  b,strong {font-weight:700}
   button {cursor:pointer}
   :focus-visible {outline:3px solid var(--board-focus,var(--blue));outline-offset:2px}
   .app {height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
@@ -46,7 +47,7 @@
   #boardDate {display:block;font-size:var(--type-caption);color:var(--muted)}
   .board-icon {display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--soft);color:var(--blue)}
   .topbar-actions {gap:8px}
-  .sync-status {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--type-caption);font-weight:500}
+  .sync-status {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--type-caption);font-weight:600}
   #btnTheme {display:none}
   .zoom-row {gap:3px;padding:3px;border-radius:10px;background:var(--bg-0);border:1px solid var(--border)}
   .zoom-level {display:flex;align-items:center;gap:3px;flex:none}
@@ -124,7 +125,7 @@
   .lane-caption {display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--soft)}
   .lane-caption strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .group-count {padding:1px 6px;border-radius:12px;background:var(--panel);font-size:var(--type-caption);color:var(--muted);font-variant-numeric:tabular-nums}
-  .lane-add {margin-left:auto;font-size:17px;line-height:1}
+  .lane-add {margin-left:auto;font-size:var(--type-section);line-height:1}
   .row-name,.sub-name {appearance:none;border:0;border-right:1px solid var(--border-strong);padding:6px 12px;line-height:var(--line-compact)}
   .row-name:hover,.sub-name:hover {background:var(--soft)}
   .task-name {overflow-wrap:anywhere;display:block;max-height:3lh;overflow:clip;font-size:var(--type-body);font-weight:600}
@@ -136,7 +137,7 @@
   .sub-name {padding:4px 8px 4px 24px;display:flex;align-items:center;gap:5px;color:var(--muted)}
   .sub-name > span:last-child {min-width:0}
   .sub-name .row-period {display:block;font-size:var(--type-caption);white-space:normal}
-  .sub-name .task-name {font-size:var(--type-control);font-weight:500}
+  .sub-name .task-name {font-size:var(--type-control);font-weight:400}
   .task-bar,.subtask-bar {position:absolute;top:50%!important;transform:translateY(-50%);display:flex;align-items:center;gap:6px;border-radius:6px;height:32px;padding:0 7px;
     --bar-bg:#1b5e99;background:var(--bar-bg);color:#fff;font-size:var(--type-control);font-weight:600;line-height:var(--line-compact);white-space:nowrap;cursor:grab;touch-action:none;user-select:none;
     border:1px solid rgb(30 60 95 / .32);box-shadow:inset 3px 0 var(--chosen,transparent);z-index:1}
@@ -169,7 +170,7 @@
     background:var(--panel);color:var(--text);font-size:var(--type-control);font-weight:600;
     line-height:var(--line-compact);white-space:normal;overflow-wrap:anywhere;cursor:pointer
   }
-  .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:500;white-space:nowrap}
+  .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:400;white-space:nowrap}
   .track-end:empty {display:none}
   [data-name-outside] .bar-days {display:none}
   .track-label:hover {border-color:var(--blue)}
@@ -318,7 +319,7 @@
     background: var(--primary); border-color: var(--primary);
   }
   .done-toggle input:checked ~ .done-toggle-ui svg { opacity: 1; }
-  .done-toggle-text { font-size: var(--type-control); font-weight: 500; color: var(--text); }
+  .done-toggle-text { font-size: var(--type-control); font-weight: 400; color: var(--text); }
   .done-toggle input:checked ~ .done-toggle-text { color: var(--primary); font-weight: 600; }
 
   /* subtasks */
@@ -340,7 +341,7 @@
   }
   .subtask .st-title {
     grid-row: 1; grid-column: 2;
-    min-width: 0; font-size: var(--type-control); font-weight: 500; color: var(--text);
+    min-width: 0; font-size: var(--type-control); font-weight: 400; color: var(--text);
     cursor: text; outline: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .subtask.done .st-title { text-decoration: line-through; color: var(--muted); }
@@ -359,7 +360,7 @@
   }
   .subtask .st-date-pill {
     background: var(--panel-strong); border: 1px solid var(--border);
-    color: var(--text); font-size: var(--type-control); font-weight: 500; white-space: nowrap;
+    color: var(--text); font-size: var(--type-control); font-weight: 400; white-space: nowrap;
     padding: 3px 9px; border-radius: 999px; cursor: pointer;
     display: inline-flex; align-items: center; gap: 5px;
     transition: border-color .15s ease, background .15s ease;
@@ -469,20 +470,20 @@
   @page {size:A4 landscape;margin:10mm}
   * {box-sizing:border-box}
   html {color-scheme:light;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  body {margin:0;background:#fff;color:#192c46;font:12px/1.5 'Inter','Noto Sans Thai','Leelawadee UI',Tahoma,system-ui,sans-serif}
+  body {margin:0;background:#fff;color:#192c46;font:12px/1.5 'Anuphan',system-ui,-apple-system,'Leelawadee UI',Tahoma,sans-serif}
   .pdf-board {width:277mm;table-layout:fixed;border-spacing:0}
   .pdf-board thead {display:table-header-group}
   .pdf-board tr {break-inside:avoid;page-break-inside:avoid}
   .pdf-name-column {width:28%}
   .pdf-board th,.pdf-board td {padding:0;text-align:left;vertical-align:middle}
   .pdf-heading {padding-bottom:8px!important}
-  .pdf-heading h1 {margin:0;font-size:23px;line-height:1.5}
+  .pdf-heading h1 {margin:0;font-size:22px;line-height:1.4}
   .pdf-heading p {margin:0;color:#41536b;font-weight:400}
   .pdf-board .pdf-axis-heading,.pdf-board .pdf-category,.pdf-board .pdf-entry {padding:4px 8px}
   .pdf-axis-heading,.pdf-category {background:#edf4fa}
   .pdf-axis {position:relative;height:32px}
   .pdf-axis-heading,.pdf-axis,.pdf-category,.pdf-entry,.pdf-track {border-bottom:1px solid #c8d5e2}
-  .pdf-tick {position:absolute;top:50%;transform:translate(-50%,-50%);font-size:12px;white-space:nowrap;font-weight:500}
+  .pdf-tick {position:absolute;top:50%;transform:translate(-50%,-50%);font-size:12px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
   .pdf-tick.today {background:#174b86;color:#fff;border-radius:4px;padding:1px 4px;font-weight:700}
   .pdf-track,.pdf-axis {background:var(--pdf-grid)}
   .pdf-axis {background-color:#edf4fa}
@@ -492,7 +493,7 @@
   .pdf-entry {overflow-wrap:anywhere}
   .pdf-entry.sub {padding-inline-start:20px}
   .pdf-entry strong {display:block;font-size:13px}
-  .pdf-detail {color:#41536b;font-size:11px}
+  .pdf-detail {color:#41536b;font-size:12px;font-variant-numeric:tabular-nums}
   .pdf-detail.done {color:#075840}
   .pdf-detail.late {color:#9b243c}
   .pdf-lane {padding-block:3px}
