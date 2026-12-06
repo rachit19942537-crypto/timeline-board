@@ -30,6 +30,8 @@ const GROUP_ICON = {
 
 /* ============================================================ menu entries */
 // route = '<module id>/<page id>'. need = permission for can() ('write' | 'delete' | 'admin'); empty = every role.
+// right = the route of another entry whose tick this entry follows: the two pages are one right, the rights dialog
+//   shows one tick for both (under rightLabel of that other entry), and hiding it hides both.
 // A group with one entry is drawn as a single link.
 const MENU = {
   home: [{ route: 'home/dashboard', label: 'ภาพรวม' }],
@@ -44,12 +46,13 @@ const MENU = {
     { route: 'quotation/settings', label: 'ตั้งค่าใบเสนอราคา' },
   ],
   purchase: [
-    { route: 'quotation-purchase/dashboard', label: 'ภาพรวมจัดซื้อ' },
+    { route: 'quotation-purchase/history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history' },
     { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
     { route: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อในประเทศ' },
     { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
     { route: 'quotation-purchase/receive', label: 'รอรับของ' },
-    { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ' },
+    // the one right of the imported purchase history: overview page, register, row policies (0021) and chat tool
+    { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ', rightLabel: 'ประวัติการสั่งซื้อ (ภาพรวมและทะเบียน)' },
     { route: 'purchase/shipments', label: 'การขนส่งนำเข้า' },
     { route: 'purchase/simulate', label: 'จำลองค่าขนส่ง' },
     { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
@@ -88,6 +91,8 @@ const MENU = {
 const OFF_MENU = {
   'quotation/dashboard': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
+  // "ภาพรวมจัดซื้อ" was removed; its address redirects to the overview of the purchase history (quotation-purchase.js)
+  'quotation-purchase/dashboard': { group: 'purchase', under: 'quotation-purchase/history-overview', label: 'ภาพรวมประวัติการจัดซื้อ' },
   'quotation-purchase/list': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อทั้งหมด' },
   'purchase/orders': { group: 'purchase', under: 'quotation-purchase/domestic', also: ['quotation-purchase/import'], label: 'ใบสั่งซื้อ (รายการเดิม)' },
   'quotation/library': { group: 'master', under: 'sales/customers', also: ['sales/products'], label: 'ลูกค้าและสินค้า (ในใบเสนอราคา)' },
@@ -127,9 +132,13 @@ export function roleCan(profile, action) {
   return (CAN[action] || []).includes(profile?.role);
 }
 
-/** Menu labels and stable route keys used by the sidebar and the permission editor. */
+/**
+ * The ticks of the permission editor: one per menu right, with its stable route key.
+ * An entry that follows another entry's right (`right`) has no tick of its own.
+ */
 export function menuCatalog() {
-  return NAV_GROUPS.map((g) => ({ ...g, items: MENU[g.key] || [] }));
+  return NAV_GROUPS.map((g) => ({ ...g, items: (MENU[g.key] || []).filter((item) => !item.right)
+    .map(({ rightLabel, ...item }) => (rightLabel ? { ...item, label: rightLabel } : item)) }));
 }
 
 function groupEnabled(profile, key) {
@@ -145,7 +154,10 @@ export function menuItemEnabled(profile, route) {
   // A moved menu may keep the group key under which accounts originally granted it.
   if (!groupEnabled(profile, ENTRY_BY_ROUTE.get(route)?.permissionGroup || group)) return false;
   const hidden = profile.menu_hidden || [];
-  return [route, under, ...(OFF_MENU[route]?.also || [])].every((key) => !hidden.includes(key));
+  const keys = [route, under, ...(OFF_MENU[route]?.also || [])];
+  // a page that shares another entry's right is hidden with it (also when reached through an old address)
+  for (const key of [route, under]) if (ENTRY_BY_ROUTE.get(key)?.right) keys.push(ENTRY_BY_ROUTE.get(key).right);
+  return keys.every((key) => !hidden.includes(key));
 }
 
 /** Turn a short hash or a detail URL into its stable menu page key. */
