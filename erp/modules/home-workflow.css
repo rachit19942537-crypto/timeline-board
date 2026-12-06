@@ -82,12 +82,28 @@
   scroll-snap-align: start;
 }
 
-.workflow-worker {
+.workflow-worker-frame {
+  position: relative;
+  filter: drop-shadow(0 8px 5px rgb(26 65 111 / 20%));
+}
+
+.workflow-worker, .workflow-worker-canvas {
   display: block;
   width: 100%;
   height: var(--workflow-worker-height);
   object-fit: contain;
-  filter: drop-shadow(0 8px 5px rgb(26 65 111 / 20%));
+}
+
+.workflow-worker-canvas {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workflow-worker-frame.is-animated .workflow-worker { opacity: 0; }
+  .workflow-worker-frame.is-animated .workflow-worker-canvas { visibility: visible; }
 }
 
 .workflow-stop {

@@ -5,6 +5,7 @@ import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationReq
 import { workflowReceivables, workflowTotals } from '../home-data.js';
 import { purchaseHref } from '../purchase-scope.js';
 import { poBaht } from '../report-values.js';
+import { animateWorkers } from './workflow-motion.js';
 
 const styles = new URL('./home-workflow.css', import.meta.url);
 document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
@@ -150,8 +151,10 @@ export function mountWorkflow(host, visible) {
     stages.map((stage) => {
       const title = stage.metrics.length === 1 ? stage.metrics[0].title || stage.title : stage.title;
       return h('li', { class: 'workflow-step', dataset: { stage: stage.key } },
-        h('img', { class: 'workflow-worker', src: asset(stage.key), width: 352, height: 352,
-          alt: stage.alt, loading: 'lazy', decoding: 'async', draggable: 'false' }),
+        h('div', { class: 'workflow-worker-frame' },
+          h('img', { class: 'workflow-worker', src: asset(stage.key), width: 352, height: 352,
+            alt: stage.alt, loading: 'lazy', decoding: 'async', draggable: 'false' }),
+          h('canvas', { class: 'workflow-worker-canvas', width: 352, height: 352, 'aria-hidden': 'true' })),
         h('span', { class: 'workflow-stop', 'aria-hidden': 'true' }),
         h('div', { class: 'workflow-plaque' },
           h('h3', null, title),
@@ -174,6 +177,7 @@ export function mountWorkflow(host, visible) {
     viewport.tabIndex = hint.hidden ? -1 : 0;
   });
   resize.observe(viewport);
+  animateWorkers(steps, controller.signal);
 
   return { shown: true, stop() { controller.abort(); resize.disconnect(); } };
 }
