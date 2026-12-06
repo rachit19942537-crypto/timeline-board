@@ -43,8 +43,7 @@ export async function mountIncomeRegister(root,downloadCsv) {
       field('total','ราคาทั้งหมด (บาท)'),field('received','ยอดรับสะสม (บาท)'),...paymentFields,field('sort_order','ลำดับ',{type:'number'}),field('note','หมายเหตุ',{type:'textarea'})];
     const choice=!payment && row && row.status!==paymentStatus(cents(row.total),cents(row.received)) ? row.status : 'ตามยอดเงิน';
     const saved=await openForm({title:payment?'บันทึกรับเงิน · '+(row.job_no||row.item):row?'แก้ไขรายการ':'เพิ่มงานในทะเบียนรับเงิน',
-      fields:payment?[field('increment','ยอดรับครั้งนี้ (บาท)',{required:true}),field('received_on','วันที่รับเงิน',{type:'date',required:true}),
-        field('tax_invoice_text','อ้างอิงใบกำกับภาษี'),statusField]:editFields,
+      fields:payment?[field('increment','ยอดรับครั้งนี้ (บาท)',{required:true}),field('received_on','วันที่รับเงิน',{type:'date',required:true}),statusField]:editFields,
       extra:payment?(host,api)=>{
         // The full amount of the job and what was paid so far, above the fields; the last figure follows the amount being typed.
         const after=h('strong',null,''), total=cents(row.total), paid=cents(row.received);
@@ -77,7 +76,7 @@ export async function mountIncomeRegister(root,downloadCsv) {
         let received=incomeCents((payment?row.received:v.received)||'0');
         if(payment){const n=incomeCents(v.increment);if(n<=0n)throw Error('ยอดรับครั้งนี้ต้องมากกว่า 0');received+=n;}
         const patch={received:decimalBaht(received),status:v.choice==='ตามยอดเงิน'?paymentStatus(total,received):v.choice,
-          tax_invoice_text:v.tax_invoice_text,received_date_text:payment?(sheetDate(v.received_on)||row.received_date_text):v.received_date_text};
+          tax_invoice_text:payment?row.tax_invoice_text:v.tax_invoice_text,received_date_text:payment?(sheetDate(v.received_on)||row.received_date_text):v.received_date_text};
         if(!payment){
           if(!v.item && !v.job_no)throw Error('กรอกรายการหรือเลข JOB อย่างน้อยหนึ่งช่อง');
           for(const k of ['fiscal_label','company_id','agency','division','item','job_no','sort_order','note'])patch[k]=v[k];
