@@ -5,7 +5,7 @@ import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney,
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
 import { filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
-  HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE } from './purchase-history-data.js';
+  HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
 const prepare=(input,options={})=>prepareWith(input,{headerUnit:'baht',...options});
@@ -130,6 +130,24 @@ test('chat archive access follows the history menu and caps the response',async(
   // the answer links to the register's own address, which the same right opens
   assert.deepEqual([...run.refs.values()].map(r=>[r.path,r.label,r.company]),[['quotation-purchase/history/doc/11111111-1111-4111-8111-111111111111','P-1','SEI']]);
 });
+test('chat archive search takes the kind and gives it back with the currency of each order',async()=>{
+  const viewer={active:true,role:'viewer',menu_groups:['purchase'],menu_hidden:[]};
+  const def=allowedTools(viewer).find(t=>t.name==='search_purchase_history');
+  assert.deepEqual(def.parameters.properties.kind.enum,['domestic','import']);
+  assert.ok('currency' in def.parameters.properties);
+  let filters, cols;
+  const rows=[{id:'22222222-2222-4222-8222-222222222222',kind:'import',po:'IMP-1',report_year:2569,buyer:'SEI',net:null,currency:'USD',fx_rate:null,net_foreign:1000}];
+  const tools=createTools({user:viewer,today:'2026-12-06',read:async(table,columns,filter)=>{
+    cols=columns; filters=[]; const q={eq:(...a)=>(filters.push(a),q),is:(...a)=>(filters.push(a),q),not:(...a)=>(filters.push(a),q)}; filter(q); return rows; }});
+  const out=await tools.run('search_purchase_history',{kind:'import',currency:'USD'});
+  assert.deepEqual(filters,[['kind','import'],['currency','USD']]);
+  assert.ok(cols.includes('kind') && cols.includes('net_foreign') && cols.includes('fx_rate'));
+  assert.deepEqual([out.kind,out.net_currency,out.rows[0].kind,out.rows[0].currency,out.rows[0].net,out.rows[0].net_foreign],['import','THB','import','USD',null,1000]);
+  // no kind: both kinds are searched, and the answer says so
+  const both=await tools.run('search_purchase_history',{year:2569});
+  assert.deepEqual([filters,both.kind],[[['report_year',2569]],'all']);
+  await assert.rejects(tools.run('search_purchase_history',{kind:'export'}),/invalid_arguments/);
+});
 
 /* ---- one right for the whole history: overview page, register, detail, old addresses, chat tool ---- */
 const staff={active:true,role:'staff',menu_groups:null,menu_hidden:null};
@@ -186,10 +204,65 @@ test('overview address: year and buyer, and foreign parameters of the removed pa
   assert.equal(overviewHref(),'#/quotation-purchase/history-overview');
   assert.equal(overviewHref(2569,'SEI'),'#/quotation-purchase/history-overview/2569/SEI');
   assert.equal(overviewHref(null,'A/B'),'#/quotation-purchase/history-overview/all/A%2FB');
-  assert.deepEqual(overviewScope(['2569','SEI']),{year:2569,buyer:'SEI'});
-  assert.deepEqual(overviewScope(['all','A%2FB']),{year:null,buyer:'A/B'});
-  assert.deepEqual(overviewScope(['2569']),{year:2569,buyer:''});
-  for(const old of [[],['year','2026'],['scope','company','3','year','all'],['2026','SEI'],['x']]) assert.deepEqual(overviewScope(old),{year:null,buyer:''},old.join('/'));
+  assert.deepEqual(overviewScope(['2569','SEI']),{year:2569,buyer:'SEI',kind:'domestic'});
+  assert.deepEqual(overviewScope(['all','A%2FB']),{year:null,buyer:'A/B',kind:'domestic'});
+  assert.deepEqual(overviewScope(['2569']),{year:2569,buyer:'',kind:'domestic'});
+  for(const old of [[],['year','2026'],['scope','company','3','year','all'],['2026','SEI'],['x']]) assert.deepEqual(overviewScope(old),{year:null,buyer:'',kind:'domestic'},old.join('/'));
+});
+
+/* ---- the two kinds of the history: ในประเทศ / ต่างประเทศ (migration 0022) ---- */
+test('kinds: a page opens on the domestic orders; import and all stand in the address and read back',()=>{
+  assert.deepEqual(historyKinds,{domestic:'ในประเทศ',import:'ต่างประเทศ'});
+  assert.deepEqual(['import','all','domestic','',null,undefined,'x'].map(historyKind),['import','all','domestic','domestic','domestic','domestic','domestic']);
+  assert.deepEqual(['domestic','import','all','',undefined].map(kindArg),['domestic','import',null,null,null]);
+  // the overview: the kind is the third part; the default is left out so old addresses stay as they were
+  assert.equal(overviewHref(2569,'SEI','domestic'),'#/quotation-purchase/history-overview/2569/SEI');
+  assert.equal(overviewHref(null,'','import'),'#/quotation-purchase/history-overview/all/all/import');
+  assert.equal(overviewHref(2569,'','all'),'#/quotation-purchase/history-overview/2569/all/all');
+  assert.equal(overviewHref(null,'A/B','import'),'#/quotation-purchase/history-overview/all/A%2FB/import');
+  for(const [year,buyer,kind] of [[null,'','import'],[2569,'','all'],[2568,'SEI','import'],[null,'PC','domestic'],[null,'','domestic']])
+    assert.deepEqual(overviewScope(overviewHref(year,buyer,kind).split('/').slice(3)),{year,buyer,kind},[year,buyer,kind].join());
+  assert.equal(overviewScope(['all','all','junk']).kind,'domestic');
+  // the register: kind=import|all in the query, nothing for domestic; a drill-down keeps the kind
+  assert.equal(historyHref({kind:'domestic',year:2569}),historyHref({year:2569}));
+  assert.equal(historyQuery({kind:'import',year:2569,currency:'USD'}).toString(),'kind=import&year=2569&currency=USD');
+  assert.equal(historyQuery({kind:'all'}).toString(),'kind=all');
+  assert.equal(historyQuery({kind:'junk',buyer:'SEI'}).toString(),'buyer=SEI');
+  assert.equal(decodeURIComponent(historyHref({kind:'import',vendor_is:'ผู้ขายต่างประเทศ1'}).split('/find/')[1]),'kind=import&vendor_is='+encodeURIComponent('ผู้ขายต่างประเทศ1'));
+});
+test('kinds: filters for the kind, the currency and orders without a rate',()=>{
+  const calls=[];
+  const not=(...a)=>(calls.push(['not',...a]),q);
+  const q={eq:(...a)=>(calls.push(['eq',...a]),q),ilike:(...a)=>(calls.push(['ilike',...a]),q),filter:(...a)=>(calls.push(['filter',...a]),q),is:(...a)=>(calls.push(['is',...a]),q),not};
+  filterHistory(q,{kind:'import',year:2569,currency:'usd',missing:'rate'});
+  assert.deepEqual(calls,[['eq','kind','import'],['eq','report_year',2569],['eq','currency','USD'],['is','net',null],['not','net_foreign','is',null]]);
+  calls.length=0; filterHistory(q,{kind:'domestic'}); filterHistory(q,{kind:'all',currency:'THB'}); filterHistory(q,{currency:'US dollars'}); filterHistory(q,{});
+  assert.deepEqual(calls,[['eq','kind','domestic'],['is','currency',null]]);      // all / nothing = every kind (the chat searches both)
+  for(const field of ['kind','currency','fx_rate','net_foreign','net']) assert.ok(historyListFields.split(',').includes(field),field);
+  assert.equal(missingLabels.rate,'ไม่มีอัตราแลกเปลี่ยน');
+});
+test('foreign money: one order is baht, converted, without a rate, or without an amount',()=>{
+  assert.deepEqual(netState({net:100}),{state:'baht',currency:null,foreign:null,rate:null,net:100});
+  assert.deepEqual(netState({net:null}),{state:'none',currency:null,foreign:null,rate:null,net:null});
+  assert.deepEqual(netState({currency:'USD',net_foreign:1000,fx_rate:34.5,net:34500}),{state:'converted',currency:'USD',foreign:1000,rate:34.5,net:34500});
+  assert.deepEqual(netState({currency:'USD',net_foreign:1000,fx_rate:null,net:null}),{state:'no-rate',currency:'USD',foreign:1000,rate:null,net:null});
+  assert.equal(netState({currency:'EUR',net_foreign:null,fx_rate:38,net:null}).state,'none');
+  assert.equal(netState({currency:'EUR',net_foreign:null,fx_rate:null,net:500}).state,'converted');      // baht stated in the report, no foreign amount
+  assert.equal(netState({currency:'JPY',net_foreign:0,fx_rate:null,net:null}).state,'no-rate');           // 0 is an amount
+  assert.equal(netState(null).state,'none');
+});
+test('foreign money: sums stay per currency; only baht amounts are added, and orders without a rate are counted apart',()=>{
+  const rows=[{currency:'USD',orders:23,net_foreign:358867.83,no_foreign:1,net:8053178.93,no_net:6,no_rate:5},
+    {currency:'JPY',orders:9,net_foreign:19821124.53,no_foreign:0,net:4808746.68,no_net:0,no_rate:0},
+    {currency:'EUR',orders:2,net_foreign:5000,no_foreign:0,net:null,no_net:2,no_rate:2}];
+  const sum=currencySummary(rows);
+  assert.deepEqual(sum.rows.map(r=>[r.currency,r.foreign,r.net,r.withBaht,r.noRate,r.noForeign]),
+    [['USD',358867.83,8053178.93,17,5,1],['JPY',19821124.53,4808746.68,9,0,0],['EUR',5000,null,0,2,0]]);
+  assert.deepEqual([sum.baht,sum.withBaht,sum.noRate,sum.noForeign],[12861925.61,26,7,1]);            // baht + baht; EUR adds nothing
+  assert.ok(!('foreign' in sum) && !('net_foreign' in sum));                                             // there is no total across currencies
+  assert.deepEqual(currencySummary([{currency:'EUR',orders:1,net_foreign:10,net:null,no_net:1,no_rate:1}]).baht,null);   // unknown, not 0
+  assert.deepEqual(currencySummary([{currency:'USD',orders:1,net_foreign:1,net:0.1,no_net:0},{currency:'EUR',orders:1,net_foreign:1,net:0.2,no_net:0}]).baht,0.3);
+  assert.deepEqual(currencySummary(null),{rows:[],baht:null,withBaht:0,noRate:0,noForeign:0});
 });
 test('filters: typed text is "contains", a name from the overview is the whole name, missing data is a null test',()=>{
   const calls=[];
@@ -227,7 +300,8 @@ test('share, highest, months and completeness never treat an unknown amount as z
   assert.equal(highest([{name:'a',amount:null},{name:'b',amount:0}],'amount').name,'b');
   const m=monthSeries([{month:3,orders:2,net:50},{month:12,orders:1,net:null}]);
   assert.equal(m.length,12); assert.deepEqual([m[0],m[2].net,m[11].net],[null,50,null]);
-  assert.deepEqual(completeness({orders:1743,net:1,no_net:213,no_date:160,no_po:8}),{orders:1743,noNet:213,noDate:160,noPo:8,withNet:1530,complete:false});
+  assert.deepEqual(completeness({orders:1743,net:1,no_net:213,no_date:160,no_po:8}),{orders:1743,noNet:213,noRate:0,noDate:160,noPo:8,withNet:1530,complete:false});
+  assert.deepEqual(completeness({orders:44,net:1,no_net:8,no_rate:6,no_date:2,no_po:1}),{orders:44,noNet:8,noRate:6,noDate:2,noPo:1,withNet:36,complete:false});
   assert.equal(completeness({orders:5,no_net:0,no_date:0}).complete,true);
   assert.equal(completeness(null).orders,0);
 });

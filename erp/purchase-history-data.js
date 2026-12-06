@@ -2,7 +2,17 @@
 // caller-scoped chat tool, the addresses of its pages, and the small sums of the overview. No DOM, no database client:
 // the chat Edge Function and the node tests import this file as it is.
 export const historyTable = 'erp_purchase_history';
-export const historyListFields = 'id,report_year,buyer,po,doc_date,source_date,vendor,job,net';
+export const historyListFields = 'id,kind,report_year,buyer,po,doc_date,source_date,vendor,job,net,currency,fx_rate,net_foreign';
+
+/** The two kinds of the history (migration 0022). Every order of the old report "ใบสั่งซื้อในประเทศ" is domestic. */
+export const historyKinds = { domestic: 'ในประเทศ', import: 'ต่างประเทศ' };
+/**
+ * The kind a page shows for the value in its address: 'domestic' unless 'import' or 'all' is asked for.
+ * The two pages open on the domestic orders; "ทั้งหมด" (all) is the third choice.
+ */
+export const historyKind = (value) => (value === 'import' || value === 'all' ? value : 'domestic');
+/** The kind as the database functions take it: null = every kind. */
+export const kindArg = (kind) => (kind === 'domestic' || kind === 'import' ? kind : null);
 
 /** The register "ประวัติการสั่งซื้อ". Its menu key is also the one right of the whole history: the overview page,
  *  the register, the detail page, the row policies (migration 0021) and the chat tool all follow it. */
@@ -11,19 +21,25 @@ export const HISTORY_ROUTE = 'quotation-purchase/history';
 export const HISTORY_OVERVIEW_ROUTE = 'quotation-purchase/history-overview';
 
 /** What a history order can lack. The overview counts these and the register can list them. */
-export const missingLabels = { net: 'ไม่มียอดสุทธิ', date: 'ไม่มีวันที่', po: 'ไม่มีเลข PO' };
+export const missingLabels = { net: 'ไม่มียอดสุทธิ (บาท)', date: 'ไม่มีวันที่', po: 'ไม่มีเลข PO', rate: 'ไม่มีอัตราแลกเปลี่ยน' };
 const missingColumn = { net: 'net', date: 'doc_date', po: 'po' };
 const like = (term) => '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
 const exact = (term) => term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Apply the filters of the register to a PostgREST query.
- * year, buyer: equal · po, vendor, item_names, job: contains (what a person types) ·
+ * kind: domestic | import (anything else, or nothing: every kind) · year, buyer: equal · currency: ISO code, THB = the
+ * orders in baht · po, vendor, item_names, job: contains (what a person types) ·
  * vendor_is, item_is: the whole name, as the overview groups it (a bar of the overview opens exactly its orders;
- * "ผู้ขาย 1" must not bring "ผู้ขาย 10") · missing: net | date | po.
+ * "ผู้ขาย 1" must not bring "ผู้ขาย 10") · missing: net | date | po | rate (an amount in a foreign currency that
+ * could not be turned into baht).
  */
 export function filterHistory(query, filters) {
+  if (kindArg(filters.kind)) query = query.eq('kind', filters.kind);
   if (filters.year) query = query.eq('report_year', Number(filters.year));
+  const currency = String(filters.currency || '').trim().toUpperCase();
+  if (currency === 'THB') query = query.is('currency', null);
+  else if (/^[A-Z]{3}$/.test(currency)) query = query.eq('currency', currency);
   if (filters.buyer) query = query.eq('buyer', filters.buyer);
   for (const key of ['po','vendor','item_names','job']) {
     const term = filters[key]?.trim();
@@ -32,17 +48,19 @@ export function filterHistory(query, filters) {
   if (filters.vendor_is?.trim()) query = query.filter('vendor', 'match', '^\\s*' + exact(filters.vendor_is) + '\\s*$');
   if (filters.item_is?.trim()) query = query.filter('item_names', 'match', '(^|\\n)\\s*' + exact(filters.item_is) + '\\s*(\\n|$)');
   if (Object.hasOwn(missingColumn, filters.missing || '')) query = query.is(missingColumn[filters.missing], null);
+  if (filters.missing === 'rate') query = query.is('net', null).not('net_foreign', 'is', null);
   return query;
 }
 
 /* ============================================================ addresses */
-const historyKeys = ['year', 'buyer', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'page'];
-/** The query of the register as it stands in the address: only known keys, empty values left out. */
+const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'page'];
+/** The query of the register as it stands in the address: only known keys, empty values left out; the kind only
+ *  when it is not the one the register opens on (domestic). */
 export function historyQuery(filters = {}) {
   const q = new URLSearchParams();
   for (const key of historyKeys) {
     const value = filters[key] == null ? '' : String(filters[key]).trim();
-    if (value) q.set(key, value);
+    if (key === 'kind' ? value === 'import' || value === 'all' : value) q.set(key, value);
   }
   return q;
 }
@@ -51,20 +69,52 @@ export function historyHref(filters = {}) {
   const q = historyQuery(filters).toString();
   return '#/' + HISTORY_ROUTE + (q ? '/find/' + encodeURIComponent(q) : '');
 }
-/** '#/quotation-purchase/history-overview/<year|all>/<buyer|all>'. */
-export function overviewHref(year = null, buyer = '') {
-  return '#/' + HISTORY_OVERVIEW_ROUTE + (year || buyer ? '/' + (year || 'all') + (buyer ? '/' + encodeURIComponent(buyer) : '') : '');
+/** '#/quotation-purchase/history-overview[/<year|all>[/<buyer|all>[/<import|all>]]]'; the kind is left out for domestic. */
+export function overviewHref(year = null, buyer = '', kind = 'domestic') {
+  const k = kind === 'import' || kind === 'all' ? kind : '';
+  const b = buyer ? encodeURIComponent(buyer) : k ? 'all' : '';
+  const y = year || (b ? 'all' : '');
+  return '#/' + HISTORY_OVERVIEW_ROUTE + [y, b, k].filter(Boolean).map((part) => '/' + part).join('');
 }
 /**
- * The year and the buyer of an overview address. Anything else means "every year, every company": an old link to
- * the removed page "ภาพรวมจัดซื้อ" arrives here with its own parameters (…/year/2026, …/scope/company/3/year/all).
+ * The year, the buyer and the kind of an overview address. Anything else means "every year, every company, domestic":
+ * an old link to the removed page "ภาพรวมจัดซื้อ" arrives here with its own parameters (…/year/2026,
+ * …/scope/company/3/year/all).
  */
 export function overviewScope(params = []) {
   const first = String(params[0] ?? '');
-  if (first !== 'all' && !/^2[4-7]\d\d$/.test(first)) return { year: null, buyer: '' };
+  if (first !== 'all' && !/^2[4-7]\d\d$/.test(first)) return { year: null, buyer: '', kind: 'domestic' };
   let buyer = params[1] && params[1] !== 'all' ? String(params[1]) : '';
   try { buyer = decodeURIComponent(buyer); } catch { /* a broken escape: keep the text as it is */ }
-  return { year: first === 'all' ? null : Number(first), buyer };
+  return { year: first === 'all' ? null : Number(first), buyer, kind: historyKind(params[2]) };
+}
+
+/* ============================================================ foreign currency */
+/**
+ * How the net amount of one order can be shown. → { state, currency, foreign, rate, net }
+ *   state 'baht'     the order is in baht (domestic, or an import order paid in baht)
+ *         'converted' a foreign amount with its amount in baht
+ *         'no-rate'  a foreign amount that could not be turned into baht: it is in no baht sum
+ *         'none'     no net amount at all
+ */
+export function netState(row) {
+  const net = num(row?.net), foreign = num(row?.net_foreign), currency = row?.currency || null;
+  const state = !currency ? (net === null ? 'none' : 'baht') : net !== null ? 'converted' : foreign !== null ? 'no-rate' : 'none';
+  return { state, currency, foreign: currency ? foreign : null, rate: currency ? num(row?.fx_rate) : null, net };
+}
+/**
+ * The currency rows of the overview, ready to show. Amounts in two currencies are never added together: there is
+ * one foreign sum per currency, and only the baht amounts (of the orders that have one) are added up.
+ * rows = [{ currency, orders, net_foreign, no_foreign, net, no_net, no_rate }]
+ * → { rows: [{ currency, orders, foreign, net, noRate, noForeign, withBaht }], baht, withBaht, noRate, noForeign }
+ */
+export function currencySummary(rows) {
+  const out = (rows || []).map((r) => ({ currency: r.currency, orders: r.orders || 0, foreign: num(r.net_foreign), net: num(r.net),
+    noRate: r.no_rate || 0, noForeign: r.no_foreign || 0, withBaht: (r.orders || 0) - (r.no_net || 0) }));
+  const known = out.filter((r) => r.net !== null);
+  return { rows: out, baht: known.length ? known.reduce((n, r) => n + cents(r.net), 0) / 100 : null,
+    withBaht: out.reduce((n, r) => n + r.withBaht, 0), noRate: out.reduce((n, r) => n + r.noRate, 0),
+    noForeign: out.reduce((n, r) => n + r.noForeign, 0) };
 }
 
 /* ============================================================ sums of the overview */
@@ -117,10 +167,11 @@ export function monthSeries(months) {
 
 /**
  * What the sums leave out, in the words the page shows. totals = totals of the overview.
- * → { complete, noNet, noDate, noPo, withNet } (counts of orders)
+ * → { complete, noNet, noRate, noDate, noPo, withNet } (counts of orders; noRate is the part of noNet that has an
+ *   amount in a foreign currency but no rate)
  */
 export function completeness(totals) {
   const t = totals || {};
-  const orders = t.orders || 0, noNet = t.no_net || 0, noDate = t.no_date || 0, noPo = t.no_po || 0;
-  return { orders, noNet, noDate, noPo, withNet: orders - noNet, complete: !noNet && !noDate };
+  const orders = t.orders || 0, noNet = t.no_net || 0, noDate = t.no_date || 0, noPo = t.no_po || 0, noRate = t.no_rate || 0;
+  return { orders, noNet, noRate, noDate, noPo, withNet: orders - noNet, complete: !noNet && !noDate };
 }
