@@ -12,7 +12,6 @@ document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
 const exact = { head: true, count: 'exact' };
 const asset = (name) => new URL('../assets/workflow/' + name + '.webp', import.meta.url).href;
 const stationNames = Object.fromEntries(STATIONS.map(({ key, name }) => [key, name]));
-const openInvoices = ['issued', 'partial'];
 
 function countRows(query) {
   return async (signal) => {
@@ -110,9 +109,9 @@ function workflowStages(visible) {
           read: readTotals(() => sb.from('erp_invoices').select('id,total').eq('status', 'draft'), (row) => row.total),
         },
         {
-          route: 'finance/receipts/outstanding', label: 'ใบแจ้งหนี้รอรับเงิน', unit: 'ใบ', title: 'รับเงิน',
+          route: 'finance/income-register', href: '#/finance/income-register/outstanding', label: 'งานรอรับเงิน', unit: 'งาน', title: 'รับเงิน',
           amountLabel: 'ยอดค้างชำระ',
-          read: readRows(() => sb.from('erp_invoices').select('id,total,paid_amount').in('status', openInvoices), workflowReceivables),
+          read: readRows(() => sb.from('erp_income_jobs').select('id,total,paid_amount:received').is('deleted_at',null), workflowReceivables),
         },
       ],
     },
