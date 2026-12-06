@@ -1,19 +1,21 @@
-// Old price-breakdown workbook ("ระบบแตกราคา", Google Sheets) → erp_price_* tables (migration 0024; see docs/price-breakdown.md).
+// Old price-breakdown workbook ("ระบบแตกราคา", Google Sheets) → erp_price_* tables (migrations 0024 + 0026; see docs/price-breakdown.md).
 //   node tools/import-price-breakdown.mjs workbook.json [out.sql] [--images=file] [--dry-run]
 // workbook.json = { "Contracts": [[header…], [row…], …], "Items": …, "Serials": …, "Catalog": …, "Lists": …, "Log": … }
 //   every cell is a string or a number; numbers may carry commas or be blank; the sheets Log and Users are optional
 //   (Log is kept as read-only history, Users is never imported: the ERP has its own accounts).
 // out.sql (default price-breakdown-import.sql) is one transaction that is safe to run again: rows are matched by their
-//   old id, lines and serials of an imported job that are no longer in the workbook are removed, and a picture that is
-//   already linked is kept. Run it before staff start to work in the ERP: a later run puts the sheet values back.
-// --images=file (default price-breakdown-images.tsv): "code <TAB> Drive file id" of every catalog item with a picture.
-//   Copy each file into the private bucket erp-price-images as catalog/<code>.<ext>, then run
-//   select public.erp_price_link_images();
+//   old id, lines and serials of an imported job that are no longer in the workbook are removed, and an item that
+//   already has a picture in the ERP keeps it. Run it before staff start to work in the ERP: a later run puts the
+//   sheet values back.
+// Pictures: the Catalog sheet holds the Google Drive file id of each picture and that id is imported as it is
+//   (erp_price_catalog.image); the files stay where they are in Drive, nothing is copied.
+// --images=file (optional report): "code <TAB> Drive file id" of every catalog item with a picture, to check that the
+//   ERP's Google account can open each file.
 // Never commit the workbook, the SQL or the picture list: they hold real customer data.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TABLES, cleanNumber, stampToIso, IMAGE_BUCKET, imagePath } from '../erp/price-data.js';
+import { TABLES, cleanNumber, stampToIso, isDriveId } from '../erp/price-data.js';
 
 const ID_SHAPE = { Contracts: /^C[0-9]{4,}$/, Items: /^IT[0-9]{5,}$/, Serials: /^SN[0-9]{5,}$/ };
 const LOG_COLUMNS = ['ts', 'user', 'action', 'table', 'ref', 'detail'];
@@ -55,10 +57,11 @@ export function driveId(cell) {
 const lit = (v) => (v === null || v === undefined ? 'null' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'");
 const sum = (rows, key) => Math.round(rows.reduce((t, r) => t + (r[key] ?? 0), 0) * 100) / 100;
 
-function upsert(table, columns, rows, conflict, update = columns.filter((c) => !conflict.includes(c)), casts = {}) {
+function upsert(table, columns, rows, conflict, update = columns.filter((c) => !conflict.includes(c)), casts = {}, setExtra = []) {
   if (!rows.length) return `-- ${table}: no rows\n`;
   const values = rows.map((r) => '  (' + columns.map((c) => lit(r[c]) + (casts[c] && r[c] !== null && r[c] !== undefined ? '::' + casts[c] : '')).join(', ') + ')').join(',\n');
-  const set = update.length ? 'do update set ' + update.map((c) => `${c} = excluded.${c}`).join(', ') : 'do nothing';
+  const sets = update.map((c) => `${c} = excluded.${c}`).concat(setExtra);
+  const set = sets.length ? 'do update set ' + sets.join(', ') : 'do nothing';
   return `insert into public.${table} (${columns.join(', ')}) values\n${values}\non conflict (${conflict.join(', ')}) ${set};\n`;
 }
 
@@ -107,17 +110,15 @@ export function buildImport(workbook) {
   }), (r) => r.id)).map((r) => { const out = dbRow(name, r); out.seq = Number.isFinite(out.seq) ? Math.trunc(out.seq) : 0; return out; });
   const items = children('Items'), serials = children('Serials');
 
-  // ---- catalog; the picture column is filled later by erp_price_link_images()
+  // ---- catalog; the picture is the Drive file id of the sheet
   const images = [];
   const catalog = unique('Catalog', need('Catalog').filter((r) => r.code || (skipped.push(`Catalog row ${r._row}: no code, skipped`), false)), (r) => r.code).map((r) => {
     const out = dbRow('Catalog', r);
     out.active = !['N', 'NO', 'FALSE', '0'].includes(String(r.active ?? '').toUpperCase());
     const id = driveId(r.image);
-    if (id) {
-      if (/^[A-Za-z0-9_-]+$/.test(r.code)) images.push({ code: r.code, driveId: id });
-      else skipped.push(`Catalog row ${r._row}: code has characters a file name cannot carry, picture not listed`);
-    } else if (r.image) skipped.push(`Catalog row ${r._row}: picture cell is no Drive file id, picture not listed`);
-    out.image = '';
+    if (id && isDriveId(id)) images.push({ code: r.code, driveId: id });
+    else if (r.image) skipped.push(`Catalog row ${r._row}: picture cell is no Drive file id, imported without a picture`);
+    out.image = id && isDriveId(id) ? id : '';
     return out;
   });
 
@@ -148,8 +149,9 @@ export function buildImport(workbook) {
     upsert('erp_price_items', cols('Items'), items, ['id']),
     keep('erp_price_serials', serials.map((r) => r.id)),
     upsert('erp_price_serials', cols('Serials'), serials, ['id']),
-    // image is left out of the update, so a picture that is already linked stays
-    upsert('erp_price_catalog', cols('Catalog', ['active']), catalog, ['code'], cols('Catalog', ['active']).filter((c) => c !== 'code' && c !== 'image')),
+    // an item that already has a picture in the ERP keeps it (it may have been replaced there)
+    upsert('erp_price_catalog', cols('Catalog', ['active']), catalog, ['code'], cols('Catalog', ['active']).filter((c) => c !== 'code' && c !== 'image'), {},
+      ["image = case when erp_price_catalog.image = '' then excluded.image else erp_price_catalog.image end"]),
     upsert('erp_price_lists', cols('Lists'), lists, ['type', 'value']),
     upsert('erp_price_log', ['sheet_row', 'ts', 'user_name', 'action', 'table_name', 'ref', 'detail'], log.filter((r) => r.ts), ['sheet_row'], [], stamps),
     upsert('erp_price_log', ['sheet_row', 'user_name', 'action', 'table_name', 'ref', 'detail'], log.filter((r) => !r.ts), ['sheet_row'], []),
@@ -181,14 +183,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const args = process.argv.slice(2), files = args.filter((a) => !a.startsWith('--'));
   const flag = (name) => args.find((a) => a.startsWith('--' + name + '='))?.split('=').slice(1).join('=');
   if (!files[0]) { console.error('usage: node tools/import-price-breakdown.mjs workbook.json [out.sql] [--images=file] [--dry-run]'); process.exit(2); }
-  const out = files[1] || 'price-breakdown-import.sql', imagesFile = flag('images') || 'price-breakdown-images.tsv';
+  const out = files[1] || 'price-breakdown-import.sql', imagesFile = flag('images');
   let result;
   try { result = buildImport(JSON.parse(fs.readFileSync(files[0], 'utf8').replace(/^﻿/, ''))); } catch (e) { console.error('import stopped: ' + e.message); process.exit(1); }
   console.log(reportText(result.report));
   if (args.includes('--dry-run')) console.log('dry run: nothing written');
   else {
     fs.writeFileSync(out, result.sql);
-    fs.writeFileSync(imagesFile, result.images.map((i) => i.code + '\t' + i.driveId).join('\n') + (result.images.length ? '\n' : ''));
-    console.log(`written  ${out} · ${imagesFile} (${result.images.length} pictures → bucket ${IMAGE_BUCKET}, object ${imagePath('<code>', '<ext>')})`);
+    if (imagesFile) fs.writeFileSync(imagesFile, result.images.map((i) => i.code + '\t' + i.driveId).join('\n') + (result.images.length ? '\n' : ''));
+    console.log(`written  ${out}${imagesFile ? ' · ' + imagesFile : ''} (${result.images.length} pictures keep their Drive file id)`);
   }
 }

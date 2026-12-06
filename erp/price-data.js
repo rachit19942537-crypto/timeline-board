@@ -3,9 +3,12 @@
 
 /** The one menu right of the price breakdown (menu entry, row policies of migration 0024). */
 export const PRICE_ROUTE = 'price/breakdown';
-/** Private Storage bucket of the item pictures; an item's picture is the object catalog/<code>.<ext>. */
-export const IMAGE_BUCKET = 'erp-price-images';
-export const imagePath = (code, ext = 'jpg') => 'catalog/' + String(code) + '.' + String(ext).toLowerCase().replace(/^\./, '');
+/** Item pictures are private Google Drive files; erp_price_catalog.image is the Drive file id. */
+export const IMAGE_FUNCTION = 'erp-price-image';   // edge function that shows, adds, replaces and removes them
+export const IMAGE_CACHE = 'erp-price-images-v1';  // pictures kept in this browser between visits
+export const isDriveId = (v) => /^[A-Za-z0-9_-]{10,200}$/.test(String(v ?? ''));
+/** Shown in place of a picture that is still loading (the page swaps it; see onImage in erp/price-api.js). */
+export const IMAGE_PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#eef1f6"/></svg>');
 
 /* ------------------------------------------------------------------ numbers and price math */
 /** A number from a cell: 1200, "1,200.50" → number; blank or text → 0 (the rule of the old sheet app). */
