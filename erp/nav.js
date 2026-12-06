@@ -42,6 +42,8 @@ const MENU = {
     { route: 'quotation/create', label: 'สร้างใบเสนอราคา', need: 'write' },
     { route: 'quotation/drafts', label: 'ฉบับร่าง' },
     { route: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
+    // the price breakdown of a sale (old "ระบบแตกราคา"): one right for the page, its tables and its pictures (migration 0024)
+    { route: 'price/breakdown', label: 'แตกราคา' },
     { route: 'quotation/legacy', label: 'ข้อมูลเก่า' },
     { route: 'quotation/trash', label: 'ถังขยะ' },
     { route: 'quotation/settings', label: 'ตั้งค่าใบเสนอราคา' },
@@ -116,7 +118,7 @@ const OFF_MENU = {
 
 // Fallback for a route that is listed nowhere above (a page added to a module later): group by module id.
 const MODULE_GROUP = {
-  home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation',
+  home: 'home', timeline: 'timeline', quotation: 'quotation', sales: 'quotation', price: 'quotation',
   'quotation-purchase': 'purchase', purchase: 'purchase', projects: 'projects', bids: 'projects', finance: 'finance',
   cost: 'cost', admin: 'settings', help: 'help',
 };
