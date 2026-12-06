@@ -5,7 +5,7 @@ import { historyTable, historyListFields, filterHistory, historyHref, overviewHr
   historyKinds, historyKind, kindArg, netState } from '../purchase-history-data.js';
 
 document.head.append(h('link',{rel:'stylesheet',href:new URL('./purchase-history.css',import.meta.url).href}));
-const base=historyHref();   // '#/quotation-purchase/history': the register's own menu entry and right
+const historyBase=q=>q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
 const pageSize=25;
 const badge=()=>h('span',{class:'ph-badge'},'นำเข้าจากรายงานเก่า');
 const value=v=>v==null || v==='' ? 'ไม่ระบุ' : v;
@@ -14,7 +14,6 @@ const sourceDate=r=>r.doc_date ? fmt.date(r.doc_date) : r.source_date ? r.source
 const link=(label,href)=>h('a',{class:'btn',href},label);
 const tags={year:'ปีรายงาน พ.ศ.',buyer:'บริษัทผู้ซื้อ',currency:'สกุลเงิน',vendor:'ผู้ขาย',po:'เลข PO',item_names:'ชื่อสินค้า',job:'JOB',missing:'ข้อมูลที่ขาด'};
 // the kinds of the history: the register opens on the domestic orders, the choice stands in the address (kind=import|all)
-const kindTabs=[['domestic',historyKinds.domestic,'home'],['import',historyKinds.import,'compass'],['all','ทั้งหมด','database']];
 const kindWord=kind=>historyKinds[kind] || 'ในประเทศและต่างประเทศ';
 const foreign=(code,v)=>code+' '+fmt.money(v);
 const rateText=v=>fmt.num(v,4);
@@ -24,6 +23,7 @@ const overviewLink=q=>routeAllowed(user(),'quotation-purchase/history-overview')
 const backQuery=q=>q.toString() ? '/find/'+encodeURIComponent(q.toString()) : '';
 
 function detail(root,r,q,reload) {
+  const base=historyBase(q);
   const row=(label,v)=>h('div',null,h('dt',null,label),h('dd',null,value(v)));
   const money=netState(r), code=money.currency;
   const fields=h('dl',{class:'ph-facts'},row('ประเภท',kindWord(r.kind)),row('บริษัทผู้ซื้อ',r.buyer),row('ผู้ขายตามรายงาน',r.vendor),
@@ -57,15 +57,10 @@ function detail(root,r,q,reload) {
     h('section',{class:'card ph-card'},h('h2',null,code?'ยอดที่บันทึกในรายงาน':'ยอดที่บันทึกในรายงาน (บาท)'),sums.filter(Boolean)));
 }
 function list(root,rows,total,facets,q,page) {
+  const base=historyBase(q);
   const kind=historyKind(q.get('kind')), domestic=kind==='domestic';
   const perKind=facets.kinds || {}, everyKind=Object.values(perKind).reduce((n,v)=>n+v,0);
   const reset=base+(domestic?'':backQuery(new URLSearchParams({kind})));          // the same kind, no other filter
-  // the other filters stay when the kind changes, except the two that only a foreign order can match
-  const kindHref=k=>{const next=new URLSearchParams(q);next.delete('page');next.delete('kind');
-    if(k==='domestic'){next.delete('currency');if(next.get('missing')==='rate')next.delete('missing');}else next.set('kind',k);
-    return base+backQuery(next);};
-  const tabs=h('nav',{class:'ph-kinds','aria-label':'ประเภทใบสั่งซื้อ'},kindTabs.map(([k,label,ico])=>h('a',{class:'ph-kind',href:kindHref(k),'aria-current':k===kind?'page':null},
-    h('span',{class:'ph-kind-ico','aria-hidden':'true'},icon(ico)),h('span',{class:'ph-kind-text'},h('b',null,label),h('small',null,fmt.num(k==='all'?everyKind:perKind[k]||0)+' ใบ')))));
   const inputs={};
   for(const [key,label] of Object.entries(tags)) {
     if(key==='currency' && domestic) continue;
@@ -94,7 +89,7 @@ function list(root,rows,total,facets,q,page) {
       h('span',null,'ทะเบียนนี้แสดงใบสั่งซื้อย้อนหลังที่ผู้ดูแลระบบนำเข้าจากรายงานเก่า ตอนนี้ยังไม่มีการนำเข้า · ใบสั่งซื้อปัจจุบันอยู่ที่เมนู “ใบสั่งซื้อในประเทศ / ต่างประเทศ”'))
     : !facets.years.length ? h('div',{class:'ph-empty','data-empty':'kind'},h('b',null,'ยังไม่มีประวัติใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า'),
       h('span',null,'เมื่อผู้ดูแลระบบนำเข้ารายงานใบสั่งซื้อ'+kindWord(kind)+'ย้อนหลังแล้ว รายการจะแสดงที่นี่'+(perKind[other]?' · ตอนนี้มีประวัติ'+historyKinds[other]+' '+fmt.num(perKind[other])+' ใบ':'')),
-      perKind[other]?link('ดูประวัติ'+historyKinds[other],kindHref(other)):null)
+      perKind[other]?link('ดูประวัติ'+historyKinds[other],historyHref({kind:other})):null)
     : h('div',{class:'ph-empty'},h('b',null,'ไม่พบประวัติที่ตรงกับตัวกรอง'),
       h('span',null,filtered?'ลองลดตัวกรอง หรือค้นด้วยคำที่สั้นลง':'ไม่มีรายการในหน้านี้'),filtered?link('ล้างตัวกรอง',reset):link('กลับหน้าแรกของทะเบียน',reset));
   const pageLink=(name,n)=>{const next=new URLSearchParams(q);next.set('page',n);return link(name,base+backQuery(next));};
@@ -114,17 +109,17 @@ function list(root,rows,total,facets,q,page) {
   // replaceChildren would print a missing part as the word "null": keep only real nodes
   root.replaceChildren(...[heading('ประวัติการสั่งซื้อ','ใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า · จัดตามปี พ.ศ. ที่ระบุในรายงาน',overviewLink(q),
       routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null),
-    everyKind?tabs:null,
     facets.years.length?filters:null,
     h('section',{class:'card ph-card'},facets.years.length?header:null,rows.length?table:none,
       rows.length ? h('nav',{class:'ph-pages','aria-label':'หน้าประวัติ'},page>1 && pageLink('ก่อนหน้า',page-1),
         h('span',null,'หน้า '+page+' จาก '+Math.max(1,Math.ceil(total/pageSize))),page*pageSize<total&&pageLink('ถัดไป',page+1)) : null)].filter(Boolean));
 }
 
-export function mountHistory(root,params) {
+export function mountHistory(root,params,fixedType) {
   const ctl=new AbortController();
   root.classList.add('ph');
   const i=params.indexOf('find'), q=new URLSearchParams(i<0?'':params[i+1]);
+  if(fixedType) q.set('kind',fixedType);
   const page=Math.min(100000,Math.max(1,parseInt(q.get('page'),10)||1));
   async function load(){
     loadingBox(root);
@@ -133,7 +128,13 @@ export function mountHistory(root,params) {
         const {data,error}=await sb.from(historyTable).select('id,kind,po,report_year,buyer,vendor,job,source_date,doc_date,vendor_from_file,vendor_document,note,lines,subtotal,vat,discount,withheld,net,currency,fx_rate,net_foreign,edited_at,imported_at').eq('id',params[1]).abortSignal(ctl.signal).maybeSingle();
         if(error) throw error;
         if(!data) throw Error('ไม่พบใบประวัตินี้');
-        if(!ctl.signal.aborted) detail(root,data,q,load);
+        if (ctl.signal.aborted) return;
+        if (q.get('kind')!=='all' && data.kind!==historyKind(q.get('kind'))) {
+          q.set('kind',data.kind);
+          location.replace(historyBase(q)+'/doc/'+encodeURIComponent(data.id)+backQuery(q));
+          return;
+        }
+        detail(root,data,q,load);
       }else{
         const kind=historyKind(q.get('kind'));   // the years and buyers offered are those of the chosen kind
         const [meta,result]=await Promise.all([sb.rpc('erp_po_history_filters',{p_kind:kindArg(kind)}).abortSignal(ctl.signal),

@@ -378,7 +378,7 @@ export function mountExec({ today, visible }) {
       area: 'purchase', symbol: 'cart',
       q: 'ใบสั่งซื้อที่ยังรอของ ค้างอยู่ขั้นตอนไหน',
       how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: [['ดูรายการรอรับของ', 'quotation-purchase/receive/waiting/year/all'], ['ดูใบสั่งซื้อทั้งหมด', 'quotation-purchase/list/year/all']],
+      list: [['รอรับของในประเทศ', 'quotation-purchase/domestic-receive/waiting/year/all'], ['รอรับของต่างประเทศ', 'quotation-purchase/import-receive/waiting/year/all']],
       emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
       load: async () => {
         const story = X.poStory(await src.orders(), today);

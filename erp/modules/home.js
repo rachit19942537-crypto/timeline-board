@@ -22,7 +22,8 @@ function mount(el, ctx) {
 
   const actions = [];
   if (visible('quotation/create')) actions.push({ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') });
-  if (visible('quotation-purchase/create')) actions.push({ label: 'สร้างใบสั่งซื้อ', icon: 'plus', onClick: () => ctx.navigate('quotation-purchase/create') });
+  for (const [page,label] of [['create','สร้างใบสั่งซื้อในประเทศ'],['import-create','สร้างใบสั่งซื้อต่างประเทศ']])
+    if (visible('quotation-purchase/'+page)) actions.push({ label, icon:'plus', onClick:() => ctx.navigate('quotation-purchase/'+page) });
   pageHeader(el, { title: `สวัสดี คุณ ${u.name}`, subtitle: `ภาพรวมงาน ณ วันที่ ${fmt.date(today)}`, actions });
 
   /* --- 1. the period and the big answers */
@@ -39,8 +40,8 @@ function mount(el, ctx) {
 
   /* --- 5. everything else stays one click away: module pages, and the detailed cards and charts folded below */
   const more = [
-    ['quotation/quotes', 'ใบเสนอราคาทั้งหมด'], ['quotation-purchase/list', 'ใบสั่งซื้อทั้งหมด'],
-    ['quotation-purchase/history-overview', 'ภาพรวมประวัติการจัดซื้อ'],
+    ['quotation/quotes', 'ใบเสนอราคาทั้งหมด'], ['quotation-purchase/domestic', 'ใบสั่งซื้อในประเทศ'], ['quotation-purchase/import', 'ใบสั่งซื้อต่างประเทศ'],
+    ['quotation-purchase/history-overview', 'ประวัติจัดซื้อในประเทศ'], ['quotation-purchase/import-history-overview', 'ประวัติจัดซื้อต่างประเทศ'],
     ['finance/invoices', 'ใบแจ้งหนี้'], ['finance/profit', 'รายงานกำไร'], ['cost/history', 'ประวัติการคิดต้นทุน'],
   ].filter(([to]) => visible(to));
   // the receivables chart of charts-home.js is not asked for: the detail card "ลูกค้าค้างจ่ายนานแค่ไหน" shows the same sums

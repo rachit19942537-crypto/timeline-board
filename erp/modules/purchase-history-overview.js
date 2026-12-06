@@ -1,7 +1,7 @@
 // ภาพรวมประวัติการจัดซื้อ (จัดซื้อและนำเข้า → รายการแรก): what the company bought in past years, read from the
 // imported reports (erp_purchase_history, report years 2558–2569). Every sum comes from one database call,
 // erp_po_history_overview(year, buyer, kind) of migration 0022; the page never downloads the orders or their lines.
-// The history has two kinds, shown as the tabs at the top: ในประเทศ (domestic) and ต่างประเทศ (import), plus ทั้งหมด.
+// The sidebar selects the purchase kind. Old combined bookmarks keep their all-kind totals.
 // Money is baht everywhere; a foreign order without a rate has no baht amount, is counted, and is named as left out.
 // Amounts of different currencies are never added: the currency chart has one sum per currency.
 // Every bar and card opens the register "ประวัติการสั่งซื้อ" with the same filter, kind included.
@@ -18,7 +18,6 @@ import {
 const style = new URL('./purchase-history-overview.css', import.meta.url).href;
 const STALE_MS = 5 * 60 * 1000;
 const cache = new Map();   // '<user>|<kind>|<year>|<buyer>' → { at, data }: coming back to a view does not ask the database again
-const KIND_TABS = [['domestic', historyKinds.domestic, 'home'], ['import', historyKinds.import, 'compass'], ['all', 'ทั้งหมด', 'database']];
 const currencyNames = { USD: 'ดอลลาร์สหรัฐ', EUR: 'ยูโร', JPY: 'เยน', GBP: 'ปอนด์', CNY: 'หยวน', SGD: 'ดอลลาร์สิงคโปร์', AUD: 'ดอลลาร์ออสเตรเลีย', CHF: 'ฟรังก์สวิส', HKD: 'ดอลลาร์ฮ่องกง' };
 
 const words = (baht) => plainMoney(baht);                       // 12.4 ล้านบาท · 850,000 บาท
@@ -29,7 +28,7 @@ const percent = (n, part) => (n < 0.1 && Number(part) > 0 ? 'น้อยกว�
 const split = (text) => { const i = text.lastIndexOf(' '); return i < 0 ? [text, ''] : [text.slice(0, i), text.slice(i + 1)]; };
 const note = (...kids) => h('p', { class: 'exec-note' }, icon('info'), h('span', null, kids));
 
-export function mountHistoryOverview(root, params = []) {
+export function mountHistoryOverview(root, params = [], fixedType = null) {
   if (!document.querySelector('link[href="' + style + '"]')) document.head.append(h('link', { rel: 'stylesheet', href: style }));
   const me = user();
   const state = { ...overviewScope(params), vendorBy: 'value', itemBy: 'orders' };
@@ -37,6 +36,7 @@ export function mountHistoryOverview(root, params = []) {
   root.replaceChildren(box);
   let alive = true, revision = 0, shown = null;
 
+  if (fixedType) state.kind = fixedType;
   const key = () => [me.id, state.kind, state.year || '', state.buyer].join('|');
   async function read() {
     const { data, error } = await sb.rpc('erp_po_history_overview', { p_year: state.year, p_buyer: state.buyer || null, p_kind: kindArg(state.kind) });
@@ -126,12 +126,6 @@ export function mountHistoryOverview(root, params = []) {
         h('span', null, 'เมื่อผู้ดูแลระบบนำเข้ารายงานจัดซื้อย้อนหลังแล้ว ยอดรายปี ผู้ขาย และสินค้าจะแสดงที่หน้านี้')));
       return;
     }
-    // the two kinds first: the choice stands above everything else on the page and in the address
-    box.append(h('div', { class: 'pho-kinds', role: 'group', 'aria-label': 'ประเภทใบสั่งซื้อ' }, KIND_TABS.map(([k, label, ico]) => h('button', {
-      type: 'button', class: 'pho-kind', 'aria-pressed': String(state.kind === k), 'data-k': 'kind-' + k, onclick: () => go({ kind: k }) },
-    h('span', { class: 'pho-kind-ico', 'aria-hidden': 'true' }, icon(ico)),
-    h('span', { class: 'pho-kind-text' }, h('b', null, label), h('small', null, count(k === 'all' ? everyKind : perKind[k] || 0)))))));
-
     if (!years.length) {
       // this kind was never imported (the other one was): not an empty page and not a filter that matches nothing
       const other = state.kind === 'import' ? 'domestic' : 'import';
@@ -139,7 +133,7 @@ export function mountHistoryOverview(root, params = []) {
         h('b', null, `ยังไม่มีประวัติใบสั่งซื้อ${kindWord}จากรายงานเก่า`),
         h('span', null, `เมื่อผู้ดูแลระบบนำเข้ารายงานใบสั่งซื้อ${kindWord}ย้อนหลังแล้ว ยอดรายปี ผู้ขาย และสินค้าจะแสดงที่นี่`
           + (perKind[other] ? ` · ตอนนี้มีประวัติ${historyKinds[other]} ${count(perKind[other])}` : '')),
-        perKind[other] ? h('button', { type: 'button', class: 'btn', 'data-k': 'other-kind', onclick: () => go({ kind: other }) }, `ดูประวัติ${historyKinds[other]}`) : null));
+        perKind[other] ? h('button', { type: 'button', class: 'btn', 'data-k': 'other-kind', onclick: () => { location.hash=overviewHref(state.year,state.buyer,other); } }, `ดูประวัติ${historyKinds[other]}`) : null));
       if (focused) box.querySelector('[data-k="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
       return;
     }
@@ -354,7 +348,7 @@ export function mountHistoryOverview(root, params = []) {
         h('a', { class: 'btn', href: register(), 'data-k': 'open-register' }, icon('search', 'sm'), `เปิดทะเบียนประวัติ (${scopeWord})`),
         state.kind !== 'import' && routeAllowed(me, 'quotation-purchase/domestic') ? h('a', { class: 'btn', href: '#/quotation-purchase/domestic' }, icon('cart', 'sm'), 'ใบสั่งซื้อปัจจุบัน (ในประเทศ)') : null,
         state.kind !== 'domestic' && routeAllowed(me, 'quotation-purchase/import') ? h('a', { class: 'btn', href: '#/quotation-purchase/import' }, icon('cart', 'sm'), 'ใบสั่งซื้อปัจจุบัน (ต่างประเทศ)') : null,
-        routeAllowed(me, 'quotation-purchase/receive') ? h('a', { class: 'btn', href: '#/quotation-purchase/receive/waiting/year/all' }, icon('inbox', 'sm'), 'รายการรอรับของ') : null)));
+        routeAllowed(me, 'quotation-purchase/receive') ? h('a', { class: 'btn', href: '#/quotation-purchase/'+(state.kind==='all'?'receive':state.kind+'-receive')+'/waiting/year/all' }, icon('inbox', 'sm'), 'รายการรอรับของ') : null)));
     if (focused) box.querySelector('[data-k="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
   }
 
