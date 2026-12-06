@@ -1612,6 +1612,7 @@ function analyzeColumn(c, cols) {
   return { lines, rows, missing, prev, sum, perSet, basis, mg };
 }
 function analysisHtml(cols) {
+  return '';   // The owner asked to take the analysis and advice cards off the screens (2026-12-06).
   const c = [...cols].reverse().find(x => isEditCol(x)) || [...cols].reverse().find(x => PLAN_STATUS.includes(x.status)) || cols[cols.length - 1]; if (!c) return '';   // คอลัมน์ที่กำลังแก้ > เสนอราคา/แผนขวาสุด > คอลัมน์ขวาสุด   // คอลัมน์ว่างก็วิเคราะห์ได้ (checklist อุปกรณ์ / กรอบราคา)
   const a = analyzeColumn(c, cols);
   const ic = { ok: '✅', warn: '⚠️', bad: '⛔', info: 'ℹ️' };
@@ -1656,6 +1657,7 @@ function addMissingItem(cid, code, name) {
 }
 /* หน้าแรก: ข้อสังเกตจากข้อมูลทั้งหมด + ข้อเสนอแนะ */
 function insightsCard() {
+  return '';   // The owner asked to take the analysis and advice cards off the screens (2026-12-06).
   const cs = S.db.Contracts, sold = cs.filter(c => SOLD.includes(c.status) && N(c.sale_total)), out = [];
   if (sold.length < 2) return '';
   const nowFY = String(new Date().getFullYear() + 543 + (new Date().getMonth() >= 9 ? 1 : 0));
