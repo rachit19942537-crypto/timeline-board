@@ -11,6 +11,9 @@ const balance=r=>r.total==null?null:cents(r.total)-cents(r.received);
 const button=(label,fn)=>h('button',{class:'btn',type:'button',onclick:fn},label);
 const field=(key,label,opts={})=>({key,label,...opts});
 const options=values=>values.map(value=>({value,label:value}));
+// The register keeps the received date as the sheet wrote it (day/month/Buddhist year), so the calendar value is turned into that form.
+const todayIso=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+const sheetDate=iso=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(iso||'');return m?Number(m[3])+'/'+Number(m[2])+'/'+String(Number(m[1])+543).slice(-2):'';};
 const css=new URL('./income-register.css',import.meta.url).href;
 const headers=['ปีงบ','บริษัท','กรม / ลูกค้า','กอง / สำนัก','รายการ','JOB','ราคาทั้งหมด','รับแล้ว','คงค้าง','สถานะ','อ้างอิงใบกำกับภาษี','วันที่รับเงิน','ลำดับ','หมายเหตุ'];
 
@@ -40,13 +43,27 @@ export async function mountIncomeRegister(root,downloadCsv) {
       field('total','ราคาทั้งหมด (บาท)'),field('received','ยอดรับสะสม (บาท)'),...paymentFields,field('sort_order','ลำดับ',{type:'number'}),field('note','หมายเหตุ',{type:'textarea'})];
     const choice=!payment && row && row.status!==paymentStatus(cents(row.total),cents(row.received)) ? row.status : 'ตามยอดเงิน';
     const saved=await openForm({title:payment?'บันทึกรับเงิน · '+(row.job_no||row.item):row?'แก้ไขรายการ':'เพิ่มงานในทะเบียนรับเงิน',
-      fields:payment?[field('increment','ยอดรับครั้งนี้ (บาท)',{required:true,help:'ยอดรับสะสมเดิม '+money(cents(row.received))+' บาท'}),...paymentFields]:editFields,
-      values:{...row,choice},wide:!payment,onSubmit:async v=>{
+      fields:payment?[field('increment','ยอดรับครั้งนี้ (บาท)',{required:true}),field('received_on','วันที่รับเงิน',{type:'date',required:true}),
+        field('tax_invoice_text','อ้างอิงใบกำกับภาษี'),statusField]:editFields,
+      extra:payment?(host,api)=>{
+        // The full amount of the job and what was paid so far, above the fields; the last figure follows the amount being typed.
+        const after=h('strong',null,''), total=cents(row.total), paid=cents(row.received);
+        const show=()=>{let n=0n;try{n=incomeCents(api.getValues().increment||'0');}catch{}
+          after.textContent=total==null?'ไม่ระบุ':money(total-paid-(n>0n?n:0n))+' บาท';};
+        const fact=(label,value)=>h('div',{class:'income-pay-fact'},h('span',null,label),value);
+        host.append(h('div',{class:'income-pay-summary'},
+          fact('ยอดเต็มของงาน',h('strong',null,money(total)+(total==null?'':' บาท'))),
+          fact('จ่ายมาแล้ว',h('strong',null,money(paid)+' บาท')),
+          fact('คงค้างหลังรับครั้งนี้',after)));
+        host.parentNode.insertBefore(host,host.previousSibling);
+        api.onChange(show);show();
+      }:undefined,
+      values:payment?{...row,choice,received_on:todayIso()}:{...row,choice},wide:!payment,onSubmit:async v=>{
         const total=cents(payment?row.total:(v.total || null));
         let received=incomeCents((payment?row.received:v.received)||'0');
         if(payment){const n=incomeCents(v.increment);if(n<=0n)throw Error('ยอดรับครั้งนี้ต้องมากกว่า 0');received+=n;}
         const patch={received:decimalBaht(received),status:v.choice==='ตามยอดเงิน'?paymentStatus(total,received):v.choice,
-          tax_invoice_text:v.tax_invoice_text,received_date_text:v.received_date_text};
+          tax_invoice_text:v.tax_invoice_text,received_date_text:payment?(sheetDate(v.received_on)||row.received_date_text):v.received_date_text};
         if(!payment){
           if(!v.item && !v.job_no)throw Error('กรอกรายการหรือเลข JOB อย่างน้อยหนึ่งช่อง');
           for(const k of ['fiscal_label','company_id','agency','division','item','job_no','sort_order','note'])patch[k]=v[k];

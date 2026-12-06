@@ -16,3 +16,9 @@
  .income-table td::before{content:attr(data-label);grid-column:1;grid-row:1 / span 6}
  .income-table tr+tr{margin-top:12px;border-top:1px solid var(--line)}
 }
+
+.income-pay-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--area-wash,var(--bg-1))}
+.income-pay-fact{display:grid;gap:2px;min-width:0}
+.income-pay-fact span{color:var(--dim);font-size:var(--fs-sm)}
+.income-pay-fact strong{font-size:var(--fs-lg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media (max-width:520px){.income-pay-summary{grid-template-columns:1fr}}

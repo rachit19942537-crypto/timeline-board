@@ -29,6 +29,8 @@ function sources(today) {
     quotes: once('quotes', async () => (await env.rows('erp_quotations', 'doc_date,date_label,total',
       (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'))).map((r) => ({ d: documentDate(r), v: num(r.total) }))),
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
+    // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
+    incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received', (q) => q.is('deleted_at', null))),
     receipts: once('receipts', async () => (await env.rows('erp_receipts', 'doc_date,amount')).map((r) => ({ d: r.doc_date, v: num(r.amount) }))),
     expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount', q => q.eq('paid', true).not('paid_date', 'is', null)))),
     // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
@@ -80,6 +82,7 @@ function mbars(labels, values, { text, hi = -1, future = [] }) {
 const executiveMenus = {
   quotation: 'quotation/quotes',
   invoices: 'finance/invoices',
+  income: 'finance/income-register',
   receipts: 'finance/receipts',
   expenses: 'finance/expenses',
   purchase: 'quotation-purchase/receive',
@@ -254,12 +257,16 @@ export function mountExec({ today, visible }) {
   const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
   function drawToday() {
     const cards = [];
-    if (show.receipts) cards.push(answer({
-      kind: 'owed', label: 'ลูกค้ายังค้างจ่ายเรา', ico: 'users', to: 'finance/receipts/outstanding',
+    if (show.income) cards.push(answer({
+      kind: 'owed', label: 'ลูกค้ายังค้างจ่ายเรา', ico: 'users', to: 'finance/income-register',
       load: async () => {
-        const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
-          .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
-        return { baht: story.total, say: story.n ? `ใบแจ้งหนี้ที่ลูกค้ายังจ่ายไม่ครบ ${X.count(story.n)} ใบ` : 'ตอนนี้ไม่มีลูกค้าค้างจ่าย', note: asOf };
+        let out = 0, n = 0;
+        for (const r of await src.incomeJobs()) {
+          if (r.total == null) continue;
+          const left = X.satang(r.total) - X.satang(r.received);
+          if (left > 0) { out += left; n++; }
+        }
+        return { baht: out / 100, say: n ? `งานที่ลูกค้ายังจ่ายไม่ครบ ${X.count(n)} งาน` : 'ตอนนี้ไม่มีลูกค้าค้างจ่าย', note: asOf };
       },
     }));
     if (show.expenses) cards.push(answer({
@@ -281,7 +288,7 @@ export function mountExec({ today, visible }) {
     net: ['เหลือ', 'เงินเข้า ลบ เงินออก ของช่วงเวลาที่เลือก · ไม่ใช่ยอดเงินในบัญชีธนาคาร'],
     invoiced: ['ออกใบแจ้งหนี้', 'ยอดใบแจ้งหนี้ที่ออกแล้ว รวมภาษีมูลค่าเพิ่ม นับตามวันที่ออก'],
     quoted: ['เสนอราคา', 'ยอดใบเสนอราคา ไม่นับฉบับร่างและที่ยกเลิก นับตามวันที่ของใบเสนอราคา'],
-    owed: ['ลูกค้ายังค้างจ่ายเรา', 'ยอดใบแจ้งหนี้ที่ออกแล้ว หักส่วนที่ลูกค้าจ่ายมาแล้ว ทุกวันที่ออก'],
+    owed: ['ลูกค้ายังค้างจ่ายเรา', 'ราคาทั้งหมดของแต่ละงานในทะเบียนรับเงินตามงาน หักยอดที่ลูกค้าจ่ายมาแล้ว ทุกปีงบ'],
     owe: ['เรายังต้องจ่าย', 'ค่าใช้จ่ายที่บันทึกแล้วแต่ยังไม่ได้ทำเครื่องหมายว่าจ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
   };
 
