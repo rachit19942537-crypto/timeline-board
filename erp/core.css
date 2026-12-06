@@ -9,6 +9,20 @@
 
 /* ============================================================ 1. tokens */
 :root {
+  /* Company identity and decorative artwork shared by the ERP screens. */
+  --survey-navy: #0c2a52; --survey-blue: #1e5fad;
+  --survey-pale: #c4d6ec; --survey-sky: #7fb4e8;
+  --survey-hero-bg: #13396e; --survey-hero-lines: #335784;
+  --survey-hero-ink: #ffffff; --survey-hero-muted: #e4effc;
+  --survey-cover-bg: #153d72; --survey-cover-deep: var(--survey-navy);
+  --survey-rail-end: var(--survey-blue);
+  --survey-mark-color: url("./assets/theme/mark.svg");
+  --survey-mark-light: url("./assets/theme/mark-light.svg");
+  --survey-mark: var(--survey-mark-color);
+  --survey-hero-art: url("./assets/theme/telemetry-banner.svg");
+  --survey-cover-art: url("./assets/theme/monitoring-login.svg");
+  --survey-empty-art: url("./assets/theme/empty-monitor.svg");
+
   /* --- type */
   --font: 'Inter', 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', 'Noto Sans Thai', ui-monospace, monospace;
@@ -69,6 +83,10 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {
+  --survey-mark: var(--survey-mark-light);
+  --survey-hero-bg: #112747; --survey-hero-lines: #28466b;
+  --survey-cover-bg: #112d53; --survey-cover-deep: #0b1d36;
+  --survey-rail-end: #173d70;
   --bg-0: #0b111e; --bg-1: #121a2b; --bg-2: #1a2438;
   --panel: #121a2b; --panel-strong: #1a2438;
   --border: #243049; --border-strong: #364663;
@@ -103,6 +121,8 @@ body {
   background: var(--bg-0); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: hidden;
 }
 .bg { position: fixed; inset: 0; z-index: -1; background: var(--bg-0); }
+.survey-mark { display: inline-block; width: 40px; height: 40px; flex: none; background: var(--survey-mark) center/contain no-repeat; }
+.boot-logo { display: block; margin: 0 auto 10px; }
 button, input, select, textarea, option, dialog { font-family: inherit; }
 ::placeholder { font-family: inherit; }
 small { font-size: max(13px, .8333em); }

@@ -1,0 +1,411 @@
+// Price breakdown: price math, row mapping, the Supabase adapter and the workbook importer.
+// All names and numbers here are invented.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import {
+  PRICE_ROUTE, IMAGE_BUCKET, imagePath, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
+  roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+} from './price-data.js';
+import { createPriceApi } from './price-api.js';
+import { buildMenu, routeAllowed } from './nav.js';
+import { buildImport, driveId, reportText, sheetRows } from '../tools/import-price-breakdown.mjs';
+
+/* ------------------------------------------------------------------ price math */
+test('num reads sheet cells: commas, blanks and text', () => {
+  assert.equal(num('1,200.50'), 1200.5);
+  assert.equal(num(75), 75);
+  assert.equal(num(''), 0);
+  assert.equal(num(null), 0);
+  assert.equal(num('ไม่มี'), 0);
+});
+
+test('percent change against the reference price', () => {
+  assert.equal(pctChange(63000, 60000), 5);
+  assert.equal(pctChange(57000, 60000), -5);
+  assert.equal(pctChange('66,000', '60,000'), 10);
+  assert.equal(pctChange(100, 0), null);
+  assert.equal(pctChange(100, ''), null);
+  assert.deepEqual(pctState(63000, 60000), { kind: 'up', pct: 5 });
+  assert.equal(pctState(30000, 90000).kind, 'down');
+  assert.ok(Math.abs(pctState(30000, 90000).pct + 66.6667) < 0.001);
+  assert.equal(pctState(100, 0).kind, 'none');
+  // under 0.05 % counts as the same price
+  assert.equal(pctState(100000, 100000).kind, 'same');
+  assert.equal(pctState(100040, 100000).kind, 'same');
+  assert.equal(pctState(100050, 100000).kind, 'up');
+  assert.equal(pctState(99950, 100000).kind, 'down');
+});
+
+test('the reference is the nearest column to the left that has a price', () => {
+  assert.equal(referencePrice([60000, 63000, 65000], 2), 63000);
+  assert.equal(referencePrice([60000, 0, 65000], 2), 60000);
+  assert.equal(referencePrice([60000, '', '65,000'], 2), 60000);
+  assert.equal(referencePrice([0, 0, 65000], 2), 0);
+  assert.equal(referencePrice([60000], 0), 0);
+});
+
+test('totals: sum of the lines, average per set', () => {
+  const items = [{ price_total: 600000 }, { price_total: '100,000' }, { price_total: '' }, { price_total: 250000.5 }];
+  assert.equal(itemsTotal(items), 950000.5);
+  assert.equal(itemsTotal([]), 0);
+  assert.equal(itemsTotal(null), 0);
+  assert.equal(perSet(950000, 10), 95000);
+  assert.equal(perSet(950000, ''), 950000);
+  assert.equal(perSet(950000, 0), 950000);
+  // 2567: 2,000,000 for 20 sets against 2566: 950,000 for 10 sets → +5.26 % per set, not +110 %
+  assert.ok(Math.abs(pctChange(perSet(2000000, 20), perSet(950000, 10)) - 5.2632) < 0.001);
+});
+
+test('does the breakdown add up to the sale amount', () => {
+  const lines = [{ price_total: 500000 }, { price_total: 330000 }];
+  assert.deepEqual(contractCheck({ sale_total: 830000, status: 'ได้งาน' }, lines), { k: 'ok', why: 'match', sum: 830000, diff: 0 });
+  assert.deepEqual(contractCheck({ sale_total: 830000.4, status: 'ได้งาน' }, lines).k, 'ok');   // under 1 baht
+  assert.deepEqual(contractCheck({ sale_total: 840000, status: 'ได้งาน' }, lines), { k: 'bad', why: 'short', sum: 830000, diff: -10000 });
+  assert.deepEqual(contractCheck({ sale_total: 820000, status: 'ส่งมอบแล้ว' }, lines), { k: 'bad', why: 'over', sum: 830000, diff: 10000 });
+  assert.deepEqual(contractCheck({ sale_total: 840000 }, []), { k: 'none', why: 'no_items', sum: 0, diff: -840000 });
+  // a plan or a quotation without a sale amount is "not priced yet", a won job without one is wrong
+  assert.equal(contractCheck({ sale_total: '', status: 'แผนราคา' }, lines).why, 'no_sale');
+  assert.equal(contractCheck({ sale_total: '', status: 'เสนอราคา' }, lines).k, 'none');
+  assert.equal(contractCheck({ sale_total: '', status: 'ได้งาน' }, lines).why, 'over');
+});
+
+test('a suggested price is rounded to 10 baht from 1,000 baht up', () => {
+  assert.equal(roundPrice(66154.4), 66150);
+  assert.equal(roundPrice(66155), 66160);
+  assert.equal(roundPrice(999.994), 999.99);
+  assert.equal(roundPrice(12.345), 12.35);
+});
+
+/* ------------------------------------------------------------------ rows */
+test('timestamps: sheet text ↔ database', () => {
+  assert.equal(stampToIso('2569-01-10 09:00:00'), '2026-01-10T09:00:00+07:00');
+  assert.equal(stampToIso('2026-1-5 9:07'), '2026-01-05T09:07:00+07:00');
+  assert.equal(stampToIso('2569-12-06'), '2026-12-06T00:00:00+07:00');
+  assert.equal(stampToIso('26 เม.ย. 65'), '');
+  assert.equal(stampToIso(''), '');
+  assert.equal(stampToIso('2569-13-40 09:00:00'), '');
+  assert.equal(stamp('2026-01-10T02:00:00Z'), '2569-01-10 09:00:00');
+  assert.equal(stamp('2026-12-31T18:30:05+00:00'), '2570-01-01 01:30:05');
+  assert.equal(stamp(null), '');
+  assert.equal(stamp(stampToIso('2569-01-10 09:00:00')), '2569-01-10 09:00:00');
+});
+
+test('numbers for the database', () => {
+  assert.equal(cleanNumber('1,200.50'), 1200.5);
+  assert.equal(cleanNumber(' 8 '), 8);
+  assert.equal(cleanNumber(''), null);
+  assert.equal(cleanNumber(null), null);
+  assert.equal(cleanNumber('50 เมตร'), null);
+  assert.equal(cleanNumber('-3'), -3);
+  assert.equal(cleanNumber(NaN), null);
+  assert.equal(cleanNumber(0), 0);
+});
+
+test('page rows ↔ database rows', () => {
+  const db = { id: 'IT00001', contract_id: 'C0001', seq: 2, item_group: 'อุปกรณ์', catalog_code: 'I001', name: 'TEST หัววัด', spec: null, unit: 'ชุด',
+    qty: '8', cost_unit: null, price_unit: 65000, price_total: '520000.00', note: '' };
+  const page = fromDb('Items', db);
+  assert.deepEqual(page, { id: 'IT00001', contract_id: 'C0001', group: 'อุปกรณ์', catalog_code: 'I001', name: 'TEST หัววัด', spec: '', unit: 'ชุด', note: '',
+    seq: 2, qty: 8, cost_unit: '', price_unit: 65000, price_total: 520000 });
+  // a view-only account gets no cost_unit from the database: the page sees a blank
+  const { cost_unit: _c, ...noCost } = db;
+  assert.equal(fromDb('Items', noCost).cost_unit, '');
+  assert.deepEqual(toDb('Items', { group: 'ก', name: 'TEST', qty: '1,000', price_unit: '', price_total: 'abc', extra: 1, _row: 5 }),
+    { item_group: 'ก', name: 'TEST', qty: 1000, price_unit: null, price_total: null });
+  // only the keys that were sent: a missing key stays as it is in the database
+  assert.deepEqual(toDb('Contracts', { id: 'C0001', note: null }), { id: 'C0001', note: '' });
+  assert.ok(!('created_at' in toDb('Contracts', { id: 'C0001', created_at: '2569-01-10 09:00:00', updated_by: 'x' })));
+  assert.equal(fromDb('Catalog', { code: 'I001', active: false }).active, 'N');
+  assert.equal(fromDb('Catalog', { code: 'I001', active: true }).active, 'Y');
+  assert.equal(toDb('Catalog', { active: 'N' }).active, false);
+  assert.equal(toDb('Catalog', { active: '' }).active, true);
+  assert.deepEqual(toDb('Lists', { type: 'product', value: 'PT', label: 'TEST', group: 'SEBA', sort: '3' }), { type: 'product', value: 'PT', label: 'TEST', list_group: 'SEBA', sort: 3 });
+  assert.equal(fromDb('Contracts', { id: 'C0001', sale_total: null, updated_at: '2026-01-10T02:00:00Z', updated_by: 'TEST' }).updated_at, '2569-01-10 09:00:00');
+  assert.equal(fromDb('Serials', { id: 'SN00001', lat: '13.5' }).lat, '13.5');
+  assert.equal(TABLES.Serials.text.length + TABLES.Serials.number.length, 26);
+});
+
+test('roles and the menu right', () => {
+  assert.equal(pageRole('admin'), 'admin');
+  assert.equal(pageRole('manager'), 'admin');
+  assert.equal(pageRole('staff'), 'editor');
+  assert.equal(pageRole('viewer'), 'viewer');
+  assert.equal(pageRole(undefined), 'viewer');
+  assert.equal(imagePath('I001'), 'catalog/I001.jpg');
+  assert.equal(imagePath('I001', '.PNG'), 'catalog/I001.png');
+  assert.equal(IMAGE_BUCKET, 'erp-price-images');
+  const staff = { role: 'staff', active: true, menu_groups: null, menu_hidden: null };
+  assert.equal(routeAllowed(staff, PRICE_ROUTE), true);
+  assert.equal(routeAllowed(staff, PRICE_ROUTE + '/contract/C0001'), true);
+  assert.equal(routeAllowed({ ...staff, menu_hidden: [PRICE_ROUTE] }, PRICE_ROUTE), false);
+  assert.equal(routeAllowed({ ...staff, menu_hidden: [PRICE_ROUTE] }, PRICE_ROUTE + '/compare/PT'), false);
+  assert.equal(routeAllowed({ ...staff, menu_groups: ['finance'] }, PRICE_ROUTE), false);
+  const quotation = buildMenu(staff).find((g) => g.key === 'quotation');
+  const labels = quotation.items.map((i) => i.label);
+  assert.equal(labels[labels.indexOf('ใบเสนอราคาทั้งหมด') + 1], 'แตกราคา');
+  assert.ok(!buildMenu({ ...staff, menu_hidden: [PRICE_ROUTE] }).find((g) => g.key === 'quotation').items.some((i) => i.route === PRICE_ROUTE));
+});
+
+/* ------------------------------------------------------------------ the adapter (a Supabase double) */
+function fakeSupabase({ rpc = {}, rows = {} } = {}) {
+  const calls = [];
+  const sb = {
+    calls,
+    async rpc(fn, args) { calls.push(['rpc', fn, args]); if (!rpc[fn]) return { data: null, error: { message: 'no ' + fn } }; return { data: rpc[fn](args), error: null }; },
+    from(table) {
+      const q = { table, op: 'select', filters: [] };
+      const done = () => { calls.push(['table', table, q.op, q.body, q.filters, q.opts]); return { data: q.op === 'select' ? (rows[table] || null) : null, error: null }; };
+      const chain = {
+        select() { return chain; }, upsert(body, opts) { q.op = 'upsert'; q.body = body; q.opts = opts; return chain; },
+        update(body) { q.op = 'update'; q.body = body; return chain; }, delete() { q.op = 'delete'; return chain; },
+        eq(k, v) { q.filters.push([k, v]); return chain; }, maybeSingle() { return Promise.resolve(done()); },
+        then(resolve, reject) { return Promise.resolve(done()).then(resolve, reject); },
+      };
+      return chain;
+    },
+    storage: { from(bucket) { return {
+      async createSignedUrls(paths) { calls.push(['sign', bucket, paths]); return { data: paths.map((p) => ({ path: p, signedUrl: 'https://signed.test/' + p })), error: null }; },
+      async upload(path, blob, opts) { calls.push(['upload', bucket, path, blob.size, opts]); return { data: {}, error: null }; },
+      async remove(paths) { calls.push(['remove', bucket, paths]); return { data: [], error: null }; },
+    }; } },
+  };
+  return sb;
+}
+
+test('adapter: bootstrap gives the page the sheet shape and signed picture addresses', async () => {
+  const sb = fakeSupabase({ rpc: { erp_price_bootstrap: () => ({
+    contracts: [{ id: 'C0001', brand: 'TEST', qty: 10, sale_total: 950000, created_at: '2026-01-10T02:00:00Z', updated_at: '2026-01-10T02:00:00Z', updated_by: 'TEST' }],
+    items: [{ id: 'IT00001', contract_id: 'C0001', seq: 1, item_group: 'ก', name: 'TEST', price_total: 950000 }],
+    serials: [], catalog: [{ code: 'I001', name: 'TEST', active: true, image: 'catalog/I001.jpg' }, { code: 'I002', name: 'TEST 2', active: false, image: '' }],
+    lists: [{ type: 'product', value: 'PT', label: 'TEST', list_group: 'SEBA', sort: 1 }], write: true }) } });
+  const api = createPriceApi(sb);
+  const res = await api.call('bootstrap');
+  assert.equal(res.write, true);
+  assert.deepEqual(Object.keys(res.tables), ['Contracts', 'Items', 'Serials', 'Catalog', 'Lists', 'Users']);
+  assert.equal(res.tables.Contracts[0].updated_at, '2569-01-10 09:00:00');
+  assert.equal(res.tables.Items[0].group, 'ก');
+  assert.equal(res.tables.Lists[0].group, 'SEBA');
+  assert.equal(res.tables.Catalog[1].active, 'N');
+  assert.deepEqual(sb.calls.find((c) => c[0] === 'sign'), ['sign', IMAGE_BUCKET, ['catalog/I001.jpg']]);
+  assert.equal(api.imageUrl('catalog/I001.jpg'), 'https://signed.test/catalog/I001.jpg');
+  assert.equal(api.imageUrl('catalog/I009.jpg'), '');
+  assert.equal(api.imageUrl(''), '');
+  assert.equal(api.imageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+});
+
+test('adapter: saving a job sends database columns and returns page rows', async () => {
+  const sb = fakeSupabase({ rpc: { erp_price_save_contract: (a) => ({ contract: { ...a.p_contract, id: a.p_contract.id || 'C0007', updated_at: '2026-01-10T02:00:00Z' },
+    items: (a.p_items || []).map((it, i) => ({ ...it, id: 'IT0010' + i, contract_id: 'C0007', seq: i + 1 })) }) } });
+  const api = createPriceApi(sb);
+  const res = await api.call('saveContract', { contract: { brand: 'TEST', qty: '10', sale_total: '1,000', created_at: '2569-01-10 09:00:00' },
+    items: [{ group: 'ก', name: 'TEST', qty: 10, price_unit: '100', price_total: 1000, _row: 3 }] });
+  const sent = sb.calls[0][2];
+  assert.deepEqual(sent.p_contract, { id: '', brand: 'TEST', qty: 10, sale_total: 1000 });
+  assert.deepEqual(sent.p_items, [{ item_group: 'ก', name: 'TEST', qty: 10, price_unit: 100, price_total: 1000 }]);
+  assert.equal(res.contract.id, 'C0007');
+  assert.equal(res.items[0].group, 'ก');
+  assert.equal(res.items[0].id, 'IT00100');
+  // header only: the lines are left alone
+  await api.call('saveContract', { contract: { id: 'C0007', note: 'x' } });
+  assert.equal(sb.calls[1][2].p_items, null);
+});
+
+test('adapter: a save carries the time the page last saw; a save over a newer save of another person is refused in Thai', async () => {
+  let clock = 0;
+  const sb = fakeSupabase({ rpc: {
+    erp_price_bootstrap: () => ({ contracts: [{ id: 'C0001', updated_at: '2026-01-10T02:00:00.123456+00:00' }], items: [], serials: [], catalog: [], lists: [], write: true }),
+    erp_price_save_contract: (a) => ({ contract: { ...a.p_contract, id: a.p_contract.id || 'C0002', updated_at: 'T' + ++clock }, items: [] }),
+    erp_price_delete_contract: () => null } });
+  const api = createPriceApi(sb);
+  const expected = () => sb.calls.filter((c) => c[1] === 'erp_price_save_contract').at(-1)[2].p_expected;
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
+  assert.equal(expected(), null);   // nothing loaded yet: no check
+  await api.call('bootstrap');
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
+  assert.equal(expected(), '2026-01-10T02:00:00.123456+00:00');
+  await api.call('saveContract', { contract: { id: 'C0001', note: 'y' } });
+  assert.equal(expected(), 'T2');   // the time its own last save returned
+  await api.call('saveContract', { contract: { brand: 'TEST' } });
+  assert.equal(expected(), null);   // a new job
+  await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
+  assert.equal(expected(), 'T4');
+  await api.call('deleteContract', { id: 'C0002' });
+  await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
+  assert.equal(expected(), null);
+  sb.rpc = async () => ({ data: null, error: { message: 'changed_elsewhere', hint: 'saved by TEST ผู้จัดการ' } });
+  await assert.rejects(api.call('saveContract', { contract: { id: 'C0001', note: 'late' } }), /ถูกบันทึกโดย TEST ผู้จัดการไปก่อนแล้ว.*โหลดหน้าใหม่/);
+});
+
+test('adapter: lists, catalog, lines in place, deletes', async () => {
+  const sb = fakeSupabase({ rpc: { erp_price_save_catalog: (a) => a.p_rows.map((r, i) => ({ active: true, ...r, code: r.code || 'I10' + i })), erp_price_delete_catalog: () => null,
+    erp_price_delete_contract: () => null, erp_price_save_serials: (a) => a.p_rows.map((r, i) => ({ ...r, id: 'SN0000' + i, contract_id: a.p_contract_id, seq: i + 1 })) } });
+  const api = createPriceApi(sb, { autoSku: (name) => 'SKU-' + name });
+  await api.call('saveRows', { table: 'Lists', rows: [{ type: 'product', value: 'PT', label: 'TEST', group: 'SEBA', sort: '' }] });
+  assert.deepEqual(sb.calls[0].slice(1, 4), ['erp_price_lists', 'upsert', [{ label: 'TEST', list_group: 'SEBA', type: 'product', value: 'PT', sort: 0 }]]);
+  assert.deepEqual(sb.calls[0][5], { onConflict: 'type,value' });
+  let res = await api.call('saveRows', { table: 'Catalog', rows: [{ code: '', name: 'ก', brand: '' }, { code: 'I001', sku: '', name: 'ข' }, { code: 'I002', sku: 'HAS', name: 'ค' }, { code: 'I003', image: '' }] });
+  assert.deepEqual(sb.calls[1][2].p_rows.map((r) => r.sku), ['SKU-ก', 'SKU-ข', 'HAS', undefined]);
+  assert.equal(res.rows[0].code, 'I100');
+  await api.call('saveRows', { table: 'Items', rows: [{ id: 'IT00001', catalog_code: 'I009', name: 'TEST' }] });
+  assert.deepEqual(sb.calls[2].slice(1, 5), ['erp_price_items', 'update', { catalog_code: 'I009', name: 'TEST' }, [['id', 'IT00001']]]);
+  await assert.rejects(api.call('saveRows', { table: 'Items', rows: [{ name: 'no id' }] }));
+  await assert.rejects(api.call('saveRows', { table: 'Users', rows: [{ name: 'x' }] }), /ไม่ได้ใช้ใน ERP/);
+  await api.call('deleteRow', { table: 'Lists', key: { type: 'product', value: 'PT' } });
+  assert.deepEqual(sb.calls.at(-1).slice(1, 5), ['erp_price_lists', 'delete', undefined, [['type', 'product'], ['value', 'PT']]]);
+  await api.call('deleteRow', { table: 'Catalog', key: 'I001' });
+  assert.deepEqual(sb.calls.at(-1), ['rpc', 'erp_price_delete_catalog', { p_code: 'I001' }]);
+  await api.call('deleteContract', { id: 'C0001' });
+  assert.deepEqual(sb.calls.at(-1), ['rpc', 'erp_price_delete_contract', { p_id: 'C0001' }]);
+  res = await api.call('saveSerials', { contract_id: 'C0001', rows: [{ model: 'TEST', lat: 13.5 }] });
+  assert.deepEqual(sb.calls.at(-1)[2], { p_contract_id: 'C0001', p_rows: [{ model: 'TEST', lat: '13.5' }] });
+  assert.equal(res.rows[0].id, 'SN00000');
+  // the old sign-in and user actions are gone
+  for (const action of ['login', 'changePin', 'saveUser']) await assert.rejects(api.call(action, {}), /ไม่ได้ใช้ใน ERP/);
+  assert.deepEqual(await api.call('ping'), {});
+});
+
+test('adapter: pictures live in the private bucket as catalog/<code>.jpg', async () => {
+  const sb = fakeSupabase({ rpc: { erp_price_save_catalog: (a) => a.p_rows }, rows: { erp_price_catalog: { image: 'catalog/I001.png' } } });
+  const api = createPriceApi(sb);
+  const res = await api.call('uploadImage', { code: 'I001', data: Buffer.from('TESTJPEG').toString('base64'), mime: 'image/jpeg', name: 'TEST' });
+  assert.deepEqual(res, { code: 'I001', image: 'catalog/I001.jpg' });
+  const up = sb.calls.find((c) => c[0] === 'upload');
+  assert.deepEqual(up.slice(1, 4), [IMAGE_BUCKET, 'catalog/I001.jpg', 8]);
+  assert.equal(up[4].upsert, true);
+  assert.deepEqual(sb.calls.find((c) => c[0] === 'rpc')[2], { p_rows: [{ code: 'I001', image: 'catalog/I001.jpg' }] });
+  assert.deepEqual(sb.calls.find((c) => c[0] === 'remove'), ['remove', IMAGE_BUCKET, ['catalog/I001.png']]);
+  assert.equal(api.imageUrl('catalog/I001.jpg'), 'https://signed.test/catalog/I001.jpg');
+  const gone = await api.call('removeImage', { code: 'I001' });
+  assert.deepEqual(gone, { code: 'I001', image: '' });
+  assert.deepEqual(sb.calls.filter((c) => c[0] === 'rpc').at(-1)[2], { p_rows: [{ code: 'I001', image: '' }] });
+});
+
+test('adapter: a database error reaches the page as a message', async () => {
+  const sb = fakeSupabase();
+  const api = createPriceApi(sb, { explain: (e) => 'อ่านไม่ได้: ' + e.message });
+  await assert.rejects(api.call('bootstrap'), /อ่านไม่ได้: no erp_price_bootstrap/);
+});
+
+/* ------------------------------------------------------------------ the importer */
+const workbook = () => ({
+  Contracts: [
+    ['id', 'brand', 'product', 'fiscal_year', 'company', 'agency', 'contract_no', 'contract_ref', 'description', 'cable_length', 'qty', 'budget_unit', 'budget_total', 'sale_unit', 'sale_total', 'status', 'note', 'created_at', 'updated_at', 'updated_by', 'contract_date'],
+    ['C0001', 'TEST-B', 'PT', '2566', 'SEI', "TEST หน่วยงาน 'ก'", '10/2566', '', 'TEST งาน', '50 เมตร', '10', '100,000', '1,000,000.50', '95,000', '950,000', 'ส่งมอบแล้ว', '', '2566-01-10 09:00:00', '2566-02-01 10:30:00', 'TEST', '5 ม.ค. 66'],
+    ['C0002', 'TEST-B', 'PT', '', '', 'TEST หน่วยงาน ข', '', '', '', '', '', '', '', '', '2,000,000', '', '', '', '', '', ''],
+    ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+    ['', 'TEST no id', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+  ],
+  Items: [
+    ['id', 'contract_id', 'seq', 'group', 'catalog_code', 'name', 'spec', 'unit', 'qty', 'cost_unit', 'price_unit', 'price_total', 'note'],
+    ['IT00001', 'C0001', '1', 'ก', 'I001', 'TEST หัววัด', 'TEST / A', 'ชุด', '10', '44,000', '60,000', '600,000', ''],
+    ['IT00002', 'C0001', '2', '', 'I002', 'TEST สาย', '', 'ชุด', '10', '', '35,000', '350,000', ''],
+    ['IT00003', 'C0002', '1', '', 'I001', 'TEST หัววัด', '', 'ชุด', '20', '', 'ราคาพิเศษ', '1,250,000.25', ''],
+    ['IT00004', 'C0099', '1', '', '', 'TEST orphan', '', '', '', '', '', '5', ''],
+  ],
+  Serials: [
+    ['id', 'contract_id', 'seq', 'model', 'serial_logger', 'serial_sensor', 'station_no', 'well_no', 'zone', 'east', 'north', 'lat', 'lng', 'location', 'subdistrict', 'district', 'province', 'drill_date', 'drill_depth', 'dev_depth', 'screen_len', 'well_size', 'pipe_type', 'wl_after', 'wl_now', 'note'],
+    ['SN00001', 'C0001', '1', 'TEST-M', 'L-1', 'S-1', '', 'W1', '47', '650000', '1500000', 13.5, 100.5, 'TEST ที่ตั้ง', '', '', '', '26 เม.ย. 65', '120 ม.', '', '', '', '', '', '', ''],
+  ],
+  Catalog: [
+    ['code', 'sku', 'name', 'brand', 'unit', 'category', 'default_price', 'active', 'note', 'image'],
+    ['I001', 'TEST-1', 'TEST หัววัด', 'TEST-B', 'ชุด', 'อุปกรณ์', '60,000', 'Y', '', '1AbCdEfGhIjKlMnOpQrStUvWxYz012345'],
+    ['I002', 'TEST-2', 'TEST สาย', '', 'ชุด', 'อุปกรณ์', '', 'N', '', 'https://drive.test/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654/view'],
+    ['I003', '', 'TEST ไม่มีรูป', '', '', '', '', '', '', ''],
+    ['I004', '', 'TEST รูปแปลก', '', '', '', '', '', '', 'รูป.jpg'],
+  ],
+  Lists: [
+    ['type', 'value', 'label', 'group', 'sort'],
+    ['product', 'PT', 'TEST PT', 'TEST-B', '1'],
+    ['status', 'ได้งาน', '', '', ''],
+    ['status', 'ได้งาน', 'ซ้ำ', '', ''],
+    ['roworder', 'PT', '["I001","I002"]', '', ''],
+  ],
+  Log: [
+    ['ts', 'user', 'action', 'table', 'ref', 'detail'],
+    ['2566-01-10 09:00:00', 'TEST', 'save', 'Contracts', 'C0001', 'TEST'],
+    ['เมื่อวาน', 'TEST', 'save', 'Items', 'C0001', ''],
+  ],
+  Users: [['name', 'pin', 'role'], ['TEST', '0000', 'admin']],
+});
+
+test('importer: counts, sums and what was skipped', () => {
+  const { report, images } = buildImport(workbook());
+  assert.deepEqual(report.counts, { Contracts: 2, Items: 3, Serials: 1, Catalog: 4, Lists: 3, Log: 2, pictures: 2 });
+  assert.deepEqual(report.sums, { budget_total: 1000000.5, sale_total: 2950000, price_total: 2200000.25 });
+  assert.deepEqual(images, [{ code: 'I001', driveId: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345' }, { code: 'I002', driveId: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654' }]);
+  const skipped = report.skipped.join('\n');
+  assert.match(skipped, /Contracts row 5: no id/);
+  assert.match(skipped, /Items row 4: price_unit is not a number/);
+  assert.match(skipped, /Items row 5: job C0099 is not in Contracts/);
+  assert.match(skipped, /Catalog row 5: picture cell is no Drive file id/);
+  assert.match(skipped, /Lists row 4: second row with the same key/);
+  assert.match(skipped, /Log: 1 row\(s\) without a readable time/);
+  assert.equal(report.skipped.length, 6);
+  const text = reportText(report);
+  assert.match(text, /Contracts 2 · Items 3 · Serials 1 · Catalog 4 · Lists 3 · Log 2 · pictures 2/);
+  assert.match(text, /budget_total 1,000,000\.50 · Contracts\.sale_total 2,950,000\.00 · Items\.price_total 2,200,000\.25/);
+});
+
+test('importer: the SQL is one re-runnable transaction keyed by the old ids', () => {
+  const { sql } = buildImport(workbook());
+  assert.ok(sql.includes('begin;') && sql.trimEnd().endsWith('commit;'));
+  assert.equal((sql.match(/^insert into/gm) || []).length, 8);
+  assert.equal((sql.match(/on conflict/g) || []).length, 8);
+  assert.match(sql, /insert into public\.erp_price_contracts \([^)]*created_at, updated_at, updated_by\) values\n  \('C0001', 'TEST-B', 'PT', '2566', 'SEI', 'TEST หน่วยงาน ''ก''', '10\/2566'/);
+  assert.match(sql, /'5 ม\.ค\. 66', 10, 100000, 1000000\.5, 95000, 950000, '2023-01-10T09:00:00\+07:00'::timestamptz, '2023-02-01T10:30:00\+07:00'::timestamptz, 'TEST'\)/);
+  // a job without times keeps the time the table gives it; blank numbers are null
+  assert.match(sql, /\('C0002', 'TEST-B', 'PT', '', '', 'TEST หน่วยงาน ข', '', '', '', '', '', '', '', null, null, null, null, 2000000, ''\)/);
+  assert.match(sql, /on conflict \(id\) do update set brand = excluded\.brand/);
+  // lines and serials of the imported jobs that are not in the workbook go away
+  assert.match(sql, /delete from public\.erp_price_items where contract_id in \('C0001', 'C0002'\)\n  and id not in \('IT00001', 'IT00002', 'IT00003'\);/);
+  assert.match(sql, /delete from public\.erp_price_serials where contract_id in \('C0001', 'C0002'\)\n  and id not in \('SN00001'\);/);
+  assert.match(sql, /\('IT00003', 'C0002', '', 'I001', 'TEST หัววัด', '', 'ชุด', '', 1, 20, null, null, 1250000\.25\)/);
+  assert.ok(!sql.includes('IT00004') && !sql.includes('TEST orphan'));
+  assert.match(sql, /'SN00001', 'C0001', 'TEST-M', 'L-1', 'S-1', '', 'W1', '47', '650000', '1500000', '13\.5', '100\.5'/);
+  // pictures: no Drive id reaches the database, and a picture that is already linked stays
+  assert.ok(!sql.includes('1AbCdEfGhIjKlMnOpQrStUvWxYz012345') && !sql.includes('drive.test'));
+  const catalog = sql.slice(sql.indexOf('insert into public.erp_price_catalog'), sql.indexOf('insert into public.erp_price_lists'));
+  assert.match(catalog, /on conflict \(code\) do update set sku = excluded\.sku/);
+  assert.ok(!/image = excluded\.image/.test(catalog));
+  assert.match(catalog, /\('I002', 'TEST-2', 'TEST สาย', '', 'ชุด', 'อุปกรณ์', '', '', null, false\)/);
+  assert.match(sql, /on conflict \(type, value\) do update set label = excluded\.label, list_group = excluded\.list_group, sort = excluded\.sort/);
+  assert.match(sql, /\(2, '2023-01-10T09:00:00\+07:00'::timestamptz, 'TEST', 'save', 'Contracts', 'C0001', 'TEST'\)\non conflict \(sheet_row\) do nothing/);
+  // the old PIN sheet is never imported
+  assert.ok(!sql.includes("'0000'") && !/erp_users|pin/i.test(sql));
+  assert.equal(buildImport(workbook()).sql, sql);
+});
+
+test('importer: stops on a missing sheet or an id of another shape', () => {
+  const noItems = workbook(); delete noItems.Items;
+  assert.throws(() => buildImport(noItems), /sheet missing: Items/);
+  const badId = workbook(); badId.Contracts[1][0] = 'JOB-1';
+  assert.throws(() => buildImport(badId), /Contracts: 1 id\(s\) do not look like/);
+  const badLine = workbook(); badLine.Items[1][0] = '17';
+  assert.throws(() => buildImport(badLine), /Items: 1 id/);
+  assert.throws(() => sheetRows({ Lists: 'x' }, 'Lists'), /expected rows/);
+  assert.equal(sheetRows({}, 'Log'), null);
+  const noLog = workbook(); delete noLog.Log; delete noLog.Users;
+  assert.equal(buildImport(noLog).report.counts.Log, 0);
+});
+
+test('importer: Drive file ids', () => {
+  assert.equal(driveId('1AbCdEfGhIjKlMnOpQrStUvWxYz012345'), '1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+  assert.equal(driveId('https://drive.test/uc?export=view&id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345'), '1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+  assert.equal(driveId('https://drive.test/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view'), '1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+  assert.equal(driveId(''), '');
+  assert.equal(driveId('รูป.jpg'), '');
+});
+
+/* ------------------------------------------------------------------ the page itself */
+test('the page talks only to the ERP', () => {
+  const page = fs.readFileSync(new URL('../price-breakdown.html', import.meta.url), 'utf8');
+  for (const word of ['script.google.com', 'docs.google.com', 'drive.google.com', 'Apps Script', 'Google Sheet', 'changePin', "api('login'"]) assert.ok(!page.includes(word), word);
+  assert.ok(page.includes('window.ERP_PRICE'));
+  // the only outside addresses: the ERP's fonts and the two picture converters (HEIC, TIFF) loaded when such a file is picked
+  const hosts = [...new Set(page.match(/https?:\/\/[A-Za-z0-9.-]+/g) || [])].sort();
+  assert.deepEqual(hosts, ['http://www.w3.org', 'https://cdn.jsdelivr.net', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']);
+  assert.ok(!/\bfetch\(|XMLHttpRequest|sendBeacon/.test(page));
+  const mod = fs.readFileSync(new URL('./modules/price.js', import.meta.url), 'utf8');
+  assert.ok(mod.includes('price-breakdown.html'));
+});
