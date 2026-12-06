@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import {
-  PRICE_ROUTE, IMAGE_BUCKET, imagePath, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
+  PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
   roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
@@ -132,9 +132,10 @@ test('roles and the menu right', () => {
   assert.equal(pageRole('staff'), 'editor');
   assert.equal(pageRole('viewer'), 'viewer');
   assert.equal(pageRole(undefined), 'viewer');
-  assert.equal(imagePath('I001'), 'catalog/I001.jpg');
-  assert.equal(imagePath('I001', '.PNG'), 'catalog/I001.png');
-  assert.equal(IMAGE_BUCKET, 'erp-price-images');
+  assert.equal(IMAGE_FUNCTION, 'erp-price-image');
+  assert.equal(isDriveId('1AbCdEfGhIjKlMnOpQrStUvWxYz012345'), true);
+  assert.equal(isDriveId('catalog/I001.jpg'), false);
+  assert.equal(isDriveId(''), false);
   const staff = { role: 'staff', active: true, menu_groups: null, menu_hidden: null };
   assert.equal(routeAllowed(staff, PRICE_ROUTE), true);
   assert.equal(routeAllowed(staff, PRICE_ROUTE + '/contract/C0001'), true);
@@ -153,7 +154,17 @@ test('roles and the menu right', () => {
 });
 
 /* ------------------------------------------------------------------ the adapter (a Supabase double) */
-function fakeSupabase({ rpc = {}, rows = {} } = {}) {
+const DRIVE_A = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345', DRIVE_B = '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654';
+const tick = () => new Promise((r) => setTimeout(r, 5));
+function fakeCaches() {
+  const kept = new Map();
+  return { kept, async open(name) { return {
+    async match(key) { return kept.has(name + '|' + key) ? new Response(kept.get(name + '|' + key)) : undefined; },
+    async put(key, res) { kept.set(name + '|' + key, await res.blob()); },
+    async delete(key) { return kept.delete(name + '|' + key); },
+  }; } };
+}
+function fakeSupabase({ rpc = {}, rows = {}, fn = null } = {}) {
   const calls = [];
   const sb = {
     calls,
@@ -169,34 +180,33 @@ function fakeSupabase({ rpc = {}, rows = {} } = {}) {
       };
       return chain;
     },
-    storage: { from(bucket) { return {
-      async createSignedUrls(paths) { calls.push(['sign', bucket, paths]); return { data: paths.map((p) => ({ path: p, signedUrl: 'https://signed.test/' + p })), error: null }; },
-      async upload(path, blob, opts) { calls.push(['upload', bucket, path, blob.size, opts]); return { data: {}, error: null }; },
-      async remove(paths) { calls.push(['remove', bucket, paths]); return { data: [], error: null }; },
-    }; } },
+    functions: { async invoke(name, { body }) {
+      calls.push(['fn', name, body]);
+      const out = fn ? await fn(body) : { error: 'no function' };
+      if (out && out.error) return { data: null, error: { message: 'non-2xx', context: { json: async () => out.error } } };
+      return { data: out, error: null };
+    } },
   };
   return sb;
 }
 
-test('adapter: bootstrap gives the page the sheet shape and signed picture addresses', async () => {
+test('adapter: bootstrap gives the page the sheet shape', async () => {
   const sb = fakeSupabase({ rpc: { erp_price_bootstrap: () => ({
     contracts: [{ id: 'C0001', brand: 'TEST', qty: 10, sale_total: 950000, created_at: '2026-01-10T02:00:00Z', updated_at: '2026-01-10T02:00:00Z', updated_by: 'TEST' }],
     items: [{ id: 'IT00001', contract_id: 'C0001', seq: 1, item_group: 'ก', name: 'TEST', price_total: 950000 }],
-    serials: [], catalog: [{ code: 'I001', name: 'TEST', active: true, image: 'catalog/I001.jpg' }, { code: 'I002', name: 'TEST 2', active: false, image: '' }],
+    serials: [], catalog: [{ code: 'I001', name: 'TEST', active: true, image: DRIVE_A }, { code: 'I002', name: 'TEST 2', active: false, image: '' }],
     lists: [{ type: 'product', value: 'PT', label: 'TEST', list_group: 'SEBA', sort: 1 }], write: true }) } });
-  const api = createPriceApi(sb);
+  const api = createPriceApi(sb, { cacheStore: null });
   const res = await api.call('bootstrap');
   assert.equal(res.write, true);
   assert.deepEqual(Object.keys(res.tables), ['Contracts', 'Items', 'Serials', 'Catalog', 'Lists', 'Users']);
   assert.equal(res.tables.Contracts[0].updated_at, '2569-01-10 09:00:00');
   assert.equal(res.tables.Items[0].group, 'ก');
   assert.equal(res.tables.Lists[0].group, 'SEBA');
+  assert.equal(res.tables.Catalog[0].image, DRIVE_A);
   assert.equal(res.tables.Catalog[1].active, 'N');
-  assert.deepEqual(sb.calls.find((c) => c[0] === 'sign'), ['sign', IMAGE_BUCKET, ['catalog/I001.jpg']]);
-  assert.equal(api.imageUrl('catalog/I001.jpg'), 'https://signed.test/catalog/I001.jpg');
-  assert.equal(api.imageUrl('catalog/I009.jpg'), '');
-  assert.equal(api.imageUrl(''), '');
-  assert.equal(api.imageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+  // no picture is fetched until a screen asks for it
+  assert.ok(!sb.calls.some((c) => c[0] === 'fn'));
 });
 
 test('adapter: saving a job sends database columns and returns page rows', async () => {
@@ -270,20 +280,77 @@ test('adapter: lists, catalog, lines in place, deletes', async () => {
   assert.deepEqual(await api.call('ping'), {});
 });
 
-test('adapter: pictures live in the private bucket as catalog/<code>.jpg', async () => {
-  const sb = fakeSupabase({ rpc: { erp_price_save_catalog: (a) => a.p_rows }, rows: { erp_price_catalog: { image: 'catalog/I001.png' } } });
-  const api = createPriceApi(sb);
-  const res = await api.call('uploadImage', { code: 'I001', data: Buffer.from('TESTJPEG').toString('base64'), mime: 'image/jpeg', name: 'TEST' });
-  assert.deepEqual(res, { code: 'I001', image: 'catalog/I001.jpg' });
-  const up = sb.calls.find((c) => c[0] === 'upload');
-  assert.deepEqual(up.slice(1, 4), [IMAGE_BUCKET, 'catalog/I001.jpg', 8]);
-  assert.equal(up[4].upsert, true);
-  assert.deepEqual(sb.calls.find((c) => c[0] === 'rpc')[2], { p_rows: [{ code: 'I001', image: 'catalog/I001.jpg' }] });
-  assert.deepEqual(sb.calls.find((c) => c[0] === 'remove'), ['remove', IMAGE_BUCKET, ['catalog/I001.png']]);
-  assert.equal(api.imageUrl('catalog/I001.jpg'), 'https://signed.test/catalog/I001.jpg');
+test('adapter: a picture is a Drive file shown through the ERP function, loaded once and kept in the browser', async () => {
+  const arrived = [];
+  const caches = fakeCaches();
+  const sb = fakeSupabase({ fn: (body) => (body.id === DRIVE_B ? { error: { code: 'not_readable', message: 'เปิดรูปไม่ได้' } } : new Blob(['JPEG:' + body.id])) });
+  const api = createPriceApi(sb, { onImage: (id, url) => arrived.push([id, url]), cacheStore: caches, makeUrl: (blob) => 'blob:test/' + blob.size });
+  assert.equal(api.imageUrl(''), '');
+  assert.equal(api.imageUrl('catalog/I001.jpg'), '');   // not a Drive id
+  assert.equal(api.imageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+  // first ask: a placeholder that names the file, and one call to the function however often the screen redraws
+  assert.equal(api.imageUrl(DRIVE_A), IMAGE_PLACEHOLDER + '#' + DRIVE_A);
+  assert.equal(api.imageUrl(DRIVE_A), IMAGE_PLACEHOLDER + '#' + DRIVE_A);
+  assert.equal(api.imageUrl(DRIVE_B), IMAGE_PLACEHOLDER + '#' + DRIVE_B);
+  await tick(); await tick();
+  assert.deepEqual(sb.calls.filter((c) => c[0] === 'fn'), [['fn', IMAGE_FUNCTION, { action: 'view', id: DRIVE_A }], ['fn', IMAGE_FUNCTION, { action: 'view', id: DRIVE_B }]]);
+  assert.deepEqual(arrived.sort((a, b) => (a[0] < b[0] ? -1 : 1)), [[DRIVE_A,'blob:test/' + (5 + DRIVE_A.length)], [DRIVE_B, '']]);
+  assert.equal(api.imageUrl(DRIVE_A), 'blob:test/' + (5 + DRIVE_A.length));
+  assert.equal(api.imageUrl(DRIVE_B), '');   // cannot be opened: the page offers to add a picture
+  assert.equal(caches.kept.size, 1);
+  // a new visit (new adapter, same browser): the picture comes from the browser's store, the server is not asked
+  const sb2 = fakeSupabase({ fn: () => { throw new Error('should not be called'); } });
+  const again = [];
+  const api2 = createPriceApi(sb2, { onImage: (id, url) => again.push([id, url]), cacheStore: caches, makeUrl: (blob) => 'blob:again/' + blob.size });
+  api2.imageUrl(DRIVE_A);
+  await tick(); await tick();
+  assert.deepEqual(again, [[DRIVE_A, 'blob:again/' + (5 + DRIVE_A.length)]]);
+  assert.equal(sb2.calls.length, 0);
+  // a picture that could not be opened is tried again after the data is loaded again
+  sb.rpc = async () => ({ data: { contracts: [], items: [], serials: [], catalog: [], lists: [], write: true }, error: null });
+  await api.call('bootstrap');
+  assert.equal(api.imageUrl(DRIVE_B), IMAGE_PLACEHOLDER + '#' + DRIVE_B);
+  assert.equal(api.imageUrl(DRIVE_A), 'blob:test/' + (5 + DRIVE_A.length));
+  await tick();
+});
+
+test('adapter: many pictures are fetched a few at a time', async () => {
+  let open = 0, most = 0;
+  const sb = fakeSupabase({ fn: async () => { open++; most = Math.max(most, open); await tick(); open--; return new Blob(['x']); } });
+  const got = [];
+  const api = createPriceApi(sb, { onImage: (id) => got.push(id), cacheStore: null, makeUrl: () => 'blob:x' });
+  const ids = Array.from({ length: 11 }, (_, i) => 'DRIVEFILEID' + String(i).padStart(3, '0'));
+  ids.forEach((id) => api.imageUrl(id));
+  for (let i = 0; i < 12 && got.length < ids.length; i++) await tick();
+  assert.equal(got.length, 11);
+  assert.equal(most, 4);
+});
+
+test('adapter: add, replace and remove a picture go through the function', async () => {
+  const caches = fakeCaches();
+  const sb = fakeSupabase({ rows: { erp_price_catalog: { image: DRIVE_A } },
+    fn: (body) => (body.action === 'upload' ? { ok: true, code: body.code, image: DRIVE_B } : body.action === 'remove' ? { ok: true, code: body.code, image: '' } : new Blob(['x'])) });
+  const api = createPriceApi(sb, { cacheStore: caches, makeUrl: () => 'blob:x' });
+  const data = Buffer.from('TESTJPEG').toString('base64');
+  const res = await api.call('uploadImage', { code: 'I001', data, mime: 'image/jpeg', name: 'TEST' });
+  assert.deepEqual(res, { code: 'I001', image: DRIVE_B });
+  assert.deepEqual(sb.calls.at(-1), ['fn', IMAGE_FUNCTION, { action: 'upload', code: 'I001', data, mime: 'image/jpeg' }]);
+  // nothing is written to the table or to Storage by the browser
+  assert.ok(!sb.calls.some((c) => c[0] === 'rpc' || (c[0] === 'table' && c[2] !== 'select')));
+  assert.equal(sb.storage, undefined);
+  api.imageUrl(DRIVE_A); await tick(); await tick();
+  assert.equal(caches.kept.size, 1);
   const gone = await api.call('removeImage', { code: 'I001' });
   assert.deepEqual(gone, { code: 'I001', image: '' });
-  assert.deepEqual(sb.calls.filter((c) => c[0] === 'rpc').at(-1)[2], { p_rows: [{ code: 'I001', image: '' }] });
+  assert.deepEqual(sb.calls.at(-1), ['fn', IMAGE_FUNCTION, { action: 'remove', code: 'I001' }]);
+  assert.equal(caches.kept.size, 0);   // the removed picture is no longer kept in the browser
+  // what the function says (Thai) is what the page shows
+  const refuse = fakeSupabase({ fn: () => ({ error: { code: 'no_folder', message: 'ยังไม่ได้ตั้งโฟลเดอร์เก็บรูป' } }) });
+  await assert.rejects(createPriceApi(refuse, { cacheStore: null }).call('uploadImage', { code: 'I001', data }), /ยังไม่ได้ตั้งโฟลเดอร์เก็บรูป/);
+  const down = fakeSupabase({ fn: () => ({ error: null }) });
+  down.functions.invoke = async () => ({ data: null, error: { message: 'Failed to send' } });
+  await assert.rejects(createPriceApi(down, { cacheStore: null }).call('uploadImage', { code: 'I001', data }), /ติดต่อระบบรูปภาพไม่ได้/);
+  // a picture key in a catalog row is not sent as a write of its own: the row function ignores it (migration 0026)
 });
 
 test('adapter: a database error reaches the page as a message', async () => {
@@ -343,7 +410,7 @@ test('importer: counts, sums and what was skipped', () => {
   assert.match(skipped, /Contracts row 5: no id/);
   assert.match(skipped, /Items row 4: price_unit is not a number/);
   assert.match(skipped, /Items row 5: job C0099 is not in Contracts/);
-  assert.match(skipped, /Catalog row 5: picture cell is no Drive file id/);
+  assert.match(skipped, /Catalog row 5: picture cell is no Drive file id, imported without a picture/);
   assert.match(skipped, /Lists row 4: second row with the same key/);
   assert.match(skipped, /Log: 1 row\(s\) without a readable time/);
   assert.equal(report.skipped.length, 6);
@@ -368,12 +435,16 @@ test('importer: the SQL is one re-runnable transaction keyed by the old ids', ()
   assert.match(sql, /\('IT00003', 'C0002', '', 'I001', 'TEST หัววัด', '', 'ชุด', '', 1, 20, null, null, 1250000\.25\)/);
   assert.ok(!sql.includes('IT00004') && !sql.includes('TEST orphan'));
   assert.match(sql, /'SN00001', 'C0001', 'TEST-M', 'L-1', 'S-1', '', 'W1', '47', '650000', '1500000', '13\.5', '100\.5'/);
-  // pictures: no Drive id reaches the database, and a picture that is already linked stays
-  assert.ok(!sql.includes('1AbCdEfGhIjKlMnOpQrStUvWxYz012345') && !sql.includes('drive.test'));
+  // pictures: the Drive file id of the sheet is the picture; a Drive address is cut down to its id
   const catalog = sql.slice(sql.indexOf('insert into public.erp_price_catalog'), sql.indexOf('insert into public.erp_price_lists'));
+  assert.match(catalog, /\('I001', 'TEST-1', 'TEST หัววัด', 'TEST-B', 'ชุด', 'อุปกรณ์', '', '1AbCdEfGhIjKlMnOpQrStUvWxYz012345', 60000, true\)/);
+  assert.match(catalog, /\('I002', 'TEST-2', 'TEST สาย', '', 'ชุด', 'อุปกรณ์', '', '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654', null, false\)/);
+  assert.match(catalog, /\('I004', '', 'TEST รูปแปลก', '', '', '', '', '', null, true\)/);
+  assert.ok(!sql.includes('drive.test') && !sql.includes('รูป.jpg'));
   assert.match(catalog, /on conflict \(code\) do update set sku = excluded\.sku/);
+  // an item that already has a picture in the ERP keeps it when the file is run again
   assert.ok(!/image = excluded\.image/.test(catalog));
-  assert.match(catalog, /\('I002', 'TEST-2', 'TEST สาย', '', 'ชุด', 'อุปกรณ์', '', '', null, false\)/);
+  assert.match(catalog, /image = case when erp_price_catalog\.image = '' then excluded\.image else erp_price_catalog\.image end;/);
   assert.match(sql, /on conflict \(type, value\) do update set label = excluded\.label, list_group = excluded\.list_group, sort = excluded\.sort/);
   assert.match(sql, /\(2, '2023-01-10T09:00:00\+07:00'::timestamptz, 'TEST', 'save', 'Contracts', 'C0001', 'TEST'\)\non conflict \(sheet_row\) do nothing/);
   // the old PIN sheet is never imported
@@ -411,6 +482,10 @@ test('the page talks only to the ERP', () => {
   const hosts = [...new Set(page.match(/https?:\/\/[A-Za-z0-9.-]+/g) || [])].sort();
   assert.deepEqual(hosts, ['http://www.w3.org', 'https://cdn.jsdelivr.net', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']);
   assert.ok(!/\bfetch\(|XMLHttpRequest|sendBeacon/.test(page));
+  // pictures: no Storage bucket, no Google address in the page; the adapter talks to the ERP function only
+  const adapter = fs.readFileSync(new URL('./price-api.js', import.meta.url), 'utf8');
+  assert.ok(!/\.storage\b|googleapis|drive\.google/.test(adapter));
+  assert.ok(page.includes('IMAGE_PLACEHOLDER'));
   const mod = fs.readFileSync(new URL('./modules/price.js', import.meta.url), 'utf8');
   assert.ok(mod.includes('price-breakdown.html'));
 });
