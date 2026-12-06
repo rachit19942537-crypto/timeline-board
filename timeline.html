@@ -171,6 +171,7 @@
   }
   .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:500;white-space:nowrap}
   .track-end:empty {display:none}
+  [data-name-outside] .bar-days {display:none}
   .track-label:hover {border-color:var(--blue)}
   /* A finished task reads as struck through wherever its name shows. */
   .board-row:has(:is(.task-bar,.subtask-bar).done) .name-cell .task-name,:is(.task-bar,.subtask-bar).done .bar-name,.lane-track:has(> .done) > .track-label,.pdf-entry:has(.pdf-detail.done) strong,.agenda-task:has(.state-tag.done) > strong {text-decoration:line-through;text-decoration-thickness:1.5px}
@@ -1313,12 +1314,14 @@ function positionTrackLabel(bar, label, start, end, left, right, trackWidth, off
   }
 
   const gap = 6;
-  const before = start - (bar.dataset.callout === 'before' ? callout : 0) - gap;
-  const after = end + (bar.dataset.callout === 'after' ? callout : 0) + gap;
+  // Beside the bar the day count sits in the label, so no callout takes room there.
+  const before = start - gap;
+  const after = end + gap;
   const beforeSpace = before - left - gap;
   const afterSpace = right - after - gap;
   // The label also says when the task ends.
-  const endText = bar.dataset.end ? 'ถึง ' + bar.dataset.end : '';
+  const dayCount = bar.querySelector('.bar-days')?.textContent || '';
+  const endText = bar.dataset.end ? 'ถึง ' + bar.dataset.end + (dayCount ? ' · ' + dayCount : '') : '';
   const endNote = label.querySelector('.track-end');
   if (endNote && endNote.textContent !== endText) endNote.textContent = endText;
   const labelWidth = width + 14 + (endText ? endText.length * 7.5 + 12 : 0); // Include the label's padding and border.
