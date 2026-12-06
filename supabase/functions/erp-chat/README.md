@@ -62,7 +62,7 @@ supabase functions deploy erp-chat --use-api --remote=cjmolobfqoyppnveibbf --wor
 | purchase_totals | purchase | PO ใช้ total และอัตราแลกเปลี่ยนที่บันทึกในใบ แจ้งจำนวนใบที่ขาดยอดหรืออัตรา “รอรับของ” คือ issued/sent/ordered/partial |
 | search_invoices | finance | INV ตามสถานะ ลูกค้า บริษัท หรือช่วงออกเอกสาร |
 | receivables_aging | finance | INV สถานะ issued/partial และยอดคงเหลือบวก จัดอายุด้วย due_date แยกไม่กำหนดวันครบ จัดลูกหนี้ตามยอดคงเหลือ |
-| search_receipts | finance | erp_receipts.id,doc_no,doc_date,amount,wht_amount,invoice_id และรหัสบริษัท เงินสดรับ = amount ลิงก์เปิดใบแจ้งหนี้ที่แสดงใบรับชำระนั้น |
+| search_receipts | finance | erp_income_cash ตามวันที่รับเงินจริง เปิดประวัติรับเงินของงาน |
 | search_expenses | finance | erp_expenses.id,doc_no,doc_date,amount,description,category,vat_amount,paid,paid_date และรหัสบริษัท เลือกยอดบันทึกก่อน VAT หรือยอดจ่ายจริงรวม VAT ตาม paid_date |
 | search_projects | projects | erp_projects.id,code,name,status,start_date,end_date,contract_value,bid_result (bid_result ส่งเป็นคำไทยเฉพาะเมื่อบันทึกผลการเสนองานไว้) |
 | search_bids | projects | งานประมูลคือโครงการ: อ่าน erp_projects.id,code,name,status,company_id,quotation_id,contract_value,fiscal_year_label,fiscal_year,dept_code,dept_name,product,quantity,unit_price,bid_result,winner,runner_up,bid_date กับ erp_company.id,code และใบเสนอราคาที่ชนะของโครงการที่ยังวางแผนอยู่ (กฎผลงานเดียวกับหน้า ภาพรวมโครงการ ใน `erp/bids-data.js`) เรียงมูลค่ามากไปน้อย ปีงบเป็นตัวเลข (70) = ทุกงบของปีนั้น ข้อความเต็ม = เฉพาะงบนั้น ลิงก์เปิดหน้าโครงการเดียวกับ search_projects จึงไม่ตอบงานเดียวกันซ้ำ |
@@ -70,7 +70,7 @@ supabase functions deploy erp-chat --use-api --remote=cjmolobfqoyppnveibbf --wor
 | search_guarantees | finance | erp_guarantees.id,company_code,subject,letter_no,agency_code,agency_name,bank,guarantee_type,guarantee_amount,job_value,start_date,end_date,returned,monthly_fee,fiscal_year เฉพาะ deleted_at ว่าง เปิดหนังสือด้วยลิงก์อ้างอิงได้ |
 | guarantee_summary | finance | อ่านคอลัมน์เดียวกับ search_guarantees รวมจำนวน ภาระที่ยังมีผล ค่าธรรมเนียม ใกล้ครบ 90 วัน เลยกำหนด และรอออก ตาม erp/guarantee-rules.js |
 | project_profit | finance | erp_project_summary.project_id,code,name,invoiced,po_cost,import_cost,expense_cost,po_missing_cost_count วางบิลก่อน VAT หักต้นทุนซื้อ นำเข้า และค่าใช้จ่ายอื่น ตรงกับฐานเริ่มต้นของรายงานกำไร |
-| monthly_finance | finance | erp_invoices.id,doc_date,subtotal,status / erp_receipts.id,doc_date,amount,wht_amount / erp_expenses.id,doc_date,amount,vat_amount,paid,paid_date ตัวกรอง company_id ปีปัจจุบันถึงวันนี้ รับเงินสดไม่รวม WHT หักรายจ่ายที่จ่ายแล้วรวม VAT |
+| monthly_finance | finance | erp_invoices.id,doc_date,subtotal,status / erp_income_cash.id,doc_date,amount / erp_expenses.id,doc_date,amount,vat_amount,paid,paid_date ตัวกรอง company_id ปีปัจจุบันถึงวันนี้ รับเงินสดไม่รวม WHT หักรายจ่ายที่จ่ายแล้วรวม VAT |
 | cost_jobs | cost | erp_cost_reports.id,company,job_name,customer,cost_date,sales,total_cost,net |
 | lookup_customers | master | erp_customers.id,code,name กรอง active และ deleted_at |
 | lookup_suppliers | master | erp_suppliers.id,code,name,country กรอง active และ deleted_at |

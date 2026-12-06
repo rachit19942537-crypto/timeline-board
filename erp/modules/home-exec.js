@@ -8,7 +8,7 @@ import { periodRoute } from '../overview-period.js';
 //   this file only reads rows and draws.
 // - Charts are plain HTML bars with the value written beside each bar: no legend, readable on a phone and on paper.
 // - A block is shown only when its menu is visible. Every block loads and fails on its own.
-import { h, icon, fmt, dbError } from '../core.js';
+import { h, icon, fmt, dbError, openModal } from '../core.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
 import { periodWords, netAnswer, payables, barMoney, splitSay, thaiDate } from '../home-data.js';
@@ -31,8 +31,8 @@ function sources(today) {
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
     incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received', (q) => q.is('deleted_at', null))),
-    receipts: once('receipts', async () => (await env.rows('erp_receipts', 'doc_date,amount')).map((r) => ({ d: r.doc_date, v: num(r.amount) }))),
-    expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount', q => q.eq('paid', true).not('paid_date', 'is', null)))),
+    receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency')).map((r) => ({ d: r.doc_date, v: num(r.amount), title: [r.job_no,r.item].filter(Boolean).join(' · '), party:r.agency }))),
+    expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount,doc_no,description,supplier:erp_suppliers(name)', q => q.eq('paid', true).not('paid_date', 'is', null)), r=>({title:r.description||r.doc_no,party:r.supplier?.name}))),
     // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
     unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount', (q) => q.eq('paid', false))),
@@ -83,7 +83,7 @@ const executiveMenus = {
   quotation: 'quotation/quotes',
   invoices: 'finance/invoices',
   income: 'finance/income-register',
-  receipts: 'finance/receipts',
+  receipts: 'finance/income-register',
   expenses: 'finance/expenses',
   purchase: 'quotation-purchase/receive',
   cost: 'cost/history',
@@ -155,13 +155,51 @@ export function mountExec({ today, visible }) {
   const failed = (e) => h('div', { class: 'empty small' }, h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); drawToday(); draw(); } }, 'ลองใหม่')));
 
+  async function cashDialog(kind,label,to,period,snapshot){
+    const modal=openModal({title:label+' · '+periodWords(period,today).range});
+    modal.body.classList.add('cash-detail');
+    modal.body.textContent='กำลังโหลด…';
+    if(visible(to)) modal.foot.append(h('a',{class:'btn primary',href:'#/'+to,onclick:()=>modal.close()},'เปิดหน้าเต็ม'));
+    modal.foot.append(h('button',{class:'btn',type:'button',onclick:modal.close},'ปิด'));
+    modal.focusFirst();
+    try {
+      if(kind==='net'){
+        const [income,expenses]=await Promise.all([snapshot.receipts(),snapshot.expenses()]);
+        const sum=rows=>X.sumRange(rows,period.from,period.to).baht;
+        modal.body.replaceChildren(h('p',{},'เงินเข้า '+exact(sum(income))+' − เงินออก '+exact(sum(expenses))),
+          h('strong',{},'เหลือ '+exact(netAnswer(income,expenses,period).baht)));
+        return;
+      }
+      const all=await (kind==='in'?snapshot.receipts():snapshot.expenses());
+      const sum=X.sumRange(all,period.from,period.to);
+      const rows=all.filter(r=>r.d && r.d>=period.from && r.d<period.to).sort((a,b)=>b.d.localeCompare(a.d));
+      const list=h('ol',{class:'cash-detail-list'}), more=h('button',{class:'btn',type:'button'},'ดูเพิ่ม');
+      let offset=0;
+      function appendPage(){
+        const batch=rows.slice(offset,offset+100);
+        for(const row of batch)list.append(h('li',{},h('small',{},thaiDate(row.d)),
+          h('span',{},[row.title,row.party].filter(Boolean).join(' · ')||'ไม่ระบุรายการ'),h('b',{},exact(row.v))));
+        offset+=batch.length;more.hidden=offset>=rows.length;
+      }
+      more.onclick=appendPage;
+      modal.body.replaceChildren(h('strong',{},'รวม '+exact(sum.baht)+' · '+X.count(sum.count)+' รายการ'),list,more);
+      appendPage();
+      if(kind==='in'){
+        const undated=all.filter(r=>!r.d);
+        if(undated.length)modal.body.append(h('p',{},'เงินรับที่ยังไม่ทราบวันที่ '+X.count(undated.length)+' รายการ รวม '+
+          exact(undated.reduce((n,r)=>n+X.satang(r.v),0)/100)+' แยกจากยอดในช่วงนี้'));
+      }
+    }catch(e){modal.body.textContent='โหลดรายการไม่สำเร็จ · '+dbError(e);}
+  }
   /* --- one big answer: the name of the number, the number, one sentence that says what it is, and what it is compared with.
          load(period) → { baht, say, cmp?: compare() result, note?: plain words in place of a comparison } */
   function answer({ kind: name, label, ico, to, load }, period) {
     const value = h('span', { class: 'ov-card-value' }, wait('120px', 30));
     const say = h('span', { class: 'ov-card-say' }, wait('85%', 14));
     const cmp = h('span', { class: 'ov-card-cmp' }, ' ');
-    const card = h('a', { class: 'ov-card', dataset: { answer: name }, href: '#/' + to },
+    const snapshot=src, drill=['in','out','net'].includes(name);
+    const action=drill?{type:'button','aria-haspopup':'dialog',onclick:()=>cashDialog(name,label,to,period,snapshot)}:{href:'#/'+to};
+    const card = h(drill?'button':'a', { class: 'ov-card', dataset: { answer: name }, ...action },
       h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
       value, say, cmp, h('span', { class: 'ov-card-go' }, 'ดูรายการ', icon('arrow', 'sm')));
     load(period).then((res) => {
@@ -283,7 +321,7 @@ export function mountExec({ today, visible }) {
   }
 
   const HOW = {
-    in: ['เงินเข้า', 'เงินที่บันทึกรับชำระจากลูกค้า นับตามวันที่รับเงิน'],
+    in: ['เงินเข้า', 'ยอดในทะเบียนรับเงินตามงาน นับตามวันที่รับเงินจริง'],
     out: ['เงินออก', 'ค่าใช้จ่ายที่จ่ายแล้ว นับตามวันที่จ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
     net: ['เหลือ', 'เงินเข้า ลบ เงินออก ของช่วงเวลาที่เลือก · ไม่ใช่ยอดเงินในบัญชีธนาคาร'],
     invoiced: ['ออกใบแจ้งหนี้', 'ยอดใบแจ้งหนี้ที่ออกแล้ว รวมภาษีมูลค่าเพิ่ม นับตามวันที่ออก'],
@@ -303,7 +341,7 @@ export function mountExec({ today, visible }) {
     /* the answers of the period: money in − money out = what is left */
     const cards = [];
     if (show.receipts) cards.push(answer({
-      kind: 'in', label: 'เงินเข้า', ico: 'download', to: periodRoute('finance/receipts/history', period),
+      kind: 'in', label: 'เงินเข้า', ico: 'download', to: periodRoute('finance/income-register', period),
       load: async (p) => { const r = pair(await src.receipts(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ลูกค้าจ่ายเงินให้เราแล้ว ${X.count(r.sum.count)} รายการ` : 'ยังไม่มีเงินเข้าในช่วงนี้' }; },
     }, period));
     if (show.expenses) cards.push(answer({
@@ -312,7 +350,7 @@ export function mountExec({ today, visible }) {
     }, period));
     const equation = show.receipts && show.expenses;
     if (equation) cards.push(answer({
-      kind: 'net', label: 'เหลือ', ico: 'money', to: !visible('finance/profit') ? periodRoute('finance/receipts/history', period)
+      kind: 'net', label: 'เหลือ', ico: 'money', to: !visible('finance/profit') ? periodRoute('finance/income-register', period)
         : 'finance/profit/monthly' + (period.year >= thisYear - 5 ? '/' + period.year : ''),   // the monthly table offers the last six years
       load: async (p) => { const net = netAnswer(await src.receipts(), await src.expenses(), p); return { baht: net.baht, say: net.say, note: net.before }; },
     }, period));
@@ -354,7 +392,7 @@ export function mountExec({ today, visible }) {
   }
 
   /* --- behind "ดูรายละเอียด": billed against received and spent, how long customers owe, purchase orders still waiting */
-  const detailTopics = [show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.receipts && 'ลูกค้าค้างจ่ายนานแค่ไหน', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
+  const detailTopics = [show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.invoices && visible('finance/receipts') && 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
   function drawDetail(period) {
     if (!detailHost) return;
     const cards = [];
@@ -362,18 +400,18 @@ export function mountExec({ today, visible }) {
       area: 'finance', symbol: 'trend-up',
       q: 'วางบิลลูกค้าไปเท่าไร เก็บเงินได้เท่าไร จ่ายไปเท่าไร',
       how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
-      list: [['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/receipts/history', period)], ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)], ['ดูใบแจ้งหนี้ในช่วงนี้', periodRoute('finance/invoices', period)]],
+      list: [['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/income-register', period)], ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)], ['ดูใบแจ้งหนี้ในช่วงนี้', periodRoute('finance/invoices', period)]],
       emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
         return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
       },
     }, period));
-    if (show.receipts) cards.push(card({
+    if (show.invoices && visible('finance/receipts')) cards.push(card({
       area: 'finance', symbol: 'money',
-      q: 'ลูกค้าค้างจ่ายนานแค่ไหน',
+      q: 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)',
       how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: [['ดูรายการลูกหนี้ค้างชำระ', 'finance/receipts/outstanding']],
+      list: [['ดูรายการลูกหนี้ค้างชำระ', 'finance/invoices']],
       emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
       load: async () => {
         const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')

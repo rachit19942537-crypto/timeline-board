@@ -662,7 +662,7 @@ async function invoiceList(el, ctx, scope) {
   const body = h('div', { class: 'stack' });
   // the chart sits under the list: it is shown once the list has its height, so it never jumps down
   const range = overviewPeriod(ctx.params);
-  const charts = range ? null : chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'invoiced' });
+  const charts = range || !routeAllowed(user(),'finance/income-register') ? null : chartSlot(() => import('./charts-finance.js'), { ...ctx, part: 'invoiced' });
   el.append(body);
   if (charts) { charts.hidden = true; el.append(charts); }
   loadingBox(body);
@@ -1696,7 +1696,7 @@ async function profitPage(el, ctx, scope) {
     const csvBtn = h('button', { class: 'btn', type: 'button', onclick: exportCsv }, icon('download'), 'ส่งออก CSV');
     const statsEl = h('div', { class: 'fin-stats' });
     const tableHost = h('div');
-    const cashLabel = 'รับเงินแล้ว (รวม VAT)';
+    const cashLabel = 'รับตามใบแจ้งหนี้โครงการ (รวม VAT)';
 
     const compute = () => base
       .filter((r) => (!status || r.status === status) && (!company || String(r.company_id) === company)
@@ -1768,6 +1768,9 @@ async function profitPage(el, ctx, scope) {
     return;
   }
 
+  if(!routeAllowed(user(),'finance/income-register')) {
+    body.replaceChildren(h('p',{},'สรุปกระแสเงินสดรายเดือนต้องมีสิทธิ์ดูทะเบียนรับเงินตามงาน'));return;
+  }
   // ---- monthly summary
   const thisYear = Number(fmt.today().slice(0, 4));
   let year = /^\d{4}$/.test(ctx.params[1] || '') ? Number(ctx.params[1]) : thisYear;
@@ -1786,7 +1789,7 @@ async function profitPage(el, ctx, scope) {
     const from = `${year}-01-01`, to = `${year}-12-31`;
     const [invs, recs, exps, payments] = scope.live(await Promise.all([
       fetchAll(() => sb.from('erp_invoices').select('id,doc_date,subtotal,total').in('status', BILLED).gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
-      fetchAll(() => sb.from('erp_receipts').select('id,doc_date,amount,wht_amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
+      fetchAll(() => sb.from('erp_income_cash').select('id,doc_date,amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
       fetchAll(() => sb.from('erp_expenses').select('id,doc_date,amount').gte('doc_date', from).lte('doc_date', to).order('doc_date').order('id')),
       fetchAll(() => sb.from('erp_expenses').select('id,paid,paid_date,amount,vat_amount').eq('paid', true)
         .gte('paid_date', from).lte('paid_date', to).order('paid_date').order('id')),
@@ -1805,21 +1808,21 @@ async function profitPage(el, ctx, scope) {
     const peak = Math.max(1, ...months.map((m) => Math.max(m.invoiced, m.received, m.expenses)));
     statsEl.replaceChildren(
       statCard({ label: `วางบิล ปี ${year + 543}`, value: fmt.money(t.invoiced), detail: 'ก่อน VAT ไม่รวมร่าง/ยกเลิก' + (missingSubtotal ? ` · ไม่นับ ${missingSubtotal} ใบที่ไม่มียอดก่อนภาษี` : '') }),
-      statCard({ label: 'ยอดตัดชำระลูกหนี้', value: fmt.money(t.received), detail: `รวมภาษีถูกหัก ณ ที่จ่าย ${fmt.money(t.wht)}` }),
+      statCard({ label: 'เงินรับตามทะเบียน', value: fmt.money(t.received), detail: 'ตามวันที่รับเงินจริง' }),
       statCard({ label: 'ค่าใช้จ่าย', value: fmt.money(t.expenses), detail: 'ก่อน VAT' }),
       statCard({ label: 'เงินสดรับสุทธิหลังจ่าย', value: fmt.money(t.net), detail: `รับเงินจริง ${fmt.money(t.cashIn)} − จ่ายจริง ${fmt.money(t.cashOut)} บาท`, tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
     const bar = (v, cls) => h('div', { class: 'fin-mini ' + cls, style: `width:${Math.round(v / peak * 100)}%${v > 0 ? '' : ';visibility:hidden'}`, title: fmt.money(v) });
     const head = narrow ? ['เดือน', 'ตามเอกสาร', 'เงินสด'] :
-      ['เดือน', 'วางบิลก่อน VAT', 'ยอดตัดชำระ', 'ค่าใช้จ่ายก่อน VAT', 'ส่วนต่างตามเอกสาร', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ', ''];
+      ['เดือน', 'วางบิลก่อน VAT', 'เงินรับตามทะเบียน', 'ค่าใช้จ่ายก่อน VAT', 'เงินรับหักค่าใช้จ่ายก่อน VAT', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ', ''];
     const reportRow = (m, label, footer = false) => {
       const difference = round2(m.received - m.expenses);
       const cell = (v, cls = '') => h('td', { class: 'right ' + cls }, fmt.money(v));
       const numbers = narrow ? [
-        h('td', { class: 'right' }, 'วางบิล ' + fmt.money(m.invoiced), sub('ตัดชำระ ' + fmt.money(m.received)),
-          sub('ค่าใช้จ่ายก่อน VAT ' + fmt.money(m.expenses)), sub('ส่วนต่างตามเอกสาร ' + fmt.money(difference))),
+        h('td', { class: 'right' }, 'วางบิล ' + fmt.money(m.invoiced), sub('รับตามทะเบียน ' + fmt.money(m.received)),
+          sub('ค่าใช้จ่ายก่อน VAT ' + fmt.money(m.expenses)), sub('เงินรับหักค่าใช้จ่ายก่อน VAT ' + fmt.money(difference))),
         h('td', { class: 'right' }, 'รับ ' + fmt.money(m.cashIn), sub('จ่าย ' + fmt.money(m.cashOut)), sub('สุทธิ ' + fmt.money(m.net))),
       ] : [cell(m.invoiced), cell(m.received), cell(m.expenses), cell(difference), cell(m.cashIn), cell(m.cashOut), cell(m.net, signClass(m.net)),
-        footer ? h('td', { class: 'fin-legend' }, h('span', { class: 'a' }, 'วางบิล'), h('span', { class: 'b' }, 'ตัดชำระ'), h('span', { class: 'c' }, 'ค่าใช้จ่าย')) :
+        footer ? h('td', { class: 'fin-legend' }, h('span', { class: 'a' }, 'วางบิล'), h('span', { class: 'b' }, 'รับตามทะเบียน'), h('span', { class: 'c' }, 'ค่าใช้จ่าย')) :
           h('td', { class: 'fin-mini-cell', 'aria-hidden': 'true' }, bar(m.invoiced, 'a'), bar(m.received, 'b'), bar(m.expenses, 'c'))];
       return h('tr', null, h('td', { class: 'nowrap' }, label), ...numbers);
     };
@@ -1832,9 +1835,9 @@ async function profitPage(el, ctx, scope) {
     if (!months.length) return;
     const t = totals();
     downloadCsv(`สรุปรายเดือน-${year + 543}.csv`, [
-      ['เดือน', 'วางบิล (ก่อน VAT)', 'รับชำระ (รวมภาษีถูกหัก ณ ที่จ่าย)', 'ภาษีถูกหัก ณ ที่จ่าย', 'ค่าใช้จ่าย (ก่อน VAT)', 'ส่วนต่างยอดตัดชำระกับค่าใช้จ่ายก่อน VAT', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ'],
-      ...months.map((m) => [monthLabel(m.ym), m.invoiced, m.received, m.wht, m.expenses, round2(m.received - m.expenses), m.cashIn, m.cashOut, m.net]),
-      ['รวมทั้งปี', t.invoiced, t.received, t.wht, t.expenses, round2(t.received - t.expenses), t.cashIn, t.cashOut, t.net],
+      ['เดือน', 'วางบิล (ก่อน VAT)', 'ค่าใช้จ่าย (ก่อน VAT)', 'ส่วนต่างเงินรับตามทะเบียนกับค่าใช้จ่ายก่อน VAT', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ'],
+      ...months.map((m) => [monthLabel(m.ym), m.invoiced, m.expenses, round2(m.received - m.expenses), m.cashIn, m.cashOut, m.net]),
+      ['รวมทั้งปี', t.invoiced, t.expenses, round2(t.received - t.expenses), t.cashIn, t.cashOut, t.net],
     ]);
     toast('ส่งออกไฟล์ CSV แล้ว');
   });
@@ -1852,7 +1855,7 @@ export default {
   pages: [
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },
     { id: 'receipts', title: 'รับชำระเงิน', mount: page(receiptsPage) },
-    { id: 'income-register', title: 'ทะเบียนรับเงินตามงาน', mount: root => mountIncomeRegister(root,downloadCsv) },
+    { id: 'income-register', title: 'ทะเบียนรับเงินตามงาน', mount: (root,ctx) => mountIncomeRegister(root,downloadCsv,ctx.params) },
     { id: 'expenses', title: 'ค่าใช้จ่าย', mount: page(expensesPage) },
     { id: 'company-costs', title: 'ค่าใช้จ่ายบริษัท', mount: mountCompanyCosts },
     { id: 'guarantees', title: 'หนังสือค้ำประกัน (LG)', mount: mountGuarantees },

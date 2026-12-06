@@ -179,9 +179,9 @@ export function agingStory(rows, today) {
 }
 
 /** Cash expenses include input VAT and belong to the payment date, even across accounting years. */
-export function paidExpenseRows(expenses) {
+export function paidExpenseRows(expenses, describe = () => ({})) {
   return expenses.filter(r => r.paid && r.paid_date)
-    .map(r => ({ d: r.paid_date, v: (satang(r.amount) + satang(r.vat_amount)) / 100 }));
+    .map(r => ({ ...describe(r), d: r.paid_date, v: (satang(r.amount) + satang(r.vat_amount)) / 100 }));
 }
 
 export function monthlyFinance(year, invoices, receipts, bookedExpenses, paidExpenses) {

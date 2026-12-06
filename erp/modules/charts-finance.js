@@ -7,11 +7,11 @@ export async function render(host, ctx = {}) {
   if (include('invoiced'))
     cards.push([
       'ยอดวางบิลและรับเงินจริงรายเดือน',
-      '12 เดือนล่าสุด · วางบิลรวม VAT และเงินรับตามวันรับชำระ ไม่รวมภาษีหัก ณ ที่จ่าย',
+      '12 เดือนล่าสุด · วางบิลรวม VAT และเงินรับตามวันที่รับจริงในทะเบียนงาน',
       async () => {
         const [bills, cash] = await Promise.all([
           invoices(env, ctx.part || 'all'),
-          env.rows('erp_receipts', 'doc_date,amount', (q) => q.gte('doc_date', env.months[0] + '-01')),
+          env.rows('erp_income_cash', 'doc_date,amount', (q) => q.gte('doc_date', env.months[0] + '-01')),
         ]);
         const buckets = (rows) =>
           new Map(

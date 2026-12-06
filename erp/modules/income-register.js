@@ -1,3 +1,4 @@
+import {overviewPeriod,periodChip} from '../overview-period.js';
 import {h,sb,can,fmt,openForm,confirmBox,toast,dbError,loadingBox} from '../core.js';
 import {companyChip,companySelect} from '../company-colour.js';
 import {heading,loadFailed} from './module-layout.js';
@@ -11,13 +12,12 @@ const balance=r=>r.total==null?null:cents(r.total)-cents(r.received);
 const button=(label,fn)=>h('button',{class:'btn',type:'button',onclick:fn},label);
 const field=(key,label,opts={})=>({key,label,...opts});
 const options=values=>values.map(value=>({value,label:value}));
-// The register keeps the received date as the sheet wrote it (day/month/Buddhist year), so the calendar value is turned into that form.
+// The calendar opens on the current date in Bangkok.
 const todayIso=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
-const sheetDate=iso=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(iso||'');return m?Number(m[3])+'/'+Number(m[2])+'/'+String(Number(m[1])+543).slice(-2):'';};
 const css=new URL('./income-register.css',import.meta.url).href;
 const headers=['ปีงบ','บริษัท','กรม / ลูกค้า','กอง / สำนัก','รายการ','JOB','ราคาทั้งหมด','รับแล้ว','คงค้าง','สถานะ','อ้างอิงใบกำกับภาษี','วันที่รับเงิน','ลำดับ','หมายเหตุ'];
 
-export async function mountIncomeRegister(root,downloadCsv) {
+export async function mountIncomeRegister(root,downloadCsv,params=[]) {
   if(!document.querySelector('link[href="'+css+'"]')) document.head.append(h('link',{rel:'stylesheet',href:css}));
   let companies=[], rows=[], shown=[], revision=0;
   const year=h('select',{class:'input','aria-label':'ปีงบประมาณ',onchange:draw});
@@ -37,10 +37,10 @@ export async function mountIncomeRegister(root,downloadCsv) {
   }
   async function edit(row,payment=false){
     const statusField=field('choice','สถานะ',{type:'select',options:options(['ตามยอดเงิน',...incomeStatuses]),required:true});
-    const paymentFields=[field('received_date_text','วันที่รับเงิน'),field('tax_invoice_text','อ้างอิงใบกำกับภาษี'),statusField];
+
     const editFields=[field('fiscal_label','ปีงบ / แหล่งงบ',{placeholder:'69 กองทุน'}),field('company_id','บริษัท',{type:'select',required:true,options:companies.map(c=>({value:c.id,label:c.code}))}),
       field('agency','กรม / ลูกค้า'),field('division','กอง / สำนัก'),field('item','รายการ',{type:'textarea'}),field('job_no','JOB'),
-      field('total','ราคาทั้งหมด (บาท)'),field('received','ยอดรับสะสม (บาท)'),...paymentFields,field('sort_order','ลำดับ',{type:'number'}),field('note','หมายเหตุ',{type:'textarea'})];
+      field('total','ราคาทั้งหมด (บาท)'),field('tax_invoice_text','อ้างอิงใบกำกับภาษีของงาน'),statusField,field('sort_order','ลำดับ',{type:'number'}),field('note','หมายเหตุ',{type:'textarea'})];
     const choice=!payment && row && row.status!==paymentStatus(cents(row.total),cents(row.received)) ? row.status : 'ตามยอดเงิน';
     const saved=await openForm({title:payment?'บันทึกรับเงิน · '+(row.job_no||row.item):row?'แก้ไขรายการ':'เพิ่มงานในทะเบียนรับเงิน',
       fields:payment?[field('increment','ยอดรับครั้งนี้ (บาท)',{required:true}),field('received_on','วันที่รับเงิน',{type:'date',required:true}),statusField]:editFields,
@@ -71,17 +71,19 @@ export async function mountIncomeRegister(root,downloadCsv) {
         host.parentNode.insertBefore(host,host.previousSibling);
         api.onChange(show);show();
       }:undefined,
-      values:payment?{...row,choice,received_on:todayIso()}:{...row,choice},wide:!payment,onSubmit:async v=>{
+      values:payment?{choice,received_on:todayIso()}:{...row,choice},wide:!payment,onSubmit:async v=>{
         const total=cents(payment?row.total:(v.total || null));
-        let received=incomeCents((payment?row.received:v.received)||'0');
-        if(payment){const n=incomeCents(v.increment);if(n<=0n)throw Error('ยอดรับครั้งนี้ต้องมากกว่า 0');received+=n;}
-        const patch={received:decimalBaht(received),status:v.choice==='ตามยอดเงิน'?paymentStatus(total,received):v.choice,
-          tax_invoice_text:payment?row.tax_invoice_text:v.tax_invoice_text,received_date_text:payment?(sheetDate(v.received_on)||row.received_date_text):v.received_date_text};
-        if(!payment){
-          if(!v.item && !v.job_no)throw Error('กรอกรายการหรือเลข JOB อย่างน้อยหนึ่งช่อง');
-          for(const k of ['fiscal_label','company_id','agency','division','item','job_no','sort_order','note'])patch[k]=v[k];
-          Object.assign(patch,fiscalParts(v.fiscal_label),{total:total==null?null:decimalBaht(total)});
+        if(payment){
+          const n=incomeCents(v.increment);if(n<=0n)throw Error('ยอดรับครั้งนี้ต้องมากกว่า 0');
+          await changePayment(row,{p_amount:decimalBaht(n),p_date:v.received_on,
+            p_status:v.choice==='ตามยอดเงิน'?null:v.choice});
+          return;
         }
+        const received=cents(row?.received||'0');
+        const patch={status:v.choice==='ตามยอดเงิน'?paymentStatus(total,received):v.choice};
+        if(!v.item && !v.job_no)throw Error('กรอกรายการหรือเลข JOB อย่างน้อยหนึ่งช่อง');
+        for(const k of ['fiscal_label','company_id','agency','division','item','job_no','tax_invoice_text','sort_order','note'])patch[k]=v[k];
+        Object.assign(patch,fiscalParts(v.fiscal_label),{total:total==null?null:decimalBaht(total)});
         // The shared form trims text. Editing a note or payment must preserve unrelated sheet whitespace.
         if (row) for (const key of Object.keys(patch)) {
           if (typeof row[key]==='string' && patch[key]===row[key].trim()) delete patch[key];
@@ -89,6 +91,38 @@ export async function mountIncomeRegister(root,downloadCsv) {
         await save(row,patch);
       }});
     if(saved) await load();
+  }
+  async function changePayment(row,values){
+    const {error}=await sb.rpc('erp_income_payment',{p_job:row.id,p_expected:row.updated_at,...values});
+    if(error)throw Error(error.message?.includes('income_stale')?'รายการเปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่':dbError(error));
+  }
+  const range=overviewPeriod(params);
+  const base='finance/income-register';
+  const jobLink=(id,label)=>h('a',{class:'btn small',href:'#/'+base+'/'+id},label);
+  async function paymentList(job){
+    const entries=[];
+    for(let start=0;;start+=500){
+      const query=job?sb.from('erp_income_payments').select('id,received_on,amount,tax_invoice_text,opening,deleted_at')
+        .eq('job_id',job.id).order('received_on',{ascending:false,nullsFirst:false}):
+        sb.from('erp_income_cash').select('id,job_id,job_no,item,agency,doc_date,amount,tax_invoice_text')
+          .gte('doc_date',range.from).lt('doc_date',range.to).order('doc_date',{ascending:false});
+      const {data,error}=await query.order('id').range(start,start+499);
+      if(error)throw error;entries.push(...data);if(data.length<500)break;
+    }
+    const active=entries.filter(r=>!r.deleted_at);
+    root.replaceChildren(heading(job?'ประวัติรับเงิน · '+(job.job_no||job.item):'รายการรับเงินในช่วงที่เลือก',
+      active.length+' รายการ · รวม '+money(active.reduce((n,r)=>n+cents(r.amount),0n))+' บาท',
+      job&&can('write')?button('บันทึกรับเงิน',()=>edit(job,true)):null,
+      h('a',{class:'btn',href:'#/'+base},'กลับทะเบียน')),
+      ...(range?[periodChip(range,base,'วันที่รับเงินจริง')]:[]),
+      ...entries.map(r=>h('section',{class:'card'},h('strong',{},money(cents(r.amount))+' บาท'),
+        h('p',{},[r.received_on||r.doc_date||'ไม่ทราบวันที่รับ',r.opening?'ยอดสะสมเดิม':'',r.tax_invoice_text,
+          r.deleted_at?'ยกเลิกแล้ว':''].filter(Boolean).join(' · ')),
+        !job?jobLink(r.job_id,[r.job_no,r.item,r.agency].filter(Boolean).join(' · ')):null,
+        job&&!r.deleted_at&&can('delete')?button('ยกเลิกรายการ',async()=>{
+          if(!await confirmBox('ยกเลิกยอดรับ '+money(cents(r.amount))+' บาท?',{danger:true}))return;
+          try{await changePayment(job,{p_void:r.id});await load();}catch(e){toast(e.message,'err');}
+        }):null)),...(entries.length?[]:[h('p',{},'ยังไม่มีรายการรับเงิน')]));
   }
   async function remove(row){
     if(!await confirmBox('ซ่อนงาน '+(row.job_no||row.item)+' จากทะเบียน?',{danger:true,okText:'ซ่อนรายการ'}))return;
@@ -109,7 +143,7 @@ export async function mountIncomeRegister(root,downloadCsv) {
         h('tbody',{},group.map(r=>{
           const cell=(label,...content)=>h('td',{'data-label':label},...content);
           const detail=(label,text)=>text?h('small',{},label+text):null;
-          return h('tr',{},cell('งาน / JOB',h('b',{},r.item||'—'),detail('JOB ',r.job_no),detail('',r.note)),
+          return h('tr',{},cell('งาน / JOB',h('b',{},r.item||'—'),detail('JOB ',r.job_no),detail('',r.note),jobLink(r.id,'ประวัติรับเงิน')),
             cell('บริษัท / ปีงบ',companyChip(companies.find(c=>c.id===r.company_id)),detail('',r.fiscal_label)),
             cell('ลูกค้า',r.agency||'—',detail('',r.division)),cell('มูลค่า',money(cents(r.total))),
             cell('รับแล้ว',money(cents(r.received))),cell('คงค้าง',money(balance(r))),
@@ -125,6 +159,7 @@ export async function mountIncomeRegister(root,downloadCsv) {
   async function load(){
     const seq=++revision;
     try {
+      if(range){await paymentList(null);return;}
       const result=await sb.from('erp_company').select('id,code,color').order('id');if(result.error)throw result.error;
       const list=[];
       for(let start=0;;start+=500){
@@ -135,10 +170,12 @@ export async function mountIncomeRegister(root,downloadCsv) {
       companies=result.data;company.refresh(companies);
       rows=list.sort((a,b)=>(a.sort_order??Infinity)-(b.sort_order??Infinity)||(b.fiscal_year||0)-(a.fiscal_year||0)||
         (a.source_ref||a.id).localeCompare(b.source_ref||b.id,'th',{numeric:true}));
+      if(params[0] && params[0]!=='outstanding'){const job=rows.find(r=>r.id===params[0]);if(job)await paymentList(job);else root.replaceChildren(h('p',{},'ไม่พบงานในทะเบียน'));return;}
+      if(params[0]==='outstanding')rows=rows.filter(r=>balance(r)>0n);
       const prior=year.value, years=[...new Set(rows.map(r=>r.fiscal_year))].sort((a,b)=>b-a);
       year.replaceChildren(h('option',{value:''},'ทุกปีงบประมาณ'),...years.map(y=>h('option',{value:y??'unknown'},y??'ไม่ระบุปี')));
       year.value=years.some(y=>String(y??'unknown')===prior)?prior:'';
-      root.replaceChildren(heading(title,'ติดตามยอดรับสะสมและยอดคงค้างแยกตามงาน แยกจากการรับชำระตามใบแจ้งหนี้',
+      root.replaceChildren(heading(title,'บันทึกเงินที่ลูกค้าจ่ายแต่ละครั้งและติดตามยอดคงค้างแยกตามงาน',
         can('write')?button('เพิ่มงาน',()=>edit(null)):null,button('ส่งออก CSV',()=>downloadCsv('ทะเบียนรับเงินตามงาน.csv',[headers,...shown.map(line)]))),
         h('div',{class:'filter-bar income-filters'},year,company.select,status,search),body);
       draw();
