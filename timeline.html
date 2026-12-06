@@ -171,6 +171,9 @@
   }
   .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:500;white-space:nowrap}
   .track-end:empty {display:none}
+  /* A finished task reads as struck through wherever its name shows. */
+  .board-row:has(:is(.task-bar,.subtask-bar).done) .name-cell .task-name,:is(.task-bar,.subtask-bar).done .bar-name,.lane-track:has(> .done) > .track-label,.pdf-entry:has(.pdf-detail.done) strong,.agenda-task:has(.state-tag.done) > strong {text-decoration:line-through;text-decoration-thickness:1.5px}
+  .track-end {display:inline-block;text-decoration:none}
   .track-label[data-side=left] {justify-self:end;margin-inline:0 var(--label-inset)}
   .lane-track[data-label-above] {align-content:start;padding-bottom:36px}
   .sub-row .lane-track[data-label-above] {padding-bottom:28px}
