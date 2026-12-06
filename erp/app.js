@@ -52,7 +52,8 @@ window.addEventListener('storage', (ev) => {
 /* ============================================================ boot */
 function splash(text = 'กำลังเปิดระบบ…') {
   ui = null;
-  app.replaceChildren(h('div', { class: 'login-wrap' }, h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' ', text)));
+  app.replaceChildren(h('div', { class: 'login-wrap' }, h('div', { class: 'loading' }, surveyMark('boot-logo'),
+    h('span', { class: 'spinner' }), ' ', text)));
 }
 
 function fatal(message, retry) {
@@ -76,9 +77,8 @@ async function boot() {
 }
 
 /* ============================================================ login / first admin */
-// One Survey mark for the entry screen and the navigation rail.
-function surveyMark() {
-  return h('span', { class: 'survey-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+function surveyMark(extraClass = '') {
+  return h('span', { class: ('survey-mark ' + extraClass).trim(), 'aria-hidden': 'true' });
 }
 
 function loginBrand() {
@@ -578,7 +578,7 @@ async function enterShell() {
   const page = h('main', { class: 'page', id: 'page', tabindex: '-1' });
   const frameHost = h('div', { class: 'frame-host', hidden: true });
   const sidebar = h('aside', { class: 'sidebar' },
-    h('a', { class: 'side-brand', href: '#/', onclick: (ev) => { ev.preventDefault(); navigate(''); } },
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': APP_NAME, onclick: (ev) => { ev.preventDefault(); navigate(''); } },
       surveyMark(),
       h('div', null, h('div', { class: 'name' }, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))),
     nav);
