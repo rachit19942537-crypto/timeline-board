@@ -73,6 +73,7 @@ const fixtures = {
     doc(33, { status: 'void', subtotal: 999 }),
     doc(34, { status: 'paid', doc_date: '2026-12-09', subtotal: 700 }),
   ],
+  erp_income_cash: [{id:uuid(47),job_id:uuid(48),job_no:"TEST-UNKNOWN",doc_date:null,amount:17},{id:uuid(45),job_id:uuid(46),job_no:"TEST-JOB",doc_date:today,amount:54}],
   erp_receipts: [
     { id: uuid(40), invoice_id: uuid(30), doc_no: 'TEST-RC', doc_date: today, amount: 54, wht_amount: 3 },
   ],
@@ -212,15 +213,16 @@ test('aging, customer ranking, real cash, missing due and year-to-date', async (
   assert.deepEqual(m, {
     ym: '2026-12',
     invoiced: 300,
-    received: 57,
-    wht: 3,
+    received: 54,
+    wht: 0,
     expenses: 80,
     cashIn: 54,
     cashOut: 10.7,
     net: 43.3,
   });
   assert.equal((await run('search_invoices', { status: 'void' })).count, 1);
-  assert.equal((await run('search_receipts')).total_baht, 54);
+  assert.equal((await run('search_receipts')).total_baht, 71);
+  assert.equal((await run('search_receipts',{from:today,to:today})).total_baht,54);
   assert.equal((await run('search_expenses', { basis: 'paid_date' })).total_baht, 10.7);
 });
 test('project report rounds PO cost to satang, directory/cost and Timeline scopes', async () => {

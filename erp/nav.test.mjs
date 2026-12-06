@@ -99,7 +99,7 @@ test('admin bypasses preferences and viewer ticks never confer a role permission
 });
 
 test('chat tools and cross-domain counts honor hidden submenus', async () => {
-  const profile = { ...staff, menu_hidden: ['quotation/drafts', 'quotation-purchase/import', 'finance/receipts', 'finance/expenses', 'projects/list', 'sales/customers'] };
+  const profile = { ...staff, menu_hidden: ['quotation/drafts', 'quotation-purchase/import', 'finance/receipts', 'finance/income-register', 'finance/expenses', 'projects/list', 'sales/customers'] };
   const tools = allowedTools(profile).map(({ name }) => name);
   for (const name of ['search_quotations', 'search_purchase_orders', 'purchase_totals', 'search_receipts', 'receivables_aging',
     'search_expenses', 'search_projects', 'lookup_customers']) assert.ok(!tools.includes(name), name);

@@ -44,8 +44,8 @@ function dueInfo(ymd, today, none = 'ไม่กำหนดวันครบ'
 /* ---------- the lines. Add a module's line here (see the top of this file). */
 export const FOLLOW_UPS = [
   {
-    key: 'invoices', group: 'finance', icon: 'money', name: 'ลูกค้าจ่ายช้า',
-    need: ['finance/invoices', 'finance/receipts'], all: 'finance/receipts/outstanding', allLabel: 'เปิดหน้าลูกค้าค้างจ่ายทั้งหมด',
+    key: 'invoices', group: 'finance', icon: 'money', name: 'ใบแจ้งหนี้ถึงกำหนด',
+    need: ['finance/invoices','finance/receipts'], all: 'finance/invoices', allLabel: 'เปิดทะเบียนใบแจ้งหนี้',
     words: { late: 'ลูกค้าจ่ายช้ากว่ากำหนด', soon: 'ใบแจ้งหนี้ครบกำหนดจ่ายใน 7 วัน', unit: 'ใบ', money: true },
     query: (today) => sb.from('erp_invoices')
       .select('id,company_id,doc_no,doc_date,due_date,total,paid_amount,customer:erp_customers(name)')
