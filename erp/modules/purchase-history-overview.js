@@ -236,7 +236,7 @@ export function mountHistoryOverview(root, params = []) {
     const chart1 = card('years', `แต่ละปีซื้อไปเท่าไร${state.buyer ? ' · ' + state.buyer : ''}`, say1,
       h('div', { class: 'exec-body' },
         h('div', { class: 'exec-unit' }, 'หน่วย: ' + unitY.label + ' · ใต้ปีคือจำนวนใบ'),
-        h('div', { class: 'mbars pho-years', role: 'list', style: `--n:${d.years.length}` }, d.years.map((y) => h('a', {
+        h('div', { class: 'mbars pho-years', role: 'list', style: `--n:${d.years.length}` }, [...d.years].reverse().map((y) => h('a', {
           class: 'mbar' + (y.year === hiYear ? ' hi' : ''), role: 'listitem', href: historyHref({ kind: state.kind, year: y.year, buyer: state.buyer }), 'data-k': 'year-bar-' + y.year,
           title: `ปี ${y.year}: ${y.net === null ? 'ไม่มียอดสุทธิ' : exactBaht(y.net)} · ${count(y.orders)}` + (y.no_net ? ` (ไม่มียอด ${count(y.no_net)})` : ''),
         },
