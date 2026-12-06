@@ -167,10 +167,11 @@
     position:relative;z-index:1;justify-self:start;width:max-content;max-width:var(--label-space);
     margin:3px 0 3px var(--label-inset);padding:2px 6px;border:1px solid var(--border);border-radius:5px;
     background:var(--panel);color:var(--text);font-size:var(--type-control);font-weight:600;
-    line-height:var(--line-compact);white-space:normal;overflow-wrap:anywhere;pointer-events:none
+    line-height:var(--line-compact);white-space:normal;overflow-wrap:anywhere;cursor:pointer
   }
   .track-end {margin-inline-start:6px;padding-inline-start:6px;border-inline-start:1px solid var(--border);color:var(--dim);font-weight:500;white-space:nowrap}
   .track-end:empty {display:none}
+  .track-label:hover {border-color:var(--blue)}
   /* A finished task reads as struck through wherever its name shows. */
   .board-row:has(:is(.task-bar,.subtask-bar).done) .name-cell .task-name,:is(.task-bar,.subtask-bar).done .bar-name,.lane-track:has(> .done) > .track-label,.pdf-entry:has(.pdf-detail.done) strong,.agenda-task:has(.state-tag.done) > strong {text-decoration:line-through;text-decoration-thickness:1.5px}
   .track-end {display:inline-block;text-decoration:none}
@@ -1362,6 +1363,9 @@ function appendTrackBar(track,bar) {
   const done = bar.classList.contains('done');
   const label = node('span','track-label',bar.querySelector('.bar-name').textContent);
   label.append(node('span','track-end',''));
+  // The label beside a short bar opens the task like the bar does.
+  label.addEventListener('click', e => { e.stopPropagation(); bar.openTask?.(); });
+  label.addEventListener('dblclick', e => e.stopPropagation());
   label.hidden = true;
   label.setAttribute('aria-hidden','true');
   const hint = node('button','track-hint' + (done ? ' done' : ''));
@@ -1786,6 +1790,7 @@ function draggedDates(mode, start, end, days) {
 }
 
 function attachDragSub(bar, parent, sub) {
+  bar.openTask = () => openModal(parent);
   if (!editable) { bar.addEventListener('click', () => openModal(parent)); return; }
   let mode = null;
   let startX, origStart, origEnd;
@@ -1855,6 +1860,7 @@ function fmtTH(d) {
    DRAG & RESIZE (timeline bars)
    ========================================================= */
 function attachDrag(bar, task) {
+  bar.openTask = () => openModal(task);
   if (!editable) { bar.addEventListener('click', () => openModal(task)); return; }
   let mode = null;    // 'move' | 'resize-l' | 'resize-r'
   let startX, origStart, origEnd;
