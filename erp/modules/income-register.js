@@ -3,9 +3,10 @@ import {h,sb,can,fmt,openForm,confirmBox,toast,dbError,loadingBox} from '../core
 import {companyChip,companySelect} from '../company-colour.js';
 import {heading,loadFailed} from './module-layout.js';
 import {incomeStatuses,incomeCents,decimalBaht,fiscalParts,paymentStatus} from '../income-register-data.js';
+import {attachJobList} from '../job-link.js';
 
 const title='ทะเบียนรับเงินตามงาน', table='erp_income_jobs';
-const fields='id,fiscal_label,fiscal_year,budget_source,company_id,agency,division,item,total,received,status,job_no,tax_invoice_text,received_date_text,sort_order,note,source_ref,updated_at';
+const fields='id,fiscal_label,fiscal_year,budget_source,company_id,agency,division,item,total,received,status,job_no,project_id,tax_invoice_text,received_date_text,sort_order,note,source_ref,updated_at';
 const cents=value=>value==null?null:incomeCents(value);
 const money=n=>n==null?'ไม่ระบุ':decimalBaht(n).replace(/\B(?=(\d{3})+\.)/g,',');
 const balance=r=>r.total==null?null:cents(r.total)-cents(r.received);
@@ -70,7 +71,7 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
           bar?h('div',{class:'income-pay-progress'},bar,pctText):null));
         host.parentNode.insertBefore(host,host.previousSibling);
         api.onChange(show);show();
-      }:undefined,
+      }:(host,api)=>{attachJobList(sb,api.field('job_no'));},
       values:payment?{choice,received_on:todayIso()}:{...row,choice},wide:!payment,onSubmit:async v=>{
         const total=cents(payment?row.total:(v.total || null));
         if(payment){
@@ -143,7 +144,7 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
         h('tbody',{},group.map(r=>{
           const cell=(label,...content)=>h('td',{'data-label':label},...content);
           const detail=(label,text)=>text?h('small',{},label+text):null;
-          return h('tr',{},cell('งาน / JOB',h('b',{},r.item||'—'),detail('JOB ',r.job_no),detail('',r.note),jobLink(r.id,'ประวัติรับเงิน')),
+          return h('tr',{},cell('งาน / JOB',h('b',{},r.item||'—'),r.project_id?h('a',{class:'job-tag',href:'#/projects/list/'+r.project_id,title:'เปิดโครงการของงานนี้'},'JOB '+(r.job_no||'· เปิดโครงการ')):detail('JOB ',r.job_no),detail('',r.note),jobLink(r.id,'ประวัติรับเงิน')),
             cell('บริษัท / ปีงบ',companyChip(companies.find(c=>c.id===r.company_id)),detail('',r.fiscal_label)),
             cell('ลูกค้า',r.agency||'—',detail('',r.division)),cell('มูลค่า',money(cents(r.total))),
             cell('รับแล้ว',money(cents(r.received))),cell('คงค้าง',money(balance(r))),
