@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { prepare, makeSQL, sourceDate } from '../tools/import-purchase-history.mjs';
+import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
 import { filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE } from './purchase-history-data.js';
 
+// the older tests give their amounts in baht; the unit is a required option now (audit H3)
+const prepare=(input,options={})=>prepareWith(input,{headerUnit:'baht',...options});
 const order={year:2564,buyer:'PC',po:'',date:'',vendor:"บริษัท O'Brien",sub:97,vat:null,
   withheld:null,discount:null,net:120.11,job:'',lines:[['สินค้า',null,'ชุด',null,45]]};
 test('decimal reconciliation, original lines and missing numbers survive reordering',()=>{
@@ -27,6 +29,75 @@ test('ambiguous identity and invalid inputs stop SQL output; explicit references
   const invalid=prepare([order,order,{...order,net:'123'}]);
   assert.equal(invalid.report.skipped.length,2);assert.throws(()=>makeSQL(invalid));
   assert.equal(prepare([order,{...order,source_ref:'archive:2'}]).report.imported,2);
+});
+/* ---- the unit of the order amounts (audit H3) and the two kinds ---- */
+const satangOrder={year:2568,buyer:'SEI',po:'P-9',date:'05/03/2568',vendor:'ผู้ขาย ก',sub:1234500,vat:86415,withheld:null,discount:0,net:1320915,job:'',
+  lines:[['สินค้า 1',2,'ชุด',5000,10000],['สินค้า 2',1,'อัน',2345,2345]]};
+test('importer: the unit of the order amounts must be stated, and satang become baht exactly',()=>{
+  assert.throws(()=>prepareWith([satangOrder]),/unit of the order amounts/);
+  assert.throws(()=>prepareWith([satangOrder],{headerUnit:'cents'}),/unit of the order amounts/);
+  const {records:[r],report}=prepareWith([satangOrder],{headerUnit:'satang'});
+  assert.deepEqual([r.subtotal,r.vat,r.withheld,r.discount,r.net],[12345,864.15,null,0,13209.15]);
+  assert.deepEqual(r.lines,satangOrder.lines);                      // line amounts are baht in the old files: untouched
+  assert.deepEqual([report.totals[0].knownNet,report.unitCheck],['13209.15',{headerUnit:'satang',compared:1,hundredTimes:0,hundredth:0,verdict:'ok'}]);
+  assert.deepEqual([toMainUnit(1,2),toMainUnit(120.5,2),toMainUnit(-705,2),toMainUnit(0,2),toMainUnit(null,2),toMainUnit(33.33,0)],[0.01,1.205,-7.05,0,null,33.33]);
+  assert.deepEqual([multiplyMoney(1234.56,34.125),multiplyMoney(0.1,0.2),multiplyMoney(-10.005,1),multiplyMoney(100,35)],[42129.36,0.02,-10.01,3500]);
+});
+test('importer: a wrong unit shows as orders 100 times off their lines, and no SQL is made',()=>{
+  // satang read as baht: every order is about 100 times its lines
+  const wrong=prepareWith([satangOrder,{...satangOrder,po:'P-10'}],{headerUnit:'baht'});
+  assert.deepEqual([wrong.report.unitCheck.hundredTimes,wrong.report.unitCheck.compared,wrong.report.unitCheck.verdict],[2,2,'stop']);
+  assert.equal(wrong.report.warnings.filter(w=>/100 times its line total/.test(w.reason)).length,2);
+  assert.throws(()=>makeSQL(wrong),/header unit "baht" looks wrong/);
+  // baht divided once more
+  const baht={...satangOrder,sub:12345,vat:864.15,net:13209.15};
+  const tooSmall=prepareWith([baht],{headerUnit:'satang'});
+  assert.deepEqual([tooSmall.report.unitCheck.hundredth,tooSmall.report.unitCheck.verdict],[1,'stop']);
+  assert.throws(()=>makeSQL(tooSmall));
+  // one odd order among good ones is a warning, not a stop
+  const mixed=prepareWith([baht,{...baht,po:'A'},{...baht,po:'B'},{...baht,po:'C',sub:1234500}],{headerUnit:'baht'});
+  assert.deepEqual([mixed.report.unitCheck.compared,mixed.report.unitCheck.hundredTimes,mixed.report.unitCheck.verdict],[4,1,'warn']);
+  assert.match(makeSQL(mixed),/on conflict \(kind,source_ref\)/);
+  // not comparable: a line without an amount, no lines, no order amount
+  assert.equal(prepareWith([{...baht,lines:[['x',1,'',null,null]]},{...baht,po:'D',lines:[]},{...baht,po:'E',sub:null,net:null}],{headerUnit:'baht'}).report.unitCheck.compared,0);
+  assert.deepEqual([unitGap(12345,123.45),unitGap(123.45,12345),unitGap(107,100),unitGap(0,5),unitGap(5,null)],['x100','x001','ok',null,null]);
+});
+const importOrder={year:2569,buyer:'SEI',po:'IMP-1',date:'10/02/2569',vendor:'Vendor A',sub:null,vat:null,withheld:null,discount:null,net:null,job:'',
+  currency:'usd',rate:34.5,netForeign:1000,lines:[['Item',2,'SET',500,1000]]};
+test('importer: kind, currency, rate; baht net is worked out only when the rate is known',()=>{
+  const {records:[a,b,c,d],report}=prepare([importOrder,{...importOrder,po:'IMP-2',rate:null},{...importOrder,po:'IMP-3',currency:'THB',rate:null,netForeign:null,sub:500,net:535},
+    {...importOrder,po:'IMP-4',currency:'EUR',rate:38,netForeign:null,lines:[]}],{kind:'import'});
+  assert.deepEqual([a.kind,a.currency,a.fx_rate,a.net_foreign,a.net],['import','USD',34.5,1000,34500]);
+  assert.deepEqual([b.currency,b.fx_rate,b.net_foreign,b.net],['USD',null,1000,null]);                  // no rate: no baht amount
+  assert.deepEqual([c.kind,c.currency,c.fx_rate,c.net_foreign,c.net],['import',null,null,null,535]);    // an import order paid in baht
+  assert.deepEqual([d.currency,d.net_foreign,d.net],['EUR',null,null]);
+  assert.deepEqual([report.kind,report.computedNet,report.imported],['import',1,4]);
+  assert.deepEqual(report.currencies,[{currency:'EUR',orders:1,missingForeign:1,missingRate:0,knownForeign:null,knownNetBaht:null},
+    {currency:'USD',orders:2,missingForeign:0,missingRate:1,knownForeign:'2000.00',knownNetBaht:'34500.00'}]);
+  assert.equal(report.totals[0].knownNet,'35035.00');                                                    // baht only: 34,500 + 535
+  assert.equal(report.warnings.filter(w=>w.reason==='missing exchange rate: not converted to baht').length,1);
+  assert.equal(report.warnings.filter(w=>w.reason==='missing amount in the foreign currency').length,1);
+  // a stated baht net that does not agree with amount × rate is reported, and kept as stated
+  const odd=prepare([{...importOrder,net:99999}],{kind:'import'});
+  assert.deepEqual([odd.records[0].net,odd.report.warnings.some(w=>/differs from foreign net/.test(w.reason)),odd.report.computedNet],[99999,true,0]);
+  // satang applies to the foreign amount as well
+  assert.deepEqual(prepareWith([{...importOrder,netForeign:100000}],{kind:'import',headerUnit:'satang'}).records.map(r=>[r.net_foreign,r.net]),[[1000,34500]]);
+  const sql=makeSQL(prepare([importOrder],{kind:'import'}));
+  assert.match(sql,/\(kind,source_ref,report_year/); assert.match(sql,/currency=excluded\.currency,fx_rate=excluded\.fx_rate,net_foreign=excluded\.net_foreign/);
+  assert.ok(!/kind=excluded\.kind|source_ref=excluded/.test(sql));
+});
+test('importer: the two kinds never share a key, and foreign fields in a domestic file stop the import',()=>{
+  const same={...order,po:'X-1',date:'01/01/2564'};
+  const dom=prepare([same]).records[0], imp=prepare([same],{kind:'import'}).records[0];
+  assert.ok(dom.source_ref.startsWith('report-v1:') && imp.source_ref.startsWith('import-v1:'));
+  assert.notEqual(dom.source_ref.split(':')[1],imp.source_ref.split(':')[1]);
+  assert.deepEqual([dom.kind,dom.currency,dom.fx_rate,dom.net_foreign],['domestic',null,null,null]);
+  assert.equal(prepare([order]).report.kind,'domestic');
+  for (const bad of [{currency:'USD'},{rate:35},{netForeign:10}]) assert.match(prepare([{...order,...bad}]).report.skipped[0].reason,/--kind=import/);
+  assert.equal(prepare([{...order,currency:'THB'}]).report.skipped.length,0);
+  for (const bad of [{currency:'US'},{currency:'DOLLAR'},{rate:0},{rate:-1},{currency:null,rate:35},{currency:'',netForeign:5}])
+    assert.equal(prepare([{...importOrder,...bad}],{kind:'import'}).report.skipped.length,1,JSON.stringify(bad));
+  assert.throws(()=>prepare([order],{kind:'export'}),/Unknown kind/);
 });
 test('masked report matches source counts and every group total',t=>{
   const fixture=new URL('../../../ref/legacy-dashboards/purchase-history/purchases-masked.json',import.meta.url);
