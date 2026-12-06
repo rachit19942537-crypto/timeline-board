@@ -616,7 +616,7 @@ const confirmBox = (title, text) => modal(title, `<p>${text}</p>`, [{ label: '�
 
 /* =========================================================== derived data */
 function itemsOf(cid) { return S.db.Items.filter(i => i.contract_id === cid).sort((a, b) => N(a.seq) - N(b.seq)); }
-/* ---------- รูปสินค้า: เก็บใน Storage ของ ERP (bucket erp-price-images, catalog/<code>.<ext>) ---------- */
+/* ---------- รูปสินค้า: เก็บใน Google Drive (ผ่านฟังก์ชัน erp-price-image ของ ERP) · catalog.image = รหัสไฟล์ Drive ---------- */
 function imgUrl(v) { return window.ERP_PRICE ? window.ERP_PRICE.imageUrl(v) : ''; }
 const catByKey = k => k && !String(k).startsWith('n:') ? S.db.Catalog.find(x => x.code === k) : null;
 function thumbHtml(k, name, noAdd) {   // รูปเล็กหน้าชื่อรายการ + ปุ่มใส่รูป (noAdd = โหมดอ่านอย่างเดียว ไม่โชว์ปุ่ม 📷)
@@ -2574,7 +2574,14 @@ if (window.top === window.self) {
   if (!profile) window.bootPrice({ denied: 'signin', problem });
   else if (!routeAllowed(profile, PRICE.PRICE_ROUTE)) window.bootPrice({ denied: 'right' });
   else window.bootPrice({
-    api: createPriceApi(sb, { explain: dbError, autoSku: (name, brand, used) => window.autoSku(name, brand, used) }),
+    api: createPriceApi(sb, {
+      explain: dbError, autoSku: (name, brand, used) => window.autoSku(name, brand, used),
+      // a picture has arrived: swap the grey placeholders that stand for it; one that cannot be opened leaves the screen
+      onImage: (id, url) => {
+        const mark = PRICE.IMAGE_PLACEHOLDER + '#' + id;
+        document.querySelectorAll('img').forEach((img) => { if (img.getAttribute('src') === mark) { if (url) img.src = url; else img.remove(); } });
+      },
+    }),
     user: { id: profile.id, name: profile.name, role: PRICE.pageRole(profile.role) },
   });
 }
