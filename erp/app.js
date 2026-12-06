@@ -3,6 +3,7 @@
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
+import { purchaseBookmark } from './purchase-scope.js';
 import { buildMenu, routeInfo, routeAllowed, PIN_ROUTE } from './nav.js';
 import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
 import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear } from './document-year.js';
@@ -423,7 +424,8 @@ function refreshMenuCounts({ group, route, force = false } = {}) {
   const shell = ui;
   if (!shell) return;
   for (const entry of shell.menuCounts) {
-    if ((group && group !== entry.group) || (route && route !== entry.route) || (entry.pending && !force)) continue;
+    const purchaseEntry = entry.route.startsWith('quotation-purchase/') || entry.group === 'purchase-import';
+    if ((group && group !== entry.group && !(group === 'purchase' && purchaseEntry)) || (route && route !== entry.route) || (entry.pending && !force)) continue;
     const request = readMenuCount(entry.route).catch(() => null);
     entry.pending = request;
     request.then(count => {
@@ -689,7 +691,9 @@ function pageMessage(el, { icon: ico, title, text, action }) {
 
 async function route() {
   if (!ui || !user()) return;
-  let parts = parseHash();
+  const original = parseHash();
+  let parts = purchaseBookmark(original);
+  if (parts !== original) history.replaceState(history.state, '', '#/' + parts.map(encodeURIComponent).join('/'));
   const first = ui.menu[0]?.items[0]?.route;
   if (!parts.length && first) { history.replaceState(null, '', '#/' + first); return route(); }
 

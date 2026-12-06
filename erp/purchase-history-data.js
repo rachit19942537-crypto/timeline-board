@@ -67,14 +67,14 @@ export function historyQuery(filters = {}) {
 /** '#/quotation-purchase/history' or '…/find/<filters>': the register with these filters. */
 export function historyHref(filters = {}) {
   const q = historyQuery(filters).toString();
-  return '#/' + HISTORY_ROUTE + (q ? '/find/' + encodeURIComponent(q) : '');
+  return '#/' + (filters.kind === 'import' ? 'quotation-purchase/import-history' : HISTORY_ROUTE) + (q ? '/find/' + encodeURIComponent(q) : '');
 }
 /** '#/quotation-purchase/history-overview[/<year|all>[/<buyer|all>[/<import|all>]]]'; the kind is left out for domestic. */
 export function overviewHref(year = null, buyer = '', kind = 'domestic') {
   const k = kind === 'import' || kind === 'all' ? kind : '';
   const b = buyer ? encodeURIComponent(buyer) : k ? 'all' : '';
   const y = year || (b ? 'all' : '');
-  return '#/' + HISTORY_OVERVIEW_ROUTE + [y, b, k].filter(Boolean).map((part) => '/' + part).join('');
+  return '#/' + (kind === 'import' ? 'quotation-purchase/import-history-overview' : HISTORY_OVERVIEW_ROUTE) + [y, b, k].filter(Boolean).map((part) => '/' + part).join('');
 }
 /**
  * The year, the buyer and the kind of an overview address. Anything else means "every year, every company, domestic":

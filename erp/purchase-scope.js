@@ -41,3 +41,15 @@ export function purchaseScope(params) {
   }
   return scope;
 }
+
+// Normalize type-bearing bookmarks before the shell resolves the highlighted entry.
+export function purchaseBookmark(parts) {
+  const [module, page, ...tail] = parts;
+  if (module !== 'quotation-purchase') return parts;
+  if (page === 'create' && ['domestic','import'].includes(tail[0]))
+    return [module, tail[0] === 'import' ? 'import-create' : 'create', ...tail.slice(1)];
+  if (page === 'history-overview' && tail[2] === 'import') return [module,'import-history-overview',...tail];
+  if (page === 'history' && tail.includes('find') && new URLSearchParams(tail[tail.indexOf('find')+1]).get('kind') === 'import')
+    return [module,'import-history',...tail];
+  return parts;
+}
