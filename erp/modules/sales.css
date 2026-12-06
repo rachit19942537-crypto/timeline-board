@@ -79,8 +79,8 @@
 
 .erp-sales .sales-form-section h2 {
   margin: 0 0 12px;
-  font-size: var(--fs-base, 15px);
-  font-weight: 700;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
 }
 
 .erp-sales .sales-field-grid {
@@ -142,7 +142,7 @@
   border-top: 1px solid var(--border-strong);
   margin-top: 5px;
   padding-top: 9px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .erp-sales .sales-totals > div:last-child dt {
@@ -228,7 +228,7 @@
       text-align: start;
       overflow-wrap: anywhere;
     }
-    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm, 13px); font-weight: 400; }
+    & td::before { content: var(--heading); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
     & table.dt td[colspan] { display: block; }
     & td[colspan]::before { content: none; }
     & td > .badge { justify-self: start; }
@@ -246,7 +246,7 @@
   .erp-sales[data-list-route="sales/quotations"] > .dt {
     --heading-1: "เลขที่เอกสาร"; --heading-2: "วันที่"; --heading-3: "ลูกค้า";
     --heading-4: "เรื่อง"; --heading-5: "ยอดสุทธิ"; --heading-6: "สถานะ";
-    & td:nth-child(1) { order: -3; font-weight: 600; }
+    & td:nth-child(1) { order: -3; font-weight: var(--fw-semibold); }
     & td:nth-child(6) { order: -2; }
     & td:nth-child(5) { order: -1; }
   }
@@ -254,14 +254,14 @@
   .erp-sales[data-list-route="sales/customers"] > .dt {
     --heading-1: "รหัสลูกค้า"; --heading-2: "ชื่อ"; --heading-3: "ผู้ติดต่อ";
     --heading-4: "โทรศัพท์"; --heading-5: "อีเมล"; --heading-6: "สถานะ";
-    & td:nth-child(2) { order: -2; font-weight: 600; }
+    & td:nth-child(2) { order: -2; font-weight: var(--fw-semibold); }
     & td:nth-child(6) { order: -1; }
   }
 
   .erp-sales[data-list-route="sales/products"] > .dt {
     --heading-1: "รหัสสินค้า"; --heading-2: "ชื่อ"; --heading-3: "หน่วย";
     --heading-4: "ผู้ขาย"; --heading-5: "ต้นทุน"; --heading-6: "ราคาขาย"; --heading-7: "สถานะ";
-    & td:nth-child(2) { order: -4; font-weight: 600; }
+    & td:nth-child(2) { order: -4; font-weight: var(--fw-semibold); }
     & td:nth-child(7) { order: -3; }
     & td:nth-child(6) { order: -2; }
     & td:nth-child(5) { order: -1; }

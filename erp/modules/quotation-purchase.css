@@ -20,7 +20,7 @@
 }
 .qpo-head h2,
 .qpo-dialog h2 {
-  font-size: var(--fs-xl, 18px);
+  font-size: var(--fs-xl);
   margin: 0;
 }
 .qpo-stack,
@@ -76,7 +76,7 @@
   background: var(--qpo-soft);
 }
 .qpo-metrics strong {
-  font-size: var(--fs-xl, 18px);
+  font-size: var(--fs-xl);
 }
 .qpo-tablewrap {
   padding: 0.5rem;
@@ -85,7 +85,7 @@
 .qpo-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-md, 14px);
+  font-size: var(--fs-md);
 }
 .qpo-table td,
 .qpo-table th {
@@ -96,7 +96,7 @@
 }
 .qpo-table th {
   color: var(--muted);
-  font-size: var(--fs-sm, 13px);
+  font-size: var(--fs-sm);
 }
 .qpo-table td:last-child .qpo-group {
   max-width: 24rem;
@@ -113,7 +113,7 @@
   min-width: 0;
 }
 .qpo-field > span {
-  font-size: var(--fs-md, 14px);
+  font-size: var(--fs-md);
   color: var(--muted);
 }
 .qpo-field.wide {
@@ -152,7 +152,7 @@
 }
 .qpo-radio {
   padding: 0.3rem;
-  font-size: var(--fs-md, 14px);
+  font-size: var(--fs-md);
 }
 .qpo input[type='radio'] {
   accent-color: var(--qpo-action);
@@ -185,7 +185,7 @@
   font-variant-numeric: tabular-nums;
 }
 .qpo-totals :nth-last-child(-n + 2) {
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--qpo-ink);
 }
 .qpo-extra {
@@ -241,13 +241,13 @@
   .qpo-table td:before {
     content: attr(data-label);
     color: var(--muted);
-    font-size: var(--fs-sm, 13px);
+    font-size: var(--fs-sm);
   }
   .qpo-table td .qpo-group {
     justify-self: start;
   }
   .qpo-table td:first-child {
-    font-weight: 700;
+    font-weight: var(--fw-bold);
   }
   .qpo-line {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -292,7 +292,7 @@
 .qpo .po-type-choice label { display: inline-flex; gap: var(--sp-2); align-items: center; cursor: pointer; min-height: var(--control-h-lg); white-space: normal; }
 .qpo .po-type-choice label:has(:disabled) { cursor: default; }
 .qpo-extra [hidden] { display: none; }
-.qpo-list-links [aria-current="page"], .qpo-btn[aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.qpo-list-links [aria-current="page"], .qpo-btn[aria-pressed="true"] { font-weight: var(--fw-bold); text-decoration: underline; text-underline-offset: .2em; }
 .qpo-group > .qpo-field { margin: 0; max-width: 100%; }
 .qpo-group > .qpo-field .input { min-height: var(--control-h-lg); }
 .qpo-group > .qpo-field:has(input[type=search]) { flex: 1 1 15rem; }

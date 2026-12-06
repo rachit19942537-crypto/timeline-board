@@ -1127,7 +1127,7 @@ function mountProjectDetail(el, ctx, projectId) {
       h('dt', null, 'บริษัท'),
       h('dd', null, issuerBadge(project.company_id)),
       h('dt', null, 'รหัสโครงการ'),
-      h('dd', { class: 'mono' }, project.code),
+      h('dd', { class: 'num' }, project.code),
       h('dt', null, 'ชื่อโครงการ'),
       h('dd', null, project.name),
       h('dt', null, 'สถานะ'),
@@ -1146,7 +1146,7 @@ function mountProjectDetail(el, ctx, projectId) {
         null,
         quotation
           ? h('span', { class: 'row' },
-              h('a', { class: 'mono', href: `#/sales/quotations/${quotation.id}`, title: 'เปิดใบเสนอราคานี้' }, quotation.doc_no),
+              h('a', { class: 'num', href: `#/sales/quotations/${quotation.id}`, title: 'เปิดใบเสนอราคานี้' }, quotation.doc_no),
               issuerBadge(quotation.company_id),
               statusBadge(quotation.status, QUOTATION_STATUS),
               h('span', { class: 'muted' }, `${moneyOrDash(quotation.total)} บาท`),
@@ -1280,11 +1280,11 @@ function mountProjectDetail(el, ctx, projectId) {
       width: '96px',
       format: (v, row) => {
         const idx = milestones.findIndex((m) => m.id === row.id);
-        if (!can('write')) return h('span', { class: 'mono' }, String(v));
+        if (!can('write')) return h('span', { class: 'num' }, String(v));
         return h(
           'div',
           { class: 'pj-seq-cell' },
-          h('span', { class: 'mono', style: 'min-width:20px' }, String(v)),
+          h('span', { class: 'num', style: 'min-width:20px' }, String(v)),
           h(
             'button',
             {
@@ -1313,7 +1313,7 @@ function mountProjectDetail(el, ctx, projectId) {
       label: 'รายละเอียดงวดงาน',
       format: (v, row) =>
         row.note
-          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:12px' }, row.note))
+          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:var(--fs-xs)' }, row.note))
           : v,
     },
     {
@@ -1423,7 +1423,7 @@ function mountProjectDetail(el, ctx, projectId) {
         'dl',
         { class: 'kv' },
         h('dt', null, 'เลขที่เอกสาร'),
-        h('dd', { class: 'mono' }, issuerBadge(quotation.company_id), ' ', quotation.doc_no),
+        h('dd', { class: 'num' }, issuerBadge(quotation.company_id), ' ', quotation.doc_no),
         h('dt', null, 'วันที่'),
         h('dd', null, fmt.date(quotation.doc_date)),
         h('dt', null, 'เรื่อง'),
@@ -1443,7 +1443,7 @@ function mountProjectDetail(el, ctx, projectId) {
     poCard.appendChild(poHost);
     dataTable(poHost, {
       columns: [
-        { key: 'doc_no', label: 'เลขที่ใบสั่งซื้อ', format: (v, row) => h('span', { class: 'mono', style: 'white-space:nowrap' }, issuerBadge(row.company_id), ' ', v) },
+        { key: 'doc_no', label: 'เลขที่ใบสั่งซื้อ', format: (v, row) => h('span', { class: 'num', style: 'white-space:nowrap' }, issuerBadge(row.company_id), ' ', v) },
         { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
         { key: 'supplier_id', label: 'ผู้ขาย', format: (v) => supMap.get(v) || '—' },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, PO_STATUS) },
@@ -1463,7 +1463,7 @@ function mountProjectDetail(el, ctx, projectId) {
     invCard.appendChild(invHost);
     dataTable(invHost, {
       columns: [
-        { key: 'doc_no', label: 'เลขที่ใบแจ้งหนี้', format: (v, row) => h('span', { class: 'mono' }, issuerBadge(row.company_id), ' ', v) },
+        { key: 'doc_no', label: 'เลขที่ใบแจ้งหนี้', format: (v, row) => h('span', { class: 'num' }, issuerBadge(row.company_id), ' ', v) },
         { key: 'doc_date', label: 'วันที่', format: (v) => fmt.date(v) },
         { key: 'due_date', label: 'ครบกำหนด', format: (v) => (v ? fmt.date(v) : '—') },
         { key: 'status', label: 'สถานะ', format: (v) => statusBadge(v, INVOICE_STATUS) },
@@ -1667,7 +1667,7 @@ function mountMilestones(el, ctx) {
       format: (v, row) =>
         h('div', null,
           h('span', { class: 'pj-code-link' }, issuerBadge(row.company_id), ' ', v),
-          h('div', { class: 'muted', style: 'font-size:12px' }, row._projectName),
+          h('div', { class: 'muted', style: 'font-size:var(--fs-xs)' }, row._projectName),
         ),
     },
     { key: '_customerName', label: 'ลูกค้า' },
@@ -1676,14 +1676,14 @@ function mountMilestones(el, ctx) {
       label: 'งวด',
       align: 'center',
       width: '64px',
-      format: (v) => h('span', { class: 'mono' }, String(v)),
+      format: (v) => h('span', { class: 'num' }, String(v)),
     },
     {
       key: 'title',
       label: 'รายละเอียดงวดงาน',
       format: (v, row) =>
         row.note
-          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:12px' }, row.note))
+          ? h('div', null, h('div', null, v), h('div', { class: 'muted', style: 'font-size:var(--fs-xs)' }, row.note))
           : v,
     },
     {

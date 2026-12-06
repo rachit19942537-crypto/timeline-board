@@ -236,7 +236,7 @@ function labelCompanySeries(canvas, ends, series, palette, right, top, bottom) {
     const {name,companyColour} = series[index];
     canvas.append(
       svg('path', { d: `M ${x} ${y} L ${right + 2} ${position} h 4`, fill: 'none', stroke: companyColour.colour, 'stroke-width': 1.5, 'aria-hidden': 'true' }),
-      svg('text', { x: right + 9, y: position + 4, fill: palette.ink, 'font-size': 11, 'font-weight': 700, class: 'chart-company-label' }, name),
+      svg('text', { x: right + 9, y: position + 4, fill: palette.ink, 'font-size': 12, 'font-weight': 700, class: 'chart-company-label' }, name),
     );
   }
 }

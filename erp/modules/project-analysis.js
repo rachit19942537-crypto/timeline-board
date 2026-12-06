@@ -169,7 +169,7 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
       columns: [
         { key: 'fiscal_year_label', label: 'ปีงบ', format: (v) => v || h('span', { class: 'dim' }, 'ไม่ระบุ') },
         { key: 'dept_code', label: 'กรม', format: (v) => v || h('span', { class: 'dim' }, 'ไม่ระบุ') },
-        { key: 'job_title', label: 'โครงการ', format: (v, row) => h('span', { class: 'bid-job' }, v, h('small', { class: 'mono' }, row.code)) },
+        { key: 'job_title', label: 'โครงการ', format: (v, row) => h('span', { class: 'bid-job' }, v, h('small', { class: 'num' }, row.code)) },
         { key: 'product', label: 'สินค้า' },
         { key: 'quantity', label: 'จำนวน', align: 'right', format: (v) => (v == null ? null : fmt.num(v)) },
         { key: 'unit_price', label: 'ราคา/หน่วย', align: 'right', format: moneyCell },

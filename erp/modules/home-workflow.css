@@ -18,7 +18,7 @@
 
 .workflow-heading h2 {
   margin: 0;
-  font-size: clamp(20px, 2vw, 27px);
+  font-size: var(--fs-2xl);
 }
 
 .workflow-heading p, .workflow-scroll-note {
@@ -146,7 +146,7 @@
   margin: 0 0 2px;
   color: var(--text);
   font-size: var(--fs-md);
-  line-height: 1.45;
+  line-height: var(--lh-snug);
 }
 
 .workflow-metric {
@@ -158,7 +158,7 @@
   border-radius: 7px;
   background: var(--primary-soft);
   color: var(--primary-text);
-  line-height: 1.4;
+  line-height: var(--lh-snug);
 }
 
 .workflow-metric:hover {

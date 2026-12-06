@@ -7,9 +7,11 @@
 <title>ระบบคิดต้นทุนสินค้านำเข้า & รายงานกำไร</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
+    --font:'Anuphan',system-ui,-apple-system,'Leelawadee UI',Tahoma,sans-serif;
+    --mono:ui-monospace,'SFMono-Regular','Cascadia Mono',Consolas,'Anuphan',monospace;
     --bg1:#e8edf4; --bg2:#f6f8fc;
     --card:#ffffff; --ink:#1e293b; --muted:#64748b;
     --line:#e7ebf1; --line2:#f0f3f8;
@@ -25,11 +27,12 @@
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
   body{
-    margin:0; font-family:"Sarabun","Trebuchet MS",Tahoma,"Leelawadee UI",sans-serif;
+    margin:0; font-family:var(--font);
     background:linear-gradient(160deg,var(--bg1),var(--bg2) 55%); background-attachment:fixed;
-    color:var(--ink); font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+    color:var(--ink); font-size:14px; line-height:1.55; -webkit-font-smoothing:antialiased;
   }
-  h1,h2,h3{margin:0; font-family:"Prompt","Sarabun",sans-serif}
+  h1,h2,h3{margin:0; font-family:inherit}
+  b,strong{font-weight:700}
   .wrap{max-width:1800px; margin:0 auto; padding:20px;}   /* กว้างเต็มจอใหญ่ ตารางไม่โดนตัด */
 
   /* ---------- Header ---------- */
@@ -55,25 +58,25 @@
   body.exporting .topbtns{display:none !important}
   @media print{ .topbtns{display:none !important} }
 
-  .brand{display:flex; align-items:center; gap:9px; font-size:12.5px; font-weight:600; letter-spacing:.3px; opacity:.95; margin-bottom:8px}
+  .brand{display:flex; align-items:center; gap:9px; font-size:13px; font-weight:600; letter-spacing:0; opacity:.95; margin-bottom:8px}
   .brand .logo{width:26px; height:26px; border-radius:8px; background:rgba(255,255,255,.2);
-    display:grid; place-items:center; font-family:"Prompt"; font-weight:700; font-size:13px; backdrop-filter:blur(4px)}
-  header.top h1{font-size:23px; font-weight:700; line-height:1.25}
+    display:grid; place-items:center; font-family:inherit; font-weight:700; font-size:13px; backdrop-filter:blur(4px)}
+  header.top h1{font-size:22px; font-weight:700; line-height:1.38}
   header.top .sub{opacity:.88; font-size:13px; margin-top:5px; font-weight:400}
   /* ให้แถวหัวงานได้เต็มความกว้างเป็นแถวของตัวเอง ใต้ชื่อระบบ — ช่องใหญ่ ๆ จะได้อยู่บรรทัดเดียวกันครบ */
   .jobline{position:relative; z-index:1; display:flex; gap:10px 9px; flex-wrap:wrap; align-items:flex-start;
     flex:1 1 100%; width:100%; margin-top:4px}
   .jf{display:flex; flex-direction:column; gap:3px}
-  .jf .cap{font-size:11.5px; color:rgba(255,255,255,.75); padding-left:3px; line-height:1.35; letter-spacing:.1px}
+  .jf .cap{font-size:12px; color:rgba(255,255,255,.75); padding-left:3px; line-height:1.45; letter-spacing:0}
   /* ทุกช่องในหัวงานใช้ขนาดเดียวกันหมด อ่านแล้วสบายตา ไม่มีช่องไหนเล็กกว่าเพื่อน */
   .jobline input,.jobline select{
-    border:1px solid rgba(255,255,255,.25); border-radius:10px; padding:10px 14px; font-size:19px;
-    font-weight:600; letter-spacing:.2px;
+    border:1px solid rgba(255,255,255,.25); border-radius:10px; padding:10px 14px; font-size:18px;
+    font-weight:600; letter-spacing:0;
     background:rgba(255,255,255,.14); color:#fff; outline:none; min-width:132px; font-family:inherit;
     transition:.15s;
   }
   .jobline input:focus,.jobline select:focus{background:rgba(255,255,255,.26); border-color:rgba(255,255,255,.65)}
-  .jobline input::placeholder{color:rgba(255,255,255,.62); font-weight:500; font-size:16px}
+  .jobline input::placeholder{color:rgba(255,255,255,.62); font-weight:400; font-size:16px}
   .jobline select option{color:#1e293b; font-size:15px}
 
   /* ชื่องาน / ลูกค้า / ปีงบ — ขนาดเท่าช่องอื่น แต่เน้นพื้นหลังให้สะดุดตา */
@@ -89,11 +92,11 @@
   @media(max-width:760px){
     header.top{padding:18px 16px}
     /* คำไทยยาว ๆ ตัดคำไม่ได้ ดันหัวเรื่องกว้างเกินกรอบ แล้วโดน overflow:hidden ตัดท้ายทิ้ง */
-    header.top h1{font-size:22px; line-height:1.3; overflow-wrap:anywhere}
-    header.top .sub{font-size:12.5px; margin-top:4px}
-    .brand{font-size:12.5px; margin-bottom:7px}
+    header.top h1{font-size:22px; line-height:1.38; overflow-wrap:anywhere}
+    header.top .sub{font-size:13px; margin-top:4px}
+    .brand{font-size:13px; margin-bottom:7px}
     .jobline{gap:12px 8px; margin-top:6px}
-    .jobline input,.jobline select{font-size:19px; padding:10px 13px; min-width:120px}
+    .jobline input,.jobline select{font-size:18px; padding:10px 13px; min-width:120px}
     .jf.big.f-job,.jf.big.f-cust{flex:1 1 100%}
     .jf.big.f-job input,.jf.big.f-cust input{min-width:0; width:100%}
     .jf.big.f-fy input{width:132px}
@@ -120,14 +123,14 @@
   .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:18px 20px; margin-bottom:18px; box-shadow:var(--shadow)}
   #report .card{transition:box-shadow .2s, transform .2s}
   #report .card:hover{box-shadow:0 14px 34px rgba(15,40,80,.1)}
-  .card h2{font-size:15.5px; color:var(--brand); margin-bottom:14px; display:flex; align-items:center; gap:10px; font-weight:600}
+  .card h2{font-size:16px; color:var(--brand); margin-bottom:14px; display:flex; align-items:center; gap:10px; font-weight:600}
   .card h2 .dot{width:5px; height:18px; border-radius:6px; background:linear-gradient(var(--accent),var(--brand2)); flex:none}
   .card h2 .scn{font-weight:400;color:var(--muted);font-size:12px}
 
   /* ---------- Sidebar inputs ---------- */
   fieldset{border:none; padding:0; margin:0 0 16px}
   fieldset:last-of-type{margin-bottom:8px}
-  fieldset legend{font-size:11.5px; font-weight:700; color:var(--brand2); letter-spacing:.3px; margin-bottom:9px;
+  fieldset legend{font-size:12px; font-weight:700; color:var(--brand2); letter-spacing:0; margin-bottom:9px;
     padding:4px 11px; background:var(--line2); border-radius:20px; display:inline-block; cursor:pointer; user-select:none}
   fieldset legend:hover{background:#e1e8f0}
   fieldset legend::after{content:'▾'; margin-left:7px; font-size:9px; display:inline-block; transition:transform .2s}
@@ -143,16 +146,16 @@
     background:#fcfdfe; transition:.15s;
   }
   .f input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14); background:#fff}
-  .f .unit{font-size:11px; color:var(--muted); width:32px; text-align:left; flex:none}
+  .f .unit{font-size:12px; color:var(--muted); width:32px; text-align:left; flex:none}
   /* หมวดย่อยของค่าใช้จ่ายดำเนินการ — เพิ่ม/ลบเองได้ */
   .f.opx{gap:6px; margin-bottom:6px}
-  .f.opx input.opxname{flex:1; width:auto; min-width:0; text-align:left; font-size:12.5px; padding:6px 9px}
+  .f.opx input.opxname{flex:1; width:auto; min-width:0; text-align:left; font-size:13px; padding:6px 9px}
   .f.opx input.opxamt{width:96px; padding:6px 9px}
   .f.opx .unit{width:26px}
   .f.opx .mini.del{padding:5px 8px; font-size:12px; line-height:1; flex:none}
   .opxadd{display:flex; align-items:center; gap:8px; margin:-2px 0 10px}
-  .opxadd .hintxt{font-size:11px; color:var(--muted); line-height:1.35}
-  .opxsum{font-size:11.5px; color:var(--brand2); font-weight:600; margin:-4px 0 9px}
+  .opxadd .hintxt{font-size:12px; color:var(--muted); line-height:1.45}
+  .opxsum{font-size:12px; color:var(--brand2); font-weight:600; margin:-4px 0 9px}
 
   .btns{display:flex; gap:9px; margin-top:10px; flex-wrap:wrap}
   button{border:none; border-radius:11px; padding:11px 15px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; transition:.15s}
@@ -172,24 +175,24 @@
   body.onepage #report .card{margin-bottom:0; padding:13px 14px; break-inside:avoid}
   body.onepage #report .card h2{font-size:16px; margin-bottom:7px}
   body.onepage .kpi{padding:12px 14px}
-  body.onepage .kpi .v{font-size:23px}
-  body.onepage .kpi .t{font-size:12.5px}
+  body.onepage .kpi .v{font-size:22px}
+  body.onepage .kpi .t{font-size:13px}
   body.onepage .kpi .p{font-size:12px}
   body.onepage .cards-row{gap:10px}
   body.onepage .legend{font-size:13px; gap:3px 10px; margin-top:7px}
   body.onepage .chart-box{padding:10px 8px}
-  body.onepage .chart-box h3{font-size:13.5px; margin-bottom:5px}
+  body.onepage .chart-box h3{font-size:14px; margin-bottom:5px}
   body.onepage .charts{gap:10px}
-  body.onepage .cmpbox .v{font-size:19px}
+  body.onepage .cmpbox .v{font-size:18px}
   body.onepage .cmp{gap:9px}
   body.onepage #exportHead{gap:6px 18px}
   /* ↓ 2 บรรทัดนี้คือตัวที่ทำให้ภาพขาด — ตารางกว้างเกินกรอบถูกตัด และ sticky เรนเดอร์เพี้ยน */
   body.onepage .scroll{overflow:visible}
   body.onepage th.lbl, body.onepage td.lbl{position:static}
   body.onepage .sidebar{display:none}
-  body.onepage table{font-size:17px}
+  body.onepage table{font-size:16px}
   body.onepage th, body.onepage td{padding:3px 6px}
-  body.onepage .note{margin-top:5px; font-size:11.5px; line-height:1.4}
+  body.onepage .note{margin-top:5px; font-size:12px; line-height:1.45}
 
   /* ---------- ฟังก์ชันเสริมที่ต้องกดเปิดเอง ---------- */
   #oldPriceCard{display:none}
@@ -197,19 +200,19 @@
   #oldManualBox{display:flex; flex-wrap:wrap; gap:9px 16px; align-items:center;
     background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line);
     border-radius:12px; padding:11px 14px; margin-bottom:14px}
-  #oldManualBox label{display:flex; align-items:center; gap:7px; font-size:12.5px; color:#3f4a5a}
+  #oldManualBox label{display:flex; align-items:center; gap:7px; font-size:13px; color:#3f4a5a}
   #oldManualBox input{width:96px; border:1px solid var(--line); border-radius:9px; padding:7px 10px;
     font-size:13px; text-align:right; background:#fff; font-family:inherit; outline:none}
   #oldManualBox input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(14,165,165,.14)}
-  #oldManualBox span{font-size:11px; color:var(--muted)}
+  #oldManualBox span{font-size:12px; color:var(--muted)}
   body.showold #addOldBar{display:none}
   #addOldBar{margin-bottom:18px}
   #addOldBar button{width:100%; background:transparent; color:var(--brand2); border:2px dashed #c9d6e6;
     border-radius:var(--r); padding:15px; font-size:13px; font-weight:600; box-shadow:none}
   #addOldBar button:hover{background:#f4f8fd; border-color:var(--brand3); transform:none}
-  #addOldBar .sub{display:block; font-weight:400; font-size:11.5px; color:var(--muted); margin-top:3px}
+  #addOldBar .sub{display:block; font-weight:400; font-size:12px; color:var(--muted); margin-top:3px}
   .cardx{margin-left:auto; background:var(--line2); color:var(--muted); padding:4px 11px;
-    border-radius:8px; font-size:11.5px; font-weight:600; box-shadow:none}
+    border-radius:8px; font-size:12px; font-weight:600; box-shadow:none}
   .cardx:hover{background:var(--badbg); color:var(--bad); transform:none}
   body.exporting #addOldBar, body.exporting .cardx{display:none !important}
   @media print{ #addOldBar, .cardx{display:none !important} }
@@ -230,13 +233,13 @@
     align-items:flex-start; justify-content:center; padding:24px 16px; overflow-y:auto; backdrop-filter:blur(2px)}
   .modal .sheet{background:#fff; border-radius:18px; max-width:760px; width:100%; box-shadow:0 20px 60px rgba(10,25,45,.3);
     padding:26px 28px 30px; position:relative; margin:auto}
-  .modal h2{font-size:19px; color:var(--brand); margin-bottom:4px; font-family:"Prompt"}
-  .modal .lead{font-size:12.5px; color:var(--muted); margin-bottom:18px}
+  .modal h2{font-size:18px; color:var(--brand); margin-bottom:4px; font-family:inherit}
+  .modal .lead{font-size:13px; color:var(--muted); margin-bottom:18px}
   .modal h3{font-size:14px; color:var(--brand2); margin:20px 0 9px; padding-bottom:6px; border-bottom:2px solid var(--line2)}
   .modal p,.modal li{font-size:13px; line-height:1.75; color:#3f4a5a}
   .modal ol,.modal ul{margin:0 0 4px 20px}
   .modal li{margin-bottom:5px}
-  .modal code{background:var(--line2); padding:1px 6px; border-radius:5px; font-size:12px; font-family:inherit; color:var(--brand)}
+  .modal code{background:var(--line2); padding:1px 6px; border-radius:5px; font-size:12px; font-family:var(--mono); color:var(--brand)}
   .modal .x{position:absolute; top:14px; right:16px; background:var(--line2); color:var(--muted);
     width:32px; height:32px; border-radius:50%; padding:0; font-size:16px; line-height:1}
   .modal .x:hover{background:var(--badbg); color:var(--bad)}
@@ -246,18 +249,18 @@
   .steps .s::before{counter-increment:st; content:counter(st); position:absolute; left:13px; top:11px;
     width:22px; height:22px; border-radius:50%; background:linear-gradient(135deg,var(--brand),var(--brand2));
     color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center}
-  .steps .s b{color:var(--brand); font-size:13.5px}
-  .steps .s div{font-size:12.5px; color:#54606f; margin-top:2px; line-height:1.65}
-  .gtbl{width:100%; margin:6px 0 2px; font-size:12.5px}
+  .steps .s b{color:var(--brand); font-size:14px}
+  .steps .s div{font-size:13px; color:#54606f; margin-top:2px; line-height:1.65}
+  .gtbl{width:100%; margin:6px 0 2px; font-size:13px}
   .gtbl td{padding:6px 9px; border-bottom:1px solid var(--line2); text-align:left; white-space:normal; vertical-align:top}
   .gtbl td:first-child{font-weight:600; color:var(--brand); width:34%}
   .warn{background:var(--goldbg); border:1px solid var(--goldln); border-radius:11px; padding:10px 13px;
-    font-size:12.5px; color:#6b4d05; line-height:1.7; margin-top:10px}
+    font-size:13px; color:#6b4d05; line-height:1.7; margin-top:10px}
   @media(max-width:560px){ .modal .sheet{padding:22px 18px 26px} .gtbl td:first-child{width:42%} }
 
   /* ---------- โหมดง่าย / โหมดเต็ม ---------- */
   .modebar{display:flex; gap:5px; background:var(--line2); padding:4px; border-radius:13px; margin-bottom:14px}
-  .modebar button{flex:1; padding:9px 6px; font-size:12.5px; border-radius:10px; background:transparent; color:var(--muted); box-shadow:none}
+  .modebar button{flex:1; padding:9px 6px; font-size:13px; border-radius:10px; background:transparent; color:var(--muted); box-shadow:none}
   .modebar button:hover{background:#e6ecf4; transform:none}
   .modebar button.on{background:#fff; color:var(--brand); box-shadow:var(--shadowSm)}
   .simple-only{display:none}
@@ -265,7 +268,7 @@
   body.simple .simple-only{display:flex}
   body.simple .simple-only.blk{display:block}
   .stdnote{background:var(--goodbg); border:1px solid #cdeedb; border-radius:11px; padding:9px 12px;
-    font-size:11.5px; color:#166534; line-height:1.65; margin:2px 0 14px}
+    font-size:12px; color:#166534; line-height:1.65; margin:2px 0 14px}
   .stdnote b{font-weight:700}
   .hint{display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; margin-left:5px;
     border-radius:50%; background:var(--line2); color:var(--brand2); font-size:10px; font-weight:700;
@@ -281,7 +284,7 @@
   /* ---------- ใบเสนอราคา / แหล่งซื้อ ---------- */
   .srctabs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
   .srctabs .st{display:flex; align-items:center; gap:5px; padding:6px 10px; border-radius:9px; background:#eef2f7;
-    color:var(--brand); font-size:11.5px; font-weight:600; cursor:pointer; border:1px solid transparent; max-width:100%; transition:.15s}
+    color:var(--brand); font-size:12px; font-weight:600; cursor:pointer; border:1px solid transparent; max-width:100%; transition:.15s}
   .srctabs .st:hover{background:#e1e8f0}
   .srctabs .st.active{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
   .srctabs .st .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:110px}
@@ -295,20 +298,20 @@
   .tybtns{display:flex; gap:6px; margin-bottom:10px}
   .tybtns button{flex:1; padding:8px 6px; font-size:12px; border-radius:9px; background:#eef2f7; color:var(--brand); box-shadow:none}
   .tybtns button.on{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
-  .badge{display:inline-block; padding:2px 9px; border-radius:20px; font-size:10.5px; font-weight:700; white-space:nowrap}
+  .badge{display:inline-block; padding:2px 9px; border-radius:20px; font-size:12px; font-weight:700; white-space:nowrap}
   .badge.imp{background:#e7f0fb; color:var(--brand2)}
   .badge.loc{background:var(--goodbg); color:var(--good)}
   .srcbox{background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line); border-radius:11px;
-    padding:9px 11px; font-size:11.5px; color:var(--muted); line-height:1.6; margin:2px 0 10px}
+    padding:9px 11px; font-size:12px; color:var(--muted); line-height:1.6; margin:2px 0 10px}
   .srcbox b{color:var(--brand); font-size:13px; font-variant-numeric:tabular-nums}
 
   /* ---------- Tables ---------- */
   .scroll{overflow-x:auto; border:1px solid var(--line); border-radius:13px; box-shadow:var(--shadowSm)}
   table{width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; font-size:13px}
   th,td{padding:8px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line2)}
-  thead th{font-size:12px; color:#eaf2fb; background:linear-gradient(180deg,#15436f,#0d3b66); font-weight:600; line-height:1.3; border-bottom:none}
+  thead th{font-size:12px; color:#eaf2fb; background:linear-gradient(180deg,#15436f,#0d3b66); font-weight:600; line-height:1.38; border-bottom:none}
   thead th:first-child{border-top-left-radius:12px} thead th:last-child{border-top-right-radius:12px}
-  td.lbl,th.lbl{text-align:left; font-weight:500}
+  td.lbl,th.lbl{text-align:left; font-weight:400}
   th.lbl,td.lbl{position:sticky; left:0; z-index:2}
   thead th.lbl{background:#0d3b66; color:#fff}
   td.lbl{background:#fff; color:#37485e; box-shadow:1px 0 0 var(--line2)}
@@ -318,7 +321,7 @@
   tr.head-sub td{background:#eaf1f8 !important; font-weight:700; color:var(--brand)}
   tr.total td{font-weight:700; border-top:2px solid #d4deea; background:#f3f7fb !important}
   tr.net td{font-weight:700; color:var(--good); background:var(--goodbg) !important}
-  td.pct{color:var(--muted); font-size:11px; width:40px; padding-left:2px}
+  td.pct{color:var(--muted); font-size:12px; width:40px; padding-left:2px}
   td.hl, th.hl{background:var(--goldbg) !important}
   th.hl{background:linear-gradient(180deg,#f0b740,#eaa92a) !important; color:#4a3500 !important}
   td.hl{box-shadow:inset 0 0 0 1px var(--goldln)}
@@ -347,16 +350,16 @@
   /* กรอบแดงเน้น 3 ตัวเลขหลัก (ยอดขาย · ต้นทุนรวม · กำไรสุทธิ) — ติดไปในไฟล์ export ด้วย
      ใช้เส้นขาวบางคั่นระหว่างพื้นการ์ดกับกรอบแดง เพื่อให้กรอบเด้งออกจากพื้นสีเข้ม */
   .kpi.k1, .kpi.k2, .kpi.k3{border-color:#ff0033; outline:2px solid #fff; outline-offset:-7px}
-  .kpi .ic{position:absolute; right:13px; top:11px; font-size:26px; opacity:.32; line-height:1}
-  .kpi .t{font-size:12px; opacity:.92; font-weight:500}
-  .kpi .v{font-size:22px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; font-family:"Prompt"}
-  .kpi .p{font-size:11.5px; opacity:.9; margin-top:2px}
+  .kpi .ic{position:absolute; right:13px; top:11px; font-size:28px; opacity:.32; line-height:1}
+  .kpi .t{font-size:12px; opacity:.92; font-weight:600}
+  .kpi .v{font-size:22px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; font-family:inherit}
+  .kpi .p{font-size:12px; opacity:.9; margin-top:2px}
   .k1{background:linear-gradient(135deg,#0d3b66,#2b86d9)}
   .k2{background:linear-gradient(135deg,#8a5a00,#d29a2a)}
   .k3{background:linear-gradient(135deg,#0f7a4a,#22b06a)}
 
   /* ---------- Selector pill ---------- */
-  .selrate{display:flex; align-items:center; gap:10px; margin-bottom:13px; font-size:12.5px; color:var(--muted); flex-wrap:wrap}
+  .selrate{display:flex; align-items:center; gap:10px; margin-bottom:13px; font-size:13px; color:var(--muted); flex-wrap:wrap}
   .selrate select{padding:8px 30px 8px 12px; border:1px solid var(--line); border-radius:10px; font-family:inherit; font-size:13px;
     color:var(--ink); background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231763a6' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 10px center;
     -webkit-appearance:none; appearance:none; cursor:pointer; font-weight:600}
@@ -366,7 +369,7 @@
   .charts{display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start}
   @media(max-width:760px){.charts{grid-template-columns:1fr}}
   .chart-box{text-align:center; background:linear-gradient(180deg,#fbfcfe,#f4f7fb); border:1px solid var(--line); border-radius:14px; padding:14px 12px}
-  .chart-box h3{font-size:12.5px; color:var(--brand); margin-bottom:8px; font-weight:600}
+  .chart-box h3{font-size:13px; color:var(--brand); margin-bottom:8px; font-weight:600}
   canvas{max-width:100%}
   .legend{display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:4px 12px;
     font-size:12px; margin-top:10px; text-align:left; align-content:start}
@@ -377,20 +380,20 @@
   .legend .nm{flex:1; display:flex; align-items:center; gap:7px}
   .legend b{font-variant-numeric:tabular-nums}
 
-  .note{font-size:11.5px; color:var(--muted); margin-top:10px; line-height:1.55}
+  .note{font-size:12px; color:var(--muted); margin-top:10px; line-height:1.55}
 
   /* ---------- Comparison boxes ---------- */
   .cmp{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:15px}
   @media(max-width:560px){.cmp{grid-template-columns:1fr}}
   .cmpbox{border:1px solid var(--line); border-radius:13px; padding:13px 15px; background:linear-gradient(180deg,#fbfcfe,#f5f8fc); position:relative}
-  .cmpbox .t{font-size:11px; color:var(--muted); font-weight:500}
-  .cmpbox .v{font-size:19px; font-weight:700; color:var(--brand); margin-top:3px; font-variant-numeric:tabular-nums; font-family:"Prompt"}
-  .cmpbox .s{font-size:11px; color:var(--muted); margin-top:3px}
+  .cmpbox .t{font-size:12px; color:var(--muted); font-weight:600}
+  .cmpbox .v{font-size:18px; font-weight:700; color:var(--brand); margin-top:3px; font-variant-numeric:tabular-nums; font-family:inherit}
+  .cmpbox .s{font-size:12px; color:var(--muted); margin-top:3px}
   .cmpbox.up{background:linear-gradient(180deg,#fff5f5,#fdecec); border-color:#f3c4c4} .cmpbox.up .v{color:var(--bad)}
   .cmpbox.down{background:linear-gradient(180deg,#f1fbf5,#e9f9ef); border-color:#bfe9cf} .cmpbox.down .v{color:var(--good)}
 
   /* ---------- Database / history ---------- */
-  .mini{padding:5px 11px; font-size:11.5px; border-radius:8px; background:#eef2f7; color:var(--brand); box-shadow:none}
+  .mini{padding:5px 11px; font-size:12px; border-radius:8px; background:#eef2f7; color:var(--brand); box-shadow:none}
   .mini:hover{background:#e1e8f0; transform:none}
   .mini.del{background:var(--badbg); color:var(--bad)} .mini.del:hover{background:#f8dcdc}
   .mini.active{background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff}
@@ -411,11 +414,11 @@
   body.exporting footer{display:none}
   body.exporting #exportHead{display:flex; flex-wrap:wrap; gap:7px 20px; position:relative; z-index:1}
   /* หัวงานตอน export: ทุกช่องขนาดเดียวกันหมด เหมือนหัวบนเว็บ */
-  #exportHead .eh{font-size:19px; color:#fff; display:flex; align-items:baseline; gap:6px}
-  #exportHead .eh b{font-weight:700; letter-spacing:.2px}
+  #exportHead .eh{font-size:18px; color:#fff; display:flex; align-items:baseline; gap:6px}
+  #exportHead .eh b{font-weight:700; letter-spacing:0}
   #exportHead .eh span{font-size:13px; font-weight:400; opacity:.7; margin-right:0}
 
-  footer{text-align:center; color:var(--muted); font-size:11.5px; padding:6px 0 18px}
+  footer{text-align:center; color:var(--muted); font-size:12px; padding:6px 0 18px}
 
   /* ---------- Print ---------- */
   @media print{
@@ -441,7 +444,7 @@
     :root[data-erp-theme] { --bg1:var(--erp-bg-0); --bg2:var(--erp-bg-0); --card:var(--erp-bg-1);
       --ink:var(--erp-text); --muted:var(--erp-muted); --line:var(--erp-border);
       --line2:var(--erp-bg-2); --brand:var(--erp-primary); --r:var(--erp-radius); }
-    [data-erp-theme] body, [data-erp-theme] :is(h1,h2,h3,input,button,select,textarea) { font-family:var(--erp-font); }
+    [data-erp-theme] body, [data-erp-theme] :is(h1,h2,h3,input,button,select,textarea,.logo,.kpi .v,.cmpbox .v) { font-family:var(--erp-font,var(--font)); }
     [data-erp-theme] .wrap { padding:clamp(.75rem,2vw,1.75rem); }
     [data-erp-theme] .card { box-shadow:none; }
     [data-erp-theme] body:not(.exporting) header.top {
@@ -1285,7 +1288,7 @@ function drawPie(p){
     ctx.fillStyle=s.c; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
     if(ang>0.25){
       const mid=a+ang/2, lr=R*0.62;
-      ctx.fillStyle='#fff'; ctx.font='bold 11px Sarabun,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='#fff'; ctx.font='600 12px Anuphan,sans-serif'; ctx.textAlign='center';
       ctx.fillText(Math.round(s.v/tot*100)+'%', cx+Math.cos(mid)*lr, cy+Math.sin(mid)*lr+4);
     }
     a+=ang;
@@ -1331,7 +1334,7 @@ function drawBar(p){
         ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1;   // เส้นคั่นให้เห็นรอยต่อชั้น
         ctx.beginPath(); ctx.moveTo(x,yy+.5); ctx.lineTo(x+bwi,yy+.5); ctx.stroke();
         if(sh>=13){                                    // ชั้นหนาพอ ใส่ตัวเลขลงไปในแท่งเลย
-          ctx.fillStyle='#fff'; ctx.font='bold 10px Sarabun,sans-serif'; ctx.textAlign='center';
+          ctx.fillStyle='#fff'; ctx.font='600 11px Anuphan,sans-serif'; ctx.textAlign='center';
           ctx.fillText(fmtShort(sg.v), x+bwi/2, yy+sh/2+3.5);
         }
       });
@@ -1340,12 +1343,12 @@ function drawBar(p){
     } else {
       ctx.fillStyle=b.c; ctx.fillRect(x,y,bwi,bh);
     }
-    ctx.fillStyle='#1f2937'; ctx.font='bold 11px Sarabun,sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle='#1f2937'; ctx.font='600 12px Anuphan,sans-serif'; ctx.textAlign='center';
     ctx.fillText(fmt(b.v), x+bwi/2, y-6);
-    ctx.fillStyle='#374151'; ctx.font='12px Sarabun,sans-serif';
+    ctx.fillStyle='#374151'; ctx.font='12px Anuphan,sans-serif';
     ctx.fillText(b.n, x+bwi/2, h-22);
     const base=bars[0].v||1;
-    ctx.fillStyle='#6b7280'; ctx.font='11px Sarabun,sans-serif';
+    ctx.fillStyle='#6b7280'; ctx.font='12px Anuphan,sans-serif';
     ctx.fillText(Math.round(b.v/base*100)+'%', x+bwi/2, h-7);
   });
   // baseline
