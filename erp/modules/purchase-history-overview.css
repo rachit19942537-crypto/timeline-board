@@ -1,0 +1,116 @@
+/* ภาพรวมประวัติการจัดซื้อ. Shared pieces come from core.css: .kpi, .exec-card, .exec-q, .exec-say, .exec-note, .mbars, .seg, .btn.
+   The look follows the company-costs page (blue and white, one accent, a conclusion above every chart). */
+.pho { display: grid; gap: var(--sp-4); min-width: 0; font-variant-numeric: tabular-nums; }
+.pho > *, .pho-body > * { min-width: 0; }
+.pho h3, .pho p { margin: 0; }
+.pho > .page-head { margin-bottom: 0; }
+.pho-body { display: grid; gap: var(--sp-4); }
+.pho[aria-busy="true"] .pho-body { opacity: .6; transition: opacity .15s; }
+
+/* ---- year and company ---- */
+.pho-scope {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); padding: 12px 16px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.pho-scope-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.pho-scope-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.pho-seg { flex-wrap: wrap; max-width: 100%; }
+.pho-seg > button { min-height: 34px; }
+.pho-seg > button.pho-none:not([aria-pressed="true"]) { color: var(--dim); font-weight: 400; }
+.pho-fresh { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--dim); }
+
+/* ---- what the sums leave out ---- */
+.pho-notice {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; font-size: var(--fs-md); line-height: 1.6; color: var(--text);
+  background: var(--warning-soft); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-left: 4px solid var(--warning);
+  border-radius: var(--radius-sm);
+}
+.pho-notice > .icon { flex: none; color: var(--warning-text); margin-top: 3px; }
+.pho-notice ul { margin: 2px 0 0; padding-left: 1.2em; }
+.pho-notice a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.pho-notice a:hover { color: var(--primary-text); }
+
+/* ---- the answers ---- */
+.pho-answers a.kpi { color: inherit; text-decoration: none; }
+.pho-answers a.kpi:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
+.pho-answer-main .kpi-value { font-size: 32px; color: var(--primary-text); }
+.pho-answers .kpi-value.pho-answer-text { font-size: 20px; line-height: 33px; }
+.pho-answers .kpi-value.pho-answer-name { font-size: 20px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pho-answer-lead { display: block; font-size: var(--fs-md); font-weight: 600; color: var(--muted); line-height: 1.2; }
+.pho-answers .kpi-hint { line-height: 1.5; }
+
+/* ---- the charts ---- */
+.pho-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
+.pho-charts > :first-child, .pho-charts > :last-child:nth-child(even) { grid-column: 1 / -1; }
+.pho-chart .exec-say { min-height: 0; }
+.pho-toggle { align-self: flex-start; flex-wrap: wrap; max-width: 100%; }
+.pho-toggle > button { min-height: 34px; }
+
+/* one column per report year; a bar is a link to the register */
+.pho-years { grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr)); }
+.pho-years .mbar { color: inherit; text-decoration: none; border-radius: var(--radius-sm); padding: 4px 0; }
+.pho-years .mbar:hover { background: var(--panel-strong); }
+.pho-years .mbar:hover .mbar-track i { background: var(--primary); }
+.pho-years .mbar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+.pho-years .mbar-track { max-width: 64px; }
+.pho-years .mbar-name { display: grid; justify-items: center; line-height: 1.35; font-size: var(--fs-sm); color: var(--text); font-weight: 600; }
+.pho-years .mbar-name small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.pho-years .mbar-val { font-size: var(--fs-sm); }
+@container (max-width: 620px) {
+  .pho-years { grid-template-columns: max-content minmax(60px, 1fr) max-content; }
+  .pho-years .mbar { padding: 4px 6px; }
+  .pho-years .mbar-track { max-width: none; }
+  .pho-years .mbar-name { justify-items: start; }
+}
+
+/* ranked bars: number · name · bar · value; a row is a link to the register */
+.pho-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pho-bar {
+  display: grid; grid-template-columns: 1.5rem minmax(0, 12rem) minmax(40px, 1fr) max-content auto; align-items: center; gap: 4px 10px;
+  padding: 7px 8px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text); text-decoration: none;
+}
+.pho-bar:hover { background: var(--panel-strong); border-color: var(--border); }
+.pho-bar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+.pho-bar-no { text-align: center; font-size: var(--fs-sm); font-weight: 700; color: var(--dim); }
+.pho-bar-name { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.pho-bar-track { height: 14px; border-radius: var(--radius-full); background: var(--bg-2); overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.pho-bar-track i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.pho-bar.hi .pho-bar-track i, .pho-bar:hover .pho-bar-track i { background: var(--primary); }
+.pho-bar.hi .pho-bar-no { color: var(--primary-text); }
+.pho-bar-val { display: grid; justify-items: end; white-space: nowrap; line-height: 1.3; }
+.pho-bar-val small { font-size: var(--fs-xs); color: var(--muted); }
+.pho-bar > .icon { color: var(--dim); }
+@container (max-width: 520px) {
+  .pho-bar { grid-template-columns: 1.5rem minmax(0, 1fr) max-content auto; }
+  .pho-bar-no { grid-area: 1 / 1 / 3 / 2; }
+  .pho-bar-name { grid-area: 1 / 2; }
+  .pho-bar-val { grid-area: 1 / 3; }
+  .pho-bar-track { grid-area: 2 / 2 / 3 / 4; height: 8px; }
+  .pho-bar > .icon { grid-area: 1 / 4 / 3 / 5; }
+}
+
+/* ---- empty, links ---- */
+.pho-empty { display: grid; justify-items: center; gap: 6px; padding: 36px 16px; text-align: center; color: var(--muted); font-size: var(--fs-md); }
+.pho-empty > .icon { width: 34px; height: 34px; stroke-width: 1.5; color: var(--dim); }
+.pho-empty b { font-size: var(--fs-base); color: var(--text); }
+.pho-empty .btn { margin-top: 8px; }
+.pho-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+@media (max-width: 1000px) {
+  .pho-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pho-scope { padding: 12px; }
+  .pho-fresh { margin-left: 0; width: 100%; justify-content: space-between; }
+  .pho-answers .kpi { min-height: 0; }
+  .pho-answer-main, .pho-answers > :last-child:nth-child(even) { grid-column: 1 / -1; }
+  .pho .btn, .pho-seg > button, .pho-toggle > button { min-height: 40px; }
+  .pho-bar { padding-block: 9px; }
+}
+@media print {
+  .pho .pho-scope, .pho .pho-links, .pho .pho-toggle, .pho .pho-bar > .icon, .pho .page-head .actions { display: none !important; }
+  .pho, .pho-body { display: block; }
+  .pho > *, .pho-body > * { margin-bottom: 12px; }
+  .pho .card, .pho-bar { break-inside: avoid; }
+  .pho-notice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

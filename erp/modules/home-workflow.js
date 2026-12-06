@@ -3,7 +3,7 @@ import { STATIONS } from '../project-stations.js';
 import { documentPages } from '../document-year.js';
 import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
 import { workflowReceivables, workflowTotals } from '../home-data.js';
-import { purchaseHref } from '../purchase-overview-data.js';
+import { purchaseHref } from '../purchase-scope.js';
 import { poBaht } from '../report-values.js';
 
 const styles = new URL('./home-workflow.css', import.meta.url);

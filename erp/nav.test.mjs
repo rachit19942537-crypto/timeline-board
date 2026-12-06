@@ -71,7 +71,10 @@ test('quotation landing prefers the list and the old dashboard honors both saved
 test('admin bypasses preferences and viewer ticks never confer a role permission', () => {
   const everyRoute = menuCatalog().flatMap(({ items }) => items.map(({ route }) => route));
   const admin = { role: 'admin', menu_groups: [], menu_hidden: everyRoute };
-  assert.deepEqual(buildMenu(admin).flatMap(({ items }) => items.map(({ route }) => route)), everyRoute);
+  // the menu has every tick of the rights dialog, plus the entries that follow another entry's tick
+  const shared = ['quotation-purchase/history-overview'];
+  assert.deepEqual(buildMenu(admin).flatMap(({ items }) => items.map(({ route }) => route)).filter((route) => !shared.includes(route)), everyRoute);
+  assert.ok(buildMenu(admin).some(({ items }) => items.some(({ route }) => route === shared[0])));
   const viewer = { ...staff, role: 'viewer' };
   assert.equal(menuItemEnabled(viewer, 'quotation/create'), true);
   assert.equal(routeAllowed(viewer, 'quotation/create'), false);
@@ -82,9 +85,9 @@ test('admin bypasses preferences and viewer ticks never confer a role permission
 test('chat tools and cross-domain counts honor hidden submenus', async () => {
   const profile = { ...staff, menu_hidden: ['quotation/drafts', 'quotation-purchase/import', 'finance/receipts', 'finance/expenses', 'projects/list', 'sales/customers'] };
   const tools = allowedTools(profile).map(({ name }) => name);
-  for (const name of ['search_quotations', 'search_purchase_orders', 'search_receipts', 'receivables_aging',
+  for (const name of ['search_quotations', 'search_purchase_orders', 'purchase_totals', 'search_receipts', 'receivables_aging',
     'search_expenses', 'search_projects', 'lookup_customers']) assert.ok(!tools.includes(name), name);
-  for (const name of ['quotation_totals', 'purchase_totals', 'search_invoices', 'lookup_suppliers', 'document_counts'])
+  for (const name of ['quotation_totals', 'search_invoices', 'lookup_suppliers', 'document_counts'])
     assert.ok(tools.includes(name), name);
   const queried = [];
   const reader = { count: async (table) => { queried.push(table); return 2; } };
