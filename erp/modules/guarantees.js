@@ -24,6 +24,7 @@ import {
 } from '../guarantee-rules.js';
 import { guaranteeStations, guaranteeCounts, LG_STATIONS } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine, LG_STATION_RULE } from './project-stations-view.js';
+import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
 
 const ROUTE = 'finance/guarantees';
 const views = {
@@ -218,6 +219,7 @@ export function mountGuarantees(el, ctx) {
     data = [],
     limits = [],
     companies = [],
+    jobs = new Map(),
     visible = [],
     page = 0,
     selection = null,
@@ -268,7 +270,7 @@ export function mountGuarantees(el, ctx) {
           'erp_projects',
           'โครงการที่เกี่ยวข้อง',
           'id,code,name',
-          (r) => r.code + ' · ' + r.name,
+          projectLabel,
         ],
         [
           'quotation_id',
@@ -280,7 +282,7 @@ export function mountGuarantees(el, ctx) {
         ],
       ]) {
         if (routeAllowed(user(), route)) {
-          const choices = await all(() => {
+          const choices = key === 'project_id' ? await loadJobProjects(sb, cols) : await all(() => {
             const q = sb.from(table).select(cols);
             return key === 'quotation_id' ? q.is('deleted_at', null) : q;
           });
@@ -301,6 +303,9 @@ export function mountGuarantees(el, ctx) {
           api.onChange((key) => {
             if (key) changed.add(key);
           });
+          // find the project by its job number or name
+          const projectEl = api.field('project_id');
+          if (projectEl) projectEl.before(jobPicker(projectEl).input);
           for (const [key, values] of Object.entries({
             company_code: [...companies.map((c) => c.code), 'PC', 'SCN', ...groups(data, 'co')],
             guarantee_type: ['ยื่นซอง', 'ล่วงหน้า', 'สัญญา', ...groups(data, 'type')],
@@ -401,6 +406,13 @@ export function mountGuarantees(el, ctx) {
       await load();
     }
   }
+  // the job the letter belongs to (job number of its project); opens the project
+  const jobTag = (r) => {
+    const p = jobs.get(r.db.project_id);
+    return p?.job_no
+      ? h('a', { class: 'job-tag', href: '#/projects/list/' + p.id, title: 'เปิดโครงการ ' + projectLabel(p) }, 'งาน ' + p.job_no)
+      : null;
+  };
   function table(rows) {
     const headings = ['หนังสือ / เรื่อง', 'บริษัท', 'ธนาคาร', 'ปีงบ', 'ครบกำหนด', 'เงินค้ำ (บาท)', 'สถานะ'];
     const headingsRow = h(
@@ -424,10 +436,15 @@ export function mountGuarantees(el, ctx) {
               null,
               [
                 h(
-                  'a',
-                  { href: '#/' + ROUTE + '/' + r.id },
-                  h('strong', null, r.lgNo || 'ยังไม่มีเลขหนังสือ'),
-                  h('span', { class: 'lg-sub' }, r.subj),
+                  'div',
+                  null,
+                  h(
+                    'a',
+                    { href: '#/' + ROUTE + '/' + r.id },
+                    h('strong', null, r.lgNo || 'ยังไม่มีเลขหนังสือ'),
+                    h('span', { class: 'lg-sub' }, r.subj),
+                  ),
+                  jobTag(r),
                 ),
                 chip(r),
                 r.bank,
@@ -483,7 +500,8 @@ export function mountGuarantees(el, ctx) {
           ? h('p', null, 'วันที่คืน ' + (r.db.returned_date ? fmt.date(r.db.returned_date) : 'ไม่ระบุ'))
           : null,
         r.db.project_id && routeAllowed(user(), 'projects/list')
-          ? h('a', { href: '#/projects/list/' + r.db.project_id }, 'เปิดโครงการที่เกี่ยวข้อง')
+          ? h('a', { href: '#/projects/list/' + r.db.project_id },
+              jobs.get(r.db.project_id)?.job_no ? 'งาน ' + jobs.get(r.db.project_id).job_no + ' · เปิดโครงการที่เกี่ยวข้อง' : 'เปิดโครงการที่เกี่ยวข้อง')
           : null,
         ' ',
         r.db.quotation_id && routeAllowed(user(), 'sales/quotations')
@@ -606,10 +624,11 @@ export function mountGuarantees(el, ctx) {
         (!selection || selection.has(r.id)) &&
         ['year', 'co', 'bank', 'type'].every((k) => !f[k] || r[k] === f[k]) &&
         (!f.st || (f.st === 'active' ? isActive(r) : r.st === f.st)) &&
-        [r.subj, r.agency, r.agc, r.lgNo, r.ctNo, r.co, r.bank, r.type]
+        ([r.subj, r.agency, r.agc, r.lgNo, r.ctNo, r.co, r.bank, r.type, projectLabel(jobs.get(r.db.project_id))]
           .join(' ')
           .toLowerCase()
-          .includes(f.text.trim().toLowerCase()),
+          .includes(f.text.trim().toLowerCase()) ||
+          (Boolean(jobKey(f.text)) && jobKey(jobs.get(r.db.project_id)?.job_no).includes(jobKey(f.text)))),
     );
     visible =
       view === 'list' && stationFilter ? scoped.filter((r) => stationOf(r, day).bucket === stationFilter) : scoped;
@@ -989,10 +1008,14 @@ export function mountGuarantees(el, ctx) {
     body.replaceChildren();
     loadingBox(body);
     try {
-      const [records, pools, issuers] = await Promise.all([
+      const [records, pools, issuers, projects] = await Promise.all([
         all(() => sb.from('erp_guarantees').select('*').is('deleted_at', null)),
         all(() => sb.from('erp_guarantee_limits').select('*').is('deleted_at', null)),
         all(() => sb.from('erp_company').select('id,code,color')),
+        // job numbers are extra information: the register opens without them
+        routeAllowed(user(), 'projects/list')
+          ? loadJobProjects(sb, 'id,code,name').catch((error) => (console.warn('lg: projects', error), []))
+          : [],
       ]);
       if (!alive) return;
       data = records
@@ -1004,6 +1027,7 @@ export function mountGuarantees(el, ctx) {
         );
       limits = pools;
       companies = issuers;
+      jobs = new Map(projects.map((x) => [x.id, x]));
       draw();
     } catch (e) {
       if (alive) body.replaceChildren(section('เปิดทะเบียนไม่สำเร็จ', dbError(e), btn('ลองอีกครั้ง', load)));
