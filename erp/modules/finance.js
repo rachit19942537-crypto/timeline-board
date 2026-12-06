@@ -61,7 +61,7 @@ function companyOptions() {
   return [{ value: '', label: 'ทุกบริษัท' }, ...[...ISSUER_CODES].map(([id, label]) => ({ value: String(id), label }))];
 }
 function docWithIssuer(docNo, companyId) {
-  return h('span', { class: 'mono nowrap' }, issuerBadge(companyId), ' ', docNo || '—');
+  return h('span', { class: 'num nowrap' }, issuerBadge(companyId), ' ', docNo || '—');
 }
 
 function scaledInteger(value, decimalPlaces = 2) {
@@ -876,7 +876,7 @@ async function invoiceDetail(el, ctx, scope, id) {
       for (const rc of receipts) {
         const cash = num(rc.amount), withholding = num(rc.wht_amount);
         list.append(h('div', { class: 'fin-list-row' },
-          h('div', { style: 'min-width:0' }, h('div', null, h('span', { class: 'mono' }, rc.doc_no), ' · ', fmt.date(rc.doc_date)),
+          h('div', { style: 'min-width:0' }, h('div', null, h('span', { class: 'num' }, rc.doc_no), ' · ', fmt.date(rc.doc_date)),
             sub(METHOD[rc.method] || rc.method, text(rc.bank_ref) ? ' · ' + rc.bank_ref : ''),
             text(rc.note) ? sub(rc.note) : null),
           h('div', { class: 'right' },
@@ -1190,7 +1190,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   }
 
   body.replaceChildren(
-    h('div', { class: 'card' }, st.docNo ? h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: 'mono' }, st.docNo), statusBadge('draft', INV_STATUS)) : null,
+    h('div', { class: 'card' }, st.docNo ? h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: 'num' }, st.docNo), statusBadge('draft', INV_STATUS)) : null,
       h('div', { class: 'fin-form' }, field('บริษัทผู้ออกเอกสาร', issuerField), wrap.customer, wrap.date, wrap.due, wrap.project, wrap.milestone, wrap.vat, wrap.wht, wrap.note)),
     h('div', { class: 'card' },
       h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, 'รายการ'), quoteChip, h('span', { class: 'spacer' }),
@@ -1393,7 +1393,7 @@ async function receiptsPage(el, ctx, scope) {
       ] : [
         { key: 'doc_no', label: 'เลขที่', format: (v, r) => docWithIssuer(v, r.company_id) },
         { key: 'doc_date', label: 'วันที่รับ', format: (v) => h('span', { class: 'nowrap' }, fmt.date(v)) },
-        { key: 'invoice_no', label: 'ใบแจ้งหนี้', format: (v) => h('span', { class: 'mono nowrap' }, v) },
+        { key: 'invoice_no', label: 'ใบแจ้งหนี้', format: (v) => h('span', { class: 'num nowrap' }, v) },
         { key: 'customer_name', label: 'ลูกค้า' },
         { key: 'method_label', label: 'วิธีชำระ', format: (v, r) => h('div', null, v, text(r.bank_ref) ? sub(r.bank_ref) : null) },
         { key: 'amount', label: 'เงินที่ได้รับ', align: 'right', format: (v) => fmt.money(v) },
@@ -1729,11 +1729,11 @@ async function profitPage(el, ctx, scope) {
       const thead = h('thead', null, h('tr', null, head.map((t2, i) => h('th', { class: i === 0 || (!narrow && i === 1) ? '' : 'right' }, t2))));
       const tbody = h('tbody', null, list.length ? list.map((r) => (narrow
         ? h('tr', null,
-          h('td', null, h('div', { class: 'mono' }, issuerBadge(r.company_id), ' ', r.code), sub(r.name), h('div', { style: 'margin-top:3px' }, statusBadge(r.status, PROJECT_STATUS))),
+          h('td', null, h('div', { class: 'num' }, issuerBadge(r.company_id), ' ', r.code), sub(r.name), h('div', { style: 'margin-top:3px' }, statusBadge(r.status, PROJECT_STATUS))),
           h('td', { class: 'right' }, fmt.money(r.revenue), sub('ต้นทุน ' + fmt.money(r.cost)), cashDetail(r.cashReceived)),
           h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit)), sub(marginText(r.margin))))
         : h('tr', null,
-          h('td', null, h('span', { class: 'mono nowrap' }, issuerBadge(r.company_id), ' ', r.code), sub(r.name)),
+          h('td', null, h('span', { class: 'num nowrap' }, issuerBadge(r.company_id), ' ', r.code), sub(r.name)),
           h('td', null, statusBadge(r.status, PROJECT_STATUS)),
           h('td', { class: 'right' }, fmt.money(r.contract_value)), h('td', { class: 'right' }, fmt.money(r.invoiced)), h('td', { class: 'right' }, fmt.money(r.cashReceived)),
           h('td', { class: 'right' }, fmt.money(r.cost), costParts(r)), h('td', { class: 'right' }, h('b', { class: signClass(r.profit) }, fmt.money(r.profit))),

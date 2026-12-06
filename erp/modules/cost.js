@@ -37,19 +37,19 @@ const PHONE_HISTORY = `@media (max-width: 640px) {
   #tblHist, #tblHist tbody { display: block; }
   #tblHist thead { display: none; }
   #tblHist tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 12px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-  #tblHist td, #tblHist td.lbl { display: block; grid-column: 1; position: static; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+  #tblHist td, #tblHist td.lbl { display: block; grid-column: 1; position: static; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: var(--erp-fs-sm, 13px); }
   #tblHist tbody td.lbl:nth-child(n) { min-width: 0; }
-  #tblHist td:nth-child(5) { grid-row: 1; font-size: 14px; font-weight: 600; }
-  #tblHist td:nth-child(11) { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; font-size: 14px; }
+  #tblHist td:nth-child(5) { grid-row: 1; font-size: var(--erp-fs-md, 14px); font-weight: var(--erp-fw-semibold, 600); }
+  #tblHist td:nth-child(11) { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; font-size: var(--erp-fs-md, 14px); }
   #tblHist td:nth-child(12) { display: flex; flex-direction: column; align-items: stretch; gap: 6px; grid-column: 2; grid-row: 2 / span 6; align-self: start; padding-top: 6px; text-align: center; }
-  #tblHist td:nth-child(12) .mini { min-height: 40px; margin: 0; padding: 9px 12px; font-size: 13px; text-align: center; }
-  #tblHist td:nth-child(1), #tblHist td:nth-child(2), #tblHist td:nth-child(n+7):nth-child(-n+10) { color: var(--muted); font-size: 12px; }
+  #tblHist td:nth-child(12) .mini { min-height: 40px; margin: 0; padding: 9px 12px; font-size: var(--erp-fs-sm, 13px); text-align: center; }
+  #tblHist td:nth-child(1), #tblHist td:nth-child(2), #tblHist td:nth-child(n+7):nth-child(-n+10) { color: var(--muted); font-size: var(--erp-fs-xs, 12px); }
   #tblHist td:nth-child(2)::before { content: 'ปีงบ '; }
   #tblHist td:nth-child(7)::before { content: 'จำนวน '; }
   #tblHist td:nth-child(8)::before { content: 'เรท '; }
   #tblHist td:nth-child(9)::before { content: 'Sales '; }
   #tblHist td:nth-child(10)::before { content: 'ต้นทุนรวม '; }
-  #tblHist td:nth-child(11)::before { content: 'กำไรสุทธิ'; display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  #tblHist td:nth-child(11)::before { content: 'กำไรสุทธิ'; display: block; font-size: var(--erp-fs-xs, 12px); font-weight: var(--erp-fw-normal, 400); color: var(--muted); }
 }`;
 function mountCost(view) {
   return (el, ctx) => {
@@ -75,7 +75,7 @@ function mountCost(view) {
       }
       root.dataset.erpTheme = document.documentElement.dataset.theme;
       const colors = getComputedStyle(document.documentElement);
-      for (const token of ['bg-0','bg-1','bg-2','text','muted','border','primary','row-hover','radius','font','fs-base']) {
+      for (const token of ['bg-0','bg-1','bg-2','text','muted','border','primary','row-hover','radius','font','fs-xs','fs-sm','fs-md','fs-base','fs-lg','fw-normal','fw-semibold','fw-bold']) {
         root.style.setProperty('--erp-' + token, colors.getPropertyValue('--' + token));
       }
     };

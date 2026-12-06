@@ -10,7 +10,7 @@
 .lg-tabs a[aria-current='page'] {
   background: var(--primary-soft);
   color: var(--primary-text);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 .lg-filters label {
   display: grid;
@@ -165,7 +165,7 @@
   }
   .lg-print .lg-table {
     table-layout: fixed;
-    font-size: 9pt;
+    font-size: var(--fs-xs);
   }
   .lg-print .lg-table :is(th, td) {
     padding: 4pt;

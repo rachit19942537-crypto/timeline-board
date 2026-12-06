@@ -32,7 +32,7 @@
   background: var(--primary-soft);
   color: var(--text);
   font-size: var(--fs-md);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-normal);
   line-height: 1.55;
   overflow-wrap: anywhere;
   print-color-adjust: exact;
@@ -55,7 +55,7 @@
 }
 .chart-plot text.chart-value {
   fill: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .chart-plot text.chart-value-top {
   fill: var(--text);
@@ -79,10 +79,11 @@ erp-chart-graphic {
 }
 .chart-plot text {
   font: var(--fs-xs) var(--font);
+  font-variant-numeric: tabular-nums;
 }
 .chart-plot text.chart-total {
   font-size: var(--fs-xl);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   fill: var(--text);
 }
 .chart-plot [tabindex]:focus-visible {
@@ -227,7 +228,7 @@ erp-chart-graphic {
   margin: 0 0 var(--sp-2);
   padding: 0 var(--sp-2) 0 0;
   font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold, 600);
+  font-weight: var(--fw-semibold);
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -256,7 +257,7 @@ erp-chart-graphic {
 .charts-cost-section:not([open]) > summary::after {
   content: 'แสดงกราฟ';
   font-size: var(--fs-sm);
-  font-weight: 400;
+  font-weight: var(--fw-normal);
   color: var(--muted);
 }
 
