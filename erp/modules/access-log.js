@@ -7,7 +7,7 @@ import {
 } from '../access-log.js';
 
 const PAGE = 50, EXPORT_MAX = 10000;
-const COLUMNS = 'id,at,event,user_id,login_name,actor_id,detail,ip,agent';
+const COLUMNS = 'id,at,event,user_id,login_name,actor_id,detail,agent';
 const NOT_INSTALLED = 'ฐานข้อมูลยังไม่มีตารางประวัติการเข้าใช้งาน (migration 0029) กรุณาแจ้งผู้ดูแลระบบ';
 const missing = (error) => ['42P01', 'PGRST205', 'PGRST202'].includes(error?.code);
 
@@ -38,7 +38,7 @@ export function mountAccessLog(el) {
   const dated = (label, input) => h('label', { class: 'access-log-date' }, h('span', null, label), input);
   const filters = h('div', { class: 'filter-bar' }, person, event, dated('ตั้งแต่', from), dated('ถึง', to), clear, count);
   const body = h('tbody');
-  const headings = ['เวลา', 'พนักงาน', 'เหตุการณ์', 'รายละเอียด', 'IP', 'อุปกรณ์'];
+  const headings = ['เวลา', 'พนักงาน', 'เหตุการณ์', 'รายละเอียด', 'อุปกรณ์'];
   const table = h('div', { class: 'table-wrap' }, h('table', { class: 'table access-log-table' },
     h('thead', null, h('tr', null, headings.map((s) => h('th', { scope: 'col' }, s)))), body));
   const prev = h('button', { class: 'btn small', type: 'button', onclick: () => { page--; load(); } }, 'ก่อนหน้า');
@@ -111,7 +111,6 @@ export function mountAccessLog(el) {
           ? h('div', { class: 'dim access-log-login' }, (who.known ? 'ชื่อผู้ใช้ ' : 'พิมพ์ชื่อ ') + who.login) : null),
         statusBadge(r.event, EVENT_LABEL),
         logNote(r, users) || '—',
-        h('span', { class: 'nowrap num' }, r.ip || '—'),
         r.agent || '—',
       ];
       return h('tr', null, cells.map((v, i) => h('td', { 'data-label': headings[i] }, v)));

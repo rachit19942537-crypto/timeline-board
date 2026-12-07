@@ -8,7 +8,7 @@ import {
   staffName, welcomeText, EVENT_LABEL, EVENT_FILTERS, FAILED_EVENTS, filterEvents, bangkokDayStart, bangkokYmd, dayRange,
   logPerson, logNote, logSummary, csvCell, logCsv,
 } from './access-log.js';
-import { EVENTS, clientIp, shortAgent, logRow, writeLog, lastLogin, cleanStaffText, changeNote } from '../supabase/functions/erp-auth/log.js';
+import { EVENTS, shortAgent, logRow, writeLog, lastLogin, cleanStaffText, changeNote } from '../supabase/functions/erp-auth/log.js';
 import { menuCatalog, routeAllowed } from './nav.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -70,21 +70,16 @@ test('CSV: a typed login name can never become a spreadsheet formula', () => {
   assert.equal(csvCell(null), '');
   const users = new Map([['u1', { id: 'u1', name: 'somchai', staff_name: 'สมชาย ทดสอบ' }]]);
   const csv = logCsv([
-    { at: 'A', event: 'login_ok', user_id: 'u1', login_name: 'somchai', detail: '', ip: '203.0.113.9', agent: 'Chrome 126 · Windows' },
-    { at: 'B', event: 'login_unknown', user_id: null, login_name: '=cmd|x', detail: '', ip: '', agent: '' },
+    { at: 'A', event: 'login_ok', user_id: 'u1', login_name: 'somchai', detail: '', agent: 'Chrome 126 · Windows' },
+    { at: 'B', event: 'login_unknown', user_id: null, login_name: '=cmd|x', detail: '', agent: '' },
   ], users, (t) => 'T' + t);
-  assert.equal(csv, '﻿เวลา,ชื่อพนักงาน,ชื่อผู้ใช้,เหตุการณ์,รายละเอียด,IP,อุปกรณ์\r\n'
-    + 'TA,สมชาย ทดสอบ,somchai,เข้าสู่ระบบสำเร็จ,,203.0.113.9,Chrome 126 · Windows\r\n'
-    + "TB,ไม่พบบัญชี,'=cmd|x,ไม่พบชื่อผู้ใช้นี้,,,\r\n");
+  assert.equal(csv, '﻿เวลา,ชื่อพนักงาน,ชื่อผู้ใช้,เหตุการณ์,รายละเอียด,อุปกรณ์\r\n'
+    + 'TA,สมชาย ทดสอบ,somchai,เข้าสู่ระบบสำเร็จ,,Chrome 126 · Windows\r\n'
+    + "TB,ไม่พบบัญชี,'=cmd|x,ไม่พบชื่อผู้ใช้นี้,,\r\n");
 });
 
-test('address and device of the caller', () => {
+test('device of the caller', () => {
   const headers = (o) => new Headers(o);
-  assert.equal(clientIp(headers({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' })), '203.0.113.9');
-  assert.equal(clientIp(headers({ 'cf-connecting-ip': '2001:db8::7', 'x-forwarded-for': '203.0.113.9' })), '2001:db8::7');
-  assert.equal(clientIp(headers({ 'x-forwarded-for': '<script>alert(1)</script>' })), '');
-  assert.equal(clientIp(headers({})), '');
-  assert.equal(clientIp(null), '');
   assert.equal(shortAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'), 'Chrome 126 · Windows');
   assert.equal(shortAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0'), 'Edge 126 · Windows');
   assert.equal(shortAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'), 'Safari 17 · iPhone');
@@ -97,11 +92,11 @@ test('address and device of the caller', () => {
 test('a log row is cut to what the table accepts and never names the actor twice', () => {
   const row = logRow({ event: 'login_unknown', loginName: 'n'.repeat(200) + '\n', detail: 'd'.repeat(999), headers: new Headers({ 'user-agent': 'curl/8.4.0', 'x-forwarded-for': '203.0.113.9' }) });
   assert.deepEqual({ ...row, login_name: row.login_name.length, detail: row.detail.length },
-    { event: 'login_unknown', user_id: null, login_name: 60, actor_id: null, detail: 300, ip: '203.0.113.9', agent: 'curl/8.4.0' });
+    { event: 'login_unknown', user_id: null, login_name: 60, actor_id: null, detail: 300, agent: 'curl/8.4.0' });
   assert.equal(logRow({ event: 'pin_changed', userId: 'u1', actorId: 'u1' }).actor_id, null);
   assert.equal(logRow({ event: 'pin_reset', userId: 'u1', actorId: 'u2' }).actor_id, 'u2');
   assert.throws(() => logRow({ event: 'made_up' }));
-  assert.deepEqual(Object.keys(row).sort(), ['actor_id', 'agent', 'detail', 'event', 'ip', 'login_name', 'user_id']);
+  assert.deepEqual(Object.keys(row).sort(), ['actor_id', 'agent', 'detail', 'event', 'login_name', 'user_id']);
 });
 
 test('writing the log never throws', async () => {
@@ -251,7 +246,7 @@ test('sign-in: the staff name comes only with a correct PIN, and every outcome i
   const ok = await call(w, { action: 'login', name: 'Somchai', pin: '7350' });
   assert.deepEqual(ok.body.user, { id: 'u-staff', name: 'somchai', role: 'staff', staff_name: 'สมชาย ทดสอบ', position: 'เจ้าหน้าที่จัดซื้อ' });
   assert.equal(ok.body.last_login_at, null); // first time
-  assert.deepEqual(w.log[0], { event: 'login_ok', user_id: 'u-staff', login_name: 'somchai', actor_id: null, detail: '', ip: '203.0.113.9', agent: 'Chrome 126 · Windows', at: 0 });
+  assert.deepEqual(w.log[0], { event: 'login_ok', user_id: 'u-staff', login_name: 'somchai', actor_id: null, detail: '', agent: 'Chrome 126 · Windows', at: 0 });
   const again = await call(w, { action: 'login', name: 'somchai', pin: '7350' });
   assert.equal(again.body.last_login_at, 0); // the sign-in before this one, not this one
 
