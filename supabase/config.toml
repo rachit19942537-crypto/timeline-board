@@ -12,6 +12,3 @@ verify_jwt = true
 [functions.erp-request-sync]
 # Handles verified user JWTs and a separately authenticated scheduler.
 verify_jwt = false
-
-[functions.erp-cost-ai]
-verify_jwt = true
