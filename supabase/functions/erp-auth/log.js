@@ -12,15 +12,7 @@ export const EVENTS = [
 const cut = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const get = (headers, name) => (typeof headers?.get === 'function' ? headers.get(name) : headers?.[name]) || '';
 
-// The caller's address as the platform reports it: Cloudflare's header first, then the first hop of
-// x-forwarded-for. Anything that does not look like an IPv4 or IPv6 address is dropped.
-export function clientIp(headers) {
-  for (const value of [get(headers, 'cf-connecting-ip'), get(headers, 'x-real-ip'), get(headers, 'x-forwarded-for').split(',')[0]]) {
-    const ip = String(value || '').trim();
-    if (ip && ip.length <= 45 && /^[0-9a-fA-F:.]+$/.test(ip) && /[.:]/.test(ip)) return ip;
-  }
-  return '';
-}
+// The address (IP) of the caller is not stored: the owner wants the log to be about the account only (2026-12-07).
 
 // "Chrome 126 · Windows" instead of the whole user agent: enough to tell a phone from the office computer.
 export function shortAgent(userAgent) {
@@ -49,7 +41,6 @@ export function logRow({ event, userId = null, loginName = '', actorId = null, d
     login_name: cut(loginName, 60),
     actor_id: actorId && actorId !== userId ? actorId : null,
     detail: cut(detail, 300),
-    ip: clientIp(headers),
     agent: shortAgent(get(headers, 'user-agent')),
   };
 }

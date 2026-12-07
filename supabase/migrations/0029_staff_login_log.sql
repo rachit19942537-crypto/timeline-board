@@ -40,7 +40,6 @@ create table if not exists public.erp_access_log (
   actor_id   uuid references public.erp_users(id) on delete set null,
   -- short plain note such as the list of changed fields; never a PIN
   detail     text not null default '',
-  ip         text not null default '',
   agent      text not null default ''
 );
 alter table public.erp_access_log
@@ -50,7 +49,9 @@ alter table public.erp_access_log
     'pin_changed', 'pin_change_failed', 'pin_reset', 'user_created', 'user_updated', 'setup')),
   drop constraint if exists erp_access_log_size_check,
   add constraint erp_access_log_size_check check (
-    length(login_name) <= 60 and length(detail) <= 300 and length(ip) <= 64 and length(agent) <= 120);
+    length(login_name) <= 60 and length(detail) <= 300 and length(agent) <= 120);
+-- The address (IP) of the caller is not kept: the log is about the account only (owner, 2026-12-07).
+alter table public.erp_access_log drop column if exists ip;
 create index if not exists erp_access_log_at_idx on public.erp_access_log (at desc, id desc);
 create index if not exists erp_access_log_user_idx on public.erp_access_log (user_id, at desc);
 create index if not exists erp_access_log_event_idx on public.erp_access_log (event, at desc);
