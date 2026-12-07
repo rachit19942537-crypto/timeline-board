@@ -9,6 +9,7 @@ import { periodRoute } from '../overview-period.js';
 // - Charts are plain HTML bars with the value written beside each bar: no legend, readable on a phone and on paper.
 // - A block is shown only when its menu is visible. Every block loads and fails on its own.
 import { h, icon, fmt, dbError, openModal } from '../core.js';
+import { companyChip } from '../company-colour.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
 import { periodWords, netAnswer, payables, barMoney, splitSay, thaiDate } from '../home-data.js';
@@ -17,6 +18,7 @@ import { exactRow, barTips } from '../charts.js';
 const PERIOD_KEY = 'erp-home-period';
 const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
+const DEFAULT_COMPANIES = { 1: { id: 1, code: 'SEI' }, 2: { id: 2, code: 'BDS' }, 3: { id: 3, code: 'SH' }, 4: { id: 4, code: 'SWE' } };
 
 /* ---------- rows: each table is read once per page view, on first use */
 function sources(today) {
@@ -30,12 +32,13 @@ function sources(today) {
       (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'))).map((r) => ({ d: documentDate(r), v: num(r.total) }))),
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
-    incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received', (q) => q.is('deleted_at', null))),
+    incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received,job_no,item,agency,division,company_id', (q) => q.is('deleted_at', null))),
     receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency')).map((r) => ({ d: r.doc_date, v: num(r.amount), code: r.job_no || '', title: r.item || '', party: r.agency || '' }))),
     expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount,doc_no,category,description,supplier:erp_suppliers(name)', q => q.eq('paid', true).not('paid_date', 'is', null)), r => ({ code: r.doc_no || '', category: r.category || '', title: r.description || '', party: r.supplier?.name || '' }))),
     // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
-    unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount', (q) => q.eq('paid', false))),
+    unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount,doc_date,doc_no,company_id,category,description,supplier:erp_suppliers(name)', (q) => q.eq('paid', false))),
+    companies: once('companies', () => env.rows('erp_company', 'code,color').catch(() => [])),
     orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
       (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
     jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
@@ -159,17 +162,21 @@ export function mountExec({ today, visible }) {
   const failed = (e) => h('div', { class: 'empty small' }, h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); drawToday(); draw(); } }, 'ลองใหม่')));
 
+  const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
+
   async function cashDialog(kind, label, ico, to, period, snapshot) {
-    const words = periodWords(period, today);
-    const initTone = kind === 'in' ? 'ok' : kind === 'out' ? 'warn' : 'info';
-    const modal = openModal({ title: `${label} · ${words.range}`, size: `ov-modal tone-${initTone}` });
+    const isToday = kind === 'owed' || kind === 'owe';
+    const rangeText = isToday ? asOf : periodWords(period, today).range;
+    const badgeText = isToday ? 'ณ วันนี้' : period.short;
+    const initTone = kind === 'in' ? 'ok' : kind === 'out' || kind === 'owe' ? 'warn' : 'info';
+    const modal = openModal({ title: `${label} · ${rangeText}`, size: `ov-modal tone-${initTone}` });
     const headTitle = modal.box.querySelector('.modal-head h3');
     if (headTitle) {
       headTitle.replaceChildren(h('span', { class: 'ov-modal-head-main' },
         h('span', { class: 'ov-modal-ico', 'aria-hidden': 'true' }, icon(ico)),
         h('span', { class: 'ov-modal-head-text' },
           h('span', { class: 'ov-modal-title' }, label),
-          h('span', { class: 'ov-modal-period-badge' }, period.short))));
+          h('span', { class: 'ov-modal-period-badge' }, badgeText))));
     }
     modal.body.classList.add('ov-modal-body', 'cash-detail');
     modal.foot.append(h('button', { class: 'btn', type: 'button', onclick: modal.close }, 'ปิด'));
@@ -186,6 +193,12 @@ export function mountExec({ today, visible }) {
         ? h('div', { class: 'ov-modal-scroll ov-modal-padded' },
           h('div', { class: 'ov-eq-skel' }, [0, 1, 2].map(() => h('div', { class: 'ov-eq-box' }, wait('60%', 14), wait('85%', 22), wait('50%', 12)))),
           h('div', { class: 'ov-ratio' }, wait('55%', 15), wait('100%', 18), wait('100%', 18)))
+        : kind === 'owed'
+        ? h('div', { class: 'ov-modal-scroll' },
+          h('div', { class: 'ov-tx-list' }, [0, 1, 2].map(() => h('div', { class: 'ov-tx-row ov-tx-job ov-tx-skel' },
+            h('div', { class: 'ov-tx-main' }, wait('110px', 18), wait('86%', 16), wait('54%', 13)),
+            wait('108px', 20),
+            h('div', { class: 'ov-job-foot' }, wait('65%', 12), wait('100%', 5))))))
         : h('div', { class: 'ov-modal-scroll' },
           h('div', { class: 'ov-tx-list' }, [0, 1, 2].map(() => h('div', { class: 'ov-tx-row ov-tx-skel' },
             wait('58px', 14),
@@ -194,15 +207,16 @@ export function mountExec({ today, visible }) {
       modal.body.replaceChildren(skelSummary, skelScroll);
     };
 
-    const summaryHead = ({ baht, countText, subText }) => h('div', { class: 'ov-modal-summary' },
-      h('p', { class: 'ov-modal-range' }, icon('calendar', 'sm'), h('span', null, words.range)),
+    const summaryHead = ({ baht, countText, subText, extra }) => h('div', { class: 'ov-modal-summary' },
+      h('p', { class: 'ov-modal-range' }, icon('calendar', 'sm'), h('span', null, rangeText)),
       h('div', { class: 'ov-modal-total-row' },
         h('strong', { class: 'ov-modal-total' },
           baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null,
           fmt.money(Math.abs(baht)),
           h('small', null, 'บาท')),
         countText ? h('span', { class: 'ov-modal-count' }, countText) : null),
-      subText ? h('p', { class: 'ov-modal-sub' }, subText) : null);
+      subText ? h('p', { class: 'ov-modal-sub' }, subText) : null,
+      extra || null);
 
     const noteBox = (titleText, subText) => h('div', { class: 'ov-modal-note', role: 'note' },
       h('span', { class: 'ov-modal-note-ico', 'aria-hidden': 'true' }, icon('info')),
@@ -210,14 +224,188 @@ export function mountExec({ today, visible }) {
         h('strong', { class: 'ov-modal-note-title' }, titleText),
         subText ? h('span', { class: 'ov-modal-note-sub' }, subText) : null));
 
-    const emptyState = (subText) => h('div', { class: 'ov-modal-empty' },
+    const emptyState = (subText, titleText = 'ยังไม่มีรายการในช่วงนี้') => h('div', { class: 'ov-modal-empty' },
       h('span', { class: 'ov-modal-empty-ico', 'aria-hidden': 'true' }, icon('inbox')),
-      h('strong', { class: 'ov-modal-empty-title' }, 'ยังไม่มีรายการในช่วงนี้'),
+      h('strong', { class: 'ov-modal-empty-title' }, titleText),
       subText ? h('p', { class: 'ov-modal-empty-sub' }, subText) : null);
+
+    const companyMap = (list) => {
+      const byId = new Map((list || []).map((c) => [Number(c.id), c]));
+      return (id) => byId.get(Number(id)) || DEFAULT_COMPANIES[Number(id)] || null;
+    };
+
+    const pagedList = (totalLen, unit, drawRow) => {
+      const list = h('ol', { class: 'ov-tx-list cash-detail-list' });
+      const moreNote = h('span', { class: 'ov-modal-more-note' });
+      const moreBtn = h('button', { class: 'btn subtle small', type: 'button' }, 'ดูเพิ่ม');
+      const moreWrap = h('div', { class: 'ov-modal-more' }, moreNote, moreBtn);
+      let offset = 0;
+      const appendPage = () => {
+        const end = Math.min(offset + 100, totalLen);
+        for (let i = offset; i < end; i++) list.append(drawRow(i));
+        offset = end;
+        moreNote.textContent = `แสดงแล้ว ${X.count(offset)} จาก ${X.count(totalLen)} ${unit}`;
+        moreWrap.hidden = offset >= totalLen;
+      };
+      moreBtn.onclick = appendPage;
+      appendPage();
+      return [list, moreWrap];
+    };
 
     async function load() {
       renderLoading();
       try {
+        if (kind === 'owed') {
+          const [all, companies] = await Promise.all([snapshot.incomeJobs(), snapshot.companies()]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const coOf = companyMap(companies);
+          let out = 0, unpriced = 0;
+          const rows = [];
+          const byCompany = new Map();
+          for (const r of all) {
+            if (r.total == null) { unpriced++; continue; }
+            const totalSat = X.satang(r.total), paidSat = X.satang(r.received), leftSat = totalSat - paidSat;
+            if (leftSat > 0) {
+              out += leftSat;
+              rows.push({ r, totalSat, paidSat, leftSat });
+              const cid = Number(r.company_id) || 0;
+              const prev = byCompany.get(cid) || { co: coOf(cid), satang: 0, count: 0 };
+              prev.satang += leftSat;
+              prev.count++;
+              byCompany.set(cid, prev);
+            }
+          }
+          rows.sort((a, b) => b.leftSat - a.leftSat || b.totalSat - a.totalSat
+            || String(a.r.job_no || '').localeCompare(String(b.r.job_no || ''), 'th', { numeric: true }));
+          modal.box.className = 'modal ov-modal tone-' + (rows.length ? 'info' : 'ok');
+
+          const coGroups = [...byCompany.values()].sort((a, b) => b.satang - a.satang);
+          const coSummary = coGroups.length ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปยอดค้างตามบริษัท' },
+            coGroups.map((g) => h('span', {
+              class: 'ov-co-pill', role: 'listitem',
+              title: `${g.co?.code || 'ไม่ระบุ'} · ${X.count(g.count)} งาน · คงค้าง ${exact(g.satang / 100)}`,
+            },
+            g.co ? companyChip(g.co) : h('span', { class: 'ov-tx-cat' }, 'ไม่ระบุ'),
+            h('strong', { class: 'ov-co-amt' }, fmt.money(g.satang / 100)),
+            h('small', { class: 'ov-co-cnt' }, `${X.count(g.count)} งาน`)))) : null;
+
+          const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (!rows.length) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              emptyState('เมื่อมีงานในทะเบียนรับเงินตามงานที่ยังรับชำระไม่ครบ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีลูกค้าค้างจ่าย')));
+          } else {
+            scroll.append(...pagedList(rows.length, 'งาน', (i) => {
+              const { r, totalSat, paidSat, leftSat } = rows[i];
+              const code = String(r.job_no || '').trim();
+              const mainText = String(r.item || '').trim() || code || 'ไม่ระบุชื่องาน';
+              const showCode = code && code !== mainText;
+              const co = coOf(r.company_id);
+              const tags = [
+                showCode ? h('span', { class: 'ov-tx-chip' }, code) : null,
+                co ? companyChip(co) : null,
+              ].filter(Boolean);
+              const party = [r.agency, r.division].map((s) => String(s || '').trim()).filter(Boolean).join(' · ');
+              const paidClamped = Math.max(0, paidSat);
+              const rawPct = totalSat > 0 ? (paidClamped / totalSat) * 100 : 0;
+              const pctVal = paidClamped <= 0 ? 0 : Math.min(99.9, Math.max(0.1, Math.round(rawPct * 10) / 10));
+              const barW = paidClamped <= 0 ? 0 : Math.max(2, Math.min(99.5, rawPct));
+              return h('li', { class: 'ov-tx-row ov-tx-job' },
+                h('div', { class: 'ov-tx-main' },
+                  tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                  h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                  party ? h('div', { class: 'ov-tx-sub' }, party) : null),
+                h('div', { class: 'ov-tx-amt ov-job-due' },
+                  h('span', { class: 'ov-tx-amt-lbl' }, 'คงค้าง'),
+                  h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(leftSat / 100)), h('small', null, 'บาท'))),
+                h('div', { class: 'ov-job-foot' },
+                  h('div', { class: 'ov-job-meta' },
+                    h('span', { class: 'ov-job-facts' },
+                      'ยอดเต็ม ', h('b', null, fmt.money(totalSat / 100)),
+                      ' · รับแล้ว ', h('b', null, fmt.money(paidSat / 100)), ' บาท'),
+                    h('span', { class: 'ov-job-pct' + (paidClamped > 0 ? ' has-paid' : '') }, `จ่ายแล้ว ${X.decimal(pctVal)}%`)),
+                  h('div', {
+                    class: 'ov-job-bar', role: 'progressbar',
+                    'aria-label': 'สัดส่วนที่จ่ายแล้ว', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pctVal),
+                  }, h('i', { style: `width:${barW.toFixed(2)}%` }))));
+            }));
+          }
+          if (unpriced > 0) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              noteBox(`มีงานที่ยังไม่ระบุราคาทั้งหมด ${X.count(unpriced)} งาน`,
+                'ไม่รวมในยอดคงค้างนี้ สามารถตรวจสอบได้ในหน้าทะเบียนรับเงินตามงาน')));
+          }
+          modal.body.replaceChildren(
+            summaryHead({ baht: out / 100, countText: `${X.count(rows.length)} งาน`, extra: coSummary }),
+            scroll);
+          return;
+        }
+
+        if (kind === 'owe') {
+          const [all, companies] = await Promise.all([snapshot.unpaid(), snapshot.companies()]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const coOf = companyMap(companies);
+          const sum = payables(all);
+          const rows = all.map((r) => {
+            const vatSat = X.satang(r.vat_amount);
+            const grossSat = X.satang(r.amount) + vatSat;
+            const due = r.due_date ? String(r.due_date).slice(0, 10) : '';
+            const doc = r.doc_date ? String(r.doc_date).slice(0, 10) : '';
+            const sortDate = due || doc;
+            const late = Boolean(due && due < today);
+            return { r, vatSat, grossSat, due, doc, sortDate, late };
+          }).sort((a, b) => {
+            if (a.late !== b.late) return a.late ? -1 : 1;
+            if (Boolean(a.sortDate) !== Boolean(b.sortDate)) return a.sortDate ? -1 : 1;
+            return a.sortDate.localeCompare(b.sortDate)
+              || String(a.r.doc_no || '').localeCompare(String(b.r.doc_no || ''), 'th', { numeric: true });
+          });
+          const lateCount = rows.filter((x) => x.late).length;
+          modal.box.className = 'modal ov-modal tone-' + (!sum.count ? 'ok' : lateCount ? 'danger' : 'warn');
+
+          const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (!rows.length) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              emptyState('เมื่อมีค่าใช้จ่ายที่บันทึกไว้แต่ยังไม่ได้ชำระ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีค่าใช้จ่ายค้างจ่าย')));
+          } else {
+            scroll.append(...pagedList(rows.length, 'รายการ', (i) => {
+              const { r, vatSat, grossSat, due, doc, late } = rows[i];
+              const code = String(r.doc_no || '').trim();
+              const mainText = String(r.description || '').trim() || code || 'ไม่ระบุรายการ';
+              const showCode = code && code !== mainText;
+              const co = coOf(r.company_id);
+              const tags = [
+                showCode ? h('span', { class: 'ov-tx-chip' }, code) : null,
+                co ? companyChip(co) : null,
+                r.category ? h('span', { class: 'ov-tx-cat' }, r.category) : null,
+                late ? h('span', { class: 'ov-tx-late' }, 'เลยกำหนด') : null,
+              ].filter(Boolean);
+              const party = String(r.supplier?.name || '').trim();
+              return h('li', { class: 'ov-tx-row' + (late ? ' is-late' : '') },
+                h('div', { class: 'ov-tx-date-col' },
+                  doc ? h('time', { class: 'ov-tx-date', datetime: doc }, shortThaiDate(doc))
+                    : h('span', { class: 'ov-tx-date' }, '—'),
+                  due ? h('time', { class: 'ov-tx-due' + (late ? ' is-late' : ''), datetime: due }, 'ครบ ' + shortThaiDate(due)) : null),
+                h('div', { class: 'ov-tx-main' },
+                  tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                  h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                  party ? h('div', { class: 'ov-tx-sub' }, party) : null),
+                h('div', { class: 'ov-tx-amt' },
+                  h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(grossSat / 100)), h('small', null, 'บาท')),
+                  vatSat > 0 ? h('div', { class: 'ov-tx-vat' }, `รวม VAT ${fmt.money(vatSat / 100)}`) : null));
+            }));
+          }
+          modal.body.replaceChildren(
+            summaryHead({
+              baht: sum.baht,
+              countText: `${X.count(sum.count)} รายการ`,
+              subText: lateCount ? `เลยกำหนดชำระแล้ว ${X.count(lateCount)} รายการ` : null,
+            }),
+            scroll);
+          return;
+        }
+
         if (kind === 'net') {
           const [income, expenses] = await Promise.all([snapshot.receipts(), snapshot.expenses()]);
           if (!modal.box.isConnected) return;
@@ -298,35 +486,22 @@ export function mountExec({ today, visible }) {
             emptyState(kind === 'in' ? 'เมื่อมีการบันทึกรับเงินตามงานในช่วงเวลานี้ รายการจะแสดงที่นี่'
               : 'เมื่อมีค่าใช้จ่ายที่ชำระแล้วในช่วงเวลานี้ รายการจะแสดงที่นี่')));
         } else {
-          const list = h('ol', { class: 'ov-tx-list cash-detail-list' });
-          const moreNote = h('span', { class: 'ov-modal-more-note' });
-          const moreBtn = h('button', { class: 'btn subtle small', type: 'button' }, 'ดูเพิ่ม');
-          const moreWrap = h('div', { class: 'ov-modal-more' }, moreNote, moreBtn);
-          let offset = 0;
-          const appendPage = () => {
-            const batch = rows.slice(offset, offset + 100);
-            for (const row of batch) {
-              const mainText = row.title || row.code || 'ไม่ระบุรายการ';
-              const showCode = row.code && row.code !== mainText;
-              const tags = [
-                showCode ? h('span', { class: 'ov-tx-chip' }, row.code) : null,
-                row.category ? h('span', { class: 'ov-tx-cat' }, row.category) : null,
-              ].filter(Boolean);
-              list.append(h('li', { class: 'ov-tx-row' },
-                h('time', { class: 'ov-tx-date', datetime: row.d }, shortThaiDate(row.d)),
-                h('div', { class: 'ov-tx-main' },
-                  tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
-                  h('div', { class: 'ov-tx-title', title: mainText }, mainText),
-                  row.party ? h('div', { class: 'ov-tx-sub' }, row.party) : null),
-                h('div', { class: 'ov-tx-amt' }, h('span', { class: 'ov-tx-num' }, fmt.money(row.v)), h('small', null, 'บาท'))));
-            }
-            offset += batch.length;
-            moreNote.textContent = `แสดงแล้ว ${X.count(offset)} จาก ${X.count(rows.length)} รายการ`;
-            moreWrap.hidden = offset >= rows.length;
-          };
-          moreBtn.onclick = appendPage;
-          appendPage();
-          scroll.append(list, moreWrap);
+          scroll.append(...pagedList(rows.length, 'รายการ', (i) => {
+            const row = rows[i];
+            const mainText = row.title || row.code || 'ไม่ระบุรายการ';
+            const showCode = row.code && row.code !== mainText;
+            const tags = [
+              showCode ? h('span', { class: 'ov-tx-chip' }, row.code) : null,
+              row.category ? h('span', { class: 'ov-tx-cat' }, row.category) : null,
+            ].filter(Boolean);
+            return h('li', { class: 'ov-tx-row' },
+              h('time', { class: 'ov-tx-date', datetime: row.d }, shortThaiDate(row.d)),
+              h('div', { class: 'ov-tx-main' },
+                tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                row.party ? h('div', { class: 'ov-tx-sub' }, row.party) : null),
+              h('div', { class: 'ov-tx-amt' }, h('span', { class: 'ov-tx-num' }, fmt.money(row.v)), h('small', null, 'บาท')));
+          }));
         }
 
         if (kind === 'in') {
@@ -362,7 +537,7 @@ export function mountExec({ today, visible }) {
     const value = h('span', { class: 'ov-card-value' }, wait('120px', 30));
     const say = h('span', { class: 'ov-card-say' }, wait('85%', 14));
     const cmp = h('span', { class: 'ov-card-cmp' }, ' ');
-    const snapshot=src, drill=['in','out','net'].includes(name);
+    const snapshot = src, drill = ['in', 'out', 'net', 'owed', 'owe'].includes(name);
     const action=drill?{type:'button','aria-haspopup':'dialog',onclick:()=>cashDialog(name,label,ico,to,period,snapshot)}:{href:'#/'+to};
     const card = h(drill?'button':'a', { class: 'ov-card', dataset: { answer: name }, ...action },
       h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
@@ -457,7 +632,6 @@ export function mountExec({ today, visible }) {
   }
 
   /* --- today's balances: they do not follow the period, so they are drawn once */
-  const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
   function drawToday() {
     const cards = [];
     if (show.income) cards.push(answer({
