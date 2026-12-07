@@ -1,6 +1,7 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
+import { staffName, welcomeText } from './access-log.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { purchaseBookmark } from './purchase-scope.js';
@@ -140,6 +141,25 @@ function authForm({ sub, fields, submitText, note, notice, onSubmit }) {
   inputs[first.key].focus();
 }
 
+// "ยินดีต้อนรับ คุณ…" with the staff name, the position and the last sign-in. Drawn only after the name and the PIN
+// were accepted: the sign-in form itself never shows a staff name, so guessing a login name reveals nobody.
+// Goes on by itself after a moment; the button (focused) skips the wait.
+function welcome(u, lastAt) {
+  return new Promise((resolve) => {
+    const w = welcomeText(u, lastAt, fmt.dateTime);
+    let timer = 0, done = false;
+    const go = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
+    const btn = h('button', { class: 'btn primary', type: 'button', onclick: go }, 'เข้าสู่ระบบ');
+    app.replaceChildren(h('div', { class: 'login-wrap' },
+      h('div', { class: 'survey-login' }, loginBrand(), h('div', { class: 'login-card login-welcome', role: 'status' },
+        h('p', { class: 'login-welcome-hello' }, w.title), h('h2', null, w.name),
+        w.position ? h('p', { class: 'login-welcome-position' }, w.position) : null,
+        w.last ? h('p', { class: 'login-welcome-last' }, w.last) : null, btn))));
+    btn.focus();
+    timer = setTimeout(go, 2200);
+  });
+}
+
 function renderLogin(notice) {
   let lastName = '';
   try { lastName = localStorage.getItem(LAST_NAME_KEY) || ''; } catch { /* storage blocked */ }
@@ -162,8 +182,9 @@ function renderLogin(notice) {
         setError(msg);
         return 'pin';
       }
-      await session.start(res.session);
+      const me = await session.start(res.session);
       try { localStorage.setItem(LAST_NAME_KEY, name); } catch { /* storage blocked */ }
+      await welcome(me, res.last_login_at);
       await enterShell();
       return null;
     },
@@ -499,12 +520,14 @@ function drawUser() {
   const u = user();
   if (!ui || !u) return;
   const role = ROLE_LABEL[u.role] || u.role;
-  ui.avatar.textContent = (u.name || '?').trim().charAt(0).toUpperCase();
-  ui.whoName.textContent = u.name;
+  // the person's name (erp_users.staff_name); the login name while none was entered
+  const name = staffName(u);
+  ui.avatar.textContent = (name || '?').charAt(0).toUpperCase();
+  ui.whoName.textContent = name;
   ui.whoRole.textContent = role;
-  ui.menuName.textContent = u.name;
-  ui.menuRole.textContent = role;
-  ui.userBtn.title = `${u.name} · ${role}`;
+  ui.menuName.textContent = name;
+  ui.menuRole.textContent = [u.position, role, name !== u.name ? 'ชื่อผู้ใช้ ' + u.name : ''].filter(Boolean).join(' · ');
+  ui.userBtn.title = `${name} · ${role}`;
 }
 
 function openDrawer() {
@@ -638,7 +661,7 @@ async function logout() {
   shellEvents?.abort(); shellEvents = null;
   dropFormDrafts();
   navToken++;
-  await session.signOut();
+  await session.signOut({ log: true });
   history.replaceState(null, '', location.pathname + location.search);
   await showLogin();
 }

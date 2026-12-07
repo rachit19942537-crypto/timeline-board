@@ -90,6 +90,7 @@ const MENU = {
     { route: 'quotation-purchase/trash', label: 'ถังขยะใบสั่งซื้อ', permissionGroup: 'purchase' },
     { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
     { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
+    { route: 'admin/access-log', label: 'ประวัติการเข้าใช้งาน', need: 'admin' },
     { route: 'admin/doc-types', label: 'หมวดเอกสาร', need: 'admin' },
     { route: 'admin/backup', label: 'สำรองข้อมูล', need: 'admin' },
   ],
