@@ -31,8 +31,8 @@ function sources(today) {
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
     incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received', (q) => q.is('deleted_at', null))),
-    receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency')).map((r) => ({ d: r.doc_date, v: num(r.amount), title: [r.job_no,r.item].filter(Boolean).join(' · '), party:r.agency }))),
-    expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount,doc_no,description,supplier:erp_suppliers(name)', q => q.eq('paid', true).not('paid_date', 'is', null)), r=>({title:r.description||r.doc_no,party:r.supplier?.name}))),
+    receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency')).map((r) => ({ d: r.doc_date, v: num(r.amount), code: r.job_no || '', title: r.item || '', party: r.agency || '' }))),
+    expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount,doc_no,category,description,supplier:erp_suppliers(name)', q => q.eq('paid', true).not('paid_date', 'is', null)), r => ({ code: r.doc_no || '', category: r.category || '', title: r.description || '', party: r.supplier?.name || '' }))),
     // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
     unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount', (q) => q.eq('paid', false))),
@@ -45,6 +45,10 @@ function sources(today) {
 /* ---------- small pieces */
 const splitMoney = (baht) => { const t = X.plainMoney(baht); const i = t.indexOf(' '); return [t.slice(0, i), t.slice(i + 1)]; };
 const exact = (baht) => fmt.money(baht) + ' บาท';
+const shortThaiDate = (ymd) => {
+  const [y, m, d] = String(ymd || '').split('-').map(Number);
+  return y && m && d ? `${d} ${X.MONTH_SHORT[m - 1]} ${String(y + 543).slice(-2)}` : '—';
+};
 const trendIcon = (dir) => icon(dir === 'up' || dir === 'new' ? 'trend-up' : dir === 'down' ? 'trend-down' : 'minus');
 const wait = (w, hgt) => h('span', { class: 'skeleton', style: `display:inline-block;width:${w};height:${hgt}px` });
 
@@ -155,41 +159,202 @@ export function mountExec({ today, visible }) {
   const failed = (e) => h('div', { class: 'empty small' }, h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); drawToday(); draw(); } }, 'ลองใหม่')));
 
-  async function cashDialog(kind,label,to,period,snapshot){
-    const modal=openModal({title:label+' · '+periodWords(period,today).range});
-    modal.body.classList.add('cash-detail');
-    modal.body.textContent='กำลังโหลด…';
-    if(visible(to)) modal.foot.append(h('a',{class:'btn primary',href:'#/'+to,onclick:()=>modal.close()},'เปิดหน้าเต็ม'));
-    modal.foot.append(h('button',{class:'btn',type:'button',onclick:modal.close},'ปิด'));
-    modal.focusFirst();
-    try {
-      if(kind==='net'){
-        const [income,expenses]=await Promise.all([snapshot.receipts(),snapshot.expenses()]);
-        const sum=rows=>X.sumRange(rows,period.from,period.to).baht;
-        modal.body.replaceChildren(h('p',{},'เงินเข้า '+exact(sum(income))+' − เงินออก '+exact(sum(expenses))),
-          h('strong',{},'เหลือ '+exact(netAnswer(income,expenses,period).baht)));
-        return;
+  async function cashDialog(kind, label, ico, to, period, snapshot) {
+    const words = periodWords(period, today);
+    const initTone = kind === 'in' ? 'ok' : kind === 'out' ? 'warn' : 'info';
+    const modal = openModal({ title: `${label} · ${words.range}`, size: `ov-modal tone-${initTone}` });
+    const headTitle = modal.box.querySelector('.modal-head h3');
+    if (headTitle) {
+      headTitle.replaceChildren(h('span', { class: 'ov-modal-head-main' },
+        h('span', { class: 'ov-modal-ico', 'aria-hidden': 'true' }, icon(ico)),
+        h('span', { class: 'ov-modal-head-text' },
+          h('span', { class: 'ov-modal-title' }, label),
+          h('span', { class: 'ov-modal-period-badge' }, period.short))));
+    }
+    modal.body.classList.add('ov-modal-body', 'cash-detail');
+    modal.foot.append(h('button', { class: 'btn', type: 'button', onclick: modal.close }, 'ปิด'));
+    if (visible(to)) {
+      modal.foot.append(h('a', { class: 'btn primary', href: '#/' + to, onclick: () => modal.close() }, 'เปิดหน้าเต็ม', icon('arrow', 'sm')));
+    }
+
+    const renderLoading = () => {
+      modal.body.setAttribute('aria-busy', 'true');
+      const skelSummary = h('div', { class: 'ov-modal-summary' },
+        h('div', { class: 'ov-modal-range' }, wait('210px', 14)),
+        h('div', { class: 'ov-modal-total-row' }, wait('180px', 32), wait('92px', 24)));
+      const skelScroll = kind === 'net'
+        ? h('div', { class: 'ov-modal-scroll ov-modal-padded' },
+          h('div', { class: 'ov-eq-skel' }, [0, 1, 2].map(() => h('div', { class: 'ov-eq-box' }, wait('60%', 14), wait('85%', 22), wait('50%', 12)))),
+          h('div', { class: 'ov-ratio' }, wait('55%', 15), wait('100%', 18), wait('100%', 18)))
+        : h('div', { class: 'ov-modal-scroll' },
+          h('div', { class: 'ov-tx-list' }, [0, 1, 2].map(() => h('div', { class: 'ov-tx-row ov-tx-skel' },
+            wait('58px', 14),
+            h('div', { class: 'ov-tx-main' }, wait('72px', 18), wait('88%', 16), wait('56%', 13)),
+            wait('92px', 16)))));
+      modal.body.replaceChildren(skelSummary, skelScroll);
+    };
+
+    const summaryHead = ({ baht, countText, subText }) => h('div', { class: 'ov-modal-summary' },
+      h('p', { class: 'ov-modal-range' }, icon('calendar', 'sm'), h('span', null, words.range)),
+      h('div', { class: 'ov-modal-total-row' },
+        h('strong', { class: 'ov-modal-total' },
+          baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null,
+          fmt.money(Math.abs(baht)),
+          h('small', null, 'บาท')),
+        countText ? h('span', { class: 'ov-modal-count' }, countText) : null),
+      subText ? h('p', { class: 'ov-modal-sub' }, subText) : null);
+
+    const noteBox = (titleText, subText) => h('div', { class: 'ov-modal-note', role: 'note' },
+      h('span', { class: 'ov-modal-note-ico', 'aria-hidden': 'true' }, icon('info')),
+      h('div', { class: 'ov-modal-note-body' },
+        h('strong', { class: 'ov-modal-note-title' }, titleText),
+        subText ? h('span', { class: 'ov-modal-note-sub' }, subText) : null));
+
+    const emptyState = (subText) => h('div', { class: 'ov-modal-empty' },
+      h('span', { class: 'ov-modal-empty-ico', 'aria-hidden': 'true' }, icon('inbox')),
+      h('strong', { class: 'ov-modal-empty-title' }, 'ยังไม่มีรายการในช่วงนี้'),
+      subText ? h('p', { class: 'ov-modal-empty-sub' }, subText) : null);
+
+    async function load() {
+      renderLoading();
+      try {
+        if (kind === 'net') {
+          const [income, expenses] = await Promise.all([snapshot.receipts(), snapshot.expenses()]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const inSum = X.sumRange(income, period.from, period.to);
+          const outSum = X.sumRange(expenses, period.from, period.to);
+          const net = netAnswer(income, expenses, period);
+          const tone = net.baht > 0 ? 'ok' : net.baht < 0 ? 'danger' : 'info';
+          modal.box.className = 'modal ov-modal tone-' + tone;
+
+          const eqBox = (cls, boxIco, boxLbl, bahtVal, meta, signed = false) => h('div', { class: 'ov-eq-box ' + cls },
+            h('span', { class: 'ov-eq-lbl' }, icon(boxIco, 'sm'), h('span', null, boxLbl)),
+            h('strong', { class: 'ov-eq-val' }, (signed && bahtVal < 0 ? '−' : '') + fmt.money(Math.abs(bahtVal)), h('small', null, 'บาท')),
+            h('span', { class: 'ov-eq-meta' }, meta));
+
+          const eq = h('div', { class: 'ov-eq', role: 'group', 'aria-label': 'สมการเงินเข้าลบเงินออกเท่ากับเหลือ' },
+            eqBox('is-in', 'download', 'เงินเข้า', inSum.baht, `${X.count(inSum.count)} รายการ`),
+            h('span', { class: 'ov-eq-op', 'aria-hidden': 'true' }, '−'),
+            eqBox('is-out', 'upload', 'เงินออก', outSum.baht, `${X.count(outSum.count)} รายการ`),
+            h('span', { class: 'ov-eq-op', 'aria-hidden': 'true' }, '='),
+            eqBox('is-net' + (net.baht > 0 ? ' is-pos' : net.baht < 0 ? ' is-neg' : ''), 'money', 'เหลือ', net.baht,
+              !net.any ? 'ยังไม่มีรายการ' : net.baht > 0 ? 'เงินเข้ามากกว่า' : net.baht < 0 ? 'เงินออกมากกว่า' : 'เท่ากันพอดี', true));
+
+          let ratioBlock;
+          if (!inSum.count && !outSum.count) {
+            ratioBlock = emptyState('เมื่อมีรายการรับเงินหรือจ่ายค่าใช้จ่ายในช่วงนี้ แถบสัดส่วนเปรียบเทียบจะแสดงที่นี่');
+          } else {
+            const maxBaht = Math.max(inSum.baht, outSum.baht, 0) || 1;
+            const inPct = inSum.baht > 0 ? Math.max((inSum.baht / maxBaht) * 100, 2) : 0;
+            const outPct = outSum.baht > 0 ? Math.max((outSum.baht / maxBaht) * 100, 2) : 0;
+            let ratioSay;
+            if (inSum.baht > 0 && outSum.baht > 0) {
+              const pctOfIn = (outSum.baht / inSum.baht) * 100;
+              ratioSay = outSum.baht <= inSum.baht
+                ? `เงินออกคิดเป็น ${X.decimal(pctOfIn)}% ของเงินเข้า · คงเหลือ ${X.decimal(Math.max(0, 100 - pctOfIn))}%`
+                : `เงินออกมากกว่าเงินเข้า ${exact(outSum.baht - inSum.baht)} (${X.decimal(pctOfIn)}% ของเงินเข้า)`;
+            } else if (inSum.baht > 0) {
+              ratioSay = 'มีเฉพาะเงินเข้า ยังไม่มีเงินออกในช่วงนี้';
+            } else if (outSum.baht > 0) {
+              ratioSay = 'มีเฉพาะเงินออก ยังไม่มีเงินเข้าในช่วงนี้';
+            } else {
+              ratioSay = 'ยอดเงินเข้าและเงินออกเป็น 0.00 บาท';
+            }
+            const ratioRow = (cls, name, pct, val) => h('div', { class: 'ov-ratio-row ' + cls },
+              h('span', { class: 'ov-ratio-name' }, name),
+              h('span', { class: 'ov-ratio-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
+              h('span', { class: 'ov-ratio-val' }, exact(val)));
+            ratioBlock = h('div', { class: 'ov-ratio' },
+              h('div', { class: 'ov-ratio-head' },
+                h('strong', { class: 'ov-ratio-title' }, 'สัดส่วนเงินเข้าเทียบเงินออก'),
+                h('span', { class: 'ov-ratio-say' }, ratioSay)),
+              ratioRow('is-in', 'เงินเข้า', inPct, inSum.baht),
+              ratioRow('is-out', 'เงินออก', outPct, outSum.baht));
+          }
+
+          modal.body.replaceChildren(
+            summaryHead({
+              baht: net.baht,
+              countText: `รวม ${X.count(inSum.count + outSum.count)} รายการ`,
+              subText: `${net.say} · ${net.before}`,
+            }),
+            h('div', { class: 'ov-modal-scroll ov-modal-padded' },
+              eq,
+              ratioBlock,
+              noteBox('วิธีคำนวณยอดเหลือของช่วงเวลานี้', HOW.net[1])));
+          return;
+        }
+
+        const all = await (kind === 'in' ? snapshot.receipts() : snapshot.expenses());
+        if (!modal.box.isConnected) return;
+        modal.body.setAttribute('aria-busy', 'false');
+        const sum = X.sumRange(all, period.from, period.to);
+        const rows = all.filter((r) => r.d && r.d >= period.from && r.d < period.to).sort((a, b) => b.d.localeCompare(a.d));
+        const scroll = h('div', { class: 'ov-modal-scroll' });
+
+        if (!rows.length) {
+          scroll.append(h('div', { class: 'ov-modal-pad-box' },
+            emptyState(kind === 'in' ? 'เมื่อมีการบันทึกรับเงินตามงานในช่วงเวลานี้ รายการจะแสดงที่นี่'
+              : 'เมื่อมีค่าใช้จ่ายที่ชำระแล้วในช่วงเวลานี้ รายการจะแสดงที่นี่')));
+        } else {
+          const list = h('ol', { class: 'ov-tx-list cash-detail-list' });
+          const moreNote = h('span', { class: 'ov-modal-more-note' });
+          const moreBtn = h('button', { class: 'btn subtle small', type: 'button' }, 'ดูเพิ่ม');
+          const moreWrap = h('div', { class: 'ov-modal-more' }, moreNote, moreBtn);
+          let offset = 0;
+          const appendPage = () => {
+            const batch = rows.slice(offset, offset + 100);
+            for (const row of batch) {
+              const mainText = row.title || row.code || 'ไม่ระบุรายการ';
+              const showCode = row.code && row.code !== mainText;
+              const tags = [
+                showCode ? h('span', { class: 'ov-tx-chip' }, row.code) : null,
+                row.category ? h('span', { class: 'ov-tx-cat' }, row.category) : null,
+              ].filter(Boolean);
+              list.append(h('li', { class: 'ov-tx-row' },
+                h('time', { class: 'ov-tx-date', datetime: row.d }, shortThaiDate(row.d)),
+                h('div', { class: 'ov-tx-main' },
+                  tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                  h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                  row.party ? h('div', { class: 'ov-tx-sub' }, row.party) : null),
+                h('div', { class: 'ov-tx-amt' }, h('span', { class: 'ov-tx-num' }, fmt.money(row.v)), h('small', null, 'บาท'))));
+            }
+            offset += batch.length;
+            moreNote.textContent = `แสดงแล้ว ${X.count(offset)} จาก ${X.count(rows.length)} รายการ`;
+            moreWrap.hidden = offset >= rows.length;
+          };
+          moreBtn.onclick = appendPage;
+          appendPage();
+          scroll.append(list, moreWrap);
+        }
+
+        if (kind === 'in') {
+          const undated = all.filter((r) => !r.d);
+          if (undated.length) {
+            const undatedBaht = undated.reduce((n, r) => n + X.satang(r.v), 0) / 100;
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              noteBox(
+                `เงินรับที่ยังไม่ทราบวันที่ ${X.count(undated.length)} รายการ · รวม ${exact(undatedBaht)}`,
+                'แยกจากยอดรวมในช่วงเวลานี้ เนื่องจากยังไม่ระบุวันที่รับเงินในทะเบียน')));
+          }
+        }
+
+        modal.body.replaceChildren(
+          summaryHead({ baht: sum.baht, countText: `${X.count(sum.count)} รายการ` }),
+          scroll);
+      } catch (e) {
+        if (!modal.box.isConnected) return;
+        modal.body.setAttribute('aria-busy', 'false');
+        modal.body.replaceChildren(h('div', { class: 'ov-modal-scroll ov-modal-padded' },
+          h('div', { class: 'alert err', role: 'alert' }, icon('alert'), h('span', null, 'โหลดรายการไม่สำเร็จ · ' + dbError(e))),
+          h('div', null, h('button', { class: 'btn small', type: 'button', onclick: load }, 'ลองใหม่'))));
       }
-      const all=await (kind==='in'?snapshot.receipts():snapshot.expenses());
-      const sum=X.sumRange(all,period.from,period.to);
-      const rows=all.filter(r=>r.d && r.d>=period.from && r.d<period.to).sort((a,b)=>b.d.localeCompare(a.d));
-      const list=h('ol',{class:'cash-detail-list'}), more=h('button',{class:'btn',type:'button'},'ดูเพิ่ม');
-      let offset=0;
-      function appendPage(){
-        const batch=rows.slice(offset,offset+100);
-        for(const row of batch)list.append(h('li',{},h('small',{},thaiDate(row.d)),
-          h('span',{},[row.title,row.party].filter(Boolean).join(' · ')||'ไม่ระบุรายการ'),h('b',{},exact(row.v))));
-        offset+=batch.length;more.hidden=offset>=rows.length;
-      }
-      more.onclick=appendPage;
-      modal.body.replaceChildren(h('strong',{},'รวม '+exact(sum.baht)+' · '+X.count(sum.count)+' รายการ'),list,more);
-      appendPage();
-      if(kind==='in'){
-        const undated=all.filter(r=>!r.d);
-        if(undated.length)modal.body.append(h('p',{},'เงินรับที่ยังไม่ทราบวันที่ '+X.count(undated.length)+' รายการ รวม '+
-          exact(undated.reduce((n,r)=>n+X.satang(r.v),0)/100)+' แยกจากยอดในช่วงนี้'));
-      }
-    }catch(e){modal.body.textContent='โหลดรายการไม่สำเร็จ · '+dbError(e);}
+    }
+
+    const primaryBtn = modal.foot.querySelector('.btn.primary');
+    if (primaryBtn) primaryBtn.focus(); else modal.focusFirst();
+    await load();
   }
   /* --- one big answer: the name of the number, the number, one sentence that says what it is, and what it is compared with.
          load(period) → { baht, say, cmp?: compare() result, note?: plain words in place of a comparison } */
@@ -198,7 +363,7 @@ export function mountExec({ today, visible }) {
     const say = h('span', { class: 'ov-card-say' }, wait('85%', 14));
     const cmp = h('span', { class: 'ov-card-cmp' }, ' ');
     const snapshot=src, drill=['in','out','net'].includes(name);
-    const action=drill?{type:'button','aria-haspopup':'dialog',onclick:()=>cashDialog(name,label,to,period,snapshot)}:{href:'#/'+to};
+    const action=drill?{type:'button','aria-haspopup':'dialog',onclick:()=>cashDialog(name,label,ico,to,period,snapshot)}:{href:'#/'+to};
     const card = h(drill?'button':'a', { class: 'ov-card', dataset: { answer: name }, ...action },
       h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
       value, say, cmp, h('span', { class: 'ov-card-go' }, 'ดูรายการ', icon('arrow', 'sm')));
