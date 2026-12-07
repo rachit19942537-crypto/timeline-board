@@ -41,7 +41,8 @@ async function loadErpUser(authUserId) {
   const { data, error } = await sb.from('erp_users').select('*').eq('auth_user_id', authUserId).maybeSingle();
   if (error) throw new Error(dbError(error));
   if (!data || !data.active) return null;
-  return { id: data.id, name: data.name, role: data.role,
+  // staff_name and position come with migration 0029; without them the login name is shown
+  return { id: data.id, name: data.name, role: data.role, staff_name: data.staff_name || '', position: data.position || '',
     menu_groups: data.menu_groups ?? null, menu_hidden: data.menu_hidden ?? null };
 }
 
@@ -73,7 +74,10 @@ export const session = {
     if (u) _user = u;
     return u;
   },
-  async signOut() {
+  /** `log: true` when the person pressed "ออกจากระบบ": erp-auth is told first, so the access log shows it.
+   *  The sign-out never waits long for that and never fails because of it. */
+  async signOut({ log = false } = {}) {
+    if (log && _user) await Promise.race([authCall({ action: 'logout' }), new Promise((done) => setTimeout(done, 2500))]);
     _user = null;
     lookup.clear();
     company.clear();

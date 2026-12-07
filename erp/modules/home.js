@@ -9,6 +9,7 @@
 // - Soft-deleted quotations and purchase orders are left out; amounts come from `total` (imported old quotations have no subtotal).
 import { user, h, icon, fmt, pageHeader } from '../core.js';
 import { routeAllowed } from '../nav.js';
+import { staffName } from '../access-log.js';
 import { mountExec, hasExecMenu } from './home-exec.js';
 import { mountFollow } from './home-follow.js';
 import { mountWorkflow } from './home-workflow.js';
@@ -24,7 +25,7 @@ function mount(el, ctx) {
   if (visible('quotation/create')) actions.push({ label: 'สร้างใบเสนอราคา', icon: 'plus', primary: true, onClick: () => ctx.navigate('quotation/create') });
   for (const [page,label] of [['create','สร้างใบสั่งซื้อในประเทศ'],['import-create','สร้างใบสั่งซื้อต่างประเทศ']])
     if (visible('quotation-purchase/'+page)) actions.push({ label, icon:'plus', onClick:() => ctx.navigate('quotation-purchase/'+page) });
-  pageHeader(el, { title: `สวัสดี คุณ ${u.name}`, subtitle: `ภาพรวมงาน ณ วันที่ ${fmt.date(today)}`, actions });
+  pageHeader(el, { title: `สวัสดี คุณ ${staffName(u)}`, subtitle: `ภาพรวมงาน ณ วันที่ ${fmt.date(today)}`, actions });
 
   /* --- 1. the period and the big answers */
   const exec = mountExec({ today, visible });

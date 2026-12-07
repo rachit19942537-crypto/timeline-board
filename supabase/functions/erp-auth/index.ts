@@ -1,6 +1,7 @@
 // ERP Survey — login service (name + PIN) on top of Supabase Auth.
 // Every answer is HTTP 200 JSON: { ok: true, ... } or { ok: false, error, message }.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { changeNote, cleanStaffText, lastLogin, writeLog } from "./log.js";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -20,6 +21,7 @@ const MSG: Record<string, string> = {
   bad_pin: "PIN ต้องเป็นตัวเลข 4–8 หลัก",
   bad_name: "กรุณาใส่ชื่อ (ไม่เกิน 60 ตัวอักษร)",
   bad_role: "ตำแหน่งสิทธิ์ไม่ถูกต้อง",
+  bad_staff: "ชื่อพนักงานและตำแหน่งยาวได้ไม่เกิน 120 ตัวอักษร",
   name_taken: "มีผู้ใช้ชื่อนี้อยู่แล้ว",
   has_admin: "ระบบมีผู้ดูแลแล้ว กรุณาเข้าสู่ระบบ",
   not_allowed: "คุณไม่มีสิทธิ์ทำรายการนี้",
@@ -81,17 +83,29 @@ async function createUser(name: string, pin: string, role: string, setup = false
   return { id: id as string };
 }
 
-async function signIn(name: string, pin: string) {
+// The access log (erp_access_log) gets one row per attempt. `v.log` says why an attempt failed (unknown name,
+// closed account, wrong PIN, locked); it is for the log only and is never sent to the browser, which still gets
+// the same "ชื่อหรือ PIN ไม่ถูกต้อง" for all of them. The staff name is sent only after the PIN was right.
+async function signIn(req: Request, name: string, pin: string, event = "login_ok") {
   const { data: v, error } = await admin.rpc("erp_auth_verify", { p_name: name, p_pin: pin });
   if (error || !v) { console.error("verify", error?.message); return fail("server"); }
-  if (!v.ok) return fail(v.reason ?? "invalid", { tries_left: v.tries_left, locked_until: v.locked_until });
+  if (!v.ok) {
+    await writeLog(admin, {
+      event: v.log ?? (v.reason === "locked" ? "login_locked" : "login_bad_pin"),
+      userId: v.user_id, loginName: name, detail: v.detail, headers: req.headers,
+    });
+    return fail(v.reason ?? "invalid", { tries_left: v.tries_left, locked_until: v.locked_until });
+  }
   const anon = createClient(SB_URL, ANON, noSession);
   const { data: s, error: e2 } = await anon.auth.signInWithPassword({ email: v.email, password: v.password });
   if (e2 || !s?.session) { console.error("signIn", e2?.message); return fail("server"); }
+  const last = await lastLogin(admin, v.user_id);
+  await writeLog(admin, { event, userId: v.user_id, loginName: v.name, headers: req.headers });
   return out({
     ok: true,
     session: { access_token: s.session.access_token, refresh_token: s.session.refresh_token },
-    user: { id: v.user_id, name: v.name, role: v.role },
+    user: { id: v.user_id, name: v.name, role: v.role, staff_name: v.staff_name ?? "", position: v.position ?? "" },
+    last_login_at: last,
   });
 }
 
@@ -124,18 +138,24 @@ Deno.serve(async (req: Request) => {
       const name = cleanName(b.name);
       const made = await createUser(name, pin, "admin", true);
       if (made.error) return fail(made.error);
-      return await signIn(name, pin);
+      return await signIn(req, name, pin, "setup");
     }
 
     if (action === "login") {
       const name = cleanName(b.name);
       if (!name || !pin) return fail("invalid");
-      return await signIn(name, pin);
+      return await signIn(req, name, pin);
     }
 
     // ---- everything below needs a logged-in, active ERP user
     const me = await caller(req);
     if (!me) return fail("not_allowed");
+
+    // The browser says goodbye before it drops its session, so the log shows when somebody left.
+    if (action === "logout") {
+      await writeLog(admin, { event: "logout", userId: me.id, loginName: me.name, headers: req.headers });
+      return out({ ok: true });
+    }
 
     if (action === "change_pin") {
       const oldPin = typeof b.old_pin === "string" ? b.old_pin : "";
@@ -143,24 +163,44 @@ Deno.serve(async (req: Request) => {
       if (!PIN_RE.test(newPin)) return fail("bad_pin");
       const { data: v, error } = await admin.rpc("erp_auth_verify", { p_name: me.name, p_pin: oldPin });
       if (error || !v) return fail("server");
-      if (!v.ok) return fail(v.reason ?? "invalid", { message: v.reason === "locked" ? MSG.locked : "PIN เดิมไม่ถูกต้อง" });
+      if (!v.ok) {
+        await writeLog(admin, { event: "pin_change_failed", userId: me.id, loginName: me.name,
+          detail: v.reason === "locked" ? "บัญชีถูกล็อก" : "PIN เดิมไม่ถูกต้อง", headers: req.headers });
+        return fail(v.reason ?? "invalid", { message: v.reason === "locked" ? MSG.locked : "PIN เดิมไม่ถูกต้อง" });
+      }
       const { error: e2 } = await admin.rpc("erp_auth_set_pin", { p_user_id: me.id, p_pin: newPin });
       if (e2) return fail("server");
+      await writeLog(admin, { event: "pin_changed", userId: me.id, loginName: me.name, headers: req.headers });
       return out({ ok: true });
     }
 
     if (me.role !== "admin") return fail("not_allowed");
 
     if (action === "create_user") {
-      const made = await createUser(cleanName(b.name), pin, String(b.role ?? "staff"));
+      const staffName = cleanStaffText(b.staff_name), position = cleanStaffText(b.position);
+      if (staffName === null || position === null) return fail("bad_staff");
+      const name = cleanName(b.name), role = String(b.role ?? "staff");
+      const made = await createUser(name, pin, role);
       if (made.error) return fail(made.error);
-      return out({ ok: true, id: made.id });
+      // The account exists from here on. The staff name is a second step (the columns come with migration 0029):
+      // when it cannot be stored the administrator is told, and can add it with "แก้ไข".
+      let staffSaved = true;
+      if (staffName || position) {
+        const { error } = await admin.from("erp_users").update({ staff_name: staffName, position }).eq("id", made.id);
+        if (error) { console.error("create_user staff", error.message); staffSaved = false; }
+      }
+      await writeLog(admin, { event: "user_created", userId: made.id, loginName: name, actorId: me.id,
+        detail: "สิทธิ์ " + role, headers: req.headers });
+      return out({ ok: true, id: made.id, staff_saved: staffSaved });
     }
 
     if (action === "reset_pin") {
       if (!PIN_RE.test(pin)) return fail("bad_pin");
-      const { error } = await admin.rpc("erp_auth_set_pin", { p_user_id: String(b.user_id ?? ""), p_pin: pin });
+      const targetId = String(b.user_id ?? "");
+      const { error } = await admin.rpc("erp_auth_set_pin", { p_user_id: targetId, p_pin: pin });
       if (error) return fail(/no_user/.test(error.message) ? "no_user" : "server");
+      const { data: target } = await admin.from("erp_users").select("name").eq("id", targetId).maybeSingle();
+      await writeLog(admin, { event: "pin_reset", userId: targetId, loginName: target?.name ?? "", actorId: me.id, headers: req.headers });
       return out({ ok: true });
     }
 
@@ -179,6 +219,12 @@ Deno.serve(async (req: Request) => {
         patch.role = String(b.role);
       }
       if (b.active !== undefined) patch.active = !!b.active;
+      for (const key of ["staff_name", "position"]) {
+        if (b[key] === undefined) continue;
+        const text = cleanStaffText(b[key]);
+        if (text === null) return fail("bad_staff");
+        patch[key] = text;
+      }
       const losesAdmin = target.role === "admin" && target.active &&
         ((patch.role !== undefined && patch.role !== "admin") || patch.active === false);
       if (losesAdmin && (await activeAdminCount(id)) === 0) return fail("last_admin");
@@ -186,6 +232,8 @@ Deno.serve(async (req: Request) => {
       const { error } = await admin.from("erp_users").update(patch).eq("id", id);
       if (error?.message === "last_admin") return fail("last_admin");
       if (error) return fail(error.code === "23505" ? "name_taken" : "server");
+      await writeLog(admin, { event: "user_updated", userId: id, loginName: String(patch.name ?? target.name), actorId: me.id,
+        detail: changeNote(patch), headers: req.headers });
       return out({ ok: true });
     }
 

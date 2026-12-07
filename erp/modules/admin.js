@@ -3,6 +3,7 @@
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
 import { menuCatalog, menuItemEnabled, roleCan, routeAllowed } from '../nav.js';
 import { mountDocTypes } from './project-drive-view.js';
+import { staffName } from '../access-log.js';
 import {
   icon, sb, user, can, h, toast, confirmBox, pageHeader, dataTable, openForm, loadingBox, statusBadge,
   authCall, session, lookup, fmt, dbError, ROLE_LABEL,
@@ -35,6 +36,7 @@ async function mountUsers(el) {
   const isAdmin = can('admin');
   const menus = menuCatalog();
   let users = [];
+  let lastLogin = new Map(); // user id → last successful sign-in (administrators only)
   pageHeader(el, {
     title: 'ผู้ใช้ระบบ',
     subtitle: isAdmin ? 'เลือกสิทธิ์เมนูได้รายบัญชีจากปุ่ม ตั้งสิทธิ์เมนู' : 'ดูชื่อผู้ใช้ สิทธิ์ และสถานะบัญชี',
@@ -42,12 +44,19 @@ async function mountUsers(el) {
   });
 
   const columns = [
-    { key: 'name', label: 'ชื่อ', format: (v, r) => h('span', { class: 'nowrap' }, h('b', null, v), r.id === user().id ? h('span', { class: 'muted' }, '  (คุณ)') : null) },
+    // the person (staff name, position) and under it the name typed at sign-in
+    { key: 'name', label: 'ชื่อพนักงาน / ชื่อผู้ใช้', format: (v, r) => h('div', null,
+      h('span', { class: 'nowrap' }, h('b', null, staffName(r)), r.id === user().id ? h('span', { class: 'muted' }, '  (คุณ)') : null),
+      r.position ? h('div', { class: 'dim' }, r.position) : null,
+      staffName(r) !== v ? h('div', { class: 'dim nowrap' }, 'ชื่อผู้ใช้ ' + v) : null) },
     { key: 'role', label: 'สิทธิ์', format: (v) => statusBadge(v, ROLE_BADGE) },
     { key: 'active', label: 'สถานะ', format: (v) => statusBadge(v ? 'on' : 'off', { on: ['ใช้งาน', 'green'], off: ['ปิดการใช้งาน', 'red'] }) },
     { key: 'created_at', label: 'เพิ่มเมื่อ', format: (v) => fmt.date(v) },
   ];
   if (isAdmin) {
+    columns.push({
+      key: '_last', label: 'เข้าใช้ล่าสุด', format: (v) => (v ? h('span', { class: 'nowrap' }, fmt.dateTime(v)) : h('span', { class: 'dim' }, 'ยังไม่มีประวัติ')),
+    });
     columns.push({
       key: 'menu_groups', label: 'เมนูที่เห็นได้', sortable: false, format: (_, row) => menuSummary(row),
     });
@@ -60,18 +69,27 @@ async function mountUsers(el) {
     });
   }
   const table = dataTable(el, {
-    columns, rows: null, search: ['name'], empty: 'ยังไม่มีผู้ใช้',
+    columns, rows: null, search: ['name', 'staff_name', 'position'], empty: 'ยังไม่มีผู้ใช้',
     onRow: isAdmin ? editUser : null,
   });
 
   async function load() {
     const columns = 'id,name,role,active,created_at';
     const query = (fields) => sb.from('erp_users').select(fields).order('created_at').limit(500);
-    let { data, error } = await query(isAdmin ? columns + ',menu_groups,menu_hidden' : columns);
-    if (isAdmin && error?.code === '42703' && error.message?.includes('menu_hidden')) {
-      ({ data, error } = await query(columns + ',menu_groups'));
+    // Newest columns first; a database that predates a migration answers 42703 and gets the next, shorter list.
+    const menu = isAdmin ? ',menu_groups,menu_hidden' : '';
+    let data, error;
+    for (const fields of [columns + ',staff_name,position' + menu, columns + menu, columns + (isAdmin ? ',menu_groups' : '')]) {
+      ({ data, error } = await query(fields));
+      if (error?.code !== '42703') break;
     }
-    users = error ? [] : data || [];
+    if (isAdmin && !error) {
+      // Extra information: the list shows without it (also before migration 0029).
+      const last = await sb.rpc('erp_access_last_logins');
+      if (last.error) console.warn('last logins', last.error.message);
+      else lastLogin = new Map(last.data.map((r) => [r.user_id, r.last_at]));
+    }
+    users = error ? [] : (data || []).map((u) => ({ staff_name: '', position: '', ...u, _last: lastLogin.get(u.id) || null }));
     table.update(users);
     if (error) toast(dbError(error), 'err');
   }
@@ -82,28 +100,39 @@ async function mountUsers(el) {
   }
 
   async function addUser() {
+    let staffSaved = true;
     const saved = await openForm({
       title: 'เพิ่มผู้ใช้',
       submitText: 'เพิ่มผู้ใช้',
       values: { role: 'staff' },
       fields: [
         { key: 'name', label: 'ชื่อผู้ใช้', required: true, full: true, maxlength: 60, placeholder: 'ชื่อที่ใช้พิมพ์ตอนเข้าสู่ระบบ', help: 'แนะนำให้ใช้ชื่อสั้น ๆ ที่พิมพ์ง่าย เช่น ชื่อเล่น' },
+        { key: 'staff_name', label: 'ชื่อพนักงาน', full: true, maxlength: 120, placeholder: 'ชื่อ-นามสกุลจริง เช่น สมชาย ใจดี',
+          help: 'แสดงตอนเข้าสู่ระบบ บนแถบด้านบน และในประวัติการเข้าใช้งาน · เว้นว่างได้ ระบบจะใช้ชื่อผู้ใช้แทน' },
+        { key: 'position', label: 'ตำแหน่ง', full: true, maxlength: 120, placeholder: 'ไม่บังคับ เช่น เจ้าหน้าที่จัดซื้อ' },
         { key: 'pin', label: 'PIN เริ่มต้น', type: 'pin', required: true, help: PIN_HELP },
         { key: 'pin2', label: 'ยืนยัน PIN', type: 'pin', required: true, validate: (v, all) => (v !== all.pin ? 'PIN ทั้งสองช่องไม่ตรงกัน' : '') },
         { key: 'role', label: 'สิทธิ์', type: 'select', required: true, full: true, options: ROLE_OPTIONS },
       ],
-      onSubmit: (v) => auth({ action: 'create_user', name: v.name, pin: v.pin, role: v.role }),
+      async onSubmit(v) {
+        const res = await auth({ action: 'create_user', name: v.name, pin: v.pin, role: v.role, staff_name: v.staff_name || '', position: v.position || '' });
+        staffSaved = res.staff_saved !== false;
+      },
     });
-    if (saved) await changed(`เพิ่มผู้ใช้ "${saved.name}" แล้ว แจ้งชื่อและ PIN ให้เจ้าตัวได้เลย`);
+    if (saved) await changed(`เพิ่มผู้ใช้ "${saved.name}" แล้ว แจ้งชื่อและ PIN ให้เจ้าตัวได้เลย`
+      + (staffSaved ? '' : ' · ยังบันทึกชื่อพนักงานไม่ได้ กรุณาใส่อีกครั้งที่ปุ่ม แก้ไข'));
   }
 
   async function editUser(row) {
     const isMe = row.id === user().id;
     const saved = await openForm({
       title: `แก้ไขผู้ใช้: ${row.name}`,
-      values: { name: row.name, role: row.role, active: row.active },
+      values: { name: row.name, staff_name: row.staff_name || '', position: row.position || '', role: row.role, active: row.active },
       fields: [
-        { key: 'name', label: 'ชื่อผู้ใช้', required: true, full: true, maxlength: 60 },
+        { key: 'name', label: 'ชื่อผู้ใช้', required: true, full: true, maxlength: 60, help: 'ชื่อที่พิมพ์ตอนเข้าสู่ระบบ' },
+        { key: 'staff_name', label: 'ชื่อพนักงาน', full: true, maxlength: 120, placeholder: 'ชื่อ-นามสกุลจริง เช่น สมชาย ใจดี',
+          help: 'แสดงตอนเข้าสู่ระบบ บนแถบด้านบน และในประวัติการเข้าใช้งาน · เว้นว่างได้ ระบบจะใช้ชื่อผู้ใช้แทน' },
+        { key: 'position', label: 'ตำแหน่ง', full: true, maxlength: 120, placeholder: 'ไม่บังคับ เช่น เจ้าหน้าที่จัดซื้อ' },
         { key: 'role', label: 'สิทธิ์', type: 'select', required: true, full: true, options: ROLE_OPTIONS,
           help: isMe ? 'นี่คือบัญชีของคุณเอง: ถ้าลดสิทธิ์ คุณจะจัดการผู้ใช้ไม่ได้อีก' : '' },
         { key: 'active', label: 'เปิดใช้งานบัญชีนี้', type: 'checkbox', full: true, help: 'ปิดแล้วผู้ใช้นี้จะเข้าสู่ระบบไม่ได้ (ข้อมูลเดิมยังอยู่)' },
@@ -113,7 +142,10 @@ async function mountUsers(el) {
           const sure = await confirmBox('คุณกำลังลดสิทธิ์หรือปิดบัญชีของตัวเอง\nหลังบันทึกคุณจะแก้ไขผู้ใช้ไม่ได้อีก ต้องการทำต่อ?', { okText: 'ทำต่อ', danger: true });
           if (!sure) throw new Error('ยังไม่ได้บันทึก — ยกเลิกการเปลี่ยนสิทธิ์ของตัวเอง');
         }
-        await auth({ action: 'update_user', user_id: row.id, name: v.name, role: v.role, active: v.active });
+        const patch = { name: v.name, role: v.role, active: v.active };
+        // sent only when touched, so the form also saves on a database without migration 0029
+        for (const key of ['staff_name', 'position']) if ((v[key] || '') !== (row[key] || '')) patch[key] = v[key] || '';
+        await auth({ action: 'update_user', user_id: row.id, ...patch });
       },
     });
     if (!saved) return;
@@ -579,6 +611,10 @@ export default {
   order: 90,
   pages: [
     { id: 'users', title: 'ผู้ใช้ระบบ', mount: mountUsers },
+    {
+      id: 'access-log', title: 'ประวัติการเข้าใช้งาน', visible: () => can('admin'),
+      async mount(el) { return (await import('./access-log.js')).mountAccessLog(el); },
+    },
     {
       id: 'company', title: 'บริษัท',
       async mount(el) { return (await import('./quotation-library.js')).mountCompany(el); },
