@@ -17,9 +17,9 @@ export function selectQuotationList(page, fields, options) {
   return page === 'drafts' ? query.eq('status', 'draft') : query;
 }
 
-export function selectWaitingQuotationRequests(options) {
+export function selectWaitingQuotationRequests(options, fields = 'id') {
   // An empty embed filters the requests without returning any quotation data.
-  return sb.from('erp_quotation_requests').select('id,active_quotes:erp_quotations()', options)
+  return sb.from('erp_quotation_requests').select(fields + ',active_quotes:erp_quotations()', options)
     .eq('status', '').eq('done', false)
     .is('active_quotes.deleted_at', null).is('active_quotes', null);
 }
