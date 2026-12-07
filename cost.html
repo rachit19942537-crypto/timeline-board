@@ -540,7 +540,7 @@
       <fieldset id="fsSrc">
         <legend>🧾 ใบเสนอราคา / แหล่งซื้อ</legend>
         <div class="fsbody">
-          <input type="file" id="qFile" accept="image/*,application/pdf" style="display:none" onchange="extractQuote(this)">
+          <input type="file" id="qFile" accept="image/png,image/jpeg,image/webp,application/pdf" style="display:none" onchange="extractQuote(this)">
           <input type="file" id="qAttachFile" style="display:none" onchange="attachQuote(this)">
           <div class="srctabs" id="srcTabs"></div>
           <div id="srcEditor"></div>
@@ -1916,8 +1916,7 @@ async function exportImage(){
 }
 
 //============ database (ERP Supabase session — same project as the shell) ============
-// AI quotation read and file attach still go to the Apps Script web app.
-// The OpenAI key stays there (script property OPENAI_API_KEY). It is not in this page.
+// File attachments use the legacy Drive web app. AI extraction uses the ERP session.
 const AI_URL = 'https://script.google.com/macros/s/AKfycbxWmW8WAZlJU8ocT69rdmhSjP0xwK6nR6j87ns1SAz0iRcZKpJcHKA-Ors2lAxuTdFa/exec';
 const SB_URL = 'https://rjgwvkqayxnrrmmcbknk.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqZ3d2a3FheXhucnJtbWNia25rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTQwOTIsImV4cCI6MjExMDkzMDA5Mn0.6x9kECzAY94dVfO_-nbLVN3kUSk-JLx7ojHVVGPSY9c';
@@ -2293,25 +2292,20 @@ function renderOrderItems(activeRate, force){
   $('tblOrderItems').innerHTML=h;
 }
 
-//============ AI extract quotation (OpenAI via Apps Script) ============
+//============ AI extract quotation (OpenAI via ERP) ============
 function fileToBase64(file){
   return new Promise((res,rej)=>{ const r=new FileReader();
     r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(file); });
 }
 async function extractQuote(input){
   const f=input.files[0]; if(!f) return; input.value='';
-  const url=AI_URL;
-  if(!url){ alert('ยังไม่ได้ตั้งค่า AI'); return; }
+  const readQuote = window.frameElement?.readQuotation;
+  if(!readQuote){ alert('กรุณาเข้าสู่ระบบ ERP แล้วเปิดเมนูคิดต้นทุนนำเข้า'); return; }
+  if(f.size > 4*1024*1024){ alert('ไฟล์ใหญ่เกิน 4 MB กรุณาลดขนาดแล้วลองใหม่'); return; }
   const btn=$('btnExtract'), old=btn.textContent;
   btn.textContent='🤖 AI กำลังอ่านเอกสาร...'; btn.disabled=true;
   try{
-    const fileData=await fileToBase64(f);
-    const res=await fetch(url,{method:'POST',body:JSON.stringify(
-      {action:'extract', mimeType:f.type||'image/png', filename:f.name, fileData})});
-    const j=await res.json();
-    if(!j.ok){ alert('อ่านเอกสารไม่สำเร็จ:\n'+(j.error||'')); return; }
-    if(!j.fields){ alert('ฝั่ง Apps Script ยังไม่ได้ติดตั้งโค้ด AI (action: extract)\nดูไฟล์ AppsScript-Extract-OpenAI.gs และตั้งค่า OPENAI_API_KEY ก่อนครับ'); return; }
-    const x=j.fields;
+    const x=await readQuote(f);
     const src=curSrc();                                  // ผลลัพธ์ลงที่ "ใบ" ที่กำลังเลือกอยู่
     const v=x.currency? String(x.currency).toUpperCase().trim() : '';
     if(v==='THB' || v==='BAHT'){ src.type='local'; src.currency='THB'; src.rate=''; src.dutyPct=0; }
@@ -2333,7 +2327,7 @@ async function extractQuote(input){
     renderSrcTabs(); renderSrcEditor(); recompute();
     window._lastExtract=x;
     // เก็บไฟล์ใบเสนอราคาลง Drive ไปด้วย
-    if(canWrite()){ try{ await storeQuote(fileData, f.type||'image/png', f.name); }catch(_){} }
+    if(canWrite()){ try{ await storeQuote(await fileToBase64(f), f.type||'image/png', f.name); }catch(_){} }
     alert('✅ อ่านใบ Quotation แล้ว — โปรดตรวจทาน:\n'+
       '• ลงในใบ: '+(src.name||('ใบที่ '+(activeSrc+1)))+' ('+(src.type==='local'?'ในประเทศ':'นำเข้า')+')\n'+
       '• จำนวนรายการ: '+items.length+' รายการ\n'+
@@ -2343,7 +2337,7 @@ async function extractQuote(input){
       (x.grandTotal?('• ยอดรวมทั้งใบ: '+fmt(+x.grandTotal||0)+' '+(x.currency||'')+'\n'):'')+
       (src.quoteUrl?'📎 แนบไฟล์เก็บไว้แล้ว\n':'')+
       '\nดูตารางรายการได้ที่การ์ด "รายการสินค้าในใบเสนอราคา" · เทียบกับเอกสารจริงก่อนใช้งาน');
-  }catch(e){ alert('เชื่อมต่อไม่ได้ — ตรวจ URL / การ Deploy ของ Apps Script'); }
+  }catch(e){ alert(e.message || 'เชื่อมต่อบริการอ่านใบเสนอราคาไม่ได้ กรุณาลองอีกครั้ง'); }
   finally{ btn.textContent=old; btn.disabled=false; }
 }
 
