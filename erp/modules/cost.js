@@ -1,4 +1,4 @@
-import { can, dataTable, dbError, fmt, h, loadingBox, pageHeader } from '../core.js';
+import { can, dataTable, dbError, fmt, h, loadingBox, pageHeader, sb } from '../core.js';
 import { context, dateKey } from '../chart-data.js';
 import { overviewPeriod, periodChip } from '../overview-period.js';
 
@@ -60,6 +60,22 @@ function mountCost(view) {
     page.setAttribute('style', 'padding:0;overflow:hidden;display:flex;flex-direction:column');
     el.style.cssText = 'flex:1;display:flex;min-height:0;max-width:none;margin:0;height:100%';
     const frame = document.createElement('iframe');
+    frame.readQuotation = async file => {
+      const { data: auth } = await sb.auth.getSession();
+      if (!auth?.session) throw Error('กรุณาเข้าสู่ระบบ ERP แล้วเปิดเมนูคิดต้นทุนนำเข้า');
+      const body = new Blob([await file.arrayBuffer()], { type: file.type });
+      const { data, error } = await sb.functions.invoke('erp-cost-ai', {
+        body, headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      });
+      if (error) {
+        const reply = await error.context?.json?.().catch(() => null);
+        if (reply?.ok === false && reply.message) throw Error(reply.message);
+        if (error.context?.status === 401) throw Error('กรุณาเข้าสู่ระบบ ERP อีกครั้ง');
+        throw Error('เชื่อมต่อบริการอ่านใบเสนอราคาไม่ได้ กรุณาลองอีกครั้งหรือแจ้งผู้ดูแล');
+      }
+      if (!data?.ok || !data.fields) throw Error('อ่านเอกสารไม่ได้ กรุณาตรวจไฟล์แล้วลองใหม่');
+      return data.fields;
+    };
     frame.src = 'cost.html#' + view;
     frame.title = view === 'history' ? 'ประวัติต้นทุนนำเข้า' : 'คิดต้นทุนนำเข้า';
     frame.style.cssText = 'flex:1;border:0;width:100%;height:100%;min-height:0;background:var(--bg-0)';
