@@ -1,6 +1,10 @@
 // Hand-worked cases for erp/home-data.js (the words of the overview page). Run: node erp/home-data.test.mjs
 import { makePeriod, cashStory } from './exec-data.js';
-import { thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder, workflowTotals, workflowReceivables } from './home-data.js';
+import {
+  thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
+  workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview,
+} from './home-data.js';
 import { poBaht } from './report-values.js';
 
 let pass = 0, fail = 0;
@@ -74,6 +78,112 @@ eq('workflow: receivables count and sum only positive remaining balances',
   workflowReceivables([{ total: '120.10', paid_amount: '100.19' }, { total: 0.30, paid_amount: 0.10 },
     { total: 10, paid_amount: 10 }, { total: 9, paid_amount: 10 }]),
   { count: 2, baht: 20.11, valued: 2 });
+
+// ---------- overview status cards (projects, quotation work to do, import POs)
+eq('bangkokDate: plain ISO, Thai date and UTC+7 rollover', [
+  bangkokDate('2026-12-06'),
+  bangkokDate('2026-12-06T20:30:00Z'), // 03:30 next day in Bangkok
+  bangkokDate(''),
+], ['2026-12-06', '2026-12-07', '']);
+
+eq('formatForeignMoney: integer JPY/KRW stay whole, USD/EUR keep two decimals', [
+  formatForeignMoney('4793278', 'JPY'),
+  formatForeignMoney('1528', 'EUR'),
+  formatForeignMoney(null, 'USD'),
+], ['4,793,278 JPY', '1,528.00 EUR', '']);
+
+const projOverview = projectStatusOverview([
+  { code: 'PJ-3', status: 'planning', contract_value: 200000, end_date: null },
+  { code: 'PJ-1', job_no: 'JW69904', status: 'active', contract_value: '500000', end_date: '2026-12-08' },
+  { code: 'PJ-2', status: 'active', contract_value: 300000, end_date: '2026-12-01' },
+  { code: 'PJ-H', status: 'on_hold', contract_value: 150000, end_date: '2026-12-20' },
+  { code: 'PJ-D', status: 'done', contract_value: 900000, end_date: '2026-10-01' },
+  { code: 'PJ-C', status: 'cancelled', bid_result: 'lost', contract_value: 400000 },
+], '2026-12-07');
+eq('projects card: counts only planning + active, sorts closest end_date first (undated last)', {
+  count: projOverview.count,
+  say: projOverview.say,
+  note: projOverview.note,
+  order: projOverview.runningRows.map((x) => [x.row.code, x.dueText, x.late]),
+  hold: projOverview.onHoldRows.map((x) => x.row.code),
+  baht: projOverview.runningTotals.baht,
+}, {
+  count: 3,
+  say: 'กำลังดำเนินการ 2 · วางแผน 1',
+  note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1',
+  order: [['PJ-2', 'เลยกำหนด 6 วัน', true], ['PJ-1', 'อีก 1 วัน', false], ['PJ-3', '', false]],
+  hold: ['PJ-H'],
+  baht: 1000000,
+});
+eq('projects card: empty running state mentions paused projects if any', [
+  projectStatusOverview([], '2026-12-07').say,
+  projectStatusOverview([{ code: 'PJ-H', status: 'on_hold' }], '2026-12-07').say,
+], ['ตอนนี้ไม่มีโครงการที่กำลังเดิน', 'ไม่มีโครงการกำลังเดิน · พักไว้ 1 โครงการ']);
+
+const quoteTodo = todoQuotesOverview({
+  requests: [
+    { id: 'REQ-2', customer: 'ลูกค้า ข', product: 'กล้องสำรวจ', due: '2026-12-10', updated_at: '2026-12-06T01:00:00Z' },
+    { id: 'REQ-1', customer: 'ลูกค้า ก', product: 'GNSS', contact: 'คุณสมศรี', due: '2026-12-05', sheet_received_at: '2026-12-03T02:00:00Z' },
+  ],
+  drafts: [
+    { id: 'D-2', doc_no: 'QTN69-002', doc_date: '2026-12-05', total: '2000.50' },
+    { id: 'D-1', doc_no: 'QTN69-001', doc_date: '2026-12-01', total: '1000.25' },
+  ],
+  today: '2026-12-07',
+});
+eq('todoQuotes card: requests + drafts equal workflow sum, oldest first with waiting days', {
+  count: quoteTodo.count,
+  say: quoteTodo.say,
+  note: quoteTodo.note,
+  reqs: quoteTodo.requestRows.map((x) => [x.row.id, x.askedOn, x.waitDays, x.waitText, x.dueLate, x.requester]),
+  drafts: quoteTodo.draftRows.map((x) => x.row.id),
+  draftBaht: quoteTodo.draftTotals.baht,
+}, {
+  count: 4,
+  say: 'คำขอรอทำ 2 · ฉบับร่าง 2 ใบ',
+  note: 'มูลค่าร่างรวม 3,000.75 บาท',
+  reqs: [
+    ['REQ-1', '2026-12-03', 4, 'รอ 4 วัน', true, 'คุณสมศรี'],
+    ['REQ-2', '', 0, '', false, ''],
+  ],
+  drafts: ['D-1', 'D-2'],
+  draftBaht: 3000.75,
+});
+eq('todoQuotes card: respects per-route visibility and empty state', [
+  todoQuotesOverview({ requests: [{ id: 'R1' }], drafts: [{ id: 'D1', total: 100 }], showDrafts: false, today: '2026-12-07' }).count,
+  todoQuotesOverview({ requests: [], drafts: [], today: '2026-12-07' }).say,
+], [1, 'ตอนนี้ไม่มีคำขอหรือใบเสนอราคาฉบับร่างค้างทำ']);
+
+const importOv = importOrdersOverview({
+  waiting: [
+    { id: 'p2', doc_no: 'PO-040', doc_date: '2026-11-19', expected_date: '2026-12-10', status: 'issued', total: '1000', currency: 'EUR', exchange_rate: '38.2' },
+    { id: 'p1', doc_no: 'PO-002', doc_date: '2026-10-13', expected_date: '2026-11-03', status: 'partial', total: '100000', currency: 'JPY', exchange_rate: '0.238' },
+  ],
+  drafts: [{ id: 'd1', total: '500', currency: 'USD', exchange_rate: '35.4' }],
+  shipmentsByPo: new Map([['p1', [{ id: 's1', ref_no: 'SH-1', status: 'customs', eta: '2026-12-03' }]]]),
+  today: '2026-12-07',
+});
+eq('importOrders card: waiting count and poBaht match workflow, oldest order first, drafts kept separate', {
+  count: importOv.count,
+  baht: importOv.waitingTotals.baht,
+  draftCount: importOv.draftCount,
+  say: importOv.say,
+  note: importOv.note,
+  rows: importOv.rows.map((x) => [x.row.doc_no, x.stageText, x.foreignText, x.baht, x.late, x.lateDays]),
+}, {
+  count: 2,
+  baht: 62000,
+  draftCount: 1,
+  say: 'รอรับของรวม 62,000.00 บาท',
+  note: 'ฉบับร่างอีก 1 ใบ (17,700 บาท)',
+  rows: [
+    ['PO-002', 'ศุลกากร', '100,000 JPY', 23800, true, 34],
+    ['PO-040', 'รอส่งผู้ขาย', '1,000.00 EUR', 38200, false, 0],
+  ],
+});
+eq('importOrders card: empty waiting state still reports drafts',
+  importOrdersOverview({ waiting: [], drafts: [], today: '2026-12-07' }).say,
+  'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ');
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
