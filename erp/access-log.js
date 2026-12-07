@@ -95,10 +95,10 @@ export function csvCell(value) {
 
 // The log as a CSV file for Excel (UTF-8 with BOM, CRLF). `dateTime` formats the time in Thai time.
 export function logCsv(rows, users, dateTime) {
-  const head = ['เวลา', 'ชื่อพนักงาน', 'ชื่อผู้ใช้', 'เหตุการณ์', 'รายละเอียด', 'IP', 'อุปกรณ์'];
+  const head = ['เวลา', 'ชื่อพนักงาน', 'ชื่อผู้ใช้', 'เหตุการณ์', 'รายละเอียด', 'อุปกรณ์'];
   const lines = rows.map((r) => {
     const who = logPerson(r, users);
-    return [dateTime(r.at), who.name, who.login, eventLabel(r.event), logNote(r, users), r.ip, r.agent];
+    return [dateTime(r.at), who.name, who.login, eventLabel(r.event), logNote(r, users), r.agent];
   });
   return '﻿' + [head, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
