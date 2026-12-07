@@ -87,23 +87,38 @@
   filter: drop-shadow(0 8px 5px rgb(26 65 111 / 20%));
 }
 
-.workflow-worker, .workflow-worker-canvas {
+.workflow-worker {
   display: block;
   width: 100%;
   height: var(--workflow-worker-height);
   object-fit: contain;
 }
 
-.workflow-worker-canvas {
+.workflow-motion-rig {
   position: absolute;
   inset: 0;
-  visibility: hidden;
+  margin: auto;
+  width: min(100%, var(--workflow-worker-height));
+  aspect-ratio: 1;
   pointer-events: none;
+  visibility: hidden;
 }
+
+/* The atlas tiles are the fixed base, torso, head and working arm. */
+.workflow-motion-rig, .workflow-motion-rig span {
+  background-image: var(--workflow-motion-atlas);
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+}
+
+.workflow-motion-rig span { position: absolute; inset: 0; }
+.workflow-motion-body { background-position: 100% 0; }
+.workflow-motion-head { background-position: 0 100%; }
+.workflow-motion-hand { background-position: 100% 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
   .workflow-worker-frame.is-animated .workflow-worker { opacity: 0; }
-  .workflow-worker-frame.is-animated .workflow-worker-canvas { visibility: visible; }
+  .workflow-worker-frame.is-animated .workflow-motion-rig { visibility: visible; }
 }
 
 .workflow-stop {
