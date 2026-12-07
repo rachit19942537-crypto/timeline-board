@@ -1,18 +1,23 @@
 import { periodRoute } from '../overview-period.js';
 // The numbers of the overview page, in the order a reader needs them:
 //   top     one period switch (the period also written in words) and up to five big answers in plain Thai:
-//           money in − money out = what is left (for the period), who still owes us and what we still owe (today)
+//           current work and unpaid balances, followed by clickable cash totals for the selected period
 //   charts  at most two charts; the title of each chart is its conclusion, every bar carries its amount
 //   detail  the remaining question cards, drawn only when the reader opens "ดูรายละเอียด" (see home.js)
 // - Sums, comparisons and sentences come from erp/exec-data.js (unchanged) and erp/home-data.js (pure, tested);
 //   this file only reads rows and draws.
 // - Charts are plain HTML bars with the value written beside each bar: no legend, readable on a phone and on paper.
 // - A block is shown only when its menu is visible. Every block loads and fails on its own.
-import { h, icon, fmt, dbError, openModal } from '../core.js';
+import { sb, h, icon, fmt, dbError, openModal } from '../core.js';
 import { companyChip } from '../company-colour.js';
+import { documentPages } from '../document-year.js';
+import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
-import { periodWords, netAnswer, payables, barMoney, splitSay, thaiDate } from '../home-data.js';
+import {
+  periodWords, netAnswer, payables, barMoney, splitSay, thaiDate,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview,
+} from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
 const PERIOD_KEY = 'erp-home-period';
@@ -21,12 +26,12 @@ const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
 const DEFAULT_COMPANIES = { 1: { id: 1, code: 'SEI' }, 2: { id: 2, code: 'BDS' }, 3: { id: 3, code: 'SH' }, 4: { id: 4, code: 'SWE' } };
 
 /* ---------- rows: each table is read once per page view, on first use */
-function sources(today) {
+function sources(today, visible) {
   const env = context({ today });
   const memo = new Map();
   const once = (key, run) => () => { if (!memo.has(key)) memo.set(key, run()); return memo.get(key); };
   const num = (v) => amount(v) ?? 0;
-  return {
+  const out = {
     // drafts, cancelled and deleted quotations are not "offered" money
     quotes: once('quotes', async () => (await env.rows('erp_quotations', 'doc_date,date_label,total',
       (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'))).map((r) => ({ d: documentDate(r), v: num(r.total) }))),
@@ -39,10 +44,25 @@ function sources(today) {
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
     unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount,doc_date,doc_no,company_id,category,description,supplier:erp_suppliers(name)', (q) => q.eq('paid', false))),
     companies: once('companies', () => env.rows('erp_company', 'code,color').catch(() => [])),
+    projectRows: once('projectRows', () => env.rows('erp_projects', 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,dept_name,customer:erp_customers(name)')),
+    waitingRequests: once('waitingRequests', () => documentPages(() => selectWaitingQuotationRequests(undefined,
+      'id,sheet_row,customer,contact,product,spec,due,channel,budget,sheet_received_at').order('id'))),
+    draftQuotes: once('draftQuotes', () => documentPages(() => selectQuotationList('drafts',
+      'id,company_id,doc_no,doc_date,date_label,created_at,title,total,customer:erp_customers(name),customer_text:form_data->>customer').order('id'))),
+    importWaiting: once('importWaiting', () => {
+      const fields = ['id,company_id,doc_no,doc_date,expected_date,status,total,currency,exchange_rate,supplier:erp_suppliers(name),vendor_name:form_data->>vendorName,ref:form_data->>ref'];
+      if (visible('projects/list')) fields.push('project:erp_projects(code,job_no,name)');
+      if (visible('purchase/shipments')) fields.push('shipments:erp_shipments!erp_shipments_po_id_fkey(ref_no,status,etd,eta)');
+      return documentPages(() => selectPurchaseOrderList('import-receive', fields.join(',')).order('id'));
+    }),
+    importDrafts: once('importDrafts', () => visible('quotation-purchase/import')
+      ? documentPages(() => selectPurchaseOrderList('import', 'id,total,currency,exchange_rate').eq('status', 'draft').order('id'))
+      : Promise.resolve(null)),
     orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
       (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
     jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
   };
+  return out;
 }
 
 /* ---------- small pieces */
@@ -87,6 +107,10 @@ function mbars(labels, values, { text, hi = -1, future = [] }) {
 }
 
 const executiveMenus = {
+  projects: 'projects/list',
+  quoteRequests: 'quotation/requests',
+  quoteDrafts: 'quotation/drafts',
+  importReceive: 'quotation-purchase/import-receive',
   quotation: 'quotation/quotes',
   invoices: 'finance/invoices',
   income: 'finance/income-register',
@@ -110,7 +134,7 @@ export function mountExec({ today, visible }) {
   const show = Object.fromEntries(Object.entries(executiveMenus).map(([key, route]) => [key, visible(route)]));
   if (!Object.values(show).some(Boolean)) return { top: null, charts: null, detailTopics: [], showDetail() {}, stop() {} };
   let alive = true;
-  let src = sources(today);
+  let src = sources(today, visible);
   const thisYear = Number(today.slice(0, 4));
   let kind = 'month', pickYear = null;
   try {
@@ -138,19 +162,23 @@ export function mountExec({ today, visible }) {
     yearSel.value = kind === 'pick' ? String(pickYear) : '';
   }
   const now = h('p', { class: 'exec-period-now', role: 'status' });
-  const flowTitle = h('h3', { class: 'ov-group-title' });
-  const flowCards = h('div', { class: 'ov-cards' });
-  const flowGroup = h('section', { class: 'ov-group' }, flowTitle, flowCards);
+  const workCards = h('div', { class: 'ov-cards' });
+  const workGroup = h('section', { class: 'ov-group' },
+    h('h3', { class: 'ov-group-title' }, 'สถานะงานวันนี้', h('span', { class: 'note' }, 'กดที่กล่องเพื่อดูรายการ')), workCards);
   const todayCards = h('div', { class: 'ov-cards' });
   const todayGroup = h('section', { class: 'ov-group' },
     h('h3', { class: 'ov-group-title' }, 'ยอดค้าง ณ วันนี้', h('span', { class: 'note' }, 'ไม่เปลี่ยนตามช่วงเวลาที่เลือก')), todayCards);
+  const cashStrip = h('div', { class: 'ov-cash-strip', role: 'region', 'aria-label': 'สรุปเงินเข้าและเงินออกตามช่วงเวลา' });
+  const periodBar = h('div', { class: 'exec-period ov-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
+    h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now);
   const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
   const chartGrid = h('div', { class: 'ov-chart-grid' });
   const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'หัวข้อของแต่ละกราฟคือข้อสรุป · ตัวเลขกำกับทุกแท่ง'));
   const top = h('div', { class: 'ov-top' },
-    h('div', { class: 'exec-period ov-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
-      h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now),
-    h('div', { class: 'ov-answers' }, flowGroup, todayGroup), how);
+    periodBar,
+    h('div', { class: 'ov-answers' }, workGroup, todayGroup),
+    cashStrip,
+    how);
   const charts = h('div', { class: 'ov-charts' }, chartHead, chartGrid);
   let detailHost = null;
 
@@ -160,12 +188,12 @@ export function mountExec({ today, visible }) {
     draw();
   }
   const failed = (e) => h('div', { class: 'empty small' }, h('div', null, 'โหลดข้อมูลส่วนนี้ไม่สำเร็จ'), h('div', { class: 'dim' }, dbError(e)),
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today); drawToday(); draw(); } }, 'ลองใหม่')));
+    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today, visible); drawToday(); draw(); } }, 'ลองใหม่')));
 
   const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
 
   async function cashDialog(kind, label, ico, to, period, snapshot) {
-    const isToday = kind === 'owed' || kind === 'owe';
+    const isToday = ['owed', 'owe', 'projects', 'todoQuotes', 'importOrders'].includes(kind);
     const rangeText = isToday ? asOf : periodWords(period, today).range;
     const badgeText = isToday ? 'ณ วันนี้' : period.short;
     const initTone = kind === 'in' ? 'ok' : kind === 'out' || kind === 'owe' ? 'warn' : 'info';
@@ -207,13 +235,15 @@ export function mountExec({ today, visible }) {
       modal.body.replaceChildren(skelSummary, skelScroll);
     };
 
-    const summaryHead = ({ baht, countText, subText, extra }) => h('div', { class: 'ov-modal-summary' },
+    const summaryHead = ({ baht, mainNum, mainUnit, countText, subText, extra }) => h('div', { class: 'ov-modal-summary' },
       h('p', { class: 'ov-modal-range' }, icon('calendar', 'sm'), h('span', null, rangeText)),
       h('div', { class: 'ov-modal-total-row' },
-        h('strong', { class: 'ov-modal-total' },
-          baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null,
-          fmt.money(Math.abs(baht)),
-          h('small', null, 'บาท')),
+        mainNum != null
+          ? h('strong', { class: 'ov-modal-total' }, X.count(mainNum), h('small', null, mainUnit))
+          : h('strong', { class: 'ov-modal-total' },
+            baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null,
+            fmt.money(Math.abs(baht)),
+            h('small', null, 'บาท')),
         countText ? h('span', { class: 'ov-modal-count' }, countText) : null),
       subText ? h('p', { class: 'ov-modal-sub' }, subText) : null,
       extra || null);
@@ -255,6 +285,277 @@ export function mountExec({ today, visible }) {
     async function load() {
       renderLoading();
       try {
+        if (kind === 'projects') {
+          const [all, companies] = await Promise.all([snapshot.projectRows(), snapshot.companies()]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const coOf = companyMap(companies);
+          const ov = projectStatusOverview(all, today);
+          modal.box.className = 'modal ov-modal tone-' + (ov.count ? 'info' : 'ok');
+
+          const pillStrip = h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปจำนวนโครงการตามสถานะ' },
+            ov.pills.map((p) => h('span', { class: 'ov-co-pill', role: 'listitem' },
+              h('span', { class: 'ov-st-pill tone-' + p.tone }, p.label),
+              h('strong', { class: 'ov-co-amt' }, X.count(p.count)))));
+
+          const drawProjectRow = (item) => {
+            const r = item.row;
+            const jobNo = String(r.job_no || '').trim();
+            const code = String(r.code || '').trim();
+            const mainText = String(r.name || '').trim() || jobNo || code || 'ไม่ระบุชื่อโครงการ';
+            const co = coOf(r.company_id);
+            const tags = [
+              jobNo ? h('span', { class: 'ov-tx-chip' }, 'JOB ' + jobNo) : null,
+              code && code !== mainText ? h('span', { class: jobNo ? 'ov-tx-cat' : 'ov-tx-chip' }, code) : null,
+              co ? companyChip(co) : null,
+              h('span', { class: 'ov-st-pill tone-' + item.statusTone }, item.statusLabel),
+              r.status === 'planning' && r.bid_result === 'won' ? h('span', { class: 'ov-st-pill tone-green' }, 'ได้งานแล้ว') : null,
+            ].filter(Boolean);
+            const party = String(r.customer?.name || r.dept_name || '').trim();
+            return h('li', { class: 'ov-tx-row' + (item.late ? ' is-late' : '') },
+              h('div', { class: 'ov-tx-date-col' },
+                item.end ? h('time', { class: 'ov-tx-date', datetime: item.end }, shortThaiDate(item.end))
+                  : h('span', { class: 'ov-tx-date dim' }, 'ไม่กำหนด'),
+                item.dueText ? h('span', { class: 'ov-tx-due' + (item.late ? ' is-late' : item.soon ? ' is-soon' : '') }, item.dueText) : null),
+              h('div', { class: 'ov-tx-main' },
+                tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                party ? h('div', { class: 'ov-tx-sub' }, party) : null),
+              h('div', { class: 'ov-tx-amt' },
+                item.baht != null
+                  ? h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(item.baht)), h('small', null, 'บาท'))
+                  : h('span', { class: 'ov-tx-vat' }, 'ไม่ระบุมูลค่า')));
+          };
+
+          const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (!ov.runningRows.length && !ov.onHoldRows.length) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              emptyState('เมื่อมีโครงการในสถานะวางแผนหรือกำลังดำเนินการ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีโครงการที่กำลังเดิน')));
+          } else {
+            if (ov.runningRows.length) {
+              if (ov.onHoldRows.length) {
+                scroll.append(h('div', { class: 'ov-sec-head' },
+                  h('strong', null, `กำลังเดิน · ${X.count(ov.runningRows.length)} โครงการ`),
+                  h('span', { class: 'ov-sec-note' }, 'เรียงใกล้ครบกำหนดก่อน')));
+              }
+              scroll.append(...pagedList(ov.runningRows.length, 'โครงการ', (i) => drawProjectRow(ov.runningRows[i])));
+            } else {
+              scroll.append(h('div', { class: 'ov-modal-pad-box' },
+                emptyState('มีเฉพาะโครงการที่พักไว้ด้านล่าง', 'ไม่มีโครงการที่กำลังเดิน')));
+            }
+            if (ov.onHoldRows.length) {
+              scroll.append(h('div', { class: 'ov-sec-head' },
+                h('strong', null, `พักไว้ (ยังไม่ปิดโครงการ) · ${X.count(ov.onHoldRows.length)} โครงการ`)));
+              scroll.append(...pagedList(ov.onHoldRows.length, 'โครงการ', (i) => drawProjectRow(ov.onHoldRows[i])));
+            }
+          }
+
+          const contractText = ov.runningTotals.baht != null
+            ? (ov.runningTotals.valued < ov.count ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + exact(ov.runningTotals.baht)
+            : null;
+          modal.body.replaceChildren(
+            summaryHead({ mainNum: ov.count, mainUnit: 'โครงการ', countText: contractText, extra: pillStrip }),
+            scroll);
+          return;
+        }
+
+        if (kind === 'todoQuotes') {
+          const [requests, drafts, companies] = await Promise.all([
+            show.quoteRequests ? snapshot.waitingRequests() : [],
+            show.quoteDrafts ? snapshot.draftQuotes() : [],
+            snapshot.companies(),
+          ]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const coOf = companyMap(companies);
+          const ov = todoQuotesOverview({ requests, drafts, showRequests: show.quoteRequests, showDrafts: show.quoteDrafts, today });
+          modal.box.className = 'modal ov-modal tone-' + (ov.count ? 'info' : 'ok');
+
+          const summaryPills = h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปงานใบเสนอราคาที่ต้องทำ' },
+            show.quoteRequests ? h('span', { class: 'ov-co-pill', role: 'listitem' },
+              h('span', { class: 'ov-st-pill tone-blue' }, 'คำขอรอทำ'),
+              h('strong', { class: 'ov-co-amt' }, `${X.count(ov.requestRows.length)} รายการ`)) : null,
+            show.quoteDrafts ? h('span', { class: 'ov-co-pill', role: 'listitem' },
+              h('span', { class: 'ov-st-pill tone-gray' }, 'ใบเสนอราคาฉบับร่าง'),
+              h('strong', { class: 'ov-co-amt' }, `${X.count(ov.draftRows.length)} ใบ`),
+              ov.draftTotals.baht != null ? h('small', { class: 'ov-co-cnt' }, `รวม ${exact(ov.draftTotals.baht)}`) : null) : null);
+
+          const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (!ov.count) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              emptyState('เมื่อมีคำขอใบเสนอราคาใหม่หรือฉบับร่างที่ยังทำไม่เสร็จ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีใบเสนอราคาค้างทำ')));
+          } else {
+            if (show.quoteRequests) {
+              scroll.append(h('div', { class: 'ov-sec-head' },
+                h('strong', null, `คำขอรอทำ · ${X.count(ov.requestRows.length)} รายการ`),
+                h('span', { class: 'ov-sec-note' }, 'เรียงตามวันที่รับเข้า ERP')));
+              if (!ov.requestRows.length) {
+                scroll.append(h('p', { class: 'ov-sec-empty' }, 'ไม่มีคำขอใบเสนอราคาที่รอทำ'));
+              } else {
+                scroll.append(...pagedList(ov.requestRows.length, 'คำขอ', (i) => {
+                  const item = ov.requestRows[i], r = item.row;
+                  const cust = String(r.customer || '').trim();
+                  const prod = String(r.product || '').trim();
+                  const mainText = prod || cust || r.id || 'ไม่ระบุเรื่อง';
+                  const subParts = [
+                    prod && cust ? cust : '',
+                    item.requester ? `ผู้ติดต่อ ${item.requester}` : '',
+                    String(r.spec || '').trim(),
+                  ].filter(Boolean);
+                  const tags = [
+                    r.id ? h('span', { class: 'ov-tx-chip' }, r.id) : null,
+                    item.channel ? h('span', { class: 'ov-tx-cat' }, item.channel) : null,
+                    item.dueRaw ? h('span', { class: item.dueLate ? 'ov-tx-late' : 'ov-tx-cat' },
+                      'กำหนดส่ง ' + (item.dueKey ? shortThaiDate(item.dueKey) : item.dueRaw)) : null,
+                  ].filter(Boolean);
+                  return h('li', { class: 'ov-tx-row' + (item.dueLate ? ' is-late' : '') },
+                    h('div', { class: 'ov-tx-date-col' },
+                      item.askedOn ? h('time', { class: 'ov-tx-date', datetime: item.askedOn }, shortThaiDate(item.askedOn))
+                        : h('span', { class: 'ov-tx-date dim' }, 'ไม่ระบุวัน')),
+                    h('div', { class: 'ov-tx-main' },
+                      tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+                      h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+                      subParts.length ? h('div', { class: 'ov-tx-sub' }, subParts.join(' · ')) : null),
+                    h('div', { class: 'ov-tx-amt' },
+                      item.waitText ? h('span', { class: 'ov-st-pill ' + (item.waitDays >= 7 ? 'tone-amber' : 'tone-blue') }, item.waitText) : null,
+                      r.budget ? h('div', { class: 'ov-tx-vat' }, `งบ ${r.budget}`) : null));
+                }));
+              }
+            }
+
+            if (show.quoteDrafts) {
+              scroll.append(h('div', { class: 'ov-sec-head' },
+                h('strong', null, `ฉบับร่าง · ${X.count(ov.draftRows.length)} ใบ`),
+                show.quoteRequests ? h('a', { class: 'ov-sec-link', href: '#/quotation/drafts/year/all', onclick: () => modal.close() },
+                  'เปิดหน้าฉบับร่าง', icon('arrow', 'sm')) : null));
+              if (!ov.draftRows.length) {
+                scroll.append(h('p', { class: 'ov-sec-empty' }, 'ไม่มีใบเสนอราคาฉบับร่างค้างอยู่'));
+              } else {
+                scroll.append(...pagedList(ov.draftRows.length, 'ใบ', (i) => {
+                  const item = ov.draftRows[i], r = item.row;
+                  const co = coOf(r.company_id);
+                  const cust = String(r.customer_text || r.customer?.name || '').trim() || 'ไม่ระบุลูกค้า';
+                  const topic = String(r.title || '').trim();
+                  const tags = [
+                    h('span', { class: 'ov-tx-chip' }, r.doc_no || 'ฉบับร่าง'),
+                    co ? companyChip(co) : null,
+                  ].filter(Boolean);
+                  return h('li', { class: 'ov-tx-row' },
+                    h('div', { class: 'ov-tx-date-col' },
+                      item.docDate ? h('time', { class: 'ov-tx-date', datetime: item.docDate }, shortThaiDate(item.docDate))
+                        : h('span', { class: 'ov-tx-date dim' }, '—')),
+                    h('div', { class: 'ov-tx-main' },
+                      h('div', { class: 'ov-tx-tags' }, tags),
+                      h('div', { class: 'ov-tx-title', title: cust }, cust),
+                      topic ? h('div', { class: 'ov-tx-sub' }, topic) : null),
+                    h('div', { class: 'ov-tx-amt' },
+                      item.baht != null
+                        ? h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(item.baht)), h('small', null, 'บาท'))
+                        : h('span', { class: 'ov-tx-vat' }, 'ยังไม่มียอด')));
+                }));
+              }
+            }
+          }
+
+          const rightBadge = [
+            show.quoteRequests ? `คำขอ ${X.count(ov.requestRows.length)}` : '',
+            show.quoteDrafts ? `ร่าง ${X.count(ov.draftRows.length)}` : '',
+          ].filter(Boolean).join(' · ');
+          modal.body.replaceChildren(
+            summaryHead({ mainNum: ov.count, mainUnit: 'รายการ', countText: rightBadge, extra: summaryPills }),
+            scroll);
+          return;
+        }
+
+        if (kind === 'importOrders') {
+          const [waiting, drafts, companies] = await Promise.all([
+            snapshot.importWaiting(), snapshot.importDrafts(), snapshot.companies(),
+          ]);
+          if (!modal.box.isConnected) return;
+          modal.body.setAttribute('aria-busy', 'false');
+          const coOf = companyMap(companies);
+          const ov = importOrdersOverview({ waiting, drafts, today });
+          const lateCount = ov.rows.filter((x) => x.late).length;
+          modal.box.className = 'modal ov-modal tone-' + (!ov.count ? 'ok' : lateCount ? 'warn' : 'info');
+
+          const byStage = new Map();
+          for (const item of ov.rows) {
+            const cur = byStage.get(item.stageText) || { label: item.stageText, tone: item.stageTone, count: 0 };
+            cur.count++;
+            byStage.set(item.stageText, cur);
+          }
+          const stageStrip = byStage.size ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปตามขั้นตอนปัจจุบัน' },
+            [...byStage.values()].map((s) => h('span', { class: 'ov-co-pill', role: 'listitem' },
+              h('span', { class: 'ov-st-pill tone-' + s.tone }, s.label),
+              h('strong', { class: 'ov-co-amt' }, `${X.count(s.count)} ใบ`)))) : null;
+
+          const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (!ov.rows.length) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              emptyState('เมื่อมีใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วและยังรับของไม่ครบ รายการจะแสดงที่นี่',
+                'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ')));
+          } else {
+            scroll.append(...pagedList(ov.rows.length, 'ใบ', (i) => {
+              const item = ov.rows[i], r = item.row;
+              const co = coOf(r.company_id);
+              const proj = r.project;
+              const projChip = proj ? (proj.job_no ? 'JOB ' + proj.job_no : proj.code) : '';
+              const vendor = String(r.vendor_name || r.supplier?.name || '').trim() || 'ไม่ระบุผู้ขาย';
+              const refText = [
+                proj?.name || String(r.ref || '').trim(),
+                item.statusLabel,
+              ].filter(Boolean).join(' · ');
+              const tags = [
+                h('span', { class: 'ov-tx-chip' }, r.doc_no || 'PO'),
+                co ? companyChip(co) : null,
+                projChip ? h('span', { class: 'ov-tx-cat' }, projChip) : null,
+                h('span', { class: 'ov-st-pill tone-' + item.stageTone }, item.stageText),
+                item.late ? h('span', { class: 'ov-tx-late' }, `เลย ${X.count(item.lateDays)} วัน`) : null,
+              ].filter(Boolean);
+              return h('li', { class: 'ov-tx-row' + (item.late ? ' is-late' : '') },
+                h('div', { class: 'ov-tx-date-col' },
+                  item.docDate ? h('time', { class: 'ov-tx-date', datetime: item.docDate }, shortThaiDate(item.docDate))
+                    : h('span', { class: 'ov-tx-date dim' }, '—'),
+                  item.expectedDate
+                    ? h('time', { class: 'ov-tx-due' + (item.late ? ' is-late' : ''), datetime: item.expectedDate }, 'คาดถึง ' + shortThaiDate(item.expectedDate))
+                    : h('span', { class: 'ov-tx-due' }, 'ไม่ระบุวันถึง')),
+                h('div', { class: 'ov-tx-main' },
+                  h('div', { class: 'ov-tx-tags' }, tags),
+                  h('div', { class: 'ov-tx-title', title: vendor }, vendor),
+                  refText ? h('div', { class: 'ov-tx-sub' }, refText) : null),
+                h('div', { class: 'ov-tx-amt' },
+                  item.foreignText ? [
+                    h('div', { class: 'ov-tx-foreign' }, item.foreignText),
+                    item.baht != null
+                      ? h('div', { class: 'ov-tx-baht-sub' }, fmt.money(item.baht) + ' บาท')
+                      : h('div', { class: 'ov-tx-vat' }, 'ไม่ระบุอัตราแลกเปลี่ยน'),
+                  ] : item.baht != null
+                    ? h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(item.baht)), h('small', null, 'บาท'))
+                    : h('span', { class: 'ov-tx-vat' }, 'ไม่ระบุยอด')));
+            }));
+          }
+
+          if (ov.draftCount > 0) {
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              noteBox(
+                `มีใบสั่งซื้อต่างประเทศฉบับร่างอีก ${X.count(ov.draftCount)} ใบ`
+                  + (ov.draftTotals.baht != null ? ` · รวม ${exact(ov.draftTotals.baht)}` : ''),
+                'ยังไม่นับในยอดรอรับของจนกว่าจะออกใบสั่งซื้อ')));
+          }
+
+          const totalBahtText = ov.waitingTotals.baht != null
+            ? (ov.waitingTotals.valued < ov.count ? 'รวมที่ทราบ ' : 'รวม ') + exact(ov.waitingTotals.baht)
+            : null;
+          modal.body.replaceChildren(
+            summaryHead({
+              mainNum: ov.count, mainUnit: 'ใบ', countText: totalBahtText,
+              subText: lateCount ? `เลยกำหนดคาดว่าของถึงแล้ว ${X.count(lateCount)} ใบ · เรียงตามวันที่สั่งเก่าสุดก่อน` : 'เรียงตามวันที่สั่งเก่าสุดก่อน',
+              extra: stageStrip,
+            }),
+            scroll);
+          return;
+        }
+
         if (kind === 'owed') {
           const [all, companies] = await Promise.all([snapshot.incomeJobs(), snapshot.companies()]);
           if (!modal.box.isConnected) return;
@@ -537,17 +838,24 @@ export function mountExec({ today, visible }) {
     const value = h('span', { class: 'ov-card-value' }, wait('120px', 30));
     const say = h('span', { class: 'ov-card-say' }, wait('85%', 14));
     const cmp = h('span', { class: 'ov-card-cmp' }, ' ');
-    const snapshot = src, drill = ['in', 'out', 'net', 'owed', 'owe'].includes(name);
+    const snapshot = src, drill = ['in', 'out', 'net', 'owed', 'owe', 'projects', 'todoQuotes', 'importOrders'].includes(name);
     const action=drill?{type:'button','aria-haspopup':'dialog',onclick:()=>cashDialog(name,label,ico,to,period,snapshot)}:{href:'#/'+to};
     const card = h(drill?'button':'a', { class: 'ov-card', dataset: { answer: name }, ...action },
       h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
       value, say, cmp, h('span', { class: 'ov-card-go' }, 'ดูรายการ', icon('arrow', 'sm')));
     load(period).then((res) => {
       if (!alive || !card.isConnected) return;
-      const [n, u] = splitMoney(Math.abs(res.baht));
-      value.replaceChildren(...[res.baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null, n, h('small', null, u)].filter(Boolean));
-      value.title = (res.baht < 0 ? 'ติดลบ ' : '') + exact(Math.abs(res.baht));
-      card.classList.toggle('neg', res.baht < 0);
+      if (res.count != null) {
+        const unit = res.unit || 'รายการ';
+        value.replaceChildren(X.count(res.count), h('small', null, unit));
+        value.title = res.title || `${X.count(res.count)} ${unit}`;
+        card.classList.remove('neg');
+      } else {
+        const [n, u] = splitMoney(Math.abs(res.baht));
+        value.replaceChildren(...[res.baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null, n, h('small', null, u)].filter(Boolean));
+        value.title = (res.baht < 0 ? 'ติดลบ ' : '') + exact(Math.abs(res.baht));
+        card.classList.toggle('neg', res.baht < 0);
+      }
       say.textContent = res.say;
       if (res.cmp) {
         cmp.className = 'ov-card-cmp ' + (res.cmp.tone || 'flat');
@@ -631,8 +939,40 @@ export function mountExec({ today, visible }) {
     return box;
   }
 
-  /* --- today's balances: they do not follow the period, so they are drawn once */
+  /* --- live cards: work in flight + today's balances (independent of the period switch) */
   function drawToday() {
+    const work = [];
+    if (show.projects) work.push(answer({
+      kind: 'projects', label: 'สถานะโครงการ', ico: 'folder', to: 'projects/list',
+      load: async () => {
+        const ov = projectStatusOverview(await src.projectRows(), today);
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf };
+      },
+    }));
+    if (show.quoteRequests) work.push(answer({
+      kind: 'todoQuotes', label: 'ใบเสนอราคาที่ต้องทำ', ico: 'quote',
+      to: 'quotation/requests',
+      load: async () => {
+        const [requests, drafts] = await Promise.all([
+          show.quoteRequests ? src.waitingRequests() : [],
+          show.quoteDrafts ? src.draftQuotes() : [],
+        ]);
+        const ov = todoQuotesOverview({ requests, drafts, showRequests: show.quoteRequests, showDrafts: show.quoteDrafts, today });
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf };
+      },
+    }));
+    if (show.importReceive) work.push(answer({
+      kind: 'importOrders', label: 'สถานะของต่างประเทศ', ico: 'truck', to: 'quotation-purchase/import-receive',
+      load: async () => {
+        const [waiting, drafts] = await Promise.all([src.importWaiting(), src.importDrafts()]);
+        const ov = importOrdersOverview({ waiting, drafts, today });
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note };
+      },
+    }));
+    workCards.replaceChildren(...work);
+    workCards.style.setProperty('--n', String(work.length || 1));
+    workGroup.hidden = !work.length;
+
     const cards = [];
     if (show.income) cards.push(answer({
       kind: 'owed', label: 'ลูกค้ายังค้างจ่ายเรา', ico: 'users', to: 'finance/income-register',
@@ -656,58 +996,90 @@ export function mountExec({ today, visible }) {
     todayCards.replaceChildren(...cards);
     todayCards.style.setProperty('--n', String(cards.length || 1));
     todayGroup.hidden = !cards.length;
-    return cards.length;
+    return work.length + cards.length;
   }
 
   const HOW = {
+    projects: ['สถานะโครงการ', 'นับเฉพาะโครงการที่กำลังเดิน (กำลังดำเนินการ และวางแผน) ยังไม่ปิดและไม่ได้พักไว้'],
+    todoQuotes: ['ใบเสนอราคาที่ต้องทำ', 'รวมคำขอใบเสนอราคาที่ยังรอทำ กับใบเสนอราคาฉบับร่างที่ยังไม่ถูกลบ'],
+    importOrders: ['สถานะของต่างประเทศ', 'ใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วแต่ยังรับของไม่ครบ มูลค่าแปลงเป็นบาทตามอัตราที่บันทึกในใบสั่งซื้อ'],
+    owed: ['ลูกค้ายังค้างจ่ายเรา', 'ราคาทั้งหมดของแต่ละงานในทะเบียนรับเงินตามงาน หักยอดที่ลูกค้าจ่ายมาแล้ว ทุกปีงบ'],
+    owe: ['เรายังต้องจ่าย', 'ค่าใช้จ่ายที่บันทึกแล้วแต่ยังไม่ได้ทำเครื่องหมายว่าจ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
     in: ['เงินเข้า', 'ยอดในทะเบียนรับเงินตามงาน นับตามวันที่รับเงินจริง'],
     out: ['เงินออก', 'ค่าใช้จ่ายที่จ่ายแล้ว นับตามวันที่จ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
     net: ['เหลือ', 'เงินเข้า ลบ เงินออก ของช่วงเวลาที่เลือก · ไม่ใช่ยอดเงินในบัญชีธนาคาร'],
-    invoiced: ['ออกใบแจ้งหนี้', 'ยอดใบแจ้งหนี้ที่ออกแล้ว รวมภาษีมูลค่าเพิ่ม นับตามวันที่ออก'],
-    quoted: ['เสนอราคา', 'ยอดใบเสนอราคา ไม่นับฉบับร่างและที่ยกเลิก นับตามวันที่ของใบเสนอราคา'],
-    owed: ['ลูกค้ายังค้างจ่ายเรา', 'ราคาทั้งหมดของแต่ละงานในทะเบียนรับเงินตามงาน หักยอดที่ลูกค้าจ่ายมาแล้ว ทุกปีงบ'],
-    owe: ['เรายังต้องจ่าย', 'ค่าใช้จ่ายที่บันทึกแล้วแต่ยังไม่ได้ทำเครื่องหมายว่าจ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
   };
+
+  let cashSeq = 0;
+  function drawCashStrip(period) {
+    const seq = ++cashSeq;
+    if (!show.receipts && !show.expenses) { cashStrip.hidden = true; cashStrip.replaceChildren(); return []; }
+    cashStrip.hidden = false;
+    const snapshot = src;
+    const inTo = periodRoute('finance/income-register', period);
+    const outTo = periodRoute('finance/expenses', period);
+    const netTo = !visible('finance/profit') ? inTo
+      : 'finance/profit/monthly' + (period.year >= thisYear - 5 ? '/' + period.year : '');
+    const equation = show.receipts && show.expenses;
+    const headingText = (equation ? 'เงินเข้า–ออก' : show.receipts ? 'เงินเข้า' : 'เงินออก') + period.short + ':';
+    const openIn = () => cashDialog('in', 'เงินเข้า', 'download', inTo, period, snapshot);
+    const openOut = () => cashDialog('out', 'เงินออก', 'upload', outTo, period, snapshot);
+    const openNet = () => cashDialog('net', 'เหลือ', 'money', netTo, period, snapshot);
+    const openMain = equation ? openNet : show.receipts ? openIn : openOut;
+
+    const valuesHost = h('span', { class: 'ov-cash-values' }, wait('220px', 16));
+    const moreBtn = h('button', { type: 'button', class: 'ov-cash-more', 'aria-haspopup': 'dialog', onclick: openMain },
+      'ดูรายการ', icon('arrow', 'sm'));
+    cashStrip.replaceChildren(
+      h('span', { class: 'ov-cash-head' }, icon('money', 'sm'), h('strong', null, headingText)),
+      valuesHost,
+      moreBtn);
+
+    Promise.all([
+      show.receipts ? src.receipts() : [],
+      show.expenses ? src.expenses() : [],
+    ]).then(([income, expenses]) => {
+      if (!alive || seq !== cashSeq || !cashStrip.isConnected) return;
+      const parts = [];
+      const btn = (cls, prefix, baht, open) => h('button', {
+        type: 'button', class: 'ov-cash-btn ' + cls, 'aria-haspopup': 'dialog',
+        title: `${prefix} ${(baht < 0 ? 'ติดลบ ' : '') + exact(Math.abs(baht))} · กดเพื่อดูรายละเอียด`,
+        onclick: open,
+      }, h('span', { class: 'k' }, prefix), h('b', null, (baht < 0 ? '−' : '') + X.plainMoney(Math.abs(baht))));
+      if (show.receipts) parts.push(btn('is-in', 'เข้า', X.sumRange(income, period.from, period.to).baht, openIn));
+      if (show.expenses) {
+        if (parts.length) parts.push(h('span', { class: 'ov-cash-sep', 'aria-hidden': 'true' }, '·'));
+        parts.push(btn('is-out', 'ออก', X.sumRange(expenses, period.from, period.to).baht, openOut));
+      }
+      if (equation) {
+        const net = netAnswer(income, expenses, period);
+        parts.push(h('span', { class: 'ov-cash-sep', 'aria-hidden': 'true' }, '·'));
+        parts.push(btn('is-net' + (net.baht < 0 ? ' is-neg' : net.baht > 0 ? ' is-pos' : ''), 'เหลือ', net.baht, openNet));
+      }
+      valuesHost.replaceChildren(...parts);
+    }).catch((e) => {
+      if (!alive || seq !== cashSeq || !cashStrip.isConnected) return;
+      console.warn('home: cash strip', e);
+      valuesHost.replaceChildren(h('span', { class: 'dim' }, 'โหลดยอดเงินเข้า–ออกไม่สำเร็จ'));
+    });
+    return [show.receipts && 'in', show.expenses && 'out', equation && 'net'].filter(Boolean);
+  }
 
   function draw() {
     const period = X.makePeriod(kind, today, pickYear);
+    periodBar.hidden = !(show.receipts || show.expenses || show.quotation);
     for (const b of segButtons) { const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     yearSel.value = kind === 'pick' ? String(period.year) : '';
     yearSel.classList.toggle('on', kind === 'pick');
     const words = periodWords(period, today);
     now.replaceChildren(h('b', null, period.short), ` ${words.range} · ${words.versus}`);
 
-    /* the answers of the period: money in − money out = what is left */
-    const cards = [];
-    if (show.receipts) cards.push(answer({
-      kind: 'in', label: 'เงินเข้า', ico: 'download', to: periodRoute('finance/income-register', period),
-      load: async (p) => { const r = pair(await src.receipts(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ลูกค้าจ่ายเงินให้เราแล้ว ${X.count(r.sum.count)} รายการ` : 'ยังไม่มีเงินเข้าในช่วงนี้' }; },
-    }, period));
-    if (show.expenses) cards.push(answer({
-      kind: 'out', label: 'เงินออก', ico: 'upload', to: periodRoute('finance/expenses', period),
-      load: async (p) => { const r = pair(await src.expenses(), p, 'expense'); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `เราจ่ายค่าใช้จ่ายไปแล้ว ${X.count(r.sum.count)} รายการ` : 'ยังไม่มีการจ่ายเงินในช่วงนี้' }; },
-    }, period));
-    const equation = show.receipts && show.expenses;
-    if (equation) cards.push(answer({
-      kind: 'net', label: 'เหลือ', ico: 'money', to: !visible('finance/profit') ? periodRoute('finance/income-register', period)
-        : 'finance/profit/monthly' + (period.year >= thisYear - 5 ? '/' + period.year : ''),   // the monthly table offers the last six years
-      load: async (p) => { const net = netAnswer(await src.receipts(), await src.expenses(), p); return { baht: net.baht, say: net.say, note: net.before }; },
-    }, period));
-    // accounts without the money menus still get the number of their own work
-    if (show.invoices && !show.receipts) cards.push(answer({
-      kind: 'invoiced', label: 'ออกใบแจ้งหนี้', ico: 'money', to: periodRoute('finance/invoices', period),
-      load: async (p) => { const r = pair(await invoicedRows(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ใบแจ้งหนี้ที่ออกให้ลูกค้า ${X.count(r.sum.count)} ใบ` : 'ยังไม่มีใบแจ้งหนี้ในช่วงนี้' }; },
-    }, period));
-    if (!cards.length && show.quotation) cards.push(answer({
-      kind: 'quoted', label: 'เสนอราคา', ico: 'quote', to: periodRoute('quotation/quotes', period),
-      load: async (p) => { const r = pair(await src.quotes(), p); return { baht: r.sum.baht, cmp: r.cmp, say: r.sum.count ? `ใบเสนอราคาที่ส่งให้ลูกค้า ${X.count(r.sum.count)} ใบ` : 'ยังไม่มีใบเสนอราคาในช่วงนี้' }; },
-    }, period));
-    flowTitle.textContent = (equation ? 'เงินเข้า–ออกของ' : 'ตัวเลขของ') + period.short;
-    flowCards.classList.toggle('eq', equation && cards.length === 3);
-    flowCards.style.setProperty('--n', String(cards.length || 1));
-    flowCards.replaceChildren(...cards);
-    flowGroup.hidden = !cards.length;
-    const shown = [...cards.map((c) => c.dataset.answer), ...[...todayCards.children].map((c) => c.dataset.answer)];
+    const cashKeys = drawCashStrip(period);
+    const shown = [
+      ...[...workCards.children].map((c) => c.dataset.answer),
+      ...[...todayCards.children].map((c) => c.dataset.answer),
+      ...cashKeys,
+    ].filter((k) => HOW[k]);
     how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
     how.hidden = !shown.length;
 

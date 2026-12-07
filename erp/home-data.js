@@ -3,7 +3,8 @@
 // the period in words, "what is left", what we still owe, and one follow-up line.
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
-import { amount } from './report-values.js';
+import { amount, dateKey, documentDate, poBaht } from './report-values.js';
+import { poStations } from './project-stations.js';
 
 const be = (y) => y + 543;
 const dayBefore = (ymd) => new Date(Date.parse(ymd) - 86400000).toISOString().slice(0, 10);
@@ -116,4 +117,203 @@ export function workflowTotals(rows, amountOf) {
 export function workflowReceivables(rows) {
   const balances = rows.map((row) => satang(row.total) - satang(row.paid_amount)).filter((cents) => cents > 0);
   return workflowTotals(balances, (cents) => cents / 100);
+}
+
+const exactMoney = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Convert a plain date or an ISO timestamp into a 'YYYY-MM-DD' date in Bangkok (UTC+7), or '' when absent. */
+export function bangkokDate(value) {
+  const plain = dateKey(value);
+  if (plain) return plain;
+  const ms = Date.parse(String(value ?? ''));
+  return Number.isFinite(ms) ? new Date(ms + 7 * 3600000).toISOString().slice(0, 10) : '';
+}
+
+function daysDiff(fromYmd, toYmd) {
+  const a = Date.parse(fromYmd + 'T00:00:00Z'), b = Date.parse(toYmd + 'T00:00:00Z');
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86400000) : 0;
+}
+
+/** Format a foreign PO total in its own currency (whole numbers for integer JPY/KRW). */
+export function formatForeignMoney(value, currency) {
+  const n = amount(value);
+  if (n === null) return '';
+  const cur = String(currency || 'THB').trim().toUpperCase() || 'THB';
+  if ((cur === 'JPY' || cur === 'KRW') && Number.isInteger(n)) return `${Math.round(n).toLocaleString('en-US')} ${cur}`;
+  return `${exactMoney(n)} ${cur}`;
+}
+
+const PROJECT_STATUS_META = {
+  active: ['กำลังดำเนินการ', 'blue'],
+  planning: ['วางแผน', 'gray'],
+  on_hold: ['พักไว้', 'amber'],
+  done: ['เสร็จสิ้น', 'green'],
+  cancelled: ['ยกเลิก', 'red'],
+};
+const PROJECT_RANK = { active: 0, planning: 1, on_hold: 2 };
+
+/**
+ * Card 1 ("สถานะโครงการ"): main count = running projects (planning + active), sorted closest end_date first.
+ * Paused (on_hold) projects are returned separately in `onHoldRows` so non-closed rows stay visible without inflating the running count.
+ */
+export function projectStatusOverview(rows, today) {
+  const counts = { active: 0, planning: 0, onHold: 0, done: 0, cancelled: 0 };
+  const running = [], onHold = [];
+  for (const r of rows || []) {
+    const st = r?.status;
+    if (st === 'active') { counts.active++; running.push(r); }
+    else if (st === 'planning') { counts.planning++; running.push(r); }
+    else if (st === 'on_hold') { counts.onHold++; onHold.push(r); }
+    else if (st === 'done') counts.done++;
+    else if (st === 'cancelled') counts.cancelled++;
+  }
+  const decorate = (r) => {
+    const st = r?.status;
+    const [statusLabel, statusTone] = PROJECT_STATUS_META[st] || [st, 'gray'];
+    const end = dateKey(r?.end_date) || '';
+    let dueText = '', late = false, soon = false;
+    if (end) {
+      const diff = daysDiff(today, end);
+      if (diff < 0) { dueText = `เลยกำหนด ${count(-diff)} วัน`; late = true; }
+      else if (diff === 0) { dueText = 'ครบกำหนดวันนี้'; soon = true; }
+      else { dueText = `อีก ${count(diff)} วัน`; soon = diff <= 14; }
+    }
+    return {
+      row: r, end, dueText, late, soon,
+      statusKey: st, statusLabel, statusTone,
+      baht: amount(r?.contract_value),
+    };
+  };
+  const byDue = (a, b) => {
+    if (Boolean(a.end) !== Boolean(b.end)) return a.end ? -1 : 1;
+    if (a.end !== b.end) return a.end.localeCompare(b.end);
+    const ra = PROJECT_RANK[a.statusKey] ?? 9, rb = PROJECT_RANK[b.statusKey] ?? 9;
+    if (ra !== rb) return ra - rb;
+    return String(a.row?.job_no || a.row?.code || '').localeCompare(String(b.row?.job_no || b.row?.code || ''), 'th', { numeric: true });
+  };
+  const runningRows = running.map(decorate).sort(byDue);
+  const onHoldRows = onHold.map(decorate).sort(byDue);
+  const runningTotals = workflowTotals(running, (r) => r?.contract_value);
+  const pills = [
+    { key: 'active', label: 'กำลังดำเนินการ', count: counts.active, tone: 'blue' },
+    { key: 'planning', label: 'วางแผน', count: counts.planning, tone: 'gray' },
+    ...(counts.onHold ? [{ key: 'on_hold', label: 'พักไว้', count: counts.onHold, tone: 'amber' }] : []),
+    ...(counts.done ? [{ key: 'done', label: 'เสร็จสิ้น', count: counts.done, tone: 'green' }] : []),
+    ...(counts.cancelled ? [{ key: 'cancelled', label: 'ยกเลิก', count: counts.cancelled, tone: 'red' }] : []),
+  ];
+  const say = !runningRows.length
+    ? (counts.onHold ? `ไม่มีโครงการกำลังเดิน · พักไว้ ${count(counts.onHold)} โครงการ` : 'ตอนนี้ไม่มีโครงการที่กำลังเดิน')
+    : [counts.active && `กำลังดำเนินการ ${count(counts.active)}`, counts.planning && `วางแผน ${count(counts.planning)}`].filter(Boolean).join(' · ');
+  const note = [
+    runningTotals.baht != null ? (runningTotals.valued < runningRows.length ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + plainMoney(runningTotals.baht) : '',
+    counts.onHold ? `พักไว้ ${count(counts.onHold)}` : '',
+  ].filter(Boolean).join(' · ');
+  return { count: runningRows.length, unit: 'โครงการ', say, note, counts, pills, runningTotals, runningRows, onHoldRows };
+}
+
+/**
+ * Card 2 ("ใบเสนอราคาที่ต้องทำ"): main count = waiting quotation requests + draft quotations,
+ * matching the "เสนอราคา" station of home-workflow.js.
+ */
+export function todoQuotesOverview({ requests = [], drafts = [], showRequests = true, showDrafts = true, today }) {
+  const reqInput = showRequests ? requests : [];
+  const draftInput = showDrafts ? drafts : [];
+  const requestRows = reqInput.map((r) => {
+    const askedOn = bangkokDate(r?.sheet_received_at);
+    const waitDays = askedOn && askedOn <= today ? daysDiff(askedOn, today) : 0;
+    const waitText = !askedOn ? '' : waitDays === 0 ? 'วันนี้' : `รอ ${count(waitDays)} วัน`;
+    const dueKey = dateKey(r?.due) || '';
+    const dueRaw = String(r?.due || '').trim();
+    const dueLate = Boolean(dueKey && dueKey < today);
+    const requester = String(r?.contact || '').trim();
+    const channel = String(r?.channel || '').trim();
+    return { row: r, askedOn, waitDays, waitText, dueKey, dueRaw, dueLate, requester, channel };
+  }).sort((a, b) => (a.askedOn || '9999').localeCompare(b.askedOn || '9999')
+    || (a.dueKey || '9999').localeCompare(b.dueKey || '9999')
+    || (Number(a.row?.sheet_row) || Infinity) - (Number(b.row?.sheet_row) || Infinity)
+    || String(a.row?.id || '').localeCompare(String(b.row?.id || ''), 'th', { numeric: true }));
+
+  const draftRows = draftInput.map((r) => ({
+    row: r,
+    docDate: documentDate(r) || bangkokDate(r?.created_at) || '',
+    baht: amount(r?.total),
+  })).sort((a, b) => (a.docDate || '9999').localeCompare(b.docDate || '9999')
+    || String(a.row?.doc_no || '').localeCompare(String(b.row?.doc_no || ''), 'th', { numeric: true }));
+
+  const draftTotals = workflowTotals(draftInput, (r) => r?.total);
+  const totalCount = requestRows.length + draftRows.length;
+  let say;
+  if (!totalCount) say = 'ตอนนี้ไม่มีคำขอหรือใบเสนอราคาฉบับร่างค้างทำ';
+  else if (showRequests && showDrafts) say = `คำขอรอทำ ${count(requestRows.length)} · ฉบับร่าง ${count(draftRows.length)} ใบ`;
+  else if (showRequests) say = `คำขอใบเสนอราคารอทำ ${count(requestRows.length)} รายการ`;
+  else say = `ใบเสนอราคาฉบับร่าง ${count(draftRows.length)} ใบ`;
+  const note = showDrafts && draftTotals.baht != null
+    ? (draftTotals.valued < draftRows.length ? 'ร่างรวมที่ทราบ ' : 'มูลค่าร่างรวม ') + exactMoney(draftTotals.baht) + ' บาท'
+    : requestRows.length && requestRows[0].waitDays > 0 ? `รอนานสุด ${count(requestRows[0].waitDays)} วัน` : '';
+  return { count: totalCount, unit: 'รายการ', say, note, requestRows, draftRows, draftTotals };
+}
+
+const PO_STATUS_LABEL = {
+  draft: 'ฉบับร่าง',
+  issued: 'ออกแล้ว · รอส่งผู้ขาย',
+  sent: 'ส่งผู้ขายแล้ว · รอของ',
+  ordered: 'สั่งซื้อแล้ว · รอของ',
+  partial: 'รับของบางส่วน',
+  received: 'รับของครบแล้ว',
+  cancelled: 'ยกเลิก',
+};
+const SHIP_STATUS_LABEL = {
+  booked: 'จองขนส่งแล้ว',
+  in_transit: 'ระหว่างทาง',
+  customs: 'ศุลกากร',
+  arrived: 'ถึงปลายทางแล้ว',
+  delivered: 'ส่งมอบแล้ว',
+};
+
+/**
+ * Card 3 ("สถานะของต่างประเทศ"): main count = import POs waiting for goods (selectPurchaseOrderList('import-receive')),
+ * matching "รอรับต่างประเทศ" in home-workflow.js, sorted oldest order date first.
+ */
+export function importOrdersOverview({ waiting = [], drafts = [], shipmentsByPo = new Map(), today }) {
+  const getShips = (id) => (shipmentsByPo instanceof Map ? shipmentsByPo.get(id) : shipmentsByPo?.[id]) || [];
+  const waitingTotals = workflowTotals(waiting, poBaht);
+  const draftTotals = workflowTotals(drafts || [], poBaht);
+  const rows = waiting.map((r) => {
+    const ships = (r.shipments || getShips(r?.id)).filter((s) => s?.status !== 'cancelled');
+    const st = poStations({ order: { ...r, purchase_type: 'import' }, shipments: ships, today });
+    const activeShip = ships.find((s) => !['arrived', 'delivered'].includes(s.status)) || ships[0] || null;
+    const docDate = dateKey(r?.doc_date) || '';
+    const shipEta = dateKey(activeShip?.eta) || '';
+    const expectedDate = dateKey(r?.expected_date) || shipEta || '';
+    const late = Boolean(expectedDate && expectedDate < today);
+    const lateDays = late ? daysDiff(expectedDate, today) : 0;
+    const currency = String(r?.currency || 'THB').trim().toUpperCase() || 'THB';
+    const foreignText = currency === 'THB' ? '' : formatForeignMoney(r?.total, currency);
+    const baht = poBaht(r);
+    const shipLabel = activeShip ? (SHIP_STATUS_LABEL[activeShip.status] || activeShip.status || '') : '';
+    let stageText = st.currentName, stageTone = 'blue';
+    if (st.currentKey === 'sent') { stageText = 'รอส่งผู้ขาย'; stageTone = 'gray'; }
+    else if (st.currentKey === 'shipping') { stageText = shipLabel ? `ขนส่ง · ${shipLabel}` : 'รอข้อมูลขนส่ง'; stageTone = 'blue'; }
+    else if (st.currentKey === 'customs') { stageText = 'ศุลกากร'; stageTone = 'amber'; }
+    else if (st.currentKey === 'received') { stageText = r?.status === 'partial' ? 'รับบางส่วน · รอที่เหลือ' : 'ถึงแล้ว · รอตรวจรับ'; stageTone = 'amber'; }
+    return {
+      row: r, docDate, expectedDate, late, lateDays,
+      currency, foreignText, baht,
+      stageKey: st.currentKey, stageName: st.currentName, stageText, stageTone,
+      statusLabel: PO_STATUS_LABEL[r?.status] || r?.status || '',
+      shipRef: activeShip?.ref_no || '', shipLabel,
+    };
+  }).sort((a, b) => (a.docDate || '9999').localeCompare(b.docDate || '9999')
+    || (a.expectedDate || '9999').localeCompare(b.expectedDate || '9999')
+    || String(a.row?.doc_no || '').localeCompare(String(b.row?.doc_no || ''), 'th', { numeric: true }));
+
+  const say = !rows.length
+    ? 'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ'
+    : waitingTotals.baht != null
+      ? (waitingTotals.valued < rows.length ? 'รอรับของ · รวมที่ทราบ ' : 'รอรับของรวม ') + exactMoney(waitingTotals.baht) + ' บาท'
+      : 'รอรับของ · ยังไม่ระบุอัตราแลกเปลี่ยน';
+  const note = drafts == null ? '' : drafts.length
+    ? `ฉบับร่างอีก ${count(drafts.length)} ใบ` + (draftTotals.baht != null ? ` (${plainMoney(draftTotals.baht)})` : '')
+    : 'ไม่มีฉบับร่างค้าง';
+  return { count: rows.length, unit: 'ใบ', say, note, rows, waitingTotals, draftCount: drafts?.length ?? null, draftTotals };
 }
