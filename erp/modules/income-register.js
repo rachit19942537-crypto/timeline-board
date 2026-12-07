@@ -117,7 +117,7 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
       h('a',{class:'btn',href:'#/'+base},'กลับทะเบียน')),
       ...(range?[periodChip(range,base,'วันที่รับเงินจริง')]:[]),
       ...entries.map(r=>h('section',{class:'card'},h('strong',{},money(cents(r.amount))+' บาท'),
-        h('p',{},[r.received_on||r.doc_date||'ไม่ทราบวันที่รับ',r.opening?'ยอดสะสมเดิม':'',r.tax_invoice_text,
+        h('p',{},[(r.received_on||r.doc_date)?fmt.date(r.received_on||r.doc_date):'ไม่ทราบวันที่รับ',r.opening?'ยอดสะสมเดิม':'',r.tax_invoice_text,
           r.deleted_at?'ยกเลิกแล้ว':''].filter(Boolean).join(' · ')),
         !job?jobLink(r.job_id,[r.job_no,r.item,r.agency].filter(Boolean).join(' · ')):null,
         job&&!r.deleted_at&&can('delete')?button('ยกเลิกรายการ',async()=>{
