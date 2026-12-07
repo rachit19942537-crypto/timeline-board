@@ -663,6 +663,47 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   background: var(--panel); border: 1px solid var(--border-strong); color: var(--primary-text); font-size: var(--fs-lg); font-weight: var(--fw-bold); line-height: 1;
 }
 .ov-cards.eq > .ov-card:nth-child(3)::before { content: '='; }
+
+/* Compact single-line cash-flow summary strip below overview cards */
+.ov-cash-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  margin-top: var(--sp-3); padding: 8px 14px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-xs); font-size: var(--fs-sm); line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+.ov-cash-head {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap;
+}
+.ov-cash-head .icon { width: 15px; height: 15px; color: var(--primary-text); flex: none; }
+.ov-cash-head strong { font-weight: var(--fw-semibold); color: var(--text); }
+.ov-cash-values { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.ov-cash-sep { color: var(--dim); user-select: none; }
+.ov-cash-btn {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 2px 9px; border-radius: var(--radius-full);
+  border: 1px solid var(--border); background: var(--bg-0); color: var(--text);
+  font-size: var(--fs-sm); line-height: 1.45; font-variant-numeric: tabular-nums;
+  cursor: pointer; transition: border-color .15s, background-color .15s;
+}
+.ov-cash-btn:hover { border-color: var(--primary); background: var(--row-hover); }
+.ov-cash-btn .k { font-weight: var(--fw-normal); color: var(--muted); }
+.ov-cash-btn b { font-weight: var(--fw-bold); }
+.ov-cash-btn.is-in b { color: var(--success-text); }
+.ov-cash-btn.is-out b { color: var(--warning-text); }
+.ov-cash-btn.is-net.is-pos { background: var(--success-soft); border-color: color-mix(in srgb, var(--success) 28%, var(--border)); }
+.ov-cash-btn.is-net.is-pos b { color: var(--success-text); }
+.ov-cash-btn.is-net.is-neg { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 28%, var(--border)); }
+.ov-cash-btn.is-net.is-neg b { color: var(--danger-text); }
+.ov-cash-more {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: var(--radius-sm);
+  border: 0; background: transparent; color: var(--primary-text);
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; white-space: nowrap;
+}
+.ov-cash-more:hover { background: var(--primary-soft); }
+.ov-cash-more .icon { width: 14px; height: 14px; }
+
 .ov-how { margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .ov-how > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; border-radius: var(--radius-sm); }
 .ov-how ul { margin: 2px 0 6px; padding-left: 20px; line-height: 1.7; }
@@ -1094,9 +1135,11 @@ button.ov-card { text-align: start; cursor: pointer; }
 }
 .ov-tx-due {
   font-size: var(--fs-xs); font-weight: var(--fw-normal); line-height: var(--lh-snug);
-  color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
 .ov-tx-due.is-late { color: var(--danger-text); font-weight: var(--fw-semibold); }
+.ov-tx-due.is-soon { color: var(--warning-text); font-weight: var(--fw-semibold); }
+.ov-tx-date.dim { font-weight: var(--fw-normal); color: var(--dim); }
 .ov-tx-row.is-late { border-inline-start: 3px solid var(--danger); }
 .ov-tx-late {
   display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-full);
@@ -1145,6 +1188,48 @@ button.ov-card { text-align: start; cursor: pointer; }
 .ov-tx-vat {
   font-size: var(--fs-xs); font-weight: var(--fw-normal); line-height: var(--lh-snug);
   color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 1px;
+}
+.ov-tx-foreign {
+  font-size: var(--fs-base); font-weight: var(--fw-bold); line-height: var(--lh-snug);
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.ov-tx-baht-sub {
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: var(--lh-snug);
+  color: var(--ov-ink); font-variant-numeric: tabular-nums; margin-top: 1px;
+}
+
+/* Status pills & section dividers inside .ov-modal */
+.ov-st-pill {
+  display: inline-flex; align-items: center; max-width: 100%;
+  padding: 1px 8px; border-radius: var(--radius-full);
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1.5; white-space: nowrap;
+  background: var(--bg-2); color: var(--muted);
+}
+.ov-st-pill.tone-blue { background: var(--info-soft); color: var(--info-text); }
+.ov-st-pill.tone-amber { background: var(--warning-soft); color: var(--warning-text); }
+.ov-st-pill.tone-green { background: var(--success-soft); color: var(--success-text); }
+.ov-st-pill.tone-red { background: var(--danger-soft); color: var(--danger-text); }
+.ov-st-pill.tone-gray { background: var(--neutral-soft); color: var(--neutral-text); }
+
+.ov-sec-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2);
+  padding: 8px var(--sp-5);
+  background: var(--bg-2); border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm); color: var(--text);
+}
+.ov-sec-head strong { font-weight: var(--fw-semibold); }
+.ov-sec-note { font-size: var(--fs-xs); color: var(--muted); }
+.ov-sec-link {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--primary-text);
+  text-decoration: none;
+}
+.ov-sec-link:hover { text-decoration: underline; }
+.ov-sec-link .icon { width: 13px; height: 13px; }
+.ov-sec-empty {
+  margin: 0; padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm); color: var(--muted); text-align: center;
 }
 
 /* Outstanding jobs per row (.ov-tx-job): full / received / remaining + thin paid progress bar */
@@ -1301,8 +1386,13 @@ button.ov-card { text-align: start; cursor: pointer; }
   .ov-tx-row.ov-tx-job {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+  .ov-tx-row:has(.ov-tx-date-col) { grid-template-columns: minmax(0, 1fr) auto; }
+  .ov-tx-row:has(.ov-tx-date-col) .ov-tx-date-col { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
   .ov-tx-date { font-size: var(--fs-xs); }
-  .ov-tx-amt { font-size: var(--fs-md); }
+  .ov-tx-amt, .ov-tx-foreign { font-size: var(--fs-md); }
+  .ov-sec-head, .ov-sec-empty { padding-inline: var(--sp-4); }
+  .ov-cash-strip { padding: 8px 12px; gap: 6px 8px; }
+  .ov-cash-more { margin-left: 0; padding-inline: 6px; }
   .ov-modal-more { padding: var(--sp-3) var(--sp-4); }
   .ov-eq, .ov-eq-skel { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
   .ov-eq-box {
