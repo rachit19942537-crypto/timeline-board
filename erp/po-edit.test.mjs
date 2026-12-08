@@ -129,7 +129,9 @@ test('0031: the form lets the company be chosen on edit, the database agrees', a
   assert.match(form, /if \(original\) switchCompany\(\);/);
   assert.match(form, /manual = typedNumber\(number\.value, original, c\.id\)/);
   assert.match(form, /x\.to === 'received' && x\.from !== 'received'/);
-  assert.match(core, /po_has_expenses: '/);
+  assert.match(core, /po_has_expenses: 'ใบนี้มีรายจ่ายผูกอยู่ จึงเปลี่ยนบริษัทผู้ออกไม่ได้/);
+  assert.match(form, /disabled: !!original\?\.expenseLocked,/);   // closed up front, with the reason under the choice
+  assert.match(form, /hint\(COMPANY_LOCKED_BY_EXPENSES\)/);
   assert.match(core, /project_other_company: '/);
   // only purchase orders may change company; quotations and invoices keep bad_company
   assert.match(sql, /\(v_exists and v_company<>v_existing_company and p_kind<>'po'\) then raise exception 'bad_company'/);
