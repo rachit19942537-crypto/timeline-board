@@ -1,3 +1,4 @@
+import { counted, chartColumns, sliceColours, svg } from './purchase-history-charts.js';
 import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from '../core.js';
 import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
@@ -56,21 +57,6 @@ function openLines(row,q) {
   read();
 }
 
-function counted(n,format) {
-  const final=format(n), el=h('strong',{'aria-label':final},final);
-  if(n===null || n===0 || matchMedia('(prefers-reduced-motion: reduce)').matches)return el;
-  const start=performance.now();
-  function frame(now) {
-    if(!el.isConnected)return;
-    const t=Math.max(0,Math.min(1,(now-start)/300));
-    el.textContent=t===1?final:format(n*(1-(1-t)**3));
-    if(t<1)requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-  return el;
-}
-
-const sliceColours=['#3264af','#03887e','#8a61bc','#d08a29','#4295bd','#be586f','#697e38','#5766b3','#ab6850','#46858b'];
 const percent=v=>v>0 && v<0.1?'น้อยกว่า 0.1%':fmt.num(v,1)+'%';
 function chartHeading(symbol,title,subtitle) {
   return h('summary',null,h('span',{class:'ph-chart-icon'},icon(symbol)),
@@ -81,45 +67,19 @@ function chartHeading(symbol,title,subtitle) {
 function yearChart(years,q,open) {
   const known=years.filter(y=>y.net!==null);
   const peak=known.reduce((best,y)=>!best || y.net>best.net ? y : best,null);
-  const high=Math.max(0,...known.map(y=>y.net)),low=Math.min(0,...known.map(y=>y.net));
-  const range=high-low || 1,zero=-low/range*100;
   const heading=chartHeading('chart','ยอดซื้อรายปี',peak?'ปี '+peak.year+' มียอดซื้อสูงสุด '+shortBaht(peak.net)+' บาท':'ยังไม่มียอดซื้อเป็นบาท');
   const chart=h('details',{class:'ph-trend ph-annual',open},heading);
   if(!years.length)return chart;
-  const readout=h('div',{class:'ph-year-tip',role:'tooltip'});
-  const grid=h('div',{class:'ph-columns',style:{gridTemplateColumns:'repeat('+years.length+',minmax(60px,1fr))'}});
-  function report(y) {
-    const change=annualChange(y,years);
-    return 'ปี '+y.year+' · '+amount(y.net)+' บาท · '+fmt.num(y.count)+' ใบ · '+
-      (change===null?'ไม่มีฐานเทียบปีก่อน':(change>0?'+':'')+percent(change)+' จากปีก่อน');
-  }
-  function show(y){readout.textContent=report(y);}
-  const initial=peak||years.at(-1);
-  for(const [i,y] of years.entries()){
+  const rows=years.map(y=>{
     const next=new URLSearchParams(q);next.set('year',y.year);next.delete('page');
-    const column=h('a',{class:'ph-column'+(y===peak?' peak':''),
-      href:historyBase(q)+backQuery(next),title:report(y),'aria-label':'กรอง '+report(y),
-      onpointerenter:()=>show(y),onfocus:()=>show(y)},
-      h('span',{class:'ph-year-value'},shortBaht(y.net)),
-      h('span',{class:'ph-year-space'},h('i',{class:y.net<0?'negative':'',
-        style:{height:Math.abs(y.net||0)/range*100+'%',bottom:(y.net<0?zero-Math.abs(y.net)/range*100:zero)+'%',
-          animationDelay:Math.min(i*18,180)+'ms'}})),
-      h('strong',null,y.year));
-    grid.append(column);
-  }
-  const reset=()=>{if(!grid.contains(document.activeElement))show(initial);};
-  grid.addEventListener('pointerleave',reset);
-  grid.addEventListener('focusout',e=>{if(!grid.contains(e.relatedTarget))show(initial);});
-  show(initial);
+    const change=annualChange(y,years);
+    return {label:y.year, net:y.net, peak:y===peak, href:historyBase(q)+backQuery(next),
+      description:'ปี '+y.year+' · '+amount(y.net)+' บาท · '+fmt.num(y.count)+' ใบ · '+
+        (change===null?'ไม่มีฐานเทียบปีก่อน':(change>0?'+':'')+percent(change)+' จากปีก่อน')};
+  });
   chart.append(h('div',{class:'ph-annual-axis'},h('span',null,'บาท'),h('span',null,'ปีรายงาน พ.ศ.')),
-    h('div',{class:'ph-plot-scroll'},grid),readout);
+    ...chartColumns(rows,rows.find(r=>r.peak)||rows.at(-1)));
   return chart;
-}
-
-function svg(tag,attrs) {
-  const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
-  for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
-  return node;
 }
 
 function supplierChart(summary,q,previous) {
@@ -146,7 +106,7 @@ function supplierChart(summary,q,previous) {
     const parts=donutParts(rows.map(metric));
     const coverage=top.reduce((n,g)=>n+(metric(g)??0),0);
     heading.querySelector('small').textContent=top.length && total ? 'ผู้ขาย '+top.length+' อันดับแรกคิดเป็น '+percent(coverage/total*100)+' ของ'+(byCount?'จำนวนใบ':'ยอดซื้อรวม'):'ยังไม่มีสัดส่วนให้เปรียบเทียบ';
-    const graph=svg('svg',{viewBox:'0 0 120 120','aria-hidden':'true'});
+    const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนผู้ขาย'});
     graph.append(svg('circle',{cx:60,cy:60,r:48,fill:'none',stroke:'var(--bg-2)','stroke-width':14}));
     wheel.replaceChildren(graph,h('div',{class:'ph-wheel-center'},centerName,centerValue));
     list.replaceChildren();
@@ -185,7 +145,7 @@ function supplierChart(summary,q,previous) {
         'stroke-width':14,'stroke-dasharray':part.size+' '+(100-part.size),transform:'rotate('+(-90+part.start*3.6)+' 60 60)'});
       slice.style.setProperty('--arc',part.size);slice.style.animationDelay=Math.min(i*18,180)+'ms';
       slice.addEventListener('pointerenter',()=>activate(i));
-      if(href){const target=svg('a',{href,tabindex:-1});target.append(slice);graph.append(target);}else graph.append(slice);
+      if(href){const target=svg('a',{href,tabindex:0,'aria-label':'กรองผู้ขาย '+description});target.onfocus=()=>activate(i);target.onblur=()=>activate(-1);target.append(slice);graph.append(target);}else {slice.setAttribute('role','img');slice.setAttribute('aria-label',description);graph.append(slice);}
       slices[i]=slice;
     });
     const restore=()=>activate(entries.indexOf(document.activeElement));
