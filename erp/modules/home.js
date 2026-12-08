@@ -15,6 +15,8 @@ import { mountFollow } from './home-follow.js';
 import { mountWorkflow } from './home-workflow.js';
 
 function mount(el, ctx) {
+  const style=new URL('./home-overview.css',import.meta.url).href;
+  if(!document.querySelector('link[href="'+style+'"]'))document.head.append(h('link',{rel:'stylesheet',href:style}));
   const u = user();
   const visible = (path) => routeAllowed(u, path);
   const today = fmt.today();
