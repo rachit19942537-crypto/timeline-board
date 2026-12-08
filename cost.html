@@ -479,7 +479,7 @@
       <h1>ระบบคิดต้นทุนสินค้านำเข้า &amp; รายงานวิเคราะห์กำไร</h1>
       <div class="sub">Import Cost &amp; Profit Analysis — คำนวณ CGS · P&amp;L · กำไรสุทธิ ตามเรทเงิน &amp; ราคาขาย</div>
     </div>
-    <div class="jobline">
+    <div class="jobline" id="jobLine">
       <div class="jf">
         <select id="company">
           <option value="" disabled selected>บริษัทที่ได้งาน…</option>
@@ -1963,6 +1963,7 @@ function showView(v){
   const calc = v==='calc';
   $('view-calc').style.display = calc?'':'none';
   $('view-history').style.display = calc?'none':'';
+  if($('jobLine')) $('jobLine').style.display = calc?'':'none';   // history view: hide the job fields so only the history search shows
   $('tabCalc').classList.toggle('active',calc);
   $('tabHist').classList.toggle('active',!calc);
   if(!calc){ loadHistory(); }
