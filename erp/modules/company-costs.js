@@ -11,7 +11,7 @@ import {
 } from '../company-cost-data.js';
 import { ICON_PATHS, groupIcon, groupTone, categoryIcon } from '../company-cost-icons.js';
 
-import { chartColour, chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { prepareChartPrint, chartColour, chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
 import { hasNegative, signedAmountsNote, donutParts, shortBaht } from '../purchase-history-data.js';
 import { companyColours } from '../company-colour.js';
 
@@ -647,9 +647,9 @@ export async function mountCompanyCosts(root, ctx) {
           tableOf([{ label: 'บริษัท' }, { label: 'หมวด' }, { label: 'รายการ' }, { label: 'ยอด (บาท)', num: true }, { label: 'หมายเหตุ', cls: 'cc-note-col' }, ...(write ? [{ label: '', cls: 'cc-acts-col' }] : [])],
             body, { stack: true, cls: 'cc-ledger' }),
           last > 0 ? h('div', { class: 'cc-pager' },
-            button('ก่อนหน้า', () => { state.page--; list(); host.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, { small: true, ico: 'back', k: 'pg-prev' }),
+            button('ก่อนหน้า', () => { state.page--; list(); host.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }, { small: true, ico: 'back', k: 'pg-prev' }),
             h('span', null, `หน้า ${state.page + 1} จาก ${last + 1}`),
-            button('ถัดไป', () => { state.page++; list(); host.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, { small: true, ico: 'arrow', k: 'pg-next' })) : null),
+            button('ถัดไป', () => { state.page++; list(); host.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }, { small: true, ico: 'arrow', k: 'pg-next' })) : null),
         h('div', { class: 'cc-print-all' }));
       host.querySelector('[data-k="pg-prev"]')?.toggleAttribute('disabled', state.page === 0);
       host.querySelector('[data-k="pg-next"]')?.toggleAttribute('disabled', state.page >= last);
@@ -881,6 +881,7 @@ export async function mountCompanyCosts(root, ctx) {
     if (focused) (box.querySelector('[data-k="' + CSS.escape(focused) + '"]') || box.querySelector('[data-k="focus-clear"]'))?.focus({ preventScroll: true });
   }
 
+  const stopPrint = prepareChartPrint(box,'details.cc-chart');
   const beforePrint = () => preparePrint();
   window.addEventListener('beforeprint', beforePrint);
   await first();
@@ -888,5 +889,6 @@ export async function mountCompanyCosts(root, ctx) {
     alive = false;
     revision++;
     window.removeEventListener('beforeprint', beforePrint);
+    stopPrint();
   };
 }

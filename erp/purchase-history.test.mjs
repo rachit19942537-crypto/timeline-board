@@ -495,3 +495,20 @@ test('chart colours accept only complete hex literals',()=>{
   for(const colour of ['#012','#aBcDEF'])assert.equal(chartColour(colour),colour);
   for(const value of [null,'red','#abcd','#123456; color:red','var(--theme)'])assert.equal(chartColour(value),'#64748b');
 });
+
+test('both ends of every shared column gradient contrast with its panel',()=>{
+  const css=fs.readFileSync(new URL('./modules/purchase-history-charts.css',import.meta.url),'utf8');
+  const luminance=hex=>hex.match(/[0-9a-f]{2}/gi).reduce((sum,pair,i)=>{
+    const c=parseInt(pair,16)/255;
+    return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+  },0);
+  for(const [selector,panel] of [['.ph-columns {','#ffffff'],[':root[data-theme="dark"] .ph-columns {','#121a2b']]){
+    const block=css.slice(css.indexOf(selector)).split('}')[0];
+    for(const prop of ['bar-base','bar-tip','peak-base','peak-tip']){
+      const colour=block.match(new RegExp('--'+prop+':\\s*(#[a-f0-9]{6})','i'))?.[1];
+      assert.ok(colour,prop);
+      const a=luminance(panel), b=luminance(colour);
+      assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3,prop+' on '+panel);
+    }
+  }
+});

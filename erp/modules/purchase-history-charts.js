@@ -29,7 +29,7 @@ export function chartColumns(rows, initial) {
   const scale = columnScale(rows.map(row => row.net));
   const tip = h('div', { class:'ph-year-tip', role:'tooltip' }, initial.description);
   const show = row => { tip.textContent = row.description; };
-  const grid = h('div', { class:'ph-columns', style:{gridTemplateColumns:'repeat('+rows.length+', minmax(60px,1fr))'} });
+  const grid = h('div', { class:'ph-columns', style:{gridTemplateColumns:'repeat('+rows.length+', minmax(var(--column-min),1fr))'} });
   rows.forEach((row,i) => {
     const bar = scale(row.net);
     const attrs = {
@@ -40,11 +40,32 @@ export function chartColumns(rows, initial) {
     };
     grid.append(h(row.href?'a':'div',attrs,
       h('span',{class:'ph-year-value'},shortBaht(row.net)),
-      h('span',{class:'ph-year-space'},h('i',{class:row.net<0?'negative':'',
+      h('span',{class:'ph-year-space'},h('i',{class:bar.height?(row.net<0?'has-value negative':'has-value'):'',
         style:{height:bar.height+'%',bottom:bar.bottom+'%',animationDelay:Math.min(i*18,180)+'ms'}})),
       h('strong',null,row.label), row.sub ? h('small',null,row.sub) : null));
   });
   grid.onpointerleave=()=>{ if(!grid.contains(document.activeElement))show(initial); };
   grid.onfocusout=e=>{ if(!grid.contains(e.relatedTarget))show(initial); };
   return [h('div',{class:'ph-plot-scroll'},grid),tip];
+}
+
+// Expand only charts that were closed, and restore them even when the page unmounts.
+export function prepareChartPrint(root,selector) {
+  const closed = new Set();
+  function expand() {
+    for (const chart of root.querySelectorAll(selector)) {
+      if (!chart.open) { closed.add(chart); chart.open = true; }
+    }
+  }
+  function restore() {
+    for (const chart of closed) chart.open = false;
+    closed.clear();
+  }
+  window.addEventListener('beforeprint',expand);
+  window.addEventListener('afterprint',restore);
+  return () => {
+    window.removeEventListener('beforeprint',expand);
+    window.removeEventListener('afterprint',restore);
+    restore();
+  };
 }

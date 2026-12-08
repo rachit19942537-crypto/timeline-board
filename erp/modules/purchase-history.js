@@ -1,4 +1,4 @@
-import { counted, chartColumns, sliceColours, svg } from './purchase-history-charts.js';
+import { prepareChartPrint, counted, chartColumns, sliceColours, svg } from './purchase-history-charts.js';
 import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from '../core.js';
 import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
@@ -308,6 +308,7 @@ async function matchingHeaders(q,kind,signal) {
 
 export function mountHistory(root,params,fixedType) {
   const ctl=new AbortController();
+  const stopPrint=prepareChartPrint(root,'details.ph-trend');
   root.classList.add('ph');
   root.replaceChildren();
   const i=params.indexOf('find');
@@ -453,7 +454,7 @@ export function mountHistory(root,params,fixedType) {
     }catch(e){if(!signal.aborted){root.removeAttribute('aria-busy');root.replaceChildren(loadFailed(dbError(e),load));}}
   }
   load();
-  const cleanup=()=>{clearTimeout(timer);active?.abort();ctl.abort();dismiss();root.removeAttribute('aria-busy');};
+  const cleanup=()=>{stopPrint();clearTimeout(timer);active?.abort();ctl.abort();dismiss();root.removeAttribute('aria-busy');};
   cleanup.handleHashChange=handleHashChange;
   return cleanup;
 }
