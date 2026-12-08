@@ -183,3 +183,11 @@
     & td:nth-child(7) { --heading: var(--heading-7); }
   }
 }
+.purchase-edit-list {
+  margin: 0;
+  padding: 0 var(--sp-4, 16px) 0 calc(var(--sp-4, 16px) + 1.1rem);
+  overflow-wrap: anywhere;
+}
+.purchase-edit-list li + li {
+  margin-top: var(--sp-1, 4px);
+}

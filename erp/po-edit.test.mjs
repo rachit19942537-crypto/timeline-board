@@ -70,6 +70,7 @@ test('the screens use these rules, and the database agrees', async () => {
   assert.doesNotMatch(list, /\['draft', 'issued', 'ordered'\]\.includes/);
   assert.doesNotMatch(list, /สถานะนี้แก้ไขรายการไม่ได้/);
   assert.match(old, /canEditPo\(row, can\('write'\)\)/);
+  assert.match(old, /editEntries\(row\.history\)/);   // the detail page lists the edits in Thai
   assert.doesNotMatch(old, /\['draft','issued','ordered'\]\.includes\(row\.status\)/);
   // database: partial unlocked, cancelled locked, status kept, quotation and invoice locks as before
   assert.doesNotMatch(sql, /p_kind = 'po' and v_status = 'partial'/);
