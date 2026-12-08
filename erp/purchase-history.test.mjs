@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -369,4 +369,17 @@ test('supplier ties are deterministic; a known zero ranks above negative baht, a
     assert.deepEqual(other,{suppliers:1,count:1,net:null});
   }
   assert.deepEqual(rankSuppliers([], 'count'),{top:[],other:null,unnamed:null});
+});
+
+test('donut arcs partition the selected total, skip unknown net and handle negative and zero totals',()=>{
+  assert.deepEqual(donutParts([25,null,50,25]),[{start:0,size:25},{start:25,size:0},{start:25,size:50},{start:75,size:25}]);
+  assert.deepEqual(donutParts([null,0]),[]);assert.deepEqual(donutParts([10,-2]),[]);
+  assert.deepEqual(donutParts([3]),[{start:0,size:100}]);
+});
+test('year labels carry Thai units and growth compares exactly one calendar year',()=>{
+  assert.deepEqual([null,0,1200,2500000,-1500000000].map(shortBaht),['—','0','1.2 พัน','2.5 ล้าน','-1.5 พันล้าน']);
+  const year={year:2568,net:125};
+  assert.equal(annualChange(year,[{year:2567,net:100}]),25);
+  for(const prior of [{year:2566,net:100},{year:2567,net:null},{year:2567,net:0}])assert.equal(annualChange(year,[prior]),null);
+  assert.equal(annualChange({...year,net:null},[{year:2567,net:10}]),null);
 });
