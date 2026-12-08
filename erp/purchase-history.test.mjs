@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { historyDocHref, docNeighbours, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { columnScale, historyDocHref, docNeighbours, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -393,4 +393,12 @@ test('document links retain register filters and adjacent orders follow the whol
   assert.deepEqual(docNeighbours(rows,'c'),{previous:'a',next:'b'});
   assert.deepEqual(docNeighbours(rows,'b'),{previous:'c',next:null});
   assert.deepEqual(docNeighbours(rows,'outside'),{previous:null,next:null});
+});
+
+test('shared chart columns place signed, zero and missing amounts on a single baseline',()=>{
+  const bar=columnScale([-20,null,0,60]);
+  assert.deepEqual(bar(-20),{height:25,bottom:0});
+  assert.deepEqual(bar(60),{height:75,bottom:25});
+  assert.deepEqual(bar(null),{height:0,bottom:25});
+  assert.deepEqual(columnScale([0])(0),{height:0,bottom:0});
 });
