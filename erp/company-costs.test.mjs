@@ -154,7 +154,7 @@ test('bot totals and salary search follow visible categories, year and menu perm
 
 /* ------------------------------------------------------------------ shapes for the redesigned screens */
 import {
-  yearComparison, lastMonthWithData, monthlyTotals, monthStats, shares, categoryTotals, donationTotals,
+  yearComparison, lastMonthWithData, monthlyTotals, monthStats, costChartRows, shares, categoryTotals, donationTotals,
 } from './company-cost-data.js';
 import { ICON_PATHS, TONES, groupIcon, groupTone, categoryIcon, DEFAULT_ICON, DEFAULT_TONE } from './company-cost-icons.js';
 
@@ -226,4 +226,14 @@ test('chart companies reconcile visible monthly costs and permitted annual donat
   assert.equal(companySpend(rows,[]).reduce((sum,p)=>sum+p.amount,0),120);
   const months=[null,0,500,400,-50,0];
   assert.deepEqual(months.map((_,i)=>previousMonthChange(months,i)),[null,null,null,-20,-112.5,100]);
+});
+
+test('eight ranked costs plus remainder reconcile with the card including signed corrections',()=>{
+  for(const last of [1,-10]){
+    const source=shares([21,20,19,18,17,16,15,14,13,last].map(amount=>({amount})));
+    const result=costChartRows(source);
+    assert.deepEqual(result.slice(0,8),source.slice(0,8));
+    assert.deepEqual(result.at(-1),{remainder:true,key:null,name:'อื่น ๆ (2 รายการ)',amount:13+last});
+    assert.equal(result.reduce((s,p)=>s+p.amount,0),source.reduce((s,p)=>s+p.amount,0));
+  }
 });
