@@ -14,7 +14,7 @@ export const KINDS = ['domestic', 'import'];
 /** Decimal places between the unit of the file and baht (or the main unit of the foreign currency). */
 export const HEADER_UNITS = { baht: 0, satang: 2 };
 const amounts = ['sub', 'vat', 'withheld', 'discount', 'net'];
-const fields = ['kind','source_ref','report_year','buyer','po','doc_date','source_date','vendor','job',
+const baseFields = ['kind','source_ref','report_year','buyer','po','doc_date','source_date','vendor','job',
   'subtotal','vat','withheld','discount','net','currency','fx_rate','net_foreign','vendor_from_file','vendor_document','lines'];
 const identity = ['kind', 'source_ref'];
 
@@ -50,7 +50,7 @@ function decimalText(n, scale) {
   const digits = (n < 0n ? -n : n).toString().padStart(scale+1,'0');
   return (n < 0n ? '-' : '') + (scale ? digits.slice(0,-scale) + '.' + digits.slice(-scale) : digits);
 }
-function sumDecimal(values) {
+export function sumDecimal(values) {
   const parts = values.map(decimalParts);
   const scale = parts.reduce((s,p)=>Math.max(s,p.scale),2);
   return decimalText(parts.reduce((s,p)=>s + p.units * 10n ** BigInt(scale-p.scale),0n), scale);
@@ -103,7 +103,14 @@ export function prepare(input, options = {}) {
       const buyer = text(r.buyer,'buyer');
       if (!buyer?.trim()) throw Error('missing buyer');
       const po = text(r.po,'po'), vendor = text(r.vendor,'vendor'), raw = text(r.date,'date');
-      const docDate = sourceDate(raw);
+      const explicitDate = kind === 'import' && Object.hasOwn(r, 'docDate');
+      const docDate = explicitDate ? text(r.docDate, 'docDate') : sourceDate(raw);
+      if (explicitDate && docDate !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(docDate) ||
+          !Number.isFinite(Date.parse(docDate)) || new Date(docDate).toISOString().slice(0,10) !== docDate))
+        throw Error('invalid ISO date');
+      const unknownCurrency = kind === 'import' && r.unknownCurrency === true;
+      if (unknownCurrency && [r.currency, r.net, r.sub, r.vat, r.discount, r.withheld, r.rate, r.netForeign].some(v => v != null))
+        throw Error('unknown currency with monetary header fields');
       const job = text(r.job,'job');
       const source = text(r.source_ref,'source_ref') || (kind === 'domestic' ? 'report-v1:' : 'import-v1:') +
         createHash('sha256').update(JSON.stringify(kind === 'domestic' ? [r.year,buyer,po,vendor,raw] : [kind,r.year,buyer,po,vendor,raw])).digest('hex');
@@ -113,7 +120,9 @@ export function prepare(input, options = {}) {
         if (!Array.isArray(l) || l.length!==5) throw Error('invalid line ' + (j+1));
         text(l[0],'item'); text(l[2],'unit');
         for (const k of [1,3,4]) number(l[k],'line '+(j+1));
-        return l;
+        // The overview RPC only aggregates JSON numbers. Keep an unlabelled amount
+        // readable in the detail table without counting it as baht (0022).
+        return unknownCurrency && l[4] !== null ? [...l.slice(0,4), String(l[4])] : l;
       });
       const head = {};
       for (const k of amounts) head[k] = toMainUnit(number(r[k],k), places);
@@ -137,7 +146,7 @@ export function prepare(input, options = {}) {
       if (currency && head.net === null && netForeign !== null) noted.push({row,reason:'missing exchange rate: not converted to baht'});
 
       // the unit check: the order amount in the currency of its lines against the total of the lines
-      const lineTotal = lines.length && lines.every(l=>l[4] !== null) ? lines.reduce((n,l)=>n+l[4],0) : null;
+      const lineTotal = !unknownCurrency && lines.length && lines.every(l=>l[4] !== null) ? lines.reduce((n,l)=>n+l[4],0) : null;
       const gap = unitGap(currency ? netForeign : head.sub ?? head.net, lineTotal);
       if (gap) unit.compared++;
       if (gap === 'x100') { unit.hundredTimes++; noted.push({row,reason:'order amount is about 100 times its line total: check --header-unit'}); }
@@ -147,11 +156,12 @@ export function prepare(input, options = {}) {
         subtotal:head.sub,vat:head.vat,withheld:head.withheld,discount:head.discount,net:head.net,
         currency,fx_rate:currency ? rate : null,net_foreign:netForeign,
         vendor_from_file:text(r.vendorFromFile,'vendorFromFile'),vendor_document:text(r.vendorDocument,'vendorDocument'),lines};
+      if (kind === 'import' && Object.hasOwn(r,'note')) rec.note = text(r.note,'note') || '';
       records.push(rec); keys.add(source);
       if (!po) warnings.push({row,reason:'missing PO number'});
-      if (!raw) warnings.push({row,reason:'missing date'});
+      if (!docDate && (explicitDate || !raw)) warnings.push({row,reason:'missing date'});
       else if (!docDate) warnings.push({row,reason:'invalid calendar date retained verbatim',value:raw});
-      if (raw && /^\d\d\/\d\d\/\d{4}$/.test(raw) && Number(raw.slice(-4))!==r.year)
+      if (!explicitDate && raw && /^\d\d\/\d\d\/\d{4}$/.test(raw) && Number(raw.slice(-4))!==r.year)
         warnings.push({row,reason:'date year differs from report year'});
       if (head.net === null) warnings.push({row,reason:'missing net'});
       warnings.push(...noted);
@@ -183,8 +193,13 @@ export function makeSQL({records,report}) {
   if (report.unitCheck.verdict === 'stop')
     throw Error('Most order amounts are about 100 times off their line totals: the header unit "' + report.unitCheck.headerUnit + '" looks wrong');
   const sql = ['begin;', 'set local standard_conforming_strings = on;'];
-  for (let i=0;i<records.length;i+=100) {
-    const hex = Buffer.from(JSON.stringify(records.slice(i,i+100))).toString('hex');
+  for (let i=0;i<records.length;) {
+    // Older files omit note. Omit that column from their upsert as before.
+    const hasNote = Object.hasOwn(records[i], 'note');
+    const fields = hasNote ? [...baseFields, 'note'] : baseFields;
+    const start = i++;
+    while (i < records.length && i-start < 100 && Object.hasOwn(records[i], 'note') === hasNote) i++;
+    const hex = Buffer.from(JSON.stringify(records.slice(start,i))).toString('hex');
     sql.push(`insert into public.erp_purchase_history as dest (${fields.join(',')},supplier_id)
 select ${fields.map(f=>'r.'+f).join(',')},s.id
 from jsonb_populate_recordset(null::public.erp_purchase_history, convert_from(decode('${hex}','hex'),'UTF8')::jsonb) r

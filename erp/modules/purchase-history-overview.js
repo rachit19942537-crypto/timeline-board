@@ -160,8 +160,8 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
 
     /* --- what the sums leave out: said before any number */
     const gaps = [
-      c.noNet ? h('li', null, h('a', { href: register({ missing: 'net' }), 'data-k': 'gap-net' }, h('b', null, count(c.noNet)), c.noRate ? ' ไม่มียอดสุทธิเป็นบาท' : ' ไม่มียอดสุทธิในรายงานเก่า'),
-        ' — นับในจำนวนใบ แต่ไม่อยู่ในยอดเงินทุกตัวเลขของหน้านี้') : null,
+      c.noNet ? h('li', null, h('a', { href: register({ missing: 'net' }), 'data-k': 'gap-net' }, h('b', null, count(c.noNet)), ' ไม่มียอดสุทธิเป็นบาท'),
+        ' — นับในจำนวนใบ แต่ไม่รวมในยอดสุทธิเป็นบาท') : null,
       c.noRate ? h('li', null, h('a', { href: register({ missing: 'rate' }), 'data-k': 'gap-rate' }, h('b', null, count(c.noRate)), ' ในจำนวนนั้นมียอดเป็นเงินต่างประเทศแต่ไม่มีอัตราแลกเปลี่ยน'),
         ' — รวมเป็นบาทไม่ได้ ดูยอดตามสกุลเงินในกราฟ “ซื้อเป็นเงินสกุลไหน”') : null,
       c.noDate ? h('li', null, h('a', { href: register({ missing: 'date' }), 'data-k': 'gap-date' }, h('b', null, count(c.noDate)), ' ไม่มีวันที่'),
@@ -195,7 +195,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
       h('a', { class: 'kpi pho-answer-main', href: register(), 'data-k': 'kpi-total' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('money')), `${when} ซื้อไปแล้ว` + (state.buyer ? ` · ${state.buyer}` : '')),
         h('div', { class: 'kpi-value' }, bigN, bigUnit ? h('small', null, bigUnit) : null),
-        h('div', { class: 'kpi-hint' }, net === null ? `ทั้ง ${count(c.orders)} ไม่มียอดสุทธิในรายงานเก่า`
+        h('div', { class: 'kpi-hint' }, net === null ? `ทั้ง ${count(c.orders)} ไม่มียอดสุทธิเป็นบาท`
           : `${exactBaht(net)} · จาก ${count(c.withNet)}ที่มียอด` + (c.noNet ? ` · ยังไม่รวมอีก ${count(c.noNet)}ที่ไม่มียอด` + (c.noRate ? ` (${count(c.noRate)}ไม่มีอัตราแลกเปลี่ยน)` : '') : ''))),
       h('a', { class: 'kpi', href: register(), 'data-k': 'kpi-orders' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('cart')), 'จำนวนใบสั่งซื้อ'),
@@ -223,7 +223,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const picked = state.year ? d.years.find((y) => y.year === state.year) : null;
     const skipped = [];
     for (let y = d.years[0].year + 1; y < lastYear.year; y++) if (!d.years.some((r) => r.year === y)) skipped.push(y);
-    const say1 = !peakYear ? `${who} ไม่มียอดสุทธิในรายงานเก่าทุกปี`
+    const say1 = !peakYear ? `${who} ไม่มียอดสุทธิเป็นบาททุกปี`
       : picked ? `ปี ${picked.year} ซื้อ ${picked.net === null ? 'ไม่มียอด' : words(picked.net)} จาก ${count(picked.orders)} · ปีที่ซื้อมากที่สุดคือ ${peakYear.year} (${words(peakYear.net)})`
         : `ปี ${peakYear.year} ซื้อมากที่สุด: ${words(peakYear.net)} จาก ${count(peakYear.orders)}`
           + (lastYear.year !== peakYear.year ? ` · ปีล่าสุด ${lastYear.year} ซื้อ ${lastYear.net === null ? 'ไม่มียอด' : words(lastYear.net)} จาก ${count(lastYear.orders)}` : '');
@@ -280,7 +280,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         note('ยอดของแต่ละสกุลเงินไม่บวกรวมกัน · ความยาวแท่งเทียบจากยอดที่แปลงเป็นบาทได้ (อัตราแลกเปลี่ยนตามที่บันทึกในใบ)'
           + (cur.noRate ? ` · ${count(cur.noRate)}ไม่มีอัตราแลกเปลี่ยน: อยู่ในยอดของสกุลเงิน แต่ไม่อยู่ในยอดบาท` : '')
           + (cur.noForeign ? ` · ${count(cur.noForeign)}ระบุสกุลเงินแต่ไม่มียอด` : '')
-          + (bahtOrders > 0 ? ` · อีก ${count(bahtOrders)}เป็นเงินบาท` : '')));
+          + (bahtOrders > 0 ? ` · อีก ${count(bahtOrders)}เป็นเงินบาทหรือไม่ระบุสกุล` : '')));
     }
 
     /* --- chart 3: the months of the selected year */
