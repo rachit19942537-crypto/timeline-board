@@ -30,7 +30,7 @@ export async function render(host, ctx = {}) {
       [
         'มูลค่าใบเสนอราคารายเดือน',
         '12 เดือนล่าสุด · รวม VAT · ไม่นับฉบับร่างและที่ยกเลิก',
-        async () => monthly((await rows()).filter(quoted), env, await companies(env), (r) => amount(r.total), 'บาท'),
+        async () => monthly((await rows()).filter(quoted), env, await companies(env), (r) => amount(r.total), 'บาท','stacked',{companyIdentity:true}),
       ],
       [
         'สถานะใบเสนอราคา',

@@ -1,7 +1,7 @@
 // Hand-worked cases for erp/home-data.js (the words of the overview page). Run: node erp/home-data.test.mjs
 import { makePeriod, cashStory } from './exec-data.js';
 import {
-  thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
+  quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
   workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview,
 } from './home-data.js';
@@ -184,6 +184,10 @@ eq('importOrders card: waiting count and poBaht match workflow, oldest order fir
 eq('importOrders card: empty waiting state still reports drafts',
   importOrdersOverview({ waiting: [], drafts: [], today: '2026-12-07' }).say,
   'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ');
+
+eq('quotation chart keeps zero, excludes future months and highlights tied peaks',
+  quoteChartMonths({values:[0,80,80,40,0],future:[false,false,false,false,true],counts:[0,1,2,1,0],labels:[1,2,3,4,5]}).map(r=>[r.net,r.change,r.peak]),
+  [[0,null,false],[80,null,true],[80,0,true],[40,-50,false],[null,null,false]]);
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

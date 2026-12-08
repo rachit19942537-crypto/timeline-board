@@ -1,0 +1,55 @@
+@import url('./purchase-history-charts.css');
+
+.ov-top .ov-card {
+  --accent: #3264af;
+  border-block-start: 3px solid var(--accent);
+  background: linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,var(--panel)),var(--panel) 65%);
+  box-shadow:var(--shadow-sm);
+}
+.ov-card[data-answer=todoQuotes] {--accent:#8466b0}
+.ov-card[data-answer=importOrders] {--accent:#22827d}
+.ov-card[data-answer=owed] {--accent:#3374a5}
+.ov-card[data-answer=owe] {--accent:#bc8131}
+.ov-top .ov-card-ico {border-radius:12px;color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+.ov-chart,.ov-detail .exec-card,.home-charts .chart-card {
+  background:linear-gradient(145deg,var(--primary-soft) -70%,var(--panel) 50%);
+  box-shadow:var(--shadow-sm);min-width:0;
+}
+.ov-chart-grid {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.ov-chart .exec-body,.ov-columns {min-width:0}
+.ov-columns .ph-columns {width:auto}
+.ov-columns .ph-column {grid-template-rows:auto 150px auto auto}
+.ov-columns .ph-column small {color:var(--muted);font-size:var(--fs-xs)}
+.ov-chart .ov-chart-topic .question-symbol,.ov-detail .question-symbol {border-radius:12px;background:var(--primary-soft);color:var(--primary-text)}
+.ov-distribution {display:grid;gap:14px;align-items:center;min-width:0}
+.ov-ring {position:relative;width:min(100%,170px);margin:auto}
+.ov-ring svg {width:100%;display:block}
+.ov-ring circle:is(:hover,:focus-visible) {stroke-width:17}
+.ov-ring>div {position:absolute;inset:24%;display:grid;align-content:center;justify-items:center;pointer-events:none}
+.ov-ring b {font-size:var(--fs-2xl)}
+.ov-ring small,.ov-status-ranks small {font-size:var(--fs-xs);color:var(--muted)}
+.ov-status-ranks {padding:0;margin:0;list-style:none;display:grid;gap:9px}
+.ov-status-ranks li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-variant-numeric:tabular-nums}
+.ov-status-ranks b,.ov-status-ranks small {text-align:end}
+.ov-rank-no {grid-row:span 2;text-align:center;padding:3px;border-radius:7px;background:var(--bg-2);border-bottom:3px solid var(--series);font-size:var(--fs-xs)}
+.ov-status-ranks li:first-child .ov-rank-no {background:#284775;color:#fff}
+.ov-rank-track {border-radius:8px;height:9px;background:var(--bg-2);overflow:hidden}
+.ov-rank-track i,.ov-detail .hbar .hbar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left}
+.home-charts .card-head h3 {border-inline-start:4px solid var(--primary);padding-inline-start:9px}
+.home-charts .chart-say {background:var(--primary-soft);border-radius:var(--radius-sm);padding:8px 12px}
+@container(min-width:430px){.ov-distribution {grid-template-columns:minmax(125px,.85fr) minmax(0,1.15fr)}}
+@media(max-width:1000px){.ov-chart-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){
+  .ov-rank-track i,.ov-detail .hbar-track i {animation:ov-expand 320ms ease-out backwards}
+  .ov-ring svg,.home-charts .chart-plot {animation:ov-appear 360ms ease-out}
+}
+@keyframes ov-expand {from{transform:scaleX(0)}}
+@keyframes ov-appear {from{opacity:.2}}
+
+.home-charts .chart-plain {counter-reset:home-rank}
+.home-charts .chart-plain .hbar {counter-increment:home-rank}
+.home-charts .chart-plain .hbar-name::before {content:counter(home-rank);display:inline-grid;place-items:center;min-width:1.4em;margin-inline-end:6px;border-radius:6px;background:var(--primary-soft);color:var(--primary-text);font-size:var(--fs-xs)}
+.home-charts .chart-plain .hbar-track i {border-radius:inherit;background:linear-gradient(90deg,#3666a9,#73a9d7)}
+.home-charts .chart-plain .hi .hbar-track i {background:linear-gradient(90deg,#13766f,#52beb4)}
+.home-charts .chart-plain .neg .hbar-track i {background:var(--danger)}
+@media(prefers-reduced-motion:no-preference){.home-charts .chart-plain .hbar-track i {transform-origin:left;animation:ov-expand 320ms ease-out backwards}}
