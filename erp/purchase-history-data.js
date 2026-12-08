@@ -88,6 +88,16 @@ export function historyHref(filters = {}) {
   return '#/' + (filters.kind === 'import' ? 'quotation-purchase/import-history' : HISTORY_ROUTE) + (q ? '/find/' + encodeURIComponent(q) : '');
 }
 /** '#/quotation-purchase/history-overview[/<year|all>[/<buyer|all>[/<import|all>]]]'; the kind is left out for domestic. */
+export function historyDocHref(q,id) {
+  const base=q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
+  return base+'/doc/'+encodeURIComponent(id)+(q.size?'/find/'+encodeURIComponent(q.toString()):'');
+}
+
+export function docNeighbours(rows,id) {
+  const index=rows.findIndex(row=>row.id===id);
+  return {previous:index>0?rows[index-1].id:null,next:index>=0?rows[index+1]?.id??null:null};
+}
+
 export function overviewHref(year = null, buyer = '', kind = 'domestic') {
   const k = kind === 'import' || kind === 'all' ? kind : '';
   const b = buyer ? encodeURIComponent(buyer) : k ? 'all' : '';

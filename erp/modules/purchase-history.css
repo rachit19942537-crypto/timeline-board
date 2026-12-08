@@ -166,3 +166,11 @@
 @keyframes ph-rise {from{transform:scaleY(0)}}
 @keyframes ph-widen {from{transform:scaleX(0)}}
 @keyframes ph-draw {from{stroke-dasharray:0 100}to{stroke-dasharray:var(--arc) calc(100 - var(--arc))}}
+
+.ph-document .modal-body {scrollbar-gutter:stable}
+.ph-document .ph-lines th {position:sticky;top:-4px;background:var(--panel);z-index:1}
+.ph-document .modal-head h3 {overflow-wrap:anywhere}
+@media(max-width:680px){
+  .modal.ph-document {height:100dvh;max-height:100dvh;border-radius:0}
+  .ph-document .modal-body {flex:1}
+}
