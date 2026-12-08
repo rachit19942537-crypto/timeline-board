@@ -81,6 +81,9 @@ function numeric(value) {
   return n;
 }
 
+// A sequence that is a label instead of a number ("A1", "Option-2") keeps the order of the file, after the numbered lines.
+function sequence(value) { try { return numeric(value); } catch { return null; } }
+
 function buyerOf(folder, map) {
   const normalized = folder.trim().replaceAll('/','\\');
   if (Object.hasOwn(map,normalized)) return map[normalized];
@@ -113,7 +116,7 @@ function orderFrom(doc, items, options) {
     if (field === 'net') header.netForeign = currency ? value : null;
     if (code !== 'THB' && !(currency && field === 'net')) add(k, value === null ? null : doc[k]+(currency?' '+currency:''));
   }
-  const lines = items.map(r=>({r,seq:numeric(r['ลำดับ'])})).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)).map(({r},i)=>{
+  const lines = items.map(r=>({r,seq:sequence(r['ลำดับ'])})).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)).map(({r},i)=>{
     const name = [r['รายการ'], ...['Part No.','ยี่ห้อ','รุ่น'].filter(k=>r[k]).map(k=>k+' '+r[k])].filter(Boolean).join(' · ');
     const lineCode = r['สกุลเงิน'].trim().toUpperCase();
     if (lineCode && code && lineCode!==code) throw Error('conflicting line currency');
