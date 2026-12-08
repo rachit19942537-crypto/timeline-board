@@ -253,7 +253,6 @@ a.cc-crumb { color: var(--primary-text); }
   .cc-print-title { font-weight: var(--fw-bold); }
   .cc, .cc-body { display: block; }
   .cc > *, .cc-body > * { margin-bottom: 12px; }
-  .cc-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cc-scroll { overflow: visible; }
   .cc-table { font-size: var(--fs-xs); }
   .cc-table th, .cc-table td { padding: 4px 6px; }
@@ -295,3 +294,5 @@ a.cc-crumb { color: var(--primary-text); }
 }
 @keyframes cc-grow {from{transform:scaleX(0)}}
 @keyframes cc-ring-in {from{opacity:0;transform:rotate(-12deg)}}
+
+.cc-chart summary > span:has(strong) {min-width:0;overflow-wrap:anywhere}
