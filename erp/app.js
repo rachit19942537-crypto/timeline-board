@@ -823,6 +823,7 @@ window.addEventListener('hashchange', async (ev) => {
     return;
   }
   leaveAgreed = false;
+  if (cleanup?.handleHashChange?.(old,location.hash)) return;
   route();
 });
 document.addEventListener('keydown', (ev) => {
