@@ -210,19 +210,37 @@ function netSum(values) {
 }
 
 export function registerSummary(rows) {
-  const vendors=new Set(), byYear=new Map(), amounts=[];
+  const vendors=new Map(), byYear=new Map(), amounts=[];
   let latest=null;
   for(const r of rows) {
-    const vendor=r.vendor?.replace(/^ +| +$/g,'');
-    if(vendor)vendors.add(vendor);
+    const vendor=r.vendor?.replace(/^ +| +$/g,'') || '';
+    if(!vendors.has(vendor))vendors.set(vendor,{vendor,count:0,values:[]});
+    const supplier=vendors.get(vendor);
+    supplier.count++;
+    if(r.net!=null)supplier.values.push(r.net);
     if(!byYear.has(r.report_year))byYear.set(r.report_year,{year:r.report_year,count:0,values:[]});
     const year=byYear.get(r.report_year);
     year.count++;
     if(r.net!=null){amounts.push(r.net);year.values.push(r.net);}
     if(r.doc_date && (!latest || r.doc_date>latest.doc_date || (r.doc_date===latest.doc_date && r.id<latest.id)))latest=r;
   }
-  return {count:rows.length,net:netSum(amounts),missing:rows.length-amounts.length,vendors:vendors.size,latest,
+  return {count:rows.length,net:netSum(amounts),missing:rows.length-amounts.length,vendors:vendors.size-Number(vendors.has('')),latest,
+    suppliers:[...vendors.values()].map(({vendor,count,values})=>({vendor,count,net:netSum(values)})),
     years:[...byYear.values()].sort((a,b)=>a.year-b.year).map(({year,count,values})=>({year,count,net:netSum(values)}))};
+}
+
+// Rank named suppliers only. The unnamed group still owns its orders and baht.
+export function rankSuppliers(groups,mode='net') {
+  const named=groups.filter(g=>g.vendor);
+  const metric=g=>mode==='count'?g.count:g.net;
+  const ranked=named.filter(g=>metric(g)!==null).sort((a,b)=>
+    metric(b)-metric(a) || (a.vendor<b.vendor?-1:a.vendor>b.vendor?1:0));
+  const top=ranked.slice(0,10);
+  const shown=new Set(top.map(g=>g.vendor));
+  const rest=named.filter(g=>!shown.has(g.vendor));
+  const other=rest.length?{suppliers:rest.length,count:rest.reduce((n,g)=>n+g.count,0),
+    net:netSum(rest.map(g=>g.net).filter(n=>n!==null))}:null;
+  return {top,other,unnamed:groups.find(g=>!g.vendor)||null};
 }
 
 export function matchSegments(value,term) {

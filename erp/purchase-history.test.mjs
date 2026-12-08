@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -336,11 +336,37 @@ test('filtered register agrees with SQL-style yearly totals, vendor identity and
   const s=registerSummary(rows);
   assert.deepEqual([s.count,s.net,s.missing,s.vendors,s.latest.id],[4,0.1,1,2,'a']);
   assert.deepEqual(s.years,[{year:2565,count:2,net:.1},{year:2566,count:1,net:null},{year:2567,count:1,net:0}]);
-  assert.deepEqual(registerSummary([]),{count:0,net:null,missing:0,vendors:0,latest:null,years:[]});
+  assert.deepEqual(registerSummary([]),{count:0,net:null,missing:0,vendors:0,latest:null,suppliers:[],years:[]});
   assert.equal(registerSummary([rows[2]]).latest,null);
 });
 test('highlight preserves literal user input, case, repeated matches and Thai text',()=>{
   assert.deepEqual(matchSegments('PO.[1] / po.[1]','po.[1]'),['','PO.[1]',' / ','po.[1]','']);
   assert.deepEqual(matchSegments('ผู้ขาย ก','ขาย'),['ผู้','ขาย',' ก']);
   assert.deepEqual(matchSegments('<x>',''),['<x>']);
+});
+
+test('supplier rankings reconcile all filtered orders, including unranked suppliers and unnamed orders',()=>{
+  const rows=Array.from({length:12},(_,i)=>({vendor:'V'+String(i).padStart(2,'0'),net:i+0.25}));
+  rows.push({vendor:null,net:10},{vendor:' ',net:null},...Array.from({length:4},()=>({vendor:'No amount',net:null})));
+  const summary=registerSummary(rows);
+  for(const mode of ['net','count']){
+    const {top,other,unnamed}=rankSuppliers(summary.suppliers,mode);
+    assert.equal(top.length,10);
+    assert.equal(other.suppliers,3);
+    assert.deepEqual([unnamed.count,unnamed.net],[2,10]);
+    const bars=[...top,other,unnamed];
+    assert.equal(bars.reduce((n,g)=>n+(g.net??0),0),summary.net);
+    assert.equal(bars.reduce((n,g)=>n+g.count,0),summary.count);
+    assert.equal(top[0].vendor,mode==='net'?'V11':'No amount');
+  }
+  assert.equal(summary.missing,5);
+});
+test('supplier ties are deterministic; a known zero ranks above negative baht, and missing is distinct from zero',()=>{
+  const rows=[{vendor:'b',net:0},{vendor:'a',net:0},{vendor:'A',net:-1},{vendor:'missing',net:null}];
+  for(const data of [rows,[...rows].reverse()]){
+    const {top,other}=rankSuppliers(registerSummary(data).suppliers,'net');
+    assert.deepEqual(top.map(g=>g.vendor),['a','b','A']);
+    assert.deepEqual(other,{suppliers:1,count:1,net:null});
+  }
+  assert.deepEqual(rankSuppliers([], 'count'),{top:[],other:null,unnamed:null});
 });
