@@ -15,10 +15,13 @@ import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationReq
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
 import {
-  periodWords, netAnswer, payables, barMoney, splitSay, thaiDate,
+  periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
+
+import { chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { donutParts } from '../purchase-history-data.js';
 
 const PERIOD_KEY = 'erp-home-period';
 const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
@@ -81,7 +84,7 @@ function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
   const list = h('div', { class: 'hbars', role: 'list' }, labels.map((name, i) => {
     const v = values[i] || 0;
     const pct = v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0;
-    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem' },
+    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem',style:'--series:'+sliceColours[i%sliceColours.length] },
       h('span', { class: 'hbar-name' }, name),
       h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
       h('span', { class: 'hbar-val' }, (v < 0 ? 'ขาดทุน ' : '') + text(Math.abs(v)), sub && sub(i) ? h('small', null, sub(i)) : null));
@@ -91,19 +94,34 @@ function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
   return full ? barTips(list) : list;
 }
 
-/** Twelve months: columns on a wide card, rows on a narrow one (the CSS decides; the markup is the same). */
-function mbars(labels, values, { text, hi = -1, future = [] }) {
-  const max = Math.max(...values, 0) || 1;
-  return barTips(h('div', { class: 'mbars', role: 'list' }, labels.map((name, i) => {
-    const v = values[i] || 0;
-    const pct = v ? Math.max((v / max) * 100, 1.5) : 0;
-    const shown = future[i] ? '' : v ? text(v) : '–';
-    const row = h('div', { class: 'mbar' + (i === hi ? ' hi' : '') + (future[i] ? ' future' : ''), role: 'listitem', title: future[i] ? `${name}: ยังไม่ถึง` : null },
-      h('span', { class: 'mbar-val' }, shown),
-      h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${pct.toFixed(2)}` }, h('i')),
-      h('span', { class: 'mbar-name' }, name));
-    return future[i] || !v ? row : exactRow(row, `${name} · ${exact(v)}`);   // a zero is already exact: no tab stop for it
-  })));
+function quotationColumns(story) {
+  const rows=quoteChartMonths(story).map(row=>({...row,sub:row.net===null?'':X.count(row.count)+' ใบ',
+    description:row.label+' · '+(row.net===null?'ยังไม่ถึงเดือนนี้':exact(row.net)+' · '+X.count(row.count)+' ใบ · '+
+      (row.change===null?'ไม่มีฐานเทียบเดือนก่อน':(row.change>0?'+':'')+fmt.num(row.change,1)+'% จากเดือนก่อน'))}));
+  return h('div',{class:'ov-columns'},chartColumns(rows,rows[story.hi]||rows.find(r=>r.peak)||rows[0]));
+}
+
+function projectDistribution(pills) {
+  const parts=donutParts(pills.map(p=>p.count));
+  const total=pills.reduce((n,p)=>n+p.count,0);
+  const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนจำนวนโครงการตามสถานะ'});
+  const colours={active:sliceColours[0],planning:sliceColours[2],on_hold:sliceColours[3],done:sliceColours[1],cancelled:sliceColours[5]};
+  const ranked=pills.map((p,i)=>{
+    const colour=colours[p.key];
+    const percent=fmt.num(parts[i]?.size||0,1)+'%';
+    const description=p.label+' · '+X.count(p.count)+' โครงการ · '+percent;
+    if(parts[i]?.size){
+      const slice=svg('circle',{cx:60,cy:60,r:48,pathLength:100,fill:'none',stroke:colour,'stroke-width':14,
+        role:'img','aria-label':description,tabindex:0,'stroke-dasharray':parts[i].size+' '+(100-parts[i].size),
+        transform:'rotate('+(-90+parts[i].start*3.6)+' 60 60)'});
+      const title=svg('title',{});title.textContent=description;slice.append(title);ring.append(slice);
+    }
+    return {...p,percent,colour,description};
+  }).sort((a,b)=>b.count-a.count);
+  return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},ring,h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
+    h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{title:r.description,style:'--series:'+r.colour},
+      h('span',{class:'ov-rank-no'},i+1),h('span',null,r.label),h('b',null,X.count(r.count)),
+      h('span',{class:'ov-rank-track','aria-hidden':'true'},h('i',{style:{width:(ranked[0].count?r.count/ranked[0].count*100:0)+'%'}})),h('small',null,r.percent)))));
 }
 
 const executiveMenus = {
@@ -173,7 +191,7 @@ export function mountExec({ today, visible }) {
     h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now);
   const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
   const chartGrid = h('div', { class: 'ov-chart-grid' });
-  const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'หัวข้อของแต่ละกราฟคือข้อสรุป · ตัวเลขกำกับทุกแท่ง'));
+  const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'ยอดตามช่วงเวลาและสถานะงาน ณ วันนี้'));
   const top = h('div', { class: 'ov-top' },
     periodBar,
     h('div', { class: 'ov-answers' }, workGroup, todayGroup),
@@ -847,11 +865,12 @@ export function mountExec({ today, visible }) {
       if (!alive || !card.isConnected) return;
       if (res.count != null) {
         const unit = res.unit || 'รายการ';
-        value.replaceChildren(X.count(res.count), h('small', null, unit));
+        value.replaceChildren(counted(res.count,v=>X.count(Math.round(v))), h('small', null, unit));
         value.title = res.title || `${X.count(res.count)} ${unit}`;
         card.classList.remove('neg');
       } else {
-        const [n, u] = splitMoney(Math.abs(res.baht));
+        const [, u] = splitMoney(Math.abs(res.baht));
+        const n=counted(Math.abs(res.baht),v=>u==='ล้านบาท'?X.decimal(v/1e6):X.count(v));
         value.replaceChildren(...[res.baht < 0 ? h('small', { class: 'pre' }, 'ติดลบ') : null, n, h('small', null, u)].filter(Boolean));
         value.title = (res.baht < 0 ? 'ติดลบ ' : '') + exact(Math.abs(res.baht));
         card.classList.toggle('neg', res.baht < 0);
@@ -1087,15 +1106,23 @@ export function mountExec({ today, visible }) {
     const list = [];
     if (show.quotation) list.push(chart({
       area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
-      caption: 'แท่งยาวกว่าคือเดือนที่เสนอราคามากกว่า · ตัวเลขเป็นบาท · ' + (period.kind === 'month' ? 'แท่งสีเข้มคือเดือนนี้' : 'แท่งสีเข้มคือเดือนที่ยอดสูงสุด'),
+      caption: 'ยอดเสนอราคารวมเป็นบาท · สีเขียวคือเดือนที่มียอดสูงสุด',
       list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)],
         ['ดูใบเสนอราคาทั้งหมดของปีที่เลือก', `quotation/quotes/year/${period.year}`]],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
       load: async (p) => {
         const story = X.quoteStory(await src.quotes(), p, today);
-        return { story, chart: mbars(story.labels, story.values, { text: barMoney, hi: story.hi, future: story.future }) };
+        return { story, chart: quotationColumns(story) };
       },
     }, period));
+    if (show.projects) list.push(chart({
+      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะ',caption:'สัดส่วนคิดจากจำนวนโครงการที่ระบุสถานะ ณ วันนี้',
+      list:[['เปิดทะเบียนโครงการ','projects/list']],emptyText:'ยังไม่มีโครงการที่ระบุสถานะ',
+      load:async()=>{
+        const {pills,say}=projectStatusOverview(await src.projectRows(),today);
+        return {story:{say,empty:pills.every(p=>!p.count)},chart:projectDistribution(pills)};
+      }
+    },period));
     // the profit-per-job chart was removed from the overview (owner, 2026-12-06); it stays on the cost and profit pages
     charts.hidden = !list.length;
     chartGrid.replaceChildren(...list);
