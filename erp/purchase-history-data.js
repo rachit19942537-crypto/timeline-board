@@ -52,8 +52,26 @@ export function filterHistory(query, filters) {
   return query;
 }
 
+export const historySorts = { report:'ปีรายงานล่าสุด', newest:'วันที่ล่าสุด', oldest:'วันที่เก่าสุด', high:'ยอดบาทมากไปน้อย', low:'ยอดบาทน้อยไปมาก' };
+
+// Order the complete filtered result before PostgREST applies the page range.
+export function orderHistory(query, sort) {
+  if (!Object.hasOwn(historySorts,sort) || sort === 'report')
+    query = query.order('report_year',{ascending:false});
+  if (sort === 'high' || sort === 'low')
+    query = query.order('net',{ascending:sort === 'low',nullsFirst:false});
+  return query.order('doc_date',{ascending:sort === 'oldest',nullsFirst:false}).order('id');
+}
+
+export function withoutHistoryFilter(params, key) {
+  const next = new URLSearchParams(params);
+  next.delete(key);
+  next.delete('page');
+  return next;
+}
+
 /* ============================================================ addresses */
-const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'page'];
+const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'sort', 'page'];
 /** The query of the register as it stands in the address: only known keys, empty values left out; the kind only
  *  when it is not the one the register opens on (domestic). */
 export function historyQuery(filters = {}) {
@@ -174,4 +192,42 @@ export function completeness(totals) {
   const t = totals || {};
   const orders = t.orders || 0, noNet = t.no_net || 0, noDate = t.no_date || 0, noPo = t.no_po || 0, noRate = t.no_rate || 0;
   return { orders, noNet, noRate, noDate, noPo, withNet: orders - noNet, complete: !noNet && !noDate };
+}
+
+
+// Add base-ten amounts before rounding for display, like the overview's SUM(numeric).
+function netSum(values) {
+  if (!values.length) return null;
+  let units=0n, scale=0;
+  for (const value of values) {
+    const [mantissa,exp='0']=String(value).toLowerCase().split('e');
+    const decimals=(mantissa.split('.')[1]?.length || 0)-Number(exp);
+    const next=Math.max(scale,decimals);
+    units=units*10n**BigInt(next-scale)+BigInt(mantissa.replace('.',''))*10n**BigInt(next-decimals);
+    scale=next;
+  }
+  return Number(units+'e-'+scale);
+}
+
+export function registerSummary(rows) {
+  const vendors=new Set(), byYear=new Map(), amounts=[];
+  let latest=null;
+  for(const r of rows) {
+    const vendor=r.vendor?.replace(/^ +| +$/g,'');
+    if(vendor)vendors.add(vendor);
+    if(!byYear.has(r.report_year))byYear.set(r.report_year,{year:r.report_year,count:0,values:[]});
+    const year=byYear.get(r.report_year);
+    year.count++;
+    if(r.net!=null){amounts.push(r.net);year.values.push(r.net);}
+    if(r.doc_date && (!latest || r.doc_date>latest.doc_date || (r.doc_date===latest.doc_date && r.id<latest.id)))latest=r;
+  }
+  return {count:rows.length,net:netSum(amounts),missing:rows.length-amounts.length,vendors:vendors.size,latest,
+    years:[...byYear.values()].sort((a,b)=>a.year-b.year).map(({year,count,values})=>({year,count,net:netSum(values)}))};
+}
+
+export function matchSegments(value,term) {
+  const text=String(value??'');
+  if(!term)return [text];
+  const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return text.split(new RegExp('('+escaped+')','igu'));
 }
