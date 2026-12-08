@@ -20,7 +20,7 @@ import {
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
-import { chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { chartColour, chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
 import { donutParts } from '../purchase-history-data.js';
 
 const PERIOD_KEY = 'erp-home-period';
@@ -107,7 +107,7 @@ function projectDistribution(pills) {
   const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนจำนวนโครงการตามสถานะ'});
   const colours={active:sliceColours[0],planning:sliceColours[2],on_hold:sliceColours[3],done:sliceColours[1],cancelled:sliceColours[5]};
   const ranked=pills.map((p,i)=>{
-    const colour=colours[p.key];
+    const colour=chartColour(colours[p.key]);
     const percent=fmt.num(parts[i]?.size||0,1)+'%';
     const description=p.label+' · '+X.count(p.count)+' โครงการ · '+percent;
     if(parts[i]?.size){
@@ -1106,7 +1106,7 @@ export function mountExec({ today, visible }) {
     const list = [];
     if (show.quotation) list.push(chart({
       area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
-      caption: 'ยอดเสนอราคารวมเป็นบาท · สีเขียวคือเดือนที่มียอดสูงสุด',
+      caption: (period.kind==='month'?'กราฟย้อนหลัง 12 เดือน · เดือนนี้รวมใบที่ลงวันที่ตลอดทั้งเดือน':'ยอดเสนอราคารวมเป็นบาท')+' · สีเขียวคือเดือนที่มียอดสูงสุด',
       list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)],
         ['ดูใบเสนอราคาทั้งหมดของปีที่เลือก', `quotation/quotes/year/${period.year}`]],
       emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
@@ -1116,7 +1116,7 @@ export function mountExec({ today, visible }) {
       },
     }, period));
     if (show.projects) list.push(chart({
-      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะ',caption:'สัดส่วนคิดจากจำนวนโครงการที่ระบุสถานะ ณ วันนี้',
+      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะ',caption:'สัดส่วนจากจำนวนโครงการที่ระบุสถานะ ณ วันนี้ · เปอร์เซ็นต์ปัดเศษ',
       list:[['เปิดทะเบียนโครงการ','projects/list']],emptyText:'ยังไม่มีโครงการที่ระบุสถานะ',
       load:async()=>{
         const {pills,say}=projectStatusOverview(await src.projectRows(),today);

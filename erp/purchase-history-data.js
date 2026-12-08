@@ -24,6 +24,7 @@ export const HISTORY_OVERVIEW_ROUTE = 'quotation-purchase/history-overview';
 export const missingLabels = { net: 'ไม่มียอดสุทธิ (บาท)', date: 'ไม่มีวันที่', po: 'ไม่มีเลข PO', rate: 'ไม่มีอัตราแลกเปลี่ยน' };
 const missingColumn = { net: 'net', date: 'doc_date', po: 'po' };
 const like = (term) => '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
+const vendorName = name => String(name ?? '').trim().replace(/\s+/g, ' ');
 const exact = (term) => term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -41,11 +42,11 @@ export function filterHistory(query, filters) {
   if (currency === 'THB') query = query.is('currency', null);
   else if (/^[A-Z]{3}$/.test(currency)) query = query.eq('currency', currency);
   if (filters.buyer) query = query.eq('buyer', filters.buyer);
-  for (const key of ['po','vendor','item_names','job']) {
+  for (const key of ['po','vendor','item_names','job','note']) {
     const term = filters[key]?.trim();
     if (term) query = query.ilike(key, like(term));
   }
-  if (filters.vendor_is?.trim()) query = query.filter('vendor', 'match', '^\\s*' + exact(filters.vendor_is) + '\\s*$');
+  if (filters.vendor_is?.trim()) query = query.filter('vendor', 'match', '^\\s*' + vendorName(filters.vendor_is).split(' ').map(exact).join('\\s+') + '\\s*$');
   if (filters.item_is?.trim()) query = query.filter('item_names', 'match', '(^|\\n)\\s*' + exact(filters.item_is) + '\\s*(\\n|$)');
   if (Object.hasOwn(missingColumn, filters.missing || '')) query = query.is(missingColumn[filters.missing], null);
   if (filters.missing === 'rate') query = query.is('net', null).not('net_foreign', 'is', null);
@@ -71,7 +72,7 @@ export function withoutHistoryFilter(params, key) {
 }
 
 /* ============================================================ addresses */
-const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'sort', 'page'];
+const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'note', 'missing', 'sort', 'page'];
 /** The query of the register as it stands in the address: only known keys, empty values left out; the kind only
  *  when it is not the one the register opens on (domestic). */
 export function historyQuery(filters = {}) {
@@ -149,6 +150,16 @@ export function currencySummary(rows) {
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const cents = (v) => Math.round(v * 100);
 
+export function chartColour(value) {
+  return typeof value==='string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : '#64748b';
+}
+
+export const signedAmountsNote = 'มียอดติดลบ จึงแสดงยอดสุทธิพร้อมเครื่องหมายโดยไม่แบ่งสัดส่วน';
+
+export function hasNegative(values) {
+  return values.some(value => value < 0);
+}
+
 /** part / whole in percent with one decimal; null when there is nothing to divide by. */
 export function share(part, whole) {
   const a = num(part), b = num(whole);
@@ -223,7 +234,7 @@ export function registerSummary(rows) {
   const vendors=new Map(), byYear=new Map(), amounts=[];
   let latest=null;
   for(const r of rows) {
-    const vendor=r.vendor?.replace(/^ +| +$/g,'') || '';
+    const vendor=vendorName(r.vendor);
     if(!vendors.has(vendor))vendors.set(vendor,{vendor,count:0,values:[]});
     const supplier=vendors.get(vendor);
     supplier.count++;
@@ -265,16 +276,20 @@ const smallAmount=new Intl.NumberFormat('th-TH',{maximumFractionDigits:2});
 export function shortBaht(value) {
   if(value==null)return '—';
   const abs=Math.abs(value);
-  if(abs>=1e9)return shortNumber.format(value/1e9)+' พันล้าน';
-  if(abs>=1e6)return shortNumber.format(value/1e6)+' ล้าน';
-  if(abs>=1e3)return shortNumber.format(value/1e3)+' พัน';
+  if(abs>=999950000)return shortNumber.format(value/1e9)+' พันล้าน';
+  if(abs>=999950)return shortNumber.format(value/1e6)+' ล้าน';
+  if(abs>=999.995)return shortNumber.format(value/1e3)+' พัน';
   return smallAmount.format(value);
 }
 
+const displayAmount = new Intl.NumberFormat('en-US',{useGrouping:false,maximumFractionDigits:2});
 export function annualChange(year,years) {
   const prior=years.find(y=>y.year===year.year-1)?.net;
-  if(year.net==null || prior==null || prior===0)return null;
-  return (year.net-prior)/Math.abs(prior)*100;
+  if(year.net==null || prior==null)return null;
+  // The tooltip shows amounts to two decimals. Compare those same amounts.
+  const shown = n => Number(displayAmount.format(n));
+  const base = shown(prior);
+  return base===0 ? null : (shown(year.net)-base)/Math.abs(base)*100;
 }
 
 // Signed net amounts cannot be represented as slices of a whole.
