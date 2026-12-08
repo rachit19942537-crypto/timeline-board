@@ -279,3 +279,13 @@ export function donutParts(values) {
     return part;
   });
 }
+
+// Both registers and overviews put signed amounts on the same zero baseline.
+export function columnScale(values) {
+  const high = Math.max(0, ...values), low = Math.min(0, ...values);
+  const range = high-low || 1;
+  return value => ({
+    height: Math.abs(value ?? 0)/range*100,
+    bottom: (Math.min(0,value ?? 0)-low)/range*100
+  });
+}

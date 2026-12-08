@@ -8,12 +8,15 @@
 // The current, numbered purchase orders are not on this page: they are the lists "ใบสั่งซื้อในประเทศ / ต่างประเทศ".
 import { sb, h, icon, user, fmt, pageHeader, toast, dbError, loadingBox } from '../core.js';
 import { months } from '../report-values.js';
-import { plainMoney, chartUnit } from '../exec-data.js';
+import { plainMoney } from '../exec-data.js';
 import { routeAllowed } from '../nav.js';
 import {
   HISTORY_OVERVIEW_ROUTE, historyHref, overviewHref, overviewScope, share, highest, yearCompare, monthSeries, completeness,
-  historyKinds, kindArg, currencySummary,
+  historyKinds, kindArg, currencySummary, annualChange, donutParts, shortBaht,
 } from '../purchase-history-data.js';
+
+import { chartColumns, counted, sliceColours, svg } from './purchase-history-charts.js';
+import { companyColours, companyChip } from '../company-colour.js';
 
 const style = new URL('./purchase-history-overview.css', import.meta.url).href;
 const STALE_MS = 5 * 60 * 1000;
@@ -88,15 +91,38 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
   /** Ranked horizontal bars. rows = [{ k, name, value, text, sub, href }]; the first row is the one the conclusion names. */
   function bars(rows, word, marked = 0) {
     const max = Math.max(1, ...rows.map((r) => r.value || 0));
-    return h('ol', { class: 'pho-bars' }, rows.map((r, i) => h('li', null, h('a', { class: 'pho-bar' + (i === marked ? ' hi' : ''), href: r.href, 'aria-current': i === marked && marked > 0 ? 'true' : null, 'data-k': r.k },
-      h('span', { class: 'pho-bar-no', 'aria-hidden': 'true' }, String(i + 1)),
-      h('span', { class: 'pho-bar-name' }, r.name),
-      h('span', { class: 'pho-bar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${(Math.max(0, r.value || 0) / max * 100).toFixed(2)}%` })),
-      h('span', { class: 'pho-bar-val' }, h('b', null, r.text), r.sub ? h('small', null, r.sub) : null),
-      icon('chevron', 'sm'), h('span', { class: 'sr-only' }, word)))));
+    return h('ol', { class:'pho-bars' }, rows.map((r,i) => {
+      const description = [r.label || r.name,r.text,r.sub,word].filter(Boolean).join(' · ');
+      return h('li',null,h('a',{
+        class:'pho-bar'+(i===marked?' hi':''), href:r.href, title:description,
+        'aria-label':description,'data-k':r.k,
+        style:'--series:'+(r.color || sliceColours[i%sliceColours.length])+';--delay:'+Math.min(i*18,180)+'ms'
+      }, h('span',{class:'pho-bar-no','aria-hidden':'true'},String(i+1)),
+        h('span',{class:'pho-bar-name'},r.name),
+        h('span',{class:'pho-bar-val'},h('b',null,r.text),h('small',null,r.sub)),
+        h('span',{class:'pho-bar-track','aria-hidden':'true'},h('i',{style:{width:Math.max(0,r.value)/max*100+'%'}}))));
+    }));
   }
-  const card = (k, question, say, ...kids) => h('section', { class: 'card exec-card pho-chart', 'data-chart': k },
-    h('h3', { class: 'exec-q' }, question), h('p', { class: 'exec-say' }, say), ...kids);
+  function buyerWheel(rows,total) {
+    const parts=donutParts(rows.map(r=>r.value));
+    if(!parts.length)return null;
+    const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนยอดซื้อของบริษัท'});
+    rows.forEach((row,i)=>{
+      const {start,size}=parts[i];
+      if(!size)return;
+      const description=[row.label,row.text,row.sub].join(' · ');
+      const link=svg('a',{href:row.href,'aria-label':description});
+      const title=svg('title',{});title.textContent=description;
+      link.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',pathLength:100,stroke:row.color,
+        'stroke-width':12,'stroke-dasharray':size+' '+(100-size),transform:'rotate('+(-90+start*3.6)+' 60 60)'}));
+      graph.append(link);
+    });
+    return h('div',{class:'pho-wheel'},graph,h('div',null,h('small',null,'รวมทุกบริษัท'),h('strong',null,shortBaht(total)),h('small',null,'บาท')));
+  }
+  const symbols={years:'chart',months:'calendar',buyers:'users',currencies:'money',vendors:'truck',items:'inbox'};
+  const card = (k, question, say, ...kids) => h('section', { class:'card exec-card pho-chart','data-chart':k },
+    h('header',null,h('span',{class:'pho-symbol'},icon(symbols[k])),h('h3',{class:'exec-q'},question)),
+    h('p',{class:'exec-say'},say),...kids);
   const toggle = (label, pairs, value, change, name) => h('div', { class: 'seg pho-toggle', role: 'group', 'aria-label': label },
     pairs.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), 'data-k': name + '-' + v, onclick: () => change(v) }, text)));
 
@@ -185,7 +211,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     } else {
       const [n, unit] = split(words(Math.abs(cmp.diff)));
       cmpIcon = cmp.diff > 0 ? 'trend-up' : cmp.diff < 0 ? 'trend-down' : 'minus';
-      cmpValue = h('div', { class: 'kpi-value' }, cmp.diff === 0 ? 'เท่าเดิม'
+      cmpValue = h('div', { class: 'kpi-value', 'data-direction':cmp.diff>0?'up':cmp.diff<0?'down':null }, cmp.diff === 0 ? 'เท่าเดิม'
         : [h('span', { class: 'pho-answer-lead' }, cmp.diff > 0 ? 'ซื้อมากขึ้น' : 'ซื้อน้อยลง'), ' ', n, h('small', null, unit)]);
       cmpHint = (cmp.percent === null || cmp.diff === 0 ? '' : `${cmp.diff > 0 ? '+' : '−'}${fmt.num(Math.abs(cmp.percent), 1)}% · `)
         + `${words(cmp.cur.net)} (${count(cmp.cur.orders)}) เทียบ ${words(cmp.prior.net)} (${count(cmp.prior.orders)})`
@@ -194,12 +220,12 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const answers = h('div', { class: 'kpi-grid pho-answers' },
       h('a', { class: 'kpi pho-answer-main', href: register(), 'data-k': 'kpi-total' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('money')), `${when} ซื้อไปแล้ว` + (state.buyer ? ` · ${state.buyer}` : '')),
-        h('div', { class: 'kpi-value' }, bigN, bigUnit ? h('small', null, bigUnit) : null),
+        h('div', { class: 'kpi-value' }, net===null?bigN:counted(net,v=>fmt.num(v/(bigUnit==='ล้านบาท'?1e6:1),bigUnit==='ล้านบาท'?1:0).replace(/\.0$/, '')), bigUnit ? h('small', null, bigUnit) : null),
         h('div', { class: 'kpi-hint' }, net === null ? `ทั้ง ${count(c.orders)} ไม่มียอดสุทธิเป็นบาท`
           : `${exactBaht(net)} · จาก ${count(c.withNet)}ที่มียอด` + (c.noNet ? ` · ยังไม่รวมอีก ${count(c.noNet)}ที่ไม่มียอด` + (c.noRate ? ` (${count(c.noRate)}ไม่มีอัตราแลกเปลี่ยน)` : '') : ''))),
       h('a', { class: 'kpi', href: register(), 'data-k': 'kpi-orders' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('cart')), 'จำนวนใบสั่งซื้อ'),
-        h('div', { class: 'kpi-value' }, fmt.num(c.orders), h('small', null, 'ใบ')),
+        h('div', { class: 'kpi-value' }, counted(c.orders,v=>fmt.num(Math.round(v))), h('small', null, 'ใบ')),
         h('div', { class: 'kpi-hint' }, `ผู้ขาย ${fmt.num(t.vendors)} ราย` + (net !== null && c.withNet ? ` · เฉลี่ยใบละ ${words(net / c.withNet)}` : ''))),
       h('div', { class: 'kpi' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(cmpIcon)), cmp ? `ปี ${cmp.year} เทียบปี ${cmp.prevYear}` : 'เทียบกับปีก่อน'),
@@ -217,9 +243,6 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
 
     /* --- chart 1: every report year (the selected company) */
     const peakYear = highest(d.years), lastYear = d.years.at(-1);
-    const unitY = chartUnit(Math.max(0, ...d.years.map((y) => Number(y.net) || 0)));
-    const maxY = Math.max(1, ...d.years.map((y) => Number(y.net) || 0));
-    const hiYear = state.year || peakYear?.year;
     const picked = state.year ? d.years.find((y) => y.year === state.year) : null;
     const skipped = [];
     for (let y = d.years[0].year + 1; y < lastYear.year; y++) if (!d.years.some((r) => r.year === y)) skipped.push(y);
@@ -227,17 +250,15 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
       : picked ? `ปี ${picked.year} ซื้อ ${picked.net === null ? 'ไม่มียอด' : words(picked.net)} จาก ${count(picked.orders)} · ปีที่ซื้อมากที่สุดคือ ${peakYear.year} (${words(peakYear.net)})`
         : `ปี ${peakYear.year} ซื้อมากที่สุด: ${words(peakYear.net)} จาก ${count(peakYear.orders)}`
           + (lastYear.year !== peakYear.year ? ` · ปีล่าสุด ${lastYear.year} ซื้อ ${lastYear.net === null ? 'ไม่มียอด' : words(lastYear.net)} จาก ${count(lastYear.orders)}` : '');
-    const chart1 = card('years', `แต่ละปีซื้อไปเท่าไร${state.buyer ? ' · ' + state.buyer : ''}`, say1,
-      h('div', { class: 'exec-body' },
-        h('div', { class: 'exec-unit' }, 'หน่วย: ' + unitY.label + ' · ใต้ปีคือจำนวนใบ'),
-        h('div', { class: 'mbars pho-years', role: 'list', style: `--n:${d.years.length}` }, [...d.years].reverse().map((y) => h('a', {
-          class: 'mbar' + (y.year === hiYear ? ' hi' : ''), role: 'listitem', href: historyHref({ kind: state.kind, year: y.year, buyer: state.buyer }), 'data-k': 'year-bar-' + y.year,
-          title: `ปี ${y.year}: ${y.net === null ? 'ไม่มียอดสุทธิ' : exactBaht(y.net)} · ${count(y.orders)}` + (y.no_net ? ` (ไม่มียอด ${count(y.no_net)})` : ''),
-        },
-        h('span', { class: 'mbar-val' }, y.net === null ? '—' : unitY.text(Number(y.net))),
-        h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${(Math.max(0, Number(y.net) || 0) / maxY * 100).toFixed(2)}` }, h('i')),
-        h('span', { class: 'mbar-name' }, String(y.year), h('small', null, count(y.orders))),
-        h('span', { class: 'sr-only' }, 'เปิดรายการของปีนี้ในทะเบียน'))))),
+    const annualRows=d.years.map(y=>{
+      const change=annualChange(y,d.years);
+      const comparison=change===null?'ไม่มีฐานเทียบปีก่อน':(change>0?'+':'')+fmt.num(change,1)+'% จากปีก่อน';
+      return {label:y.year,net:y.net,sub:count(y.orders),peak:y===peakYear,key:'year-bar-'+y.year,
+        href:historyHref({kind:state.kind,year:y.year,buyer:state.buyer}),
+        description:'ปี '+y.year+' · '+(y.net===null?'ไม่มียอดสุทธิ':exactBaht(y.net))+' · '+count(y.orders)+' · '+comparison};
+    });
+    const chart1 = card('years', 'ยอดซื้อรายปี'+(state.buyer?' · '+state.buyer:''),say1,
+      ...chartColumns(annualRows,annualRows.find(r=>r.label===state.year)||annualRows.find(r=>r.peak)||annualRows.at(-1)),
       note('กดที่แท่งเพื่อเปิดรายการของปีนั้นในทะเบียน · ปีคือปีของรายงานเก่า'
         + (skipped.length ? ` · ไม่มีรายงานปี ${skipped.join(', ')}` : '')
         + (d.years.some((y) => y.no_net) ? ' · ยอดเงินไม่รวมใบที่ไม่มียอดสุทธิ' : '')));
@@ -245,7 +266,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     /* --- chart 2: who bought (the selected year) */
     const allBuyers = d.buyers.reduce((n, r) => n + (Number(r.net) || 0), 0);
     const buyerRows = d.buyers.map((b) => ({
-      k: 'buyer-bar-' + b.buyer, name: b.buyer, value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
+      k: 'buyer-bar-' + b.buyer, name: companyChip({code:b.buyer}), label:b.buyer, color:companyColours({code:b.buyer}).colour, value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
       sub: count(b.orders) + (share(b.net, allBuyers) === null ? '' : ' · ' + percent(share(b.net, allBuyers), b.net)),
       href: historyHref({ kind: state.kind, year: state.year, buyer: b.buyer }) }));
     const topBuyer = d.buyers[0];
@@ -258,7 +279,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
           ? `${mine.buyer} ซื้อ ${words(mine.net)} หรือ ${percent(share(mine.net, allBuyers), mine.net)} ${ofWhen} (อันดับ ${d.buyers.indexOf(mine) + 1} จาก ${d.buyers.length} บริษัท) · มากที่สุดคือ ${topBuyer.buyer} ${words(topBuyer.net)}`
           : `${topBuyer.buyer} ซื้อมากที่สุด: ${words(topBuyer.net)} หรือ ${percent(share(topBuyer.net, allBuyers), topBuyer.net)} ${ofWhen}`;
     const chart2 = card('buyers', `บริษัทไหนซื้อเท่าไร${state.year ? ' · ปี ' + state.year : ''}`, say2,
-      bars(buyerRows, 'เปิดรายการของบริษัทนี้ในทะเบียน', mine ? d.buyers.indexOf(mine) : 0),
+      h('div',{class:'pho-buyers'},buyerWheel(buyerRows,allBuyers),bars(buyerRows,'เปิดรายการของบริษัทนี้ในทะเบียน',mine?d.buyers.indexOf(mine):0)),
       note('กดที่บริษัทเพื่อเปิดรายการในทะเบียน · เปอร์เซ็นต์คิดจากยอดสุทธิของทุกบริษัท' + (state.year ? `ในปี ${state.year}` : '')));
 
     /* --- the currencies of the foreign orders: one sum per currency, never added together */
@@ -273,9 +294,9 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         + (top.net === null ? ' · ไม่มีอัตราแลกเปลี่ยน จึงยังไม่รวมเป็นบาท' : ` · เท่ากับ ${words(top.net)}` + (top.noRate || top.noForeign ? ` (เฉพาะ ${count(top.withBaht)}ที่แปลงเป็นบาทได้)` : ''));
       chartMoney = card('currencies', 'ซื้อเป็นเงินสกุลไหนเท่าไร', sayMoney,
         bars(cur.rows.map((r) => ({
-          k: 'currency-bar-' + r.currency, name: h('span', null, r.currency, currencyNames[r.currency] ? h('small', { class: 'pho-bar-more' }, currencyNames[r.currency]) : null),
+          k: 'currency-bar-' + r.currency, label:r.currency, name: h('span', null, r.currency, currencyNames[r.currency] ? h('small', { class: 'pho-bar-more' }, currencyNames[r.currency]) : null),
           value: r.net || 0, text: foreignText(r),
-          sub: count(r.orders) + (r.net === null ? '' : ' · ' + words(r.net)) + (r.noRate ? ` · ${count(r.noRate)}ไม่มีอัตรา` : ''),
+          sub: count(r.orders) + (r.net === null ? ' · รวมเป็นบาทไม่ได้' : ' · ' + words(r.net)) + (r.noRate ? ` · ${count(r.noRate)}ไม่มีอัตรา` : ''),
           href: register({ currency: r.currency }) })), 'เปิดรายการของสกุลเงินนี้ในทะเบียน'),
         note('ยอดของแต่ละสกุลเงินไม่บวกรวมกัน · ความยาวแท่งเทียบจากยอดที่แปลงเป็นบาทได้ (อัตราแลกเปลี่ยนตามที่บันทึกในใบ)'
           + (cur.noRate ? ` · ${count(cur.noRate)}ไม่มีอัตราแลกเปลี่ยน: อยู่ในยอดของสกุลเงิน แต่ไม่อยู่ในยอดบาท` : '')
@@ -287,21 +308,15 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     let chart3 = null;
     if (state.year && d.months) {
       const series = monthSeries(d.months), peakMonth = highest(d.months);
-      const unitM = chartUnit(Math.max(0, ...d.months.map((m) => Number(m.net) || 0)));
-      const maxM = Math.max(1, ...d.months.map((m) => Number(m.net) || 0));
       const say3 = !d.months.length ? `ปี ${state.year} ไม่มีใบที่ระบุวันที่ จึงแยกเดือนไม่ได้`
         : !peakMonth ? `ปี ${state.year} ไม่มียอดสุทธิให้แยกรายเดือน`
           : `${months[peakMonth.month - 1]} ซื้อมากที่สุด: ${words(peakMonth.net)} จาก ${count(peakMonth.orders)}`;
-      chart3 = card('months', `ปี ${state.year} เดือนไหนซื้อมาก`, say3,
-        h('div', { class: 'exec-body' },
-          h('div', { class: 'exec-unit' }, 'หน่วย: ' + unitM.label),
-          h('div', { class: 'mbars', role: 'list' }, series.map((m, i) => h('div', {
-            class: 'mbar' + (m && peakMonth && m.month === peakMonth.month ? ' hi' : '') + (m ? '' : ' future'), role: 'listitem',
-            title: m ? `${months[i]}: ${m.net === null ? 'ไม่มียอดสุทธิ' : exactBaht(m.net)} · ${count(m.orders)}` : `${months[i]}: ไม่มีใบสั่งซื้อ`,
-          },
-          h('span', { class: 'mbar-val' }, !m ? '' : m.net === null ? '—' : unitM.text(Number(m.net))),
-          h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${(Math.max(0, Number(m?.net) || 0) / maxM * 100).toFixed(2)}` }, h('i')),
-          h('span', { class: 'mbar-name' }, months[i]))))),
+      const monthlyRows=series.map((m,i)=>({
+        label:months[i],net:m?.net??null,peak:Boolean(m && m.month===peakMonth?.month),sub:m?count(m.orders):'',
+        description:months[i]+' · '+(!m?'ไม่มีใบสั่งซื้อ':(m.net===null?'ไม่มียอดสุทธิ':exactBaht(m.net))+' · '+count(m.orders))
+      }));
+      chart3 = card('months','ยอดซื้อรายเดือน · ปี '+state.year,say3,
+        ...chartColumns(monthlyRows,monthlyRows.find(r=>r.peak)||monthlyRows[0]),
         note('เดือนตามวันที่ในใบสั่งซื้อ' + (c.noDate ? ` · ไม่รวม ${count(c.noDate)}ที่ไม่มีวันที่` : '') + ' · เดือนที่ว่างคือไม่มีใบสั่งซื้อ'));
     }
 
