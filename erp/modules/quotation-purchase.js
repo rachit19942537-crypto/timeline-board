@@ -29,6 +29,7 @@ import { renderPurchaseOrderPreview } from '../quotation-print.js';
 import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
 import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
+import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine } from '../po-edit.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -275,7 +276,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
     close = () => { if (dialog.getAttribute('aria-busy') !== 'true') dialog.close(); };
   const confirm = onIssue
     ? button(
-        document.status === 'ordered' ? 'บันทึกการแก้ไข' : 'ออกใบสั่งซื้อ',
+        keepsStatus(document.status) ? 'บันทึกการแก้ไข' : 'ออกใบสั่งซื้อ',
         async () => {
           dialog.setAttribute('aria-busy', 'true');
           savingNote(err, true);
@@ -400,7 +401,7 @@ function actions(ctx, o) {
     if (last && ['ordered', 'partial'].includes(last.from)) next[0] = last.from;
   }
   return group(
-    write && ['draft', 'issued', 'ordered'].includes(o.status) ? go(o.purchase_type==='import'?'import-create':'create', 'แก้ไข', o.id, true) : null,
+    canEditPo(o, write) ? go(o.purchase_type==='import'?'import-create':'create', 'แก้ไข', o.id, true) : null,
     button('พิมพ์', () => savedPreview(ctx, o.id)),
     write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
     write && !['received', 'cancelled'].includes(o.status)
@@ -840,6 +841,24 @@ function decimal(v, label, limit, allowNegative = false) {
     throw Error('กรุณาตรวจ ' + label);
   return t;
 }
+// On top of the form of an order that was already sent or received: what an edit does not do, and who edited
+// the order before. Information only; nothing here blocks the form.
+function editedNote(original) {
+  const notice = editNotice(original?.status), edits = editEntries(original?.history);
+  if (!notice && !edits.length) return null;
+  const list = h('ul', { class: 'qpo-edit-list' });
+  const draw = (names) => list.replaceChildren(...edits.map((entry) =>
+    h('li', null, editLine(entry, { names, labels: statusText, money: fmt.money, when: fmt.dateTime }))));
+  if (edits.length) {
+    draw(new Map());
+    // names are extra: without the list of users the lines still show the time and the status
+    lookup('users').then((users) => { if (list.isConnected) draw(new Map(users.map((u) => [u.id, u.name]))); }).catch(() => {});
+  }
+  return h('div', { class: 'qpo-edit-note' },
+    notice ? h('div', { class: 'alert warn', role: 'note' }, icon('alert'), h('span', null, notice)) : null,
+    edits.length ? h('details', { class: 'qpo-edit-history' },
+      h('summary', null, 'แก้ไขหลังออกใบแล้ว ' + edits.length + ' ครั้ง · ล่าสุด ' + fmt.dateTime(edits[0].at)), list) : null);
+}
 function editor(ctx, original, vendors, projects) {
   const id = original?.id || crypto.randomUUID(),
     form = h('form', { class: 'qpo-form qpo-editor' }),
@@ -1277,7 +1296,7 @@ function editor(ctx, original, vendors, projects) {
     if (saving || !form.reportValidity()) return;
     error.textContent = '';
     try {
-      const p = collect(original?.status === 'ordered' ? 'ordered' : draft ? 'draft' : 'issued');
+      const p = collect(saveStatus(original, draft));
       if (
         original &&
         (original.subtotal == null ||
@@ -1330,6 +1349,7 @@ function editor(ctx, original, vendors, projects) {
     );
   form.append(
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
+    editedNote(original),
     panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
     panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick)),
     panel(
@@ -1386,9 +1406,9 @@ function editor(ctx, original, vendors, projects) {
       h(
         'button',
         { type: 'submit', class: 'btn qpo-btn primary' },
-        original?.status === 'ordered' ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
+        keepsStatus(original?.status) ? 'ตรวจเอกสาร → บันทึกการแก้ไข' : 'ตรวจเอกสาร → ออกใบสั่งซื้อ',
       ),
-      original?.status === 'ordered' ? null : button('บันทึกฉบับร่าง', () => submit(true)),
+      keepsStatus(original?.status) ? null : button('บันทึกฉบับร่าง', () => submit(true)),
       original && can('delete') ? button('ย้ายไปถังขยะ', () => trash(ctx, original, true), 'danger') : null,
     ),
   );
@@ -1443,11 +1463,11 @@ async function mount(root, routeCtx, routePage) {
         }
         ctx.counters = counters;
         if(doc) doc.shipmentLocked=(await run(sb.from('erp_shipments').select('id').eq('po_id',doc.id).limit(1))).length>0;
-        if (doc && !['draft', 'issued', 'ordered'].includes(doc.status)) {
+        if (doc && !canEditPo(doc, true)) {
           result = panel(
             doc.doc_no,
             status(doc),
-            pad('สถานะนี้แก้ไขรายการไม่ได้ ', go('list', 'ใบสั่งซื้อทั้งหมด')),
+            pad('ใบสั่งซื้อที่ยกเลิกแล้วแก้ไขไม่ได้ ', go('list', 'ใบสั่งซื้อทั้งหมด')),
           );
         } else result = editor(ctx, doc, vendors, projects);
       } else if (page === 'settings') {
