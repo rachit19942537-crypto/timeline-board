@@ -1,3 +1,4 @@
+@import url('./purchase-history-charts.css');
 /* ภาพรวมประวัติการจัดซื้อ. Shared pieces come from core.css: .kpi, .exec-card, .exec-q, .exec-say, .exec-note, .mbars, .seg, .btn.
    The look follows the company-costs page (blue and white, one accent, a conclusion above every chart). */
 .pho { display: grid; gap: var(--sp-4); min-width: 0; font-variant-numeric: tabular-nums; }
@@ -57,54 +58,48 @@
 
 /* ---- the charts ---- */
 .pho-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
-.pho-charts > :first-child, .pho-charts > :last-child:nth-child(even) { grid-column: 1 / -1; }
+.pho-charts {align-items:stretch}
+.pho-charts > :first-child:nth-last-child(odd) {grid-column:1/-1}
 .pho-chart .exec-say { min-height: 0; }
 .pho-toggle { align-self: flex-start; flex-wrap: wrap; max-width: 100%; }
 .pho-toggle > button { min-height: 34px; }
 
-/* one column per report year; a bar is a link to the register */
-.pho .pho-years { grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr)); }   /* .pho: above .mbars of core.css, whatever the load order */
-.pho-years .mbar { color: inherit; text-decoration: none; border-radius: var(--radius-sm); padding: 4px 0; }
-.pho-years .mbar:hover { background: var(--panel-strong); }
-.pho-years .mbar:hover .mbar-track i { background: var(--primary); }
-.pho-years .mbar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
-.pho-years .mbar-track { max-width: 64px; }
-.pho-years .mbar-name { display: grid; justify-items: center; line-height: var(--lh-tight); font-size: var(--fs-sm); color: var(--text); font-weight: var(--fw-semibold); }
-.pho-years .mbar-name small { font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--muted); }
-.pho-years .mbar-val { font-size: var(--fs-sm); }
-@container (max-width: 620px) {
-  .pho .pho-years { grid-template-columns: max-content minmax(60px, 1fr) max-content; }
-  .pho-years .mbar { padding: 4px 6px; }
-  .pho-years .mbar-track { max-width: none; }
-  .pho-years .mbar-name { justify-items: start; }
+/* The two trend panels share the register's plot, tooltip and keyboard targets. */
+.pho-chart {background:linear-gradient(140deg,var(--primary-soft) -90%,var(--panel) 50%);box-shadow:var(--shadow-sm);border-radius:var(--radius);overflow-wrap:anywhere}
+.pho-chart header {display:flex;align-items:center;gap:10px}
+.pho-symbol {display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:var(--primary-soft);color:var(--primary-text)}
+.pho-chart .exec-say {border:0;background:none;padding:0;color:var(--muted);line-height:1.5;font-weight:normal}
+.pho-chart .ph-column {grid-template-rows:auto 148px auto auto}
+.pho-chart .ph-column small {font-size:var(--fs-xs);color:var(--muted)}
+.pho-chart .ph-columns {width:auto}
+.pho-chart .ph-year-tip {margin:0}
+.pho-toggle {border-radius:2rem;padding:3px;background:var(--bg-2)}
+.pho-toggle > button {border-radius:2rem}
+.pho-bars {display:grid;gap:4px;list-style:none;margin:0;padding:0;min-width:0}
+.pho-bar {display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,auto);align-items:center;gap:4px 8px;padding:9px 8px;color:var(--text);text-decoration:none;border-radius:8px}
+.pho-bar:hover,.pho-bar:focus-visible {background:var(--primary-soft)}
+.pho-bar-no {grid-row:span 2;display:grid;place-items:center;border-radius:8px;background:var(--bg-2);width:26px;height:26px;border-bottom:3px solid var(--series);font-size:var(--fs-xs)}
+.pho-bars li:nth-child(-n+3) .pho-bar-no {background:#284775;color:white}
+.pho-bar-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pho-bar-val {text-align:end;font-size:var(--fs-sm)}
+.pho-bar-val small,.pho-bar-more {display:block;color:var(--muted);font-size:var(--fs-xs)}
+.pho-bar-track {grid-column:2/-1;height:9px;overflow:hidden;border-radius:1rem;background:var(--bg-2)}
+.pho-bar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left}
+.pho-buyers {display:grid;gap:14px;align-items:center}
+.pho-wheel {position:relative;width:min(165px,100%);margin:auto}
+.pho-wheel svg {width:100%;display:block}
+.pho-wheel>div {position:absolute;inset:22%;display:grid;align-content:center;justify-items:center;pointer-events:none}
+.pho-wheel small {font-size:var(--fs-xs);color:var(--muted)}
+.pho-wheel a:is(:hover,:focus) circle {stroke-width:16}
+.pho-answers [data-direction=up] {color:var(--primary-text)}
+.pho-answers [data-direction=down] {color:var(--warning-text)}
+@container(min-width:430px){.pho-buyers:has(.pho-wheel){grid-template-columns:minmax(110px,1fr) minmax(0,2fr)}}
+@media(prefers-reduced-motion:no-preference){
+ .pho-bar-track i {animation:pho-widen 320ms ease-out var(--delay) backwards}
+ .pho-wheel svg {animation:pho-reveal 380ms ease-out}
 }
-
-/* ranked bars: number · name · bar · value; a row is a link to the register */
-.pho-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.pho-bar {
-  display: grid; grid-template-columns: 1.5rem minmax(0, 12rem) minmax(40px, 1fr) max-content auto; align-items: center; gap: 4px 10px;
-  padding: 7px 8px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text); text-decoration: none;
-}
-.pho-bar:hover { background: var(--panel-strong); border-color: var(--border); }
-.pho-bar:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
-.pho-bar-no { text-align: center; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--dim); }
-.pho-bar-name { font-weight: var(--fw-semibold); line-height: var(--lh-snug); overflow-wrap: anywhere; }
-.pho-bar-more { display: block; font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--muted); }
-.pho-bar-track { height: 14px; border-radius: var(--radius-full); background: var(--bg-2); overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.pho-bar-track i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.pho-bar.hi .pho-bar-track i, .pho-bar:hover .pho-bar-track i { background: var(--primary); }
-.pho-bar.hi .pho-bar-no { color: var(--primary-text); }
-.pho-bar-val { display: grid; justify-items: end; white-space: nowrap; line-height: 1.3; }
-.pho-bar-val small { font-size: var(--fs-xs); color: var(--muted); }
-.pho-bar > .icon { color: var(--dim); }
-@container (max-width: 520px) {
-  .pho-bar { grid-template-columns: 1.5rem minmax(0, 1fr) max-content auto; }
-  .pho-bar-no { grid-area: 1 / 1 / 3 / 2; }
-  .pho-bar-name { grid-area: 1 / 2; }
-  .pho-bar-val { grid-area: 1 / 3; }
-  .pho-bar-track { grid-area: 2 / 2 / 3 / 4; height: 8px; }
-  .pho-bar > .icon { grid-area: 1 / 4 / 3 / 5; }
-}
+@keyframes pho-widen {from{transform:scaleX(0)}}
+@keyframes pho-reveal {from{opacity:.1;transform:rotate(-12deg)}}
 
 /* ---- empty, links ---- */
 .pho-empty { display: grid; justify-items: center; gap: 6px; padding: 36px 16px; text-align: center; color: var(--muted); font-size: var(--fs-md); }

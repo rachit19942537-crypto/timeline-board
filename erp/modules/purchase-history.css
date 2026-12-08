@@ -1,3 +1,4 @@
+@import url('./purchase-history-charts.css');
 .ph {display:grid;gap:14px;align-content:start}
 .ph-card,.ph-filters {padding:clamp(12px,2vw,22px);min-width:0}
 .ph-kinds {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -121,16 +122,6 @@
 .ph-chart-chevron {margin-inline-start:auto;color:var(--muted)}
 .ph-trend[open] .ph-chart-chevron {transform:rotate(180deg)}
 .ph-annual-axis {display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin:18px 0 6px}
-.ph-plot-scroll {max-width:100%;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
-.ph-columns {display:grid;min-width:100%;width:max-content}
-.ph-column {display:grid;grid-template-rows:auto 150px auto;text-align:center;text-decoration:none;color:var(--text);font-variant-numeric:tabular-nums}
-.ph-year-value,.ph-column strong {font-size:var(--fs-xs);padding:5px 0}
-.ph-year-space {position:relative;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 25%)}
-.ph-year-space i {position:absolute;left:20%;width:60%;max-width:38px;border-radius:5px 5px 0 0;background:linear-gradient(0deg,#284c88,#629cde);transform-origin:bottom}
-.ph-column.peak .ph-year-space i {background:linear-gradient(0deg,#106b76,#40baaf)}
-.ph-year-space i.negative {transform-origin:top;border-radius:0 0 5px 5px}
-.ph-column:is(:hover,:focus-visible) {color:var(--primary-text);background:var(--primary-soft);outline-offset:-2px}
-.ph-year-tip {margin-top:7px;padding:10px;border-radius:var(--radius-sm);font-size:var(--fs-sm);color:var(--primary-text);background:var(--primary-soft)}
 .ph-supplier-mode {display:inline-flex;gap:2px;margin:14px 0 12px;padding:3px;border-radius:99px;background:var(--bg-2)}
 .ph-supplier-mode button {cursor:pointer;border:0;background:none;color:var(--muted);border-radius:99px;font:inherit;font-size:var(--fs-sm);padding:5px 12px}
 .ph-supplier-mode button[aria-pressed=true] {color:var(--primary-text);background:var(--panel);box-shadow:var(--shadow-sm);font-weight:var(--fw-semibold)}
@@ -159,10 +150,14 @@
 @container(max-width:390px){.ph-supplier-body {grid-template-columns:minmax(0,1fr)}.ph-wheel {max-width:150px}}
 @media(max-width:900px){.ph-chart-pair {grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){
- .ph-year-space i {animation:ph-rise 330ms ease-out backwards}
  .ph-rank-track i {animation:ph-widen 330ms ease-out backwards}
  .ph-slice {animation:ph-draw 360ms ease-out backwards}
 }
-@keyframes ph-rise {from{transform:scaleY(0)}}
 @keyframes ph-widen {from{transform:scaleX(0)}}
 @keyframes ph-draw {from{stroke-dasharray:0 100}to{stroke-dasharray:var(--arc) calc(100 - var(--arc))}}
+
+@media(min-width:901px){
+  .ph-chart-pair:has(.ph-suppliers[open]) .ph-annual[open]{align-self:stretch}
+  .ph-chart-pair:has(.ph-suppliers[open]) .ph-annual .ph-column{grid-template-rows:auto clamp(220px,25vw,360px) auto}
+  .ph-ranking{max-height:none;overflow:visible}
+}
