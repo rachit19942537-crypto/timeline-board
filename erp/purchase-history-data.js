@@ -193,3 +193,41 @@ export function completeness(totals) {
   const orders = t.orders || 0, noNet = t.no_net || 0, noDate = t.no_date || 0, noPo = t.no_po || 0, noRate = t.no_rate || 0;
   return { orders, noNet, noRate, noDate, noPo, withNet: orders - noNet, complete: !noNet && !noDate };
 }
+
+
+// Add base-ten amounts before rounding for display, like the overview's SUM(numeric).
+function netSum(values) {
+  if (!values.length) return null;
+  let units=0n, scale=0;
+  for (const value of values) {
+    const [mantissa,exp='0']=String(value).toLowerCase().split('e');
+    const decimals=(mantissa.split('.')[1]?.length || 0)-Number(exp);
+    const next=Math.max(scale,decimals);
+    units=units*10n**BigInt(next-scale)+BigInt(mantissa.replace('.',''))*10n**BigInt(next-decimals);
+    scale=next;
+  }
+  return Number(units+'e-'+scale);
+}
+
+export function registerSummary(rows) {
+  const vendors=new Set(), byYear=new Map(), amounts=[];
+  let latest=null;
+  for(const r of rows) {
+    const vendor=r.vendor?.replace(/^ +| +$/g,'');
+    if(vendor)vendors.add(vendor);
+    if(!byYear.has(r.report_year))byYear.set(r.report_year,{year:r.report_year,count:0,values:[]});
+    const year=byYear.get(r.report_year);
+    year.count++;
+    if(r.net!=null){amounts.push(r.net);year.values.push(r.net);}
+    if(r.doc_date && (!latest || r.doc_date>latest.doc_date || (r.doc_date===latest.doc_date && r.id<latest.id)))latest=r;
+  }
+  return {count:rows.length,net:netSum(amounts),missing:rows.length-amounts.length,vendors:vendors.size,latest,
+    years:[...byYear.values()].sort((a,b)=>a.year-b.year).map(({year,count,values})=>({year,count,net:netSum(values)}))};
+}
+
+export function matchSegments(value,term) {
+  const text=String(value??'');
+  if(!term)return [text];
+  const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return text.split(new RegExp('('+escaped+')','igu'));
+}
