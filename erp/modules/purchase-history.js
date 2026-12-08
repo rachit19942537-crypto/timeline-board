@@ -3,7 +3,7 @@ import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { historyTable, historyListFields, filterHistory, historyHref, overviewHref, missingLabels,
-  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, matchSegments } from '../purchase-history-data.js';
+  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, matchSegments } from '../purchase-history-data.js';
 
 document.head.append(h('link',{rel:'stylesheet',href:new URL('./purchase-history.css',import.meta.url).href}));
 const historyBase=q=>q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
@@ -70,7 +70,42 @@ function counted(n,format) {
   return el;
 }
 
-function summaryPanel(summary,q,chartOpen) {
+function supplierChart(summary,q,previous) {
+  const group=h('div',{class:'ph-supplier-mode',role:'group','aria-label':'จัดอันดับผู้ขายตาม'});
+  const bars=h('ul',{class:'ph-supplier-bars','aria-label':'อันดับผู้ขาย'});
+  const chart=h('details',{class:'ph-trend ph-suppliers',open:previous?.open ?? matchMedia('(min-width:681px)').matches},
+    h('summary',null,'ยอดซื้อแยกตามผู้ขาย'),group,bars);
+  function draw(mode) {
+    chart.dataset.mode=mode;
+    for(const button of group.children)button.setAttribute('aria-pressed',String(button.value===mode));
+    const {top,other,unnamed}=rankSuppliers(summary.suppliers,mode);
+    const rows=top.map(g=>({...g,label:g.vendor}));
+    if(other)rows.push({...other,label:'อื่น ๆ ('+fmt.num(other.suppliers)+' ราย)'});
+    if(unnamed)rows.push({...unnamed,label:'ไม่ระบุชื่อผู้ขาย'});
+    const metric=g=>mode==='count'?g.count:g.net;
+    const max=Math.max(0,...rows.map(g=>Math.abs(metric(g)??0)));
+    bars.replaceChildren(...rows.map(g=>{
+      const width=max?Math.abs(metric(g)??0)/max*100:0;
+      const share=g.net!==null && summary.net!==null && summary.net!==0 ? fmt.num(g.net/summary.net*100,1)+'%' : '—';
+      const numbers=amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ · '+share;
+      const attrs={class:'ph-supplier-row',title:g.label};
+      if(g.vendor)Object.assign(attrs,{href:historyHref({...Object.fromEntries(q),vendor:'',vendor_is:g.vendor,page:''}),
+        'aria-label':'กรองผู้ขาย '+g.label+' · '+numbers});
+      return h('li',null,h(g.vendor?'a':'div',attrs,h('span',{class:'ph-supplier-name'},g.label),
+        h('span',{class:'ph-supplier-track','aria-hidden':'true'},h('i',{style:{width:width+'%'}})),
+        h('span',{class:'ph-supplier-value'},numbers)));
+    }));
+    const missing='ไม่มียอดบาท '+fmt.num(summary.missing)+' ใบ (นับเฉพาะจำนวนใบ)';
+    chart.querySelector('.ph-supplier-note').textContent='ร้อยละของยอดซื้อรวม · ไม่ระบุชื่อผู้ขาย '+fmt.num(unnamed?.count||0)+' ใบ · '+missing;
+  }
+  for(const [mode,label] of [['net','ยอดบาท'],['count','จำนวนใบ']])
+    group.append(h('button',{type:'button',class:'btn',value:mode,onclick:()=>draw(mode)},label));
+  chart.append(h('p',{class:'ph-supplier-note'}));
+  draw(previous?.dataset.mode || 'net');
+  return chart;
+}
+
+function summaryPanel(summary,q,chartOpen,previousSuppliers) {
   const {count,net,missing,vendors,latest,years}=summary;
   const metric=(label,val,hint)=>h('div',{class:'ph-metric'},h('span',null,label),val,h('small',null,hint));
   const max=Math.max(1,...years.map(y=>Math.abs(y.net||0)));
@@ -86,7 +121,7 @@ function summaryPanel(summary,q,chartOpen) {
       return h('a',{href:historyBase(q)+backQuery(next),title:'ปี '+y.year+' · '+amount(y.net)+' บาท · '+y.count+' ใบ'},
         h('span',null,y.year),h('i',{'aria-hidden':'true'},h('b',{style:{width:(Math.abs(y.net||0)/max*100)+'%'}})),
         h('strong',null,amount(y.net)));
-    }))):null);
+    }))):null,count?supplierChart(summary,q,previousSuppliers):null);
 }
 
 function highlight(text,term) {
@@ -204,7 +239,7 @@ function list(root,rows,summary,facets,q,page,search) {
   // replaceChildren would print a missing part as the word "null": keep only real nodes
   const title=heading('ประวัติการสั่งซื้อ','ใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า · จัดตามปี พ.ศ. ที่ระบุในรายงาน',overviewLink(q),
       routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null);
-  const panel=summaryPanel(summary,q,root.querySelector('.ph-trend')?.open ?? matchMedia('(min-width:681px)').matches);
+  const panel=summaryPanel(summary,q,root.querySelector('.ph-trend')?.open ?? matchMedia('(min-width:681px)').matches,root.querySelector('.ph-suppliers'));
   const results=h('section',{class:'card ph-card'},facets.years.length?header:null,chips.length?h('div',{class:'ph-applied'},chips):null,rows.length?h('div',{class:'ph-table-wrap'},table):none,
       rows.length ? h('nav',{class:'ph-pages','aria-label':'หน้าประวัติ'},page>1 && pageLink('ก่อนหน้า',page-1),
         h('span',null,'หน้า '+page+' จาก '+Math.max(1,Math.ceil(total/pageSize))),page*pageSize<total&&pageLink('ถัดไป',page+1)) : null);
