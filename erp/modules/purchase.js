@@ -7,6 +7,7 @@ import {
   icon, sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
 } from '../core.js';
+import { canEditPo } from '../po-edit.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
 import { poStations } from '../project-stations.js';
 import { stationStrip, PO_STATION_RULE } from './project-stations-view.js';
@@ -494,7 +495,7 @@ async function orderDetail(root, ctx, id, refresh) {
   root.replaceChildren();
   pageHeader(root, { title: orderNumber(row), subtitle: vendorName(row) || 'ใบสั่งซื้อ' });
   toolsBar(root, 'orders', [
-    !row.deleted_at && can('write') && ['draft','issued','ordered'].includes(row.status) &&
+    canEditPo(row, can('write')) &&
       action('แก้ไขใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/create/' + row.id)),
     !row.deleted_at && action('พิมพ์ใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/list/' + row.id)),
     ...statusActions(row, TABLE.orders, ORDER_FLOW, ORDER_STATUS, refresh),
