@@ -317,3 +317,14 @@ export function importOrdersOverview({ waiting = [], drafts = [], shipmentsByPo 
     : 'ไม่มีฉบับร่างค้าง';
   return { count: rows.length, unit: 'ใบ', say, note, rows, waitingTotals, draftCount: drafts?.length ?? null, draftTotals };
 }
+
+// Empty elapsed months are zero; a future month has no observation or comparison.
+export function quoteChartMonths(story) {
+  const observed=story.values.map((value,i)=>story.future[i]?null:value);
+  const peak=Math.max(0,...observed);
+  return observed.map((value,i)=>{
+    const prior=observed[i-1];
+    return {label:story.labels[i],net:value,count:story.counts[i],peak:value>0 && value===peak,
+      change:value==null || prior==null || prior===0?null:(value-prior)/Math.abs(prior)*100};
+  });
+}
