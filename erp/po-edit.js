@@ -67,6 +67,10 @@ export function editLine(entry, { names, labels = {}, money = String, when = Str
  * unless a number is typed, the order takes the next number of the new company when it is saved. A project
  * belongs to one company, so a project of the old company is taken off the order. */
 
+// Shown under the company choice when the order has payments recorded against it (erp_expenses.po_id): the
+// choice is closed from the start, because the database refuses the change (po_has_expenses).
+export const COMPANY_LOCKED_BY_EXPENSES = 'ใบนี้มีรายจ่ายผูกอยู่ จึงเปลี่ยนบริษัทผู้ออกไม่ได้ ถ้าต้องเปลี่ยน ให้ยกเลิกการผูกรายจ่ายกับใบนี้ในหน้า การเงิน → ค่าใช้จ่าย ก่อน';
+
 // Did the person choose a company other than the one the order has? A new order never "moves".
 export const companyMoved = (original, companyId) => !!original && original.company_id !== companyId;
 
