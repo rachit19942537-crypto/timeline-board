@@ -249,3 +249,33 @@ export function matchSegments(value,term) {
   const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return text.split(new RegExp('('+escaped+')','igu'));
 }
+
+const shortNumber=new Intl.NumberFormat('th-TH',{maximumFractionDigits:1});
+const smallAmount=new Intl.NumberFormat('th-TH',{maximumFractionDigits:2});
+export function shortBaht(value) {
+  if(value==null)return '—';
+  const abs=Math.abs(value);
+  if(abs>=1e9)return shortNumber.format(value/1e9)+' พันล้าน';
+  if(abs>=1e6)return shortNumber.format(value/1e6)+' ล้าน';
+  if(abs>=1e3)return shortNumber.format(value/1e3)+' พัน';
+  return smallAmount.format(value);
+}
+
+export function annualChange(year,years) {
+  const prior=years.find(y=>y.year===year.year-1)?.net;
+  if(year.net==null || prior==null || prior===0)return null;
+  return (year.net-prior)/Math.abs(prior)*100;
+}
+
+// Signed net amounts cannot be represented as slices of a whole.
+export function donutParts(values) {
+  const total=values.reduce((sum,v)=>sum+(v??0),0);
+  if(total<=0 || values.some(v=>v<0))return [];
+  let start=0;
+  return values.map(value=>{
+    const size=(value??0)/total*100;
+    const part={start,size};
+    start+=size;
+    return part;
+  });
+}
