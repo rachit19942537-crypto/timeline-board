@@ -3,14 +3,14 @@ import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from
 import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
-import { historyTable, historyListFields, filterHistory, historyHref, overviewHref, missingLabels,
+import { historyTable, historyDocHref, docNeighbours, historyListFields, filterHistory, historyHref, overviewHref, missingLabels,
   historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, shortBaht, annualChange, donutParts, matchSegments } from '../purchase-history-data.js';
 
 document.head.append(h('link',{rel:'stylesheet',href:new URL('./purchase-history.css',import.meta.url).href}));
 const historyBase=q=>q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
 const pageSize=25;
 const badge=()=>h('span',{class:'ph-badge'},'นำเข้าจากรายงานเก่า');
-const value=v=>v==null || v==='' ? 'ไม่ระบุ' : v;
+const value=v=>v==null || v==='' ? '—' : v;
 const amount=v=>v==null ? '—' : fmt.money(v);
 const sourceDate=r=>r.doc_date ? fmt.date(r.doc_date) : r.source_date ? r.source_date+' (ตรวจสอบวันที่)' : '—';
 const link=(label,href)=>h('a',{class:'btn',href},label);
@@ -28,33 +28,12 @@ function lineTable(r) {
   const code=r.currency;
   const cols=['สินค้า / บริการ','จำนวน','หน่วย','ราคาต่อหน่วย'+(code?' ('+code+')':''),'จำนวนเงิน'+(code?' ('+code+')':'')];
   return h('table',{class:'ph-lines'},h('thead',null,h('tr',null,cols.map(x=>h('th',{scope:'col'},x)))),
-    h('tbody',null,r.lines.map(([name,qty,unit,price,total])=>h('tr',null,[value(name),qty==null?'ไม่ระบุ':String(qty),value(unit),amount(price),amount(total)].map((v,i)=>h('td',{'data-label':cols[i]},v))))));
+    h('tbody',null,r.lines.map(([name,qty,unit,price,total])=>h('tr',null,[value(name),qty==null?'—':String(qty),value(unit),amount(price),amount(total)].map((v,i)=>h('td',{'data-label':cols[i]},v))))));
 }
 
 function skeleton(label) {
   return h('div',{class:'ph-skeleton',role:'status','aria-label':label},h('span',{class:'sr-only'},label),
     [1,2,3].map(()=>h('i',{'aria-hidden':'true'})));
-}
-
-function openLines(row,q) {
-  const request=new AbortController();
-  const modal=openModal({title:row.po||'ใบสั่งซื้อไม่ระบุเลขที่',size:'wide',onRequestClose:()=>{
-    request.abort();modal.close();
-  }});
-  modal.backdrop.addEventListener('click',e=>{if(e.target===modal.backdrop)modal.requestClose();});
-  modal.body.classList.add('ph');
-  modal.foot.append(link('เปิดหน้าเอกสาร',historyBase(q)+'/doc/'+row.id+backQuery(q)));
-  modal.body.replaceChildren(skeleton('กำลังโหลดรายการสินค้า'));
-  modal.box.querySelector('button').focus();
-  async function read() {
-    try {
-      const {data,error}=await sb.from(historyTable).select('lines,currency').eq('id',row.id).abortSignal(request.signal).maybeSingle();
-      if(error || !data)throw error||Error('ไม่พบใบสั่งซื้อนี้');
-      if(!request.signal.aborted)modal.body.replaceChildren(h('div',{class:'ph-line-info'},companyChip({code:row.buyer}),row.vendor,' · ',sourceDate(row)),
-        h('h4',null,'รายการสินค้า · '+fmt.num(data.lines.length)+' รายการ'),lineTable(data));
-    }catch(e){if(!request.signal.aborted)modal.body.replaceChildren(loadFailed(dbError(e),read));}
-  }
-  read();
 }
 
 const percent=v=>v>0 && v<0.1?'น้อยกว่า 0.1%':fmt.num(v,1)+'%';
@@ -170,7 +149,7 @@ function summaryPanel(summary,q,chartOpen,previousSuppliers) {
       metric('ยอดซื้อรวม (บาท)',counted(net,amount),missing?'ไม่รวม '+fmt.num(missing)+' ใบที่ไม่มียอดบาท':count?'รวมยอดจากทุกใบที่พบ':'ไม่มีใบที่ตรงกับตัวกรอง'),
       metric('ใบสั่งซื้อ',counted(count,fmt.num),'ใบที่ตรงกับตัวกรอง'),
       metric('ผู้ขาย',counted(vendors,fmt.num),'รายที่ระบุชื่อ'),
-      metric('ใบล่าสุด',latest?h('a',{href:historyBase(q)+'/doc/'+latest.id+backQuery(q)},latest.po||'เปิดใบที่ไม่ระบุเลข PO'):h('strong',null,'—'),
+      metric('ใบล่าสุด',latest?h('a',{href:historyDocHref(q,latest.id),'data-doc':latest.id},latest.po||'เปิดใบที่ไม่ระบุเลข PO'):h('strong',null,'—'),
         latest?fmt.date(latest.doc_date):'ไม่มีวันที่เอกสาร')),
     count?h('div',{class:'ph-chart-pair'},yearChart(years,q,chartOpen),supplierChart(summary,q,previousSuppliers)):null);
 }
@@ -179,8 +158,7 @@ function highlight(text,term) {
   return matchSegments(text,term).map((part,i)=>i%2?h('mark',null,part):part);
 }
 
-function detail(root,r,q,reload) {
-  const base=historyBase(q);
+function detail(root,r,reload) {
   const row=(label,v)=>h('div',null,h('dt',null,label),h('dd',null,value(v)));
   const money=netState(r), code=money.currency;
   const fields=h('dl',{class:'ph-facts'},row('ประเภท',kindWord(r.kind)),row('บริษัทผู้ซื้อ',r.buyer),row('ผู้ขายตามรายงาน',r.vendor),
@@ -205,7 +183,7 @@ function detail(root,r,q,reload) {
     money.state==='no-rate' ? h('p',{class:'ph-warn',role:'note'},icon('alert'),h('span',null,'ใบนี้ไม่มีอัตราแลกเปลี่ยนในรายงานเก่า จึงไม่มียอดเป็นบาท ระบบนับใบนี้ในจำนวนใบ แต่ไม่รวมในยอดเงินบาทของภาพรวม')) : null,
     h('dl',{class:'ph-facts'},[['ยอดก่อนภาษี (บาท)',r.subtotal],['ภาษีมูลค่าเพิ่ม (บาท)',r.vat],['หัก ณ ที่จ่าย (บาท)',r.withheld],['ส่วนลด (บาท)',r.discount]].filter(([,v])=>v!=null).map(([k,v])=>row(k,amount(v))))]
     : [h('dl',{class:'ph-facts'},[['ยอดก่อนภาษี',r.subtotal],['ภาษีมูลค่าเพิ่ม',r.vat],['หัก ณ ที่จ่าย',r.withheld],['ส่วนลด',r.discount],['ยอดสุทธิ',r.net]].map(([k,v])=>row(k,amount(v))))];
-  root.replaceChildren(heading(r.po||'ใบประวัติที่ไม่ระบุเลข PO','ประวัติการสั่งซื้อ'+kindWord(r.kind),link('กลับประวัติการสั่งซื้อ',base+backQuery(q))),
+  root.replaceChildren(
     h('section',{class:'card ph-card'},badge(),fields,edit),
     h('section',{class:'card ph-card'},h('h2',null,'รายการสินค้า · '+r.lines.length+' รายการ'),lineTable(r)),
     h('section',{class:'card ph-card'},h('h2',null,code?'ยอดที่บันทึกในรายงาน':'ยอดสรุป (บาท)'),sums.filter(Boolean)));
@@ -280,12 +258,12 @@ function list(root,rows,summary,facets,q,page,search) {
     h('tbody',null,rows.map(r=>h('tr',{onclick:e=>{
       if(!e.target.closest('a,button') && !window.getSelection()?.toString()){
         e.currentTarget.querySelector('.ph-preview').focus({preventScroll:true});
-        openLines(r,q);
+        e.currentTarget.querySelector('a[data-doc]').click();
       }
     }},
-      h('td',null,h('a',{href:base+'/doc/'+r.id+backQuery(q)},r.po?highlight(r.po,q.get('po')):'เปิดใบที่ไม่ระบุเลข PO'),h('small',null,sourceDate(r)+' · ปี '+r.report_year+(kind==='all'?' · '+kindWord(r.kind):''))),
+      h('td',null,h('a',{href:historyDocHref(q,r.id),'data-doc':r.id},r.po?highlight(r.po,q.get('po')):'เปิดใบที่ไม่ระบุเลข PO'),h('small',null,sourceDate(r)+' · ปี '+r.report_year+(kind==='all'?' · '+kindWord(r.kind):''))),
       h('td',{'data-label':'ผู้ซื้อ'},companyChip({code:r.buyer})),h('td',{'data-label':'ผู้ขาย'},r.vendor?h('a',{class:'ph-vendor',href:historyHref({...Object.fromEntries(q),kind,vendor:'',vendor_is:r.vendor,page:''})},highlight(r.vendor,q.get('vendor')||q.get('vendor_is'))):'—',r.job&&h('small',null,r.job)),
-      h('td',{'data-label':'ยอดสุทธิ (บาท)'},net(r),h('button',{type:'button',class:'ph-preview',onclick:()=>openLines(r,q),'aria-label':'ดูรายการสินค้า '+(r.po||r.vendor||'')},'ดูรายการ'))))));
+      h('td',{'data-label':'ยอดสุทธิ (บาท)'},net(r),h('button',{type:'button',class:'ph-preview','data-doc':r.id,'aria-label':'ดูรายการสินค้า '+(r.po||r.vendor||'')},'ดูรายการ'))))));
   const current=kind==='import'?['ใบสั่งซื้อต่างประเทศ','quotation-purchase/import']:['ใบสั่งซื้อในประเทศ','quotation-purchase/domestic'];
   // replaceChildren would print a missing part as the word "null": keep only real nodes
   const title=heading('ประวัติการสั่งซื้อ','ใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า · จัดตามปี พ.ศ. ที่ระบุในรายงาน',overviewLink(q),
@@ -332,7 +310,81 @@ export function mountHistory(root,params,fixedType) {
   const i=params.indexOf('find');
   let q=new URLSearchParams(i<0?'':params[i+1]);
   if(fixedType) q.set('kind',fixedType);
-  let active,timer,facets;
+  let active,timer,facets,headers=[],modal,documentRead,currentId,returnHash,docHash,closing=false,dirty=false;
+  let initialId=params[0]==='doc'?params[1]:null;
+  function dismiss() {
+    documentRead?.abort();
+    modal?.close();
+    modal=null;closing=false;
+    if(dirty && !ctl.signal.aborted){dirty=false;load();}
+  }
+  function closeRequest() {
+    if(closing)return;
+    if(location.hash===docHash){closing=true;history.back();}
+    else dismiss();
+  }
+  function showDocument(id,mode) {
+    const url=historyDocHref(q,id);
+    if(mode==='push'){
+      returnHash=location.hash;
+      history.pushState({...history.state,phReturn:returnHash},'',url);
+    }else if(mode==='replace')history.replaceState(history.state,'',url);
+    currentId=id;
+    docHash=location.hash;
+    if(!modal){
+      modal=openModal({title:'ใบประวัติการสั่งซื้อ',size:'wide',onRequestClose:closeRequest,onLeave:dismiss});
+      modal.body.classList.add('ph');
+      modal.box.classList.add('ph-document');
+      modal.backdrop.addEventListener('click',e=>{if(e.target===modal?.backdrop)closeRequest();});
+      modal.box.addEventListener('keydown',e=>{
+        const dir={ArrowLeft:'previous',ArrowRight:'next'}[e.key];
+        if(!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)return;
+        e.preventDefault();const target=docNeighbours(headers,currentId)[dir];
+        if(target)showDocument(target,'replace');
+      });
+      modal.box.querySelector('button').focus({preventScroll:true});
+    }
+    documentRead?.abort();
+    documentRead=new AbortController();
+    const signal=documentRead.signal;
+    const {previous,next}=docNeighbours(headers,id);
+    const nav=(label,target)=>h('button',{class:'btn',type:'button',disabled:!target,onclick:()=>showDocument(target,'replace')},label);
+    const hadFootFocus=modal.foot.contains(document.activeElement);
+    modal.foot.replaceChildren(nav('ก่อนหน้า',previous),nav('ถัดไป',next),h('button',{class:'btn primary',type:'button',onclick:closeRequest},'ปิด'));
+    if(hadFootFocus)modal.foot.querySelector('button:not(:disabled)').focus({preventScroll:true});
+    const title=text=>{modal.box.querySelector('h3').textContent=text;modal.box.setAttribute('aria-label',text);};
+    title(headers.find(r=>r.id===id)?.po||'ใบประวัติการสั่งซื้อ');
+    modal.body.replaceChildren(skeleton('กำลังโหลดใบประวัติและรายการสินค้า'));
+    modal.body.scrollTop=0;
+    async function read(){
+      try{
+        const {data,error}=await sb.from(historyTable).select('id,kind,po,report_year,buyer,vendor,job,source_date,doc_date,vendor_from_file,vendor_document,note,lines,subtotal,vat,discount,withheld,net,currency,fx_rate,net_foreign,edited_at,imported_at').eq('id',id).abortSignal(signal).maybeSingle();
+        if(signal.aborted)return;
+        if(error || !data)throw error||Error('ไม่พบใบประวัตินี้');
+        if(q.get('kind')!=='all' && data.kind!==historyKind(q.get('kind'))){
+          q.set('kind',data.kind);location.replace(historyDocHref(q,id));return;
+        }
+        title(data.po||'ใบประวัติที่ไม่ระบุเลข PO');
+        detail(modal.body,data,()=>{dirty=true;showDocument(id,'replace');});
+      }catch(e){if(!signal.aborted)modal.body.replaceChildren(loadFailed(dbError(e),read));}
+    }
+    read();
+  }
+  root.addEventListener('click',e=>{
+    const trigger=e.target.closest('[data-doc]');
+    if(!trigger || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button)return;
+    e.preventDefault();trigger.focus({preventScroll:true});
+    showDocument(trigger.dataset.doc,'push');
+  },{signal:ctl.signal});
+  // Only consume traversal between this mounted list and its own overlay.
+  window.addEventListener('hashchange',e=>{
+    const old=new URL(e.oldURL).hash;
+    if(modal && old===docHash && location.hash===returnHash && document.querySelectorAll('.modal-backdrop.show').length<=1){
+      e.stopImmediatePropagation();dismiss();
+    }else if(!modal && old===returnHash && location.hash===docHash){
+      e.stopImmediatePropagation();showDocument(currentId,'restore');
+    }
+  },{capture:true,signal:ctl.signal});
   function search(form,delay) {
     clearTimeout(timer);
     active?.abort();
@@ -355,18 +407,6 @@ export function mountHistory(root,params,fixedType) {
     if(!root.querySelector('form.ph-search'))root.replaceChildren(skeleton('กำลังโหลดประวัติการสั่งซื้อ'));
     else root.setAttribute('aria-busy','true');
     try{
-      if(params[0]==='doc'){
-        const {data,error}=await sb.from(historyTable).select('id,kind,po,report_year,buyer,vendor,job,source_date,doc_date,vendor_from_file,vendor_document,note,lines,subtotal,vat,discount,withheld,net,currency,fx_rate,net_foreign,edited_at,imported_at').eq('id',params[1]).abortSignal(ctl.signal).maybeSingle();
-        if(error) throw error;
-        if(!data) throw Error('ไม่พบใบประวัตินี้');
-        if (ctl.signal.aborted) return;
-        if (q.get('kind')!=='all' && data.kind!==historyKind(q.get('kind'))) {
-          q.set('kind',data.kind);
-          location.replace(historyBase(q)+'/doc/'+encodeURIComponent(data.id)+backQuery(q));
-          return;
-        }
-        detail(root,data,q,load);
-      }else{
         const kind=historyKind(q.get('kind'));   // the years and buyers offered are those of the chosen kind
         const [meta,rows]=await Promise.all([
           facets?{data:facets}:sb.rpc('erp_po_history_filters',{p_kind:kindArg(kind)}).abortSignal(signal),
@@ -376,11 +416,20 @@ export function mountHistory(root,params,fixedType) {
         if(signal.aborted)return;
         facets=meta.data;
         const page=Math.min(100000,Math.max(1,parseInt(q.get('page'),10)||1));
+        headers=rows;
         list(root,rows.slice((page-1)*pageSize,page*pageSize),registerSummary(rows),facets,q,page,search);
         root.removeAttribute('aria-busy');
-      }
+        if(initialId){
+          const id=initialId;initialId=null;
+          if(history.state?.phReturn && location.hash===historyDocHref(q,id)){
+            returnHash=history.state.phReturn;showDocument(id,'restore');
+          }else{
+            history.replaceState(history.state,'',historyBase(q)+backQuery(q));
+            showDocument(id,'push');
+          }
+        }
     }catch(e){if(!signal.aborted){root.removeAttribute('aria-busy');root.replaceChildren(loadFailed(dbError(e),load));}}
   }
   load();
-  return ()=>{clearTimeout(timer);active?.abort();ctl.abort();root.removeAttribute('aria-busy');};
+  return ()=>{clearTimeout(timer);active?.abort();ctl.abort();dismiss();root.removeAttribute('aria-busy');};
 }
