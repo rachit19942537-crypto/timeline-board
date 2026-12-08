@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { columnScale, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { columnScale, historyDocHref, docNeighbours, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -382,6 +382,17 @@ test('year labels carry Thai units and growth compares exactly one calendar year
   assert.equal(annualChange(year,[{year:2567,net:100}]),25);
   for(const prior of [{year:2566,net:100},{year:2567,net:null},{year:2567,net:0}])assert.equal(annualChange(year,[prior]),null);
   assert.equal(annualChange({...year,net:null},[{year:2567,net:10}]),null);
+});
+
+test('document links retain register filters and adjacent orders follow the whole sorted result',()=>{
+  const q=new URLSearchParams({kind:'import',vendor_is:'A/B & C',page:2});
+  assert.equal(historyDocHref(q,'123'),historyHref({kind:'import'}).split('/find/')[0]+'/doc/123/find/'+encodeURIComponent(q.toString()));
+  assert.equal(historyDocHref(new URLSearchParams(),'x'),'#/quotation-purchase/history/doc/x');
+  const rows=['a','c','b'].map(id=>({id}));
+  assert.deepEqual(docNeighbours(rows,'a'),{previous:null,next:'c'});
+  assert.deepEqual(docNeighbours(rows,'c'),{previous:'a',next:'b'});
+  assert.deepEqual(docNeighbours(rows,'b'),{previous:'c',next:null});
+  assert.deepEqual(docNeighbours(rows,'outside'),{previous:null,next:null});
 });
 
 test('shared chart columns place signed, zero and missing amounts on a single baseline',()=>{
