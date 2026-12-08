@@ -134,3 +134,13 @@
   .pho .card, .pho-bar { break-inside: avoid; }
   .pho-notice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+.pho-answer-main {background:linear-gradient(120deg,var(--primary-soft),var(--panel));border-inline-start:4px solid var(--primary)}
+.pho-chart-nav {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-block:4px}
+.pho-chart-nav strong {margin-inline-end:6px}
+.pho-chart-nav .btn {border-radius:var(--radius-full);color:var(--primary-text)}
+.pho-chart {scroll-margin-top:5rem}
+.pho-chart:focus-within {border-color:var(--primary)}
+.pho-bar.hi {background:var(--primary-soft)}
+.pho-bar:focus-visible {outline-offset:-2px}
+@media print { .pho-chart-nav {display:none} }
