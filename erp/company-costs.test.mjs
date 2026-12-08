@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { normalMonth, normalYear, satang, prepare, makeSQL } from '../tools/import-company-costs.mjs';
-import { costSummary, csvCell } from './company-cost-data.js';
+import { costSummary, companySpend, previousMonthChange, csvCell } from './company-cost-data.js';
 import { createTools } from '../supabase/functions/erp-chat/tools.js';
 
 test('BE years, June, empty cells, zero and signed satang', () => {
@@ -217,4 +217,13 @@ test('every seeded group and category has its own picture; later ones get the ne
   assert.deepEqual([groupIcon('x-new'), groupTone('x-new'), categoryIcon('9d3c0a1e-new')], [DEFAULT_ICON, DEFAULT_TONE, DEFAULT_ICON]);
   assert.ok(TONES.includes(DEFAULT_TONE));
   for (const markup of Object.values(ICON_PATHS)) assert.doesNotMatch(markup, /fill=|<script|on\w+=/);
+});
+
+test('chart companies reconcile visible monthly costs and permitted annual donations to satang',()=>{
+  const rows=[{company_code:'A',amount:1.25},{company_code:'B',amount:-0.05}];
+  const gifts=[{company_code:'B',general:0.11,education:0.1},{company_code:'C',general:3,education:0}];
+  assert.deepEqual(companySpend(rows,gifts).map(p=>[p.key,p.amount]),[['C',300],['A',125],['B',16]]);
+  assert.equal(companySpend(rows,[]).reduce((sum,p)=>sum+p.amount,0),120);
+  const months=[null,0,500,400,-50,0];
+  assert.deepEqual(months.map((_,i)=>previousMonthChange(months,i)),[null,null,null,-20,-112.5,100]);
 });
