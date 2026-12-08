@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PO_EDIT_STATUSES, canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine } from './po-edit.js';
+import { PO_EDIT_STATUSES, canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNotice } from './po-edit.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -79,6 +79,68 @@ test('the screens use these rules, and the database agrees', async () => {
   assert.match(sql, /or \(p_kind = 'invoice' and v_status <> 'draft'\)/);
   assert.match(sql, /v_stored not in \('draft','issued'\) then v_status := v_stored/);
   assert.match(sql, /if p_expected_updated_at is not null and v_updated is distinct from p_expected_updated_at then\s+raise exception 'conflict'/);
+  assert.match(sql, /if v_deleted is not null then raise exception 'locked_status'/);
+  assert.doesNotMatch(sql, /\b(drop|alter)\s+table\b/i);
+  assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /\b(tasks|categories)\b/);
+});
+
+test('changing the issuing company: number, typed number and the warning', () => {
+  const original = { id: 'o1', company_id: 1, doc_no: 'DPS69-141', status: 'sent' };
+  assert.equal(companyMoved(original, 1), false);
+  assert.equal(companyMoved(original, 2), true);
+  assert.equal(companyMoved(null, 2), false, 'a new order does not move');
+  // the order's own number is not a typed number while the company stays
+  assert.equal(typedNumber('DPS69-141', original, 1), false);
+  assert.equal(typedNumber(' DPS69-200 ', original, 1), true);
+  assert.equal(typedNumber('', original, 1), false);
+  // after a change of company every text in the box is a typed number, the old number too
+  assert.equal(typedNumber('DPS69-141', original, 2), true);
+  assert.equal(typedNumber('  ', original, 2), false);
+  assert.equal(typedNumber('X-1', null, 1), true);
+
+  assert.equal(companyNotice({ original, companyId: 1, from: 'SEI', to: 'SEI' }), '');
+  assert.equal(companyNotice({ original: null, companyId: 2, from: '', to: 'BDS' }), '');
+  const auto = companyNotice({ original, companyId: 2, from: 'SEI', to: 'BDS', next: 'B69/031' });
+  assert.match(auto, /^เปลี่ยนบริษัทผู้ออกจาก SEI เป็น BDS · เลขที่จะเปลี่ยนจาก DPS69-141 เป็นเลขถัดไปของบริษัท BDS \(ตอนนี้คือ B69\/031\) เมื่อบันทึก · เลขเดิมจะไม่ถูกนำกลับมาใช้/);
+  assert.match(auto, /หัวกระดาษ ลายเซ็น และตราประทับในแบบพิมพ์จะเป็นของบริษัท BDS/);
+  assert.match(auto, /ผู้ขายยังถือใบเลขเดิม/);
+  assert.doesNotMatch(auto, /โครงการ/);
+  const typed = companyNotice({ original, companyId: 2, from: 'SEI', to: 'BDS', next: 'B69/031', typed: 'B69/099', project: 'JS69001 · งานสมมติ' });
+  assert.match(typed, /เลขที่จะเปลี่ยนจาก DPS69-141 เป็น B69\/099 \(เลขที่พิมพ์เอง\)/);
+  assert.match(typed, /โครงการ JS69001 · งานสมมติ เป็นของบริษัท SEI จึงถูกนำออกจากใบนี้/);
+  assert.doesNotMatch(companyNotice({ original: { ...original, status: 'draft' }, companyId: 2, from: 'SEI', to: 'BDS' }), /ผู้ขายยังถือ/);
+});
+
+test('edit history says which company and number the order had', () => {
+  const [moved, plain] = editEntries([
+    { edit: true, status: 'sent', at: '2026-12-08T03:00:00Z', by: 'u1', total_before: 100, total_after: 100 },
+    { edit: true, status: 'sent', at: '2026-12-08T04:00:00Z', by: 'u1', total_before: 100, total_after: 120,
+      company_before: 'SEI', company_after: 'BDS', no_before: 'DPS69-141', no_after: 'B69/031' },
+    { from: 'sent', to: 'sent', oldNo: 'DPS69-141', newNo: 'B69/031', at: '2026-12-08T04:00:00Z', by: 'u1' },
+  ]);
+  const opts = { names: new Map([['u1', 'มาลี (สมมติ)']]), labels: { sent: 'ส่งผู้ขายแล้ว' }, money: (n) => n.toFixed(2), when: (t) => t.slice(11, 16) };
+  assert.equal(editLine(moved, opts), '04:00 · มาลี (สมมติ) · ขณะสถานะ ส่งผู้ขายแล้ว · เปลี่ยนบริษัทผู้ออก SEI → BDS · เลขที่ DPS69-141 → B69/031 · ยอดรวม 100.00 → 120.00');
+  assert.equal(editLine(plain, opts), '04:00 · มาลี (สมมติ) · ขณะสถานะ ส่งผู้ขายแล้ว'.replace('04:00', '03:00'));
+});
+
+test('0031: the form lets the company be chosen on edit, the database agrees', async () => {
+  const [form, sql, core] = await Promise.all([read('./modules/quotation-purchase.js'), read('../supabase/migrations/0031_po_change_company.sql'), read('./core.js')]);
+  assert.doesNotMatch(form, /disabled: !!original,\s+onchange: \(\) => \{\s+c = co;/);
+  assert.match(form, /if \(original\) switchCompany\(\);/);
+  assert.match(form, /manual = typedNumber\(number\.value, original, c\.id\)/);
+  assert.match(form, /x\.to === 'received' && x\.from !== 'received'/);
+  assert.match(core, /po_has_expenses: '/);
+  assert.match(core, /project_other_company: '/);
+  // only purchase orders may change company; quotations and invoices keep bad_company
+  assert.match(sql, /\(v_exists and v_company<>v_existing_company and p_kind<>'po'\) then raise exception 'bad_company'/);
+  assert.match(sql, /if not exists\(select from public\.erp_company where id=v_company\)/);
+  assert.match(sql, /raise exception 'po_has_expenses'/);
+  assert.match(sql, /raise exception 'project_other_company'/);
+  assert.match(sql, /if v_moved then v_doc_no := coalesce\(v_manual,public\.erp_issue_company_number\(v_company,'po'\)\); end if;/);
+  // everything of 0030 is still there
+  assert.match(sql, /or \(p_kind = 'po' and v_status = 'cancelled'\)/);
+  assert.match(sql, /v_stored not in \('draft','issued'\) then v_status := v_stored/);
+  assert.match(sql, /raise exception 'conflict'/);
   assert.match(sql, /if v_deleted is not null then raise exception 'locked_status'/);
   assert.doesNotMatch(sql, /\b(drop|alter)\s+table\b/i);
   assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /\b(tasks|categories)\b/);

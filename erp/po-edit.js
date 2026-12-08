@@ -41,6 +41,11 @@ export function editEntries(history) {
       status: entry.status || '',
       before: entry.total_before == null ? null : Number(entry.total_before),
       after: entry.total_after == null ? null : Number(entry.total_after),
+      // 0031: the order moved to another company (codes) and got another number
+      companyBefore: entry.company_before || '',
+      companyAfter: entry.company_after || '',
+      noBefore: entry.no_before || '',
+      noAfter: entry.no_after || '',
     }))
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
@@ -50,5 +55,42 @@ export function editLine(entry, { names, labels = {}, money = String, when = Str
   const who = names?.get?.(entry.by) || 'ไม่ทราบชื่อ';
   const total = entry.before != null && entry.after != null && entry.before !== entry.after
     ? ' · ยอดรวม ' + money(entry.before) + ' → ' + money(entry.after) : '';
-  return when(entry.at) + ' · ' + who + (entry.status ? ' · ขณะสถานะ ' + (labels[entry.status] || entry.status) : '') + total;
+  const moved = entry.companyBefore && entry.companyAfter
+    ? ' · เปลี่ยนบริษัทผู้ออก ' + entry.companyBefore + ' → ' + entry.companyAfter
+      + (entry.noBefore && entry.noAfter && entry.noBefore !== entry.noAfter ? ' · เลขที่ ' + entry.noBefore + ' → ' + entry.noAfter : '')
+    : '';
+  return when(entry.at) + ' · ' + who + (entry.status ? ' · ขณะสถานะ ' + (labels[entry.status] || entry.status) : '') + moved + total;
 }
+
+/* ---- changing the company that issues the order (owner's rule 2026-12-08, migration 0031) ----
+ * When an order is edited, another company of the group can be chosen. The old number belongs to the old company:
+ * unless a number is typed, the order takes the next number of the new company when it is saved. A project
+ * belongs to one company, so a project of the old company is taken off the order. */
+
+// Did the person choose a company other than the one the order has? A new order never "moves".
+export const companyMoved = (original, companyId) => !!original && original.company_id !== companyId;
+
+// Is the text in the box เลขที่ a number typed by the person (sent as manual_number)? The order's own number is
+// not, as long as the company stays; after a change of company every typed text is.
+export const typedNumber = (value, original, companyId) => {
+  const text = String(value ?? '').trim();
+  return !!text && (companyMoved(original, companyId) || text !== original?.doc_no);
+};
+
+// The warning shown under the company choice, one line per point; [] = the company is the order's own.
+// from / to = company codes, next = the number the new company would give now, typed = the typed number or '',
+// project = label of the project that was taken off or ''.
+export function companyNoticeLines({ original, companyId, from, to, next, typed = '', project = '' }) {
+  if (!companyMoved(original, companyId)) return [];
+  const number = typed
+    ? 'เลขที่จะเปลี่ยนจาก ' + original.doc_no + ' เป็น ' + typed + ' (เลขที่พิมพ์เอง)'
+    : 'เลขที่จะเปลี่ยนจาก ' + original.doc_no + ' เป็นเลขถัดไปของบริษัท ' + to + (next ? ' (ตอนนี้คือ ' + next + ')' : '') + ' เมื่อบันทึก';
+  return [
+    'เปลี่ยนบริษัทผู้ออกจาก ' + from + ' เป็น ' + to,
+    number + ' · เลขเดิมจะไม่ถูกนำกลับมาใช้',
+    'หัวกระดาษ ลายเซ็น และตราประทับในแบบพิมพ์จะเป็นของบริษัท ' + to,
+    project ? 'โครงการ ' + project + ' เป็นของบริษัท ' + from + ' จึงถูกนำออกจากใบนี้ (ใบจะไม่อยู่ในเลขจ๊อบนั้นอีก) เลือกโครงการของบริษัท ' + to + ' ได้ที่ช่องโครงการ' : '',
+    original.status && original.status !== 'draft' ? 'ใบนี้ออกแล้ว ถ้าส่งผู้ขายไปแล้ว ผู้ขายยังถือใบเลขเดิม กรุณาแจ้งและส่งใบใหม่เอง' : '',
+  ].filter(Boolean);
+}
+export const companyNotice = (input) => companyNoticeLines(input).join(' · ');

@@ -29,7 +29,7 @@ import { renderPurchaseOrderPreview } from '../quotation-print.js';
 import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
 import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
-import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine } from '../po-edit.js';
+import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNoticeLines } from '../po-edit.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -397,7 +397,7 @@ function actions(ctx, o) {
   }[o.status];
   // Preserve the native ERP's partial receipt when reopening a completed native order.
   if (o.status === 'received') {
-    const last = [...(o.history || [])].reverse().find((x) => x.to === 'received');
+    const last = [...(o.history || [])].reverse().find((x) => x.to === 'received' && x.from !== 'received');
     if (last && ['ordered', 'partial'].includes(last.from)) next[0] = last.from;
   }
   return group(
@@ -929,7 +929,8 @@ function editor(ctx, original, vendors, projects) {
   }
   const number = input('doc_no', 'text', original?.doc_no || '', { maxLength: 40, autocomplete: 'off' });
   number.oninput = () => {
-    manual = !!number.value.trim() && number.value.trim() !== original?.doc_no;
+    manual = typedNumber(number.value, original, c.id);
+    drawMove();
   };
   const discount = input('discount', 'number', original?.discount || '', {
       min: 0,
@@ -968,6 +969,37 @@ function editor(ctx, original, vendors, projects) {
   function blank() {
     return { description: '', qty: 1, unit: 'ชุด', unit_price: '' };
   }
+  // Editing an order and choosing another company (0031): the warning under the company choice.
+  const moveNote = h('div', { class: 'alert warn qpo-move-note', role: 'status', hidden: true });
+  let droppedProject = '';
+  function drawMove() {
+    const lines = companyNoticeLines({ original, companyId: c.id, from: issuer(ctx, original?.company_id)?.code, to: c.code,
+      next: forecast(ctx, c), typed: manual ? number.value.trim() : '', project: droppedProject });
+    moveNote.hidden = !lines.length;
+    moveNote.replaceChildren(...(lines.length ? [icon('alert'), h('div', null, h('strong', null, lines[0]),
+      h('ul', { class: 'qpo-move-list' }, lines.slice(1).map((line) => h('li', null, line))))] : []));
+  }
+  const projectOptions = () => projectPicker.setOptions([
+    { value: '', label: '— ไม่ระบุโครงการ —' },
+    ...projects.filter((p) => p.company_id === c.id).map((p) => ({ value: p.id, label: projectLabel(p) })),
+  ]);
+  // The company of an existing order was switched. What the person typed stays; only what belongs to a company
+  // follows it: the number, the list of projects, and the approver printed under the signature.
+  function switchCompany() {
+    const moved = companyMoved(original, c.id);
+    const chosen = projectSelect.selectedOptions[0];
+    const had = chosen?.value ? chosen.textContent : '';
+    number.placeholder = forecast(ctx, c);
+    number.value = moved ? '' : original.doc_no;
+    manual = false;
+    projectOptions();
+    if (!moved) projectSelect.value = original.project_id || '';
+    if (!projectSelect.value) projectSelect.value = '';   // the project of the other company is gone: show "ไม่ระบุโครงการ"
+    droppedProject = moved && !projectSelect.value ? had || droppedProject : '';
+    fields.approver.value = (moved ? c.approver : source.approver ?? c.approver) || '';
+    fields.approverRole.value = (moved ? c.approver_role : source.approverRole ?? c.approver_role) || '';
+    drawMove();
+  }
   function configure(isNew) {
     const s = defaults(c);
     number.placeholder = forecast(ctx, c);
@@ -981,10 +1013,7 @@ function editor(ctx, original, vendors, projects) {
     }))
       fields[k].value = v || '';
     // the job number comes first in each option; the box above the list finds a project by number or name
-    projectPicker.setOptions([
-      { value: '', label: '— ไม่ระบุโครงการ —' },
-      ...projects.filter((p) => p.company_id === c.id).map((p) => ({ value: p.id, label: projectLabel(p) })),
-    ]);
+    projectOptions();
     if (isNew) {
       number.value = '';
       manual = false;
@@ -1010,10 +1039,10 @@ function editor(ctx, original, vendors, projects) {
           name: 'po-company',
           value: co.code,
           checked: co.id === c.id,
-          disabled: !!original,
           onchange: () => {
             c = co;
-            configure(true);
+            if (original) switchCompany();
+            else configure(true);
             redrawVat();
             totals();
           },
@@ -1288,7 +1317,7 @@ function editor(ctx, original, vendors, projects) {
         ...original,
         ...header,
         ...a,
-        doc_no: header.manual_number || original?.doc_no || forecast(ctx, c),
+        doc_no: header.manual_number || (companyMoved(original, c.id) ? null : original?.doc_no) || forecast(ctx, c),
       },
     };
   }
@@ -1329,7 +1358,7 @@ function editor(ctx, original, vendors, projects) {
         }
       };
       if (draft) await save();
-      else await preview(ctx, c, p.document, p.items, !original && !manual, save);
+      else await preview(ctx, c, p.document, p.items, (!original || companyMoved(original, c.id)) && !manual, save);
     } catch (e) {
       error.textContent = message(e);
       error.scrollIntoView({ block: 'nearest' });
@@ -1351,7 +1380,7 @@ function editor(ctx, original, vendors, projects) {
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
     editedNote(original),
     panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
-    panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick)),
+    panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick, moveNote)),
     panel(
       'ผู้ขายและเงื่อนไข',
       button('บันทึกผู้ขายลงทะเบียน', async () => {
