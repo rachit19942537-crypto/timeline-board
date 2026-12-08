@@ -27,7 +27,7 @@ function detail(root,r,q,reload) {
   const row=(label,v)=>h('div',null,h('dt',null,label),h('dd',null,value(v)));
   const money=netState(r), code=money.currency;
   const fields=h('dl',{class:'ph-facts'},row('ประเภท',kindWord(r.kind)),row('บริษัทผู้ซื้อ',r.buyer),row('ผู้ขายตามรายงาน',r.vendor),
-    row('ปีรายงาน พ.ศ.',r.report_year),row('วันที่ตามรายงาน',sourceDate(r)),row('JOB',r.job),
+    row('ปีรายงาน พ.ศ.',r.report_year),row('วันที่ตามรายงาน',sourceDate(r)),r.kind==='import' && r.doc_date && r.source_date && r.source_date!==r.doc_date ? row('วันที่ต้นฉบับ',r.source_date) : null,row('JOB',r.job),
     row('ผู้ขายจากชื่อไฟล์',r.vendor_from_file),row('เอกสารผู้ขาย',r.vendor_document),row('หมายเหตุใน ERP',r.note));
   const edit=can('write') && h('button',{class:'btn',type:'button',onClick:async()=>{
     const saved=await openForm({title:'แก้ไขข้อมูลกำกับใบประวัติ',values:{job:r.job,note:r.note},
@@ -54,7 +54,7 @@ function detail(root,r,q,reload) {
   root.replaceChildren(heading(r.po||'ใบประวัติที่ไม่ระบุเลข PO','ประวัติการสั่งซื้อ'+kindWord(r.kind),link('กลับประวัติการสั่งซื้อ',base+backQuery(q))),
     h('section',{class:'card ph-card'},badge(),fields,edit),
     h('section',{class:'card ph-card'},h('h2',null,'รายการสินค้า · '+r.lines.length+' รายการ'),r.lines.length?table:h('p',null,'ไม่มีรายการสินค้า')),
-    h('section',{class:'card ph-card'},h('h2',null,code?'ยอดที่บันทึกในรายงาน':'ยอดที่บันทึกในรายงาน (บาท)'),sums.filter(Boolean)));
+    h('section',{class:'card ph-card'},h('h2',null,code?'ยอดที่บันทึกในรายงาน':'ยอดสรุป (บาท)'),sums.filter(Boolean)));
 }
 function list(root,rows,total,facets,q,page) {
   const base=historyBase(q);
@@ -66,7 +66,7 @@ function list(root,rows,total,facets,q,page) {
     if(key==='currency' && domestic) continue;
     const opts=key==='year'?facets.years:key==='buyer'?facets.buyers:key==='currency'?[...(facets.currencies||[]),'THB']
       :key==='missing'?Object.keys(missingLabels).filter(x=>x!=='rate' || !domestic):null;
-    const text=x=>key==='missing'?missingLabels[x]:key==='currency'&&x==='THB'?'บาท (THB)':String(x);
+    const text=x=>key==='missing'?missingLabels[x]:key==='currency'&&x==='THB'?'บาท (THB) / ไม่ระบุสกุล':String(x);
     const field=opts?h('select',{name:key},h('option',{value:''},key==='missing'?'ไม่กรอง':'ทั้งหมด'),opts.map(x=>h('option',{value:x},text(x)))):
       h('input',{type:'search',name:key,maxlength:120});
     field.value=q.get(key)||'';
