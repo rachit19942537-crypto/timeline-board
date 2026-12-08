@@ -358,6 +358,15 @@ Owner's rule (2026-12-07): each login gets the employee's name, the name is show
 - **Rollout**: migration and function may go in either order (each works without the other); the web needs neither to open, but shows names and the log only when both are in. No schedule is set for the retention; the migration file has the `pg_cron` line to use.
 - **Not done here**: what people open or change inside the ERP is not logged (only sign-in, sign-out and account events).
 
+## A purchase order can be edited after it was issued ("แก้ไขใบสั่งซื้อที่ออกแล้ว")
+
+Owner's rule (2026-12-08): an order that was issued, sent to the supplier or received can still be edited.
+
+- **Rules** `erp/po-edit.js` (pure; tests `node --test erp/po-edit.test.mjs`): `canEditPo(order, write)` — every status but `cancelled`, never from the trash, only with the right to write; `saveStatus(original, draft)` — an order past `issued` (`ordered`, `sent`, `partial`, `received`) is saved with the status it has and has no "บันทึกฉบับร่าง" button; `editNotice(status)` — the warning on top of the form for `sent`, `partial`, `received` (it informs, it does not block). Both screens use them: the list and the form in `erp/modules/quotation-purchase.js`, and the button "แก้ไขใบสั่งซื้อ" of `erp/modules/purchase.js`.
+- **Migration** `supabase/migrations/0030_po_edit_after_issue.sql` (idempotent, rollback notes at the end; test `supabase/tests/0030_po_edit_after_issue.sql`, for a disposable database). Only the purchase-order path of `erp_save_document` changes: `partial` is no longer locked, `cancelled` is locked in the database too, an order past `issued` keeps its status whatever the header says, and every save of an order that is not a draft adds `{"edit": true, "status", "at", "by", "total_before", "total_after"}` to its `history`. Status entries keep their shape (`{from, to}`); code that looks for a status change must test for `to`, as the list does.
+- **Receiving is a status, not a quantity.** There is no receipt table and `erp_po_items` has no received quantity, so the lines of a received order can be replaced without losing a receiving record, and nothing can be checked against "already received". If receiving per line is added later, the save must refuse a quantity under the received one.
+- **What stays**: the number (unless the person types another one in the field เลขที่, as before), the project and job, the shipments (`erp_shipments.po_id`) and with them the purchase type, the version check (`conflict`), the trash lock. Dashboards, เงินออก, the project cost (`erp_project_summary`) and the import cards read the order live; nothing is cached.
+
 ## Design system
 
 Source: `erp/core.css` (the only shared stylesheet). One look for the whole app: calm, flat, business. White surfaces on a light grey page, one blue for actions, colour only where it carries meaning (status, money that is late). No gradients, no glass, no emoji as icons. Light is the default theme; dark is `:root[data-theme="dark"]` (`index.html` always sets `data-theme` to `light` or `dark`).

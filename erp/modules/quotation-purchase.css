@@ -301,3 +301,20 @@
 }
 .qpo .po-type-choice label:has(:checked) { background: var(--primary-soft); color: var(--primary-text); }
 .qpo .po-type-choice label:focus-within { outline: 2px solid var(--focus); }
+/* edit of an order that was already sent or received: the warning and who edited it before */
+.qpo-edit-note {
+  display: grid;
+  gap: var(--sp-2);
+}
+.qpo-edit-history {
+  color: var(--muted);
+  font-size: var(--fs-sm, 0.875rem);
+}
+.qpo-edit-history summary {
+  cursor: pointer;
+}
+.qpo-edit-list {
+  margin: var(--sp-2) 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
