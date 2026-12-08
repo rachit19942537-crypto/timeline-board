@@ -52,8 +52,26 @@ export function filterHistory(query, filters) {
   return query;
 }
 
+export const historySorts = { report:'ปีรายงานล่าสุด', newest:'วันที่ล่าสุด', oldest:'วันที่เก่าสุด', high:'ยอดบาทมากไปน้อย', low:'ยอดบาทน้อยไปมาก' };
+
+// Order the complete filtered result before PostgREST applies the page range.
+export function orderHistory(query, sort) {
+  if (!Object.hasOwn(historySorts,sort) || sort === 'report')
+    query = query.order('report_year',{ascending:false});
+  if (sort === 'high' || sort === 'low')
+    query = query.order('net',{ascending:sort === 'low',nullsFirst:false});
+  return query.order('doc_date',{ascending:sort === 'oldest',nullsFirst:false}).order('id');
+}
+
+export function withoutHistoryFilter(params, key) {
+  const next = new URLSearchParams(params);
+  next.delete(key);
+  next.delete('page');
+  return next;
+}
+
 /* ============================================================ addresses */
-const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'page'];
+const historyKeys = ['kind', 'year', 'buyer', 'currency', 'vendor', 'vendor_is', 'po', 'item_names', 'item_is', 'job', 'missing', 'sort', 'page'];
 /** The query of the register as it stands in the address: only known keys, empty values left out; the kind only
  *  when it is not the one the register opens on (domestic). */
 export function historyQuery(filters = {}) {

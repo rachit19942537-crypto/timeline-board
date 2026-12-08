@@ -342,8 +342,17 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         + (il.no_amount ? ` · ${fmt.num(il.no_amount)} จาก ${fmt.num(il.lines)} บรรทัดไม่มีจำนวนเงิน${t.foreign ? 'เป็นบาท' : ''}` : '')
         + ' · ชื่อที่สะกดต่างกันนับแยกกัน'));
 
-    box.append(h('div', { class: 'pho-body' }, answers,
-      h('div', { class: 'pho-charts' }, chart1, chart2, chartMoney, chart3, chart4, chart5),
+    const charts = [[chart1,'รายปี'],[chart3,'รายเดือน'],[chart2,'บริษัทผู้ซื้อ'],[chartMoney,'สกุลเงิน'],[chart4,'ผู้ขาย'],[chart5,'สินค้า']]
+      .filter(([chart])=>chart);
+    const chartNav = h('nav',{class:'pho-chart-nav','aria-label':'ไปยังกราฟ'},h('strong',null,'ไปยังกราฟ'),
+      charts.map(([chart,label])=>h('button',{type:'button',class:'btn',onclick:()=>{
+        const title=chart.querySelector('h3');
+        title.tabIndex=-1;
+        title.focus({preventScroll:true});
+        chart.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      }},label)));
+    box.append(h('div', { class: 'pho-body' }, answers,chartNav,
+      h('div', { class: 'pho-charts' }, charts.map(([chart])=>chart)),
       h('div', { class: 'pho-links' },
         h('a', { class: 'btn', href: register(), 'data-k': 'open-register' }, icon('search', 'sm'), `เปิดทะเบียนประวัติ (${scopeWord})`),
         state.kind !== 'import' && routeAllowed(me, 'quotation-purchase/domestic') ? h('a', { class: 'btn', href: '#/quotation-purchase/domestic' }, icon('cart', 'sm'), 'ใบสั่งซื้อปัจจุบัน (ในประเทศ)') : null,
