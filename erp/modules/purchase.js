@@ -7,7 +7,7 @@ import {
   icon, sb, can, h, toast, confirmBox, pageHeader, dataTable, openForm,
   lookup, nextDocNo, fmt, statusBadge, dbError, loadingBox,
 } from '../core.js';
-import { canEditPo } from '../po-edit.js';
+import { canEditPo, editEntries, editLine } from '../po-edit.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
 import { poStations } from '../project-stations.js';
 import { stationStrip, PO_STATION_RULE } from './project-stations-view.js';
@@ -539,6 +539,19 @@ async function orderDetail(root, ctx, id, refresh) {
     orderAmount('ยอดรวม', row.total, row.currency),
     ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate), '')],
   ]));
+  // edits made after the order was issued (written by erp_save_document, migration 0030)
+  const edits = editEntries(row.history);
+  if (edits.length) {
+    const list = h('ul', { class: 'purchase-edit-list' });
+    const labels = Object.fromEntries(Object.entries(ORDER_STATUS).map(([key, value]) => [key, value[0]]));
+    const draw = (names) => list.replaceChildren(...edits.map((entry) => h('li', {},
+      editLine(entry, { names, labels, money: (n) => fmt.money(n) + ' ' + row.currency, when: fmt.dateTime }))));
+    draw(new Map());
+    // names are extra: without the list of users each line still says when, in which status and the totals
+    lookup('users').then((users) => { if (list.isConnected) draw(new Map(users.map((u) => [u.id, u.name]))); }).catch(() => {});
+    section(root, 'ประวัติการแก้ไขหลังออกใบ').append(list,
+      h('p', { class: 'muted purchase-note' }, 'แก้ไขแล้ว ' + edits.length + ' ครั้ง · การแก้ไขไม่เปลี่ยนสถานะของใบ'));
+  }
   if(row.purchase_type!=='import')return;
   const related = section(root, 'การขนส่งนำเข้า');
   if (can('write') && !row.deleted_at && row.status !== 'cancelled') {
