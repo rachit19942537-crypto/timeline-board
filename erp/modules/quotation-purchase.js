@@ -29,7 +29,7 @@ import { renderPurchaseOrderPreview } from '../quotation-print.js';
 import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
 import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
-import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNoticeLines } from '../po-edit.js';
+import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNoticeLines, COMPANY_LOCKED_BY_EXPENSES } from '../po-edit.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -1039,6 +1039,7 @@ function editor(ctx, original, vendors, projects) {
           name: 'po-company',
           value: co.code,
           checked: co.id === c.id,
+          disabled: !!original?.expenseLocked,
           onchange: () => {
             c = co;
             if (original) switchCompany();
@@ -1380,7 +1381,7 @@ function editor(ctx, original, vendors, projects) {
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
     editedNote(original),
     panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
-    panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick, moveNote)),
+    panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick, original?.expenseLocked ? hint(COMPANY_LOCKED_BY_EXPENSES) : null, moveNote)),
     panel(
       'ผู้ขายและเงื่อนไข',
       button('บันทึกผู้ขายลงทะเบียน', async () => {
@@ -1492,6 +1493,10 @@ async function mount(root, routeCtx, routePage) {
         }
         ctx.counters = counters;
         if(doc) doc.shipmentLocked=(await run(sb.from('erp_shipments').select('id').eq('po_id',doc.id).limit(1))).length>0;
+        // Payments recorded against the order keep it in its company (0031: po_has_expenses). Asked up front so the
+        // company choice is closed with the reason; when the payments cannot be read, the database still refuses.
+        if (doc) try { doc.expenseLocked = (await run(sb.from('erp_expenses').select('id').eq('po_id', doc.id).limit(1))).length > 0; }
+          catch (e) { console.warn('po expenses', e); doc.expenseLocked = false; }
         if (doc && !canEditPo(doc, true)) {
           result = panel(
             doc.doc_no,
