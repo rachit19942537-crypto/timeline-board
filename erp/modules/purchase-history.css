@@ -169,3 +169,5 @@
   .modal.ph-document {height:100dvh;max-height:100dvh;border-radius:0}
   .ph-document .modal-body {flex:1}
 }
+
+.ph-supplier-body:has(.ph-wheel[hidden]) {grid-template-columns:minmax(0,1fr)}

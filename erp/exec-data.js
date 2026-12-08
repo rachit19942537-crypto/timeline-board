@@ -142,7 +142,7 @@ export function quoteStory(rows, period, today) {
   return {
     labels: mk.labels, values: series.values, counts: series.counts, future: mk.future,
     hi: period.kind === 'month' ? mk.hi : best, cur, prev, cmp, say,
-    note: scaleNote(series.values, mk.labels), empty: series.values.every((v) => !v),
+    note: scaleNote(series.values, mk.labels), empty: series.counts.every((count) => count === 0),
   };
 }
 

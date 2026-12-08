@@ -153,6 +153,16 @@ export function shares(parts, amountOf = (p) => p.amount) {
     .sort((a, b) => b.amount - a.amount);
 }
 
+// Keep the ranked items first and reconcile the remaining satang in one row.
+export function costChartRows(parts, limit = 8) {
+  if (parts.length <= limit) return parts;
+  const tail = parts.slice(limit);
+  return [...parts.slice(0, limit), {
+    remainder: true, key: null, name: 'อื่น ๆ (' + tail.length + ' รายการ)',
+    amount: tail.reduce((n, p) => n + p.amount, 0),
+  }];
+}
+
 /** Monthly entries per category code → Map(code → { amount (satang), count }). */
 export function categoryTotals(rows) {
   const map = new Map();

@@ -823,7 +823,11 @@ window.addEventListener('hashchange', async (ev) => {
     return;
   }
   leaveAgreed = false;
-  if (cleanup?.handleHashChange?.(old,location.hash)) return;
+  // Only transitions within the same mounted route key may return true.
+  let handled = false;
+  try { handled = !!cleanup?.handleHashChange?.(old, location.hash); }
+  catch (error) { console.error(error); }
+  if (handled) return;
   route();
 });
 document.addEventListener('keydown', (ev) => {

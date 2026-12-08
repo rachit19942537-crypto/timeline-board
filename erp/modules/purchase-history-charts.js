@@ -15,6 +15,8 @@ export function counted(n,format) {
   return el;
 }
 
+export { chartColour } from '../purchase-history-data.js';
+
 export const sliceColours=['#3264af','#03887e','#8a61bc','#d08a29','#4295bd','#be586f','#697e38','#5766b3','#ab6850','#46858b'];
 export function svg(tag,attrs) {
   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);

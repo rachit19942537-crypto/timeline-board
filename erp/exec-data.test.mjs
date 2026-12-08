@@ -6,6 +6,12 @@ let pass = 0, fail = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
 const P = (k, y) => X.makePeriod(k, TODAY, y);
 
+for(const amounts of [[0],[100,-100]]){
+  const story=X.quoteStory(amounts.map(v=>({d:'2026-12-30',v})),P('month'),TODAY);
+  eq('zero net is still activity, including later dates in this month',
+    [story.empty,story.cur.count,story.cur.baht,story.labels.length],[false,amounts.length,0,12]);
+}
+
 // periods
 eq('month period', [P('month').from, P('month').to, P('month').prevFrom, P('month').prevTo], ['2026-12-01', '2027-01-01', '2026-11-01', '2026-12-01']);
 eq('year period', [P('year').from, P('year').to, P('year').prevFrom, P('year').prevTo], ['2026-01-01', '2026-12-06', '2025-01-01', '2025-12-06']);
