@@ -4,12 +4,16 @@
 // erp/company-cost-icons.js. Rights are the database's: a category this account may not read (salary) never arrives.
 import { sb, h, icon, user, can, fmt, openForm, confirmBox, pageHeader, toast, dbError, loadingBox } from '../core.js';
 import { months } from '../report-values.js';
-import { plainMoney, chartUnit } from '../exec-data.js';
+import { plainMoney } from '../exec-data.js';
 import {
-  cents, totalCost, groupCosts, donationUsed, costSummary, csvCell,
+  cents, totalCost, groupCosts, donationUsed, costSummary, csvCell, companySpend, previousMonthChange,
   yearComparison, lastMonthWithData, monthlyTotals, monthStats, shares, categoryTotals, donationTotals,
 } from '../company-cost-data.js';
 import { ICON_PATHS, groupIcon, groupTone, categoryIcon } from '../company-cost-icons.js';
+
+import { chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { donutParts, shortBaht } from '../purchase-history-data.js';
+import { companyColours } from '../company-colour.js';
 
 const base = 'finance/company-costs';
 const TABS = [
@@ -317,6 +321,7 @@ export async function mountCompanyCosts(root, ctx) {
   }
 
   /* ------------------------------------------------------------ ภาพรวม */
+  const folded=new Set();
   function overview(s) {
     const { cats } = cache;
     const focusGroup = state.group ? groupOf(state.group) : null;
@@ -326,8 +331,9 @@ export async function mountCompanyCosts(root, ctx) {
     const rows = s.current.filter(inFocus);
     // annual donations belong to the whole, to their group and to their own category — not to another category
     const donationCat = catOf('donations');
-    const gifts = !donationCat || (focusCat && focusCat.code !== 'donations') || (focusGroup && donationCat.group_code !== focusGroup.code)
-      ? 0 : s.donated.reduce((n, r) => n + donationUsed(r), 0);
+    const visibleGifts = !donationCat || (focusCat && focusCat.code !== 'donations') || (focusGroup && donationCat.group_code !== focusGroup.code)
+      ? [] : s.donated;
+    const gifts=visibleGifts.reduce((n,r)=>n+donationUsed(r),0);
     const monthly = totalCost(rows), total = monthly + gifts;
     const monthsOf = monthlyTotals(rows), stat = monthStats(monthsOf);
     const what = focusCat ? 'หมวด ' + focusCat.name : focusGroup ? 'กลุ่ม ' + focusGroup.name : '';
@@ -385,11 +391,11 @@ export async function mountCompanyCosts(root, ctx) {
     }
     const top = parts[0];
 
-    const [bigN, bigUnit] = split(words(total));
+    const [,bigUnit] = split(words(total));
     const answers = h('div', { class: 'kpi-grid cc-answers' },
       h('div', { class: 'kpi cc-answer-main' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('money')), `ปี ${state.year} จ่ายไปแล้ว` + (what ? ` · ${what}` : '')),
-        h('div', { class: 'kpi-value' }, bigN, h('small', null, bigUnit)),
+        h('div', { class: 'kpi-value' }, counted(total,v=>fmt.num(v/(bigUnit==='ล้านบาท'?1e8:100),bigUnit==='ล้านบาท'?1:0).replace(/\.0$/,'')), h('small', null, bigUnit)),
         h('div', { class: 'kpi-hint' }, baht(total) + ' บาท'
           + (gifts && monthly ? ` · รายเดือน ${words(monthly)} + บริจาค ${words(gifts)}` : gifts ? ' · ยอดบริจาครายปี' : '')
           + (through < 12 && monthly ? ` · มีข้อมูลถึง ${months[through - 1]}` : ''))),
@@ -408,47 +414,63 @@ export async function mountCompanyCosts(root, ctx) {
         h('div', { class: 'kpi-hint' }, stat.filled ? `เฉลี่ยเดือนละ ${words(stat.average)} จาก ${stat.filled} เดือนที่มีข้อมูล` : 'ยอดบริจาคเป็นยอดรายปี ไม่แยกเดือน')));
 
     // --- chart 1: who takes the money
-    const max = Math.max(1, ...parts.map((p) => p.amount));
     const say1 = !top ? 'ยังไม่มียอดให้แบ่งสัดส่วน'
       : parts.length === 1 ? `ทั้งหมดเป็น “${top.name}”: ${words(top.amount)}`
         : `“${top.name}” คือ${partWord}ที่จ่ายมากที่สุด: ${words(top.amount)} หรือ ${percent(top.share)} ของ${what || 'ทั้งปี'}`;
     const drillWord = focusCat ? 'เปิดรายการนี้' : focusGroup ? 'ดูรายการในหมวดนี้' : 'ดูหมวดในกลุ่มนี้';
-    const chart1 = h('section', { class: 'card exec-card cc-chart' },
-      h('h3', { class: 'exec-q' }, focusCat ? 'รายการไหนจ่ายมากที่สุด' : focusGroup ? 'เงินของกลุ่มนี้ไปอยู่ที่หมวดไหน' : 'เงินไปอยู่ที่กลุ่มไหน'),
-      h('p', { class: 'exec-say' }, say1),
-      !focusGroup && !focusCat && parts.some((p) => p.share > 0)
-        ? h('div', { class: 'cc-strip', role: 'img', 'aria-label': 'สัดส่วนตามกลุ่ม: ' + parts.map((p) => `${p.name} ${percent(p.share)}`).join(', ') },
-          parts.filter((p) => p.share > 0).map((p) => h('i', { class: 'cc-tone-' + p.tone, style: `flex-grow:${p.share}`, title: `${p.name} ${percent(p.share)}` })))
-        : null,
-      h('ul', { class: 'cc-bars' }, parts.map((p) => h('li', null, h('button', { type: 'button', class: 'cc-bar', 'data-k': 'bar-' + p.key, onclick: () => pick(p) },
-        tile(p.icon, p.tone),
-        h('span', { class: 'cc-bar-name' }, p.name),
-        h('span', { class: 'cc-bar-track', 'aria-hidden': 'true' }, h('i', { class: 'cc-tone-' + p.tone, style: `width:${(Math.max(0, p.amount) / max * 100).toFixed(2)}%` })),
-        h('span', { class: 'cc-bar-val' }, h('b', null, words(p.amount)), h('small', null, percent(p.share))),
-        icon('chevron', 'sm'), h('span', { class: 'sr-only' }, drillWord))))),
-      h('p', { class: 'exec-note' }, icon('info'), focusCat
-        ? `แสดง ${parts.length} รายการที่ยอดสูงสุดของหมวดนี้ · กดเพื่อเปิดรายการ`
-        : `กดที่${partWord}เพื่อ${focusGroup ? 'ดูรายการข้างใน' : 'ดูหมวดข้างใน'} · เปอร์เซ็นต์คิดจากยอดรวมของ${what || 'ปีที่เลือก'}`));
+    function panel(key,symbol,title,summary,...body) {
+      const el=h('details',{class:'card cc-chart',open:!folded.has(key)},
+        h('summary',{'data-k':'chart-'+key},tile(symbol,'sky'),h('span',null,h('strong',null,title),h('small',null,summary)),
+          h('span',{class:'cc-chevron','aria-hidden':'true'},'⌄')),
+        h('div',{class:'cc-chart-body'},body));
+      el.ontoggle=()=>{if(el.isConnected){if(el.open)folded.delete(key);else folded.add(key);}};
+      return el;
+    }
+    function breakdown(label,groups,select,action,colour) {
+      const slices=donutParts(groups.map(p=>p.amount));
+      const peak=Math.max(1,...groups.map(p=>Math.abs(p.amount)));
+      const sum=groups.reduce((n,p)=>n+p.amount,0);
+      const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':label});
+      const list=h('ol',{class:'cc-bars','aria-label':label});
+      groups.forEach((p,i)=>{
+        const ink=colour(p,i),desc=p.name+' · '+baht(p.amount)+' บาท · '+percent(p.share)+' · '+action;
+        const part=slices[i];
+        if(part?.size){
+          const control=svg('g',{role:'button',tabindex:0,'aria-label':desc});
+          const title=svg('title',{});title.textContent=desc;
+          control.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',stroke:ink,'stroke-width':13,
+            pathLength:100,'stroke-dasharray':part.size+' '+(100-part.size),transform:'rotate('+(-90+part.start*3.6)+' 60 60)'}));
+          control.onclick=()=>select(p);
+          control.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p);}};
+          ring.append(control);
+        }
+        list.append(h('li',null,h('button',{type:'button',class:'cc-share-row',style:'--ink:'+ink+';--delay:'+Math.min(i*18,180)+'ms',
+          'data-k':'bar-'+label+'-'+p.key,'aria-label':desc,title:desc,onclick:()=>select(p)},
+          h('span',{class:'cc-position'},i+1),h('strong',{class:'cc-group-name'},p.name),h('b',null,words(p.amount)),
+          h('span',{class:'cc-share-track'},h('i',{style:{width:Math.abs(p.amount)/peak*100+'%'}})),h('small',null,percent(p.share)))));
+      });
+      return h('div',{class:'cc-breakdown'},slices.length?h('div',{class:'cc-ring'},ring,
+        h('span',null,h('small',null,'รวมที่แสดง'),h('b',null,shortBaht(sum/100)),h('small',null,'บาท'))):null,list);
+    }
+    const chart1=panel('parts','chart','ค่าใช้จ่ายแยกตาม'+partWord,say1,
+      breakdown('สัดส่วนตาม'+partWord,parts,pick,drillWord,(_,i)=>sliceColours[i%sliceColours.length]),
+      note(focusCat?'แสดงรายการยอดสูงสุด '+parts.length+' รายการ · สัดส่วนคิดจากรายการที่แสดง':'เลือก'+partWord+'เพื่อ'+drillWord));
 
-    // --- chart 2: month by month
-    const unit = chartUnit(Math.max(0, ...monthsOf.map((v) => (v || 0) / 100)));
-    const peak = Math.max(1, ...monthsOf.map((v) => v || 0));
     const say2 = stat.peakIndex < 0 ? `ไม่มียอดรายเดือน${what ? 'ของ' + what : ''}ในปี ${state.year}`
       : stat.filled === 1 ? `มีข้อมูลเดือนเดียว: ${months[stat.peakIndex]} ${words(stat.peak)}`
         : `${months[stat.peakIndex]} จ่ายสูงสุด ${words(stat.peak)} · เฉลี่ยเดือนละ ${words(stat.average)}`;
-    const chart2 = h('section', { class: 'card exec-card cc-chart' },
-      h('h3', { class: 'exec-q' }, 'เดือนไหนจ่ายมาก'),
-      h('p', { class: 'exec-say' }, say2),
-      h('div', { class: 'exec-body' },
-        h('div', { class: 'exec-unit' }, 'หน่วย: ' + unit.label),
-        h('div', { class: 'mbars', role: 'list' }, monthsOf.map((v, i) => h('div', {
-          class: 'mbar' + (i === stat.peakIndex ? ' hi' : '') + (v === null ? ' future' : ''), role: 'listitem',
-          title: v === null ? `${months[i]}: ไม่มีรายการ` : `${months[i]}: ${baht(v)} บาท`,
-        },
-        h('span', { class: 'mbar-val' }, v === null ? '' : unit.text(v / 100)),
-        h('span', { class: 'mbar-track', 'aria-hidden': 'true', style: `--p:${(Math.max(0, v || 0) / peak * 100).toFixed(2)}` }, h('i')),
-        h('span', { class: 'mbar-name' }, months[i]))))),
-      h('p', { class: 'exec-note' }, icon('info'), 'ไม่รวมยอดบริจาคซึ่งบันทึกเป็นรายปี · เดือนที่ว่างคือยังไม่มีรายการ'));
+    const series=monthsOf.map((v,i)=>{
+      const change=previousMonthChange(monthsOf,i);
+      return {label:months[i],net:v===null?null:v/100,peak:i===stat.peakIndex,
+        description:months[i]+' · '+(v===null?'ไม่มีรายการ':baht(v)+' บาท')+' · '+
+          (change===null?'ไม่มีฐานเทียบเดือนก่อน':(change>0?'+':'')+percent(change)+' จากเดือนก่อน')};
+    });
+    const chart2=panel('monthly','calendar','ค่าใช้จ่ายรายเดือน',say2,
+      ...chartColumns(series,series[stat.peakIndex]||series[0]),note('ยอดบริจาคบันทึกเป็นรายปี · เดือนที่ว่างคือยังไม่มีรายการ'));
+    const companies=companySpend(rows,visibleGifts);
+    const companyChart=panel('companies','users','ค่าใช้จ่ายแยกตามบริษัท',
+      companies.length?companies[0].name+' จ่ายสูงสุด '+words(companies[0].amount):'ยังไม่มีข้อมูลบริษัท',
+      breakdown('สัดส่วนตามบริษัท',companies,p=>go({company:p.key}),'กรองบริษัท',p=>companyColours({code:p.key}).colour));
 
     // --- the five biggest lines
     const biggest = groupCosts(rows, (r) => r.item).slice(0, 5);
@@ -465,7 +487,7 @@ export async function mountCompanyCosts(root, ctx) {
           h('b', { class: 'cc-num' }, baht(amount) + ' บาท'))))
         : note('ยังไม่มีรายการรายเดือนในส่วนที่เลือก'));
 
-    return [focusLine(), answers, h('div', { class: 'cc-charts' }, chart1, chart2), list,
+    return [focusLine(), answers, h('div', { class: 'cc-charts' }, chart2, chart1,companyChart,list),
       h('div', { class: 'cc-links' },
         link({ view: 'detail' }, { class: 'btn' }, icon('folder', 'sm'), 'ดูตารางแยกตามหมวดและบริษัท'),
         focusCat || focusGroup ? null : link({ view: 'donations', group: '', category: '', item: '' }, { class: 'btn' }, costIcon('heart', 'sm'), 'ดูยอดบริจาค'))];

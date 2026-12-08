@@ -190,3 +190,17 @@ export function donationTotals(rows) {
     rows: rows.length,
   };
 }
+
+// The caller supplies the same visible, filtered rows as the overview total.
+export function companySpend(entries, donations) {
+  const buckets = new Map(groupCosts(entries, row => row.company_code));
+  for (const row of donations) {
+    buckets.set(row.company_code,(buckets.get(row.company_code) || 0)+donationUsed(row));
+  }
+  return shares([...buckets].map(([key,amount])=>({key,name:key,amount})));
+}
+
+export function previousMonthChange(values,index) {
+  const prior=values[index-1], value=values[index];
+  return prior==null || value==null || prior===0 ? null : (value-prior)/Math.abs(prior)*100;
+}

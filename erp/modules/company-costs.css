@@ -1,3 +1,4 @@
+@import url('./purchase-history-charts.css');
 /* Company costs (การเงิน → ค่าใช้จ่ายบริษัท). Shared pieces come from core.css: .tabs, .seg, .kpi, .exec-card, .mbars, .btn, .badge. */
 .cc { display: grid; gap: var(--sp-4); min-width: 0; font-variant-numeric: tabular-nums; }
 .cc > *, .cc-body > * { min-width: 0; }
@@ -246,7 +247,7 @@ a.cc-crumb { color: var(--primary-text); }
 
 .cc-print-all, .cc-print-title { display: none; }
 @media print {
-  .cc > .tabs, .cc .cc-scope, .cc button:not(.cc-bar):not(.cc-cat-pick), .cc .cc-actions, .cc .cc-filters, .cc .cc-links, .cc .cc-pager, .cc .cc-trash,
+  .cc > .tabs, .cc .cc-scope, .cc button:not(.cc-share-row):not(.cc-cat-pick), .cc .cc-actions, .cc .cc-filters, .cc .cc-links, .cc .cc-pager, .cc .cc-trash,
   .cc .cc-card-note, .cc .cc-bar > .icon, .cc .exec-link, .cc .cc-focus > a.btn, .cc-screen-only { display: none !important; }
   .cc-print-all, .cc-print-title { display: block; }
   .cc-print-title { font-weight: var(--fw-bold); }
@@ -261,3 +262,36 @@ a.cc-crumb { color: var(--primary-text); }
   .cc .card, .cc-rank li, .cc-table tr { break-inside: avoid; }
   .cc-notice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+.cc-chart {container-type:inline-size;min-width:0;padding:clamp(14px,2vw,24px);box-shadow:var(--shadow-sm);background:linear-gradient(145deg,var(--primary-soft) -80%,var(--panel) 50%)}
+.cc-chart summary {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none}
+.cc-chart summary::-webkit-details-marker {display:none}
+.cc-chart summary strong,.cc-chart summary small {display:block}
+.cc-chart summary strong {font-size:var(--fs-lg)}
+.cc-chart summary small,.cc-chart .cc-share-row small {color:var(--muted);font-size:var(--fs-sm)}
+.cc-chevron {margin-inline-start:auto;color:var(--muted)}
+.cc-chart[open] .cc-chevron {transform:rotate(180deg)}
+.cc-chart-body {display:grid;gap:12px;margin-top:16px;min-width:0}
+.cc-chart .ph-columns {width:auto}
+.cc-breakdown {display:grid;align-items:center;gap:14px}
+.cc-ring {position:relative;justify-self:center;width:min(100%,168px)}
+.cc-ring svg {width:100%;display:block}
+.cc-ring>span {position:absolute;inset:22%;display:grid;align-content:center;justify-items:center;pointer-events:none}
+.cc-ring small {color:var(--muted);font-size:var(--fs-xs)}
+.cc-ring g {cursor:pointer}
+.cc-ring g:is(:hover,:focus-visible) circle {stroke-width:17}
+.cc-share-row {width:100%;padding:8px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:3px 8px;color:var(--text);font:inherit;border:none;border-radius:9px;background:none;cursor:pointer;text-align:start}
+.cc-share-row:is(:hover,:focus-visible) {background:var(--primary-soft)}
+.cc-position {grid-row:span 2;display:grid;place-items:center;border-radius:7px;background:#284775;color:white;border-bottom:3px solid var(--ink);font-size:var(--fs-xs);height:24px}
+.cc-group-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-share-row b,.cc-share-row small{text-align:end;font-size:var(--fs-sm)}
+.cc-share-track {height:9px;background:var(--bg-2);border-radius:8px;overflow:hidden}
+.cc-share-track i {display:block;height:100%;transform-origin:left;border-radius:inherit;background:linear-gradient(90deg,var(--ink),color-mix(in srgb,var(--ink) 70%,white))}
+.cc .cc-share i b {background:linear-gradient(90deg,var(--cc-hue),color-mix(in srgb,var(--cc-hue) 70%,white))}
+@container(min-width:465px){.cc-breakdown:has(.cc-ring){grid-template-columns:minmax(115px,1fr) minmax(0,2.2fr)}}
+@media(prefers-reduced-motion:no-preference){
+ .cc-share-track i {animation:cc-grow 330ms ease-out var(--delay) backwards}
+ .cc-ring svg {animation:cc-ring-in 350ms ease-out}
+}
+@keyframes cc-grow {from{transform:scaleX(0)}}
+@keyframes cc-ring-in {from{opacity:0;transform:rotate(-12deg)}}
