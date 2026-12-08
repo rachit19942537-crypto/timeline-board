@@ -1,0 +1,12 @@
+.ph-plot-scroll {max-width:100%;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.ph-columns {display:grid;min-width:100%;width:max-content}
+.ph-column {display:grid;grid-template-rows:auto 150px auto;text-align:center;text-decoration:none;color:var(--text);font-variant-numeric:tabular-nums}
+.ph-year-value,.ph-column strong {font-size:var(--fs-xs);padding:5px 0}
+.ph-year-space {position:relative;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 25%)}
+.ph-year-space i {position:absolute;left:20%;width:60%;max-width:38px;border-radius:5px 5px 0 0;background:linear-gradient(0deg,#284c88,#629cde);transform-origin:bottom}
+.ph-column.peak .ph-year-space i {background:linear-gradient(0deg,#106b76,#40baaf)}
+.ph-year-space i.negative {transform-origin:top;border-radius:0 0 5px 5px}
+.ph-column:is(:hover,:focus-visible) {color:var(--primary-text);background:var(--primary-soft);outline-offset:-2px}
+.ph-year-tip {margin-top:7px;padding:10px;border-radius:var(--radius-sm);font-size:var(--fs-sm);color:var(--primary-text);background:var(--primary-soft)}
+@media(prefers-reduced-motion:no-preference){.ph-year-space i{animation:ph-rise 330ms ease-out backwards}}
+@keyframes ph-rise {from{transform:scaleY(0)}}
