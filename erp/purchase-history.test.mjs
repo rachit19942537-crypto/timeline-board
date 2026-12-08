@@ -402,3 +402,20 @@ test('shared chart columns place signed, zero and missing amounts on a single ba
   assert.deepEqual(bar(null),{height:0,bottom:25});
   assert.deepEqual(columnScale([0])(0),{height:0,bottom:0});
 });
+
+test('the shell offers Back and Forward to the mounted register before routing a new page',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const {readFileSync}=await import('node:fs');
+  const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
+  const handler=app.slice(app.indexOf('let leaveAsked'),app.indexOf("document.addEventListener('keydown'",app.indexOf('let leaveAsked')));
+  const list='#/quotation-purchase/history/find/page%3D2',doc='#/quotation-purchase/history/doc/order2';
+  let mounts=1,dispatch;
+  const location={hash:list};
+  runInNewContext(handler,{window:{addEventListener:(_,fn)=>{dispatch=fn;}},URL,location,leaveGuard:()=>null,
+    cleanup:{handleHashChange:(old,next)=>old===doc && next===list || old===list && next===doc},route:()=>mounts++});
+  await dispatch({oldURL:'https://example.invalid/'+doc});
+  location.hash=doc;await dispatch({oldURL:'https://example.invalid/'+list});
+  assert.equal(mounts,1);
+  location.hash='#/quotation-purchase/history/find/year%3D2569';await dispatch({oldURL:'https://example.invalid/'+doc});
+  assert.equal(mounts,2);
+});

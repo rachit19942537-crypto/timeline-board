@@ -158,23 +158,25 @@ function highlight(text,term) {
   return matchSegments(text,term).map((part,i)=>i%2?h('mark',null,part):part);
 }
 
-function detail(root,r,reload) {
+function detail(root,r,onSaved) {
   const row=(label,v)=>h('div',null,h('dt',null,label),h('dd',null,value(v)));
   const money=netState(r), code=money.currency;
   const fields=h('dl',{class:'ph-facts'},row('ประเภท',kindWord(r.kind)),row('บริษัทผู้ซื้อ',r.buyer),row('ผู้ขายตามรายงาน',r.vendor),
     row('ปีรายงาน พ.ศ.',r.report_year),row('วันที่ตามรายงาน',sourceDate(r)),r.kind==='import' && r.doc_date && r.source_date && r.source_date!==r.doc_date ? row('วันที่ต้นฉบับ',r.source_date) : null,row('JOB',r.job),
     row('ผู้ขายจากชื่อไฟล์',r.vendor_from_file),row('เอกสารผู้ขาย',r.vendor_document),row('หมายเหตุใน ERP',r.note));
   const edit=can('write') && h('button',{class:'btn',type:'button',onClick:async()=>{
+    let updated;
     const saved=await openForm({title:'แก้ไขข้อมูลกำกับใบประวัติ',values:{job:r.job,note:r.note},
       fields:[{key:'job',label:'JOB',type:'text',nullable:true},{key:'note',label:'หมายเหตุใน ERP',type:'textarea'}],
       onSubmit:async({job,note})=>{
         let cmd=sb.from(historyTable).update({job,note:note||''}).eq('id',r.id).eq('imported_at',r.imported_at);
         cmd=r.edited_at ? cmd.eq('edited_at',r.edited_at) : cmd.is('edited_at',null);
-        const {data,error}=await cmd.select('id').maybeSingle();
+        const {data,error}=await cmd.select('id,job,note,edited_at').maybeSingle();
         if(error) throw Error(dbError(error));
         if(!data) throw Error('ข้อมูลหรือสิทธิ์เปลี่ยนไป กรุณาโหลดใบประวัติใหม่');
+        updated=data;
       }});
-    if(saved && root.isConnected) {toast('บันทึกข้อมูลกำกับแล้ว');reload();}
+    if(saved && updated && root.isConnected) {toast('บันทึกข้อมูลกำกับแล้ว');onSaved(updated);}
   }},'แก้ JOB / หมายเหตุ');
   // a foreign order: its own currency first, then the rate and the baht amount; without a rate there is no baht amount
   const sums=code ? [h('dl',{class:'ph-facts'},row('สกุลเงิน',code),row('ยอดสุทธิ ('+code+')',money.foreign===null?null:fmt.money(money.foreign)),
@@ -262,7 +264,7 @@ function list(root,rows,summary,facets,q,page,search) {
       }
     }},
       h('td',null,h('a',{href:historyDocHref(q,r.id),'data-doc':r.id},r.po?highlight(r.po,q.get('po')):'เปิดใบที่ไม่ระบุเลข PO'),h('small',null,sourceDate(r)+' · ปี '+r.report_year+(kind==='all'?' · '+kindWord(r.kind):''))),
-      h('td',{'data-label':'ผู้ซื้อ'},companyChip({code:r.buyer})),h('td',{'data-label':'ผู้ขาย'},r.vendor?h('a',{class:'ph-vendor',href:historyHref({...Object.fromEntries(q),kind,vendor:'',vendor_is:r.vendor,page:''})},highlight(r.vendor,q.get('vendor')||q.get('vendor_is'))):'—',r.job&&h('small',null,r.job)),
+      h('td',{'data-label':'ผู้ซื้อ'},companyChip({code:r.buyer})),h('td',{'data-label':'ผู้ขาย'},r.vendor?h('a',{class:'ph-vendor',href:historyHref({...Object.fromEntries(q),kind,vendor:'',vendor_is:r.vendor,page:''})},highlight(r.vendor,q.get('vendor')||q.get('vendor_is'))):'—',h('small',{'data-job':r.id,hidden:!r.job},r.job)),
       h('td',{'data-label':'ยอดสุทธิ (บาท)'},net(r),h('button',{type:'button',class:'ph-preview','data-doc':r.id,'aria-label':'ดูรายการสินค้า '+(r.po||r.vendor||'')},'ดูรายการ'))))));
   const current=kind==='import'?['ใบสั่งซื้อต่างประเทศ','quotation-purchase/import']:['ใบสั่งซื้อในประเทศ','quotation-purchase/domestic'];
   // replaceChildren would print a missing part as the word "null": keep only real nodes
@@ -310,13 +312,12 @@ export function mountHistory(root,params,fixedType) {
   const i=params.indexOf('find');
   let q=new URLSearchParams(i<0?'':params[i+1]);
   if(fixedType) q.set('kind',fixedType);
-  let active,timer,facets,headers=[],modal,documentRead,currentId,returnHash,docHash,closing=false,dirty=false;
+  let active,timer,facets,headers=[],modal,documentRead,currentId,returnHash,docHash,closing=false;
   let initialId=params[0]==='doc'?params[1]:null;
   function dismiss() {
     documentRead?.abort();
     modal?.close();
     modal=null;closing=false;
-    if(dirty && !ctl.signal.aborted){dirty=false;load();}
   }
   function closeRequest() {
     if(closing)return;
@@ -365,7 +366,15 @@ export function mountHistory(root,params,fixedType) {
           q.set('kind',data.kind);location.replace(historyDocHref(q,id));return;
         }
         title(data.po||'ใบประวัติที่ไม่ระบุเลข PO');
-        detail(modal.body,data,()=>{dirty=true;showDocument(id,'replace');});
+        function saved(update){
+          const header=headers.find(r=>r.id===id);
+          if(header)header.job=update.job;
+          const job=root.querySelector('[data-job="'+CSS.escape(id)+'"]');
+          if(job){job.textContent=update.job||'';job.hidden=!update.job;}
+          Object.assign(data,update);
+          if(!signal.aborted)detail(modal.body,data,saved);
+        }
+        detail(modal.body,data,saved);
       }catch(e){if(!signal.aborted)modal.body.replaceChildren(loadFailed(dbError(e),read));}
     }
     read();
@@ -377,14 +386,15 @@ export function mountHistory(root,params,fixedType) {
     showDocument(trigger.dataset.doc,'push');
   },{signal:ctl.signal});
   // Only consume traversal between this mounted list and its own overlay.
-  window.addEventListener('hashchange',e=>{
-    const old=new URL(e.oldURL).hash;
-    if(modal && old===docHash && location.hash===returnHash && document.querySelectorAll('.modal-backdrop.show').length<=1){
-      e.stopImmediatePropagation();dismiss();
-    }else if(!modal && old===returnHash && location.hash===docHash){
-      e.stopImmediatePropagation();showDocument(currentId,'restore');
+  function handleHashChange(old,next){
+    if(modal && old===docHash && next===returnHash && document.querySelectorAll('.modal-backdrop.show').length<=1){
+      dismiss();return true;
     }
-  },{capture:true,signal:ctl.signal});
+    if(!modal && old===returnHash && next===docHash){
+      showDocument(currentId,'restore');return true;
+    }
+    return false;
+  }
   function search(form,delay) {
     clearTimeout(timer);
     active?.abort();
@@ -431,5 +441,7 @@ export function mountHistory(root,params,fixedType) {
     }catch(e){if(!signal.aborted){root.removeAttribute('aria-busy');root.replaceChildren(loadFailed(dbError(e),load));}}
   }
   load();
-  return ()=>{clearTimeout(timer);active?.abort();ctl.abort();dismiss();root.removeAttribute('aria-busy');};
+  const cleanup=()=>{clearTimeout(timer);active?.abort();ctl.abort();dismiss();root.removeAttribute('aria-busy');};
+  cleanup.handleHashChange=handleHashChange;
+  return cleanup;
 }
