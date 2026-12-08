@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { columnScale, historyDocHref, docNeighbours, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { chartColour, hasNegative, columnScale, historyDocHref, docNeighbours, shortBaht, annualChange, donutParts, rankSuppliers, registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -269,7 +269,7 @@ test('filters: typed text is "contains", a name from the overview is the whole n
   const q={eq:(...a)=>(calls.push(['eq',...a]),q),ilike:(...a)=>(calls.push(['ilike',...a]),q),filter:(...a)=>(calls.push(['filter',...a]),q),is:(...a)=>(calls.push(['is',...a]),q)};
   filterHistory(q,{year:'2569',buyer:'SEI',vendor:' 50%_x ',vendor_is:' ผู้ขาย1 (สาขา 2) ',item_is:'สินค้า 1.5',missing:'net'});
   assert.deepEqual(calls,[['eq','report_year',2569],['eq','buyer','SEI'],['ilike','vendor','%50\\%\\_x%'],
-    ['filter','vendor','match','^\\s*ผู้ขาย1 \\(สาขา 2\\)\\s*$'],['filter','item_names','match','(^|\\n)\\s*สินค้า 1\\.5\\s*(\\n|$)'],['is','net',null]]);
+    ['filter','vendor','match','^\\s*ผู้ขาย1\\s+\\(สาขา\\s+2\\)\\s*$'],['filter','item_names','match','(^|\\n)\\s*สินค้า 1\\.5\\s*(\\n|$)'],['is','net',null]]);
   // the patterns do what they say: the whole vendor name, and one whole line of the item list
   const [,, , vendor]=calls[3], [,, , item]=calls[4];
   assert.ok(new RegExp(vendor).test('  ผู้ขาย1 (สาขา 2) ')); assert.ok(!new RegExp(vendor).test('ผู้ขาย1 (สาขา 2) จำกัด')); assert.ok(!new RegExp(vendor).test('ผู้ขาย10'));
@@ -409,13 +409,89 @@ test('the shell offers Back and Forward to the mounted register before routing a
   const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
   const handler=app.slice(app.indexOf('let leaveAsked'),app.indexOf("document.addEventListener('keydown'",app.indexOf('let leaveAsked')));
   const list='#/quotation-purchase/history/find/page%3D2',doc='#/quotation-purchase/history/doc/order2';
-  let mounts=1,dispatch;
+  let mounts=1,dispatch,throws=false;
   const location={hash:list};
   runInNewContext(handler,{window:{addEventListener:(_,fn)=>{dispatch=fn;}},URL,location,leaveGuard:()=>null,
-    cleanup:{handleHashChange:(old,next)=>old===doc && next===list || old===list && next===doc},route:()=>mounts++});
+    console:{error(){}},cleanup:{handleHashChange:(old,next)=>{if(throws)throw Error('handler failed');return old===doc && next===list || old===list && next===doc;}},route:()=>mounts++});
   await dispatch({oldURL:'https://example.invalid/'+doc});
   location.hash=doc;await dispatch({oldURL:'https://example.invalid/'+list});
   assert.equal(mounts,1);
   location.hash='#/quotation-purchase/history/find/year%3D2569';await dispatch({oldURL:'https://example.invalid/'+doc});
   assert.equal(mounts,2);
+  throws=true;await dispatch({oldURL:'https://example.invalid/'+doc});assert.equal(mounts,3);
+});
+
+test('supplier filter and register share whitespace rules and preserve case and spelling',()=>{
+  const vendors=['A B',' A  B ','\tA\tB\t','a B','AB'];
+  const result=registerSummary(vendors.map(vendor=>({vendor,net:1})));
+  assert.equal(result.vendors,3);
+  let pattern;
+  filterHistory({filter:(key,op,value)=>{pattern=new RegExp(value);}}, {vendor_is:' A   B '});
+  assert.equal(vendors.filter(v=>pattern.test(v)).length,3);
+  assert.equal(result.suppliers.find(g=>g.vendor==='A B').count,3);
+});
+
+test('compact amounts promote rounded boundaries and growth compares the shown satang',()=>{
+  assert.deepEqual([999999,-999999,999999999,999.999].map(shortBaht),['1 ล้าน','-1 ล้าน','1 พันล้าน','1 พัน']);
+  assert.equal(annualChange({year:2,net:1.004},[{year:1,net:1}]),0);
+  assert.equal(annualChange({year:2,net:1},[{year:1,net:0.004}]),null);
+  assert.equal(hasNegative([120,-20]),true);
+  assert.equal(hasNegative([0,null,120]),false);
+});
+
+test('document footer restores the same control, or Close at a result boundary',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const source=fs.readFileSync(new URL('./modules/purchase-history.js',import.meta.url),'utf8');
+  const render=source.slice(source.indexOf('  function renderDocumentNav'),source.indexOf('  function showDocument'));
+  let controls=[],focused;
+  const foot={contains:node=>controls.includes(node),replaceChildren:(...nodes)=>{controls=nodes;},
+    querySelector:selector=>controls.find(node=>selector.includes('"'+node.dataset.dir+'"'))};
+  const ctx={modal:{foot},headers:['a','b','c'].map(id=>({id})),currentId:'a',docNeighbours,document:{},
+    closeRequest(){},showDocument(){},h:(_,attrs)=>({dataset:{dir:attrs['data-dir']},disabled:attrs.disabled,focus(){focused=this;}})};
+  runInNewContext(render,ctx);
+  ctx.renderDocumentNav();
+  ctx.document.activeElement=controls[1];ctx.currentId='b';ctx.renderDocumentNav();
+  assert.equal(focused.dataset.dir,'next');
+  ctx.document.activeElement=focused;ctx.currentId='c';ctx.renderDocumentNav();
+  assert.equal(focused.dataset.dir,'close');
+});
+
+test('opening twice replaces history; rapid backdrop click cannot dismiss the new document',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const source=fs.readFileSync(new URL('./modules/purchase-history.js',import.meta.url),'utf8');
+  const start=source.indexOf('  function showDocument');
+  const open=source.slice(start,source.indexOf('    documentRead?.abort()',start))+'}';
+  const writes=[];
+  let click,closed=0,now=0;
+  const backdrop={addEventListener:(_,callback)=>{click=callback;}};
+  const dialog={backdrop,body:{classList:{add(){}}},box:{classList:{add(){}},addEventListener(){},querySelector:()=>({focus(){}})}};
+  const ctx={q:new URLSearchParams(),location:{hash:'#/list'},historyDocHref,
+    openModal:()=>dialog,modal:null,closeRequest:()=>closed++,dismiss(){},performance:{now:()=>now},
+    history:{state:null,pushState:()=>writes.push('push'),replaceState:()=>writes.push('replace')}};
+  runInNewContext(open,ctx);
+  ctx.showDocument('1','push');ctx.showDocument('1','push');
+  assert.deepEqual(writes,['push','replace']);
+  click({target:backdrop,detail:1});now=350;click({target:backdrop,detail:2});
+  assert.equal(closed,0);
+  click({target:backdrop,detail:1});assert.equal(closed,1);
+});
+
+test('editing reloads only when the register is filtered on an editable field',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const source=fs.readFileSync(new URL('./modules/purchase-history.js',import.meta.url),'utf8');
+  const start=source.indexOf('        function saved(update)');
+  const saved=source.slice(start,source.indexOf('\n        detail(modal.body,data,saved);',start));
+  for(const [filters,expected] of [['job=A',1],['note=A',1],['vendor=A',0],['',0]]){
+    let reads=0;
+    const data={},header={id:'1'};
+    const ctx={id:'1',headers:[header],root:{querySelector:()=>null},CSS:{escape:s=>s},q:new URLSearchParams(filters),
+      data,ctl:{signal:{aborted:false}},signal:{aborted:false},modal:{body:{}},detail(){},load:()=>reads++};
+    runInNewContext(saved,ctx);
+    ctx.saved({job:'B',note:'updated'});assert.equal(reads,expected);assert.equal(header.job,'B');assert.equal(data.note,'updated');
+  }
+});
+
+test('chart colours accept only complete hex literals',()=>{
+  for(const colour of ['#012','#aBcDEF'])assert.equal(chartColour(colour),colour);
+  for(const value of [null,'red','#abcd','#123456; color:red','var(--theme)'])assert.equal(chartColour(value),'#64748b');
 });

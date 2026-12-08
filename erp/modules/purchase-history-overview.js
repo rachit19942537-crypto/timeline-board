@@ -12,10 +12,10 @@ import { plainMoney } from '../exec-data.js';
 import { routeAllowed } from '../nav.js';
 import {
   HISTORY_OVERVIEW_ROUTE, historyHref, overviewHref, overviewScope, share, highest, yearCompare, monthSeries, completeness,
-  historyKinds, kindArg, currencySummary, annualChange, donutParts, shortBaht,
+  historyKinds, kindArg, hasNegative, signedAmountsNote, currencySummary, annualChange, donutParts, shortBaht,
 } from '../purchase-history-data.js';
 
-import { chartColumns, counted, sliceColours, svg } from './purchase-history-charts.js';
+import { chartColour, chartColumns, counted, sliceColours, svg } from './purchase-history-charts.js';
 import { companyColours, companyChip } from '../company-colour.js';
 
 const style = new URL('./purchase-history-overview.css', import.meta.url).href;
@@ -90,18 +90,19 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
   }
   /** Ranked horizontal bars. rows = [{ k, name, value, text, sub, href }]; the first row is the one the conclusion names. */
   function bars(rows, word, marked = 0) {
+    const signed = hasNegative(rows.map(r => r.value));
     const max = Math.max(1, ...rows.map((r) => r.value || 0));
-    return h('ol', { class:'pho-bars' }, rows.map((r,i) => {
+    return h('div',null,signed?note(signedAmountsNote):null,h('ol', { class:'pho-bars' }, rows.map((r,i) => {
       const description = [r.label || r.name,r.text,r.sub,word].filter(Boolean).join(' · ');
       return h('li',null,h('a',{
         class:'pho-bar'+(i===marked?' hi':''), href:r.href, title:description,
         'aria-label':description,'data-k':r.k,
-        style:'--series:'+(r.color || sliceColours[i%sliceColours.length])+';--delay:'+Math.min(i*18,180)+'ms'
+        style:'--series:'+chartColour(r.color || sliceColours[i%sliceColours.length])+';--delay:'+Math.min(i*18,180)+'ms'
       }, h('span',{class:'pho-bar-no','aria-hidden':'true'},String(i+1)),
         h('span',{class:'pho-bar-name'},r.name),
-        h('span',{class:'pho-bar-val'},h('b',null,r.text),h('small',null,r.sub)),
-        h('span',{class:'pho-bar-track','aria-hidden':'true'},h('i',{style:{width:Math.max(0,r.value)/max*100+'%'}}))));
-    }));
+        h('span',{class:'pho-bar-val'},h('b',null,signed && r.amountText ? r.amountText : r.text),h('small',null,r.sub)),
+        signed?null:h('span',{class:'pho-bar-track','aria-hidden':'true'},h('i',{style:{width:Math.max(0,r.value)/max*100+'%'}}))));
+    })));
   }
   function buyerWheel(rows,total) {
     const parts=donutParts(rows.map(r=>r.value));
@@ -199,6 +200,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
 
     /* --- the answers */
     const cmp = yearCompare(d.years, state.year);
+    const signedVendors=hasNegative([...d.vendors,...d.vendors_by_orders].map(v=>v.net));
     const topVendor = d.vendors[0] || null;
     const net = t.net === null ? null : Number(t.net);
     const [bigN, bigUnit] = net === null ? ['ไม่มียอด', ''] : split(words(net));
@@ -235,7 +237,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
           h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('truck')), 'ผู้ขายที่ซื้อมากที่สุด'),
           h('div', { class: 'kpi-value pho-answer-name' }, topVendor.vendor),
           h('div', { class: 'kpi-hint' }, `${words(topVendor.net)} จาก ${count(topVendor.orders)}`
-            + (share(topVendor.net, net) === null ? '' : ` · ${percent(share(topVendor.net, net), topVendor.net)} ของยอด${when === 'ทุกปี' ? 'ทั้งหมด' : when}`)))
+            + (signedVendors || topVendor.net>net || share(topVendor.net, net) === null ? '' : ` · ${percent(share(topVendor.net, net), topVendor.net)} ของยอด${when === 'ทุกปี' ? 'ทั้งหมด' : when}`)))
         : h('div', { class: 'kpi' },
           h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('truck')), 'ผู้ขายที่ซื้อมากที่สุด'),
           h('div', { class: 'kpi-value pho-answer-text' }, 'ยังจัดอันดับไม่ได้'),
@@ -265,22 +267,23 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
 
     /* --- chart 2: who bought (the selected year) */
     const allBuyers = d.buyers.reduce((n, r) => n + (Number(r.net) || 0), 0);
+    const signedBuyers=hasNegative(d.buyers.map(b=>b.net));
     const buyerRows = d.buyers.map((b) => ({
-      k: 'buyer-bar-' + b.buyer, name: companyChip({code:b.buyer}), label:b.buyer, color:companyColours({code:b.buyer}).colour, value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
-      sub: count(b.orders) + (share(b.net, allBuyers) === null ? '' : ' · ' + percent(share(b.net, allBuyers), b.net)),
+      k: 'buyer-bar-' + b.buyer, name: companyChip({code:b.buyer}), label:b.buyer, amountText:b.net==null?null:exactBaht(b.net), color:chartColour(companyColours({code:b.buyer}).colour), value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
+      sub: count(b.orders) + (signedBuyers || share(b.net, allBuyers) === null ? '' : ' · ' + percent(share(b.net, allBuyers), b.net)),
       href: historyHref({ kind: state.kind, year: state.year, buyer: b.buyer }) }));
     const topBuyer = d.buyers[0];
     const ofWhen = 'ของ' + (when === 'ทุกปี' ? 'ทุกปีรวมกัน' : when);
     // the chosen company first: the chart keeps every company, so the sentence says where the chosen one stands
     const mine = state.buyer ? d.buyers.find((b) => b.buyer === state.buyer) : null;
     const say2 = !topBuyer || topBuyer.net === null ? `${when} ไม่มียอดสุทธิให้แบ่งตามบริษัท`
-      : d.buyers.length === 1 ? `${when} มีบริษัทเดียวที่ซื้อ: ${topBuyer.buyer} ${words(topBuyer.net)}`
+      : signedBuyers ? signedAmountsNote : d.buyers.length === 1 ? `${when} มีบริษัทเดียวที่ซื้อ: ${topBuyer.buyer} ${words(topBuyer.net)}`
         : mine && mine !== topBuyer && mine.net !== null
           ? `${mine.buyer} ซื้อ ${words(mine.net)} หรือ ${percent(share(mine.net, allBuyers), mine.net)} ${ofWhen} (อันดับ ${d.buyers.indexOf(mine) + 1} จาก ${d.buyers.length} บริษัท) · มากที่สุดคือ ${topBuyer.buyer} ${words(topBuyer.net)}`
           : `${topBuyer.buyer} ซื้อมากที่สุด: ${words(topBuyer.net)} หรือ ${percent(share(topBuyer.net, allBuyers), topBuyer.net)} ${ofWhen}`;
     const chart2 = card('buyers', `บริษัทไหนซื้อเท่าไร${state.year ? ' · ปี ' + state.year : ''}`, say2,
       h('div',{class:'pho-buyers'},buyerWheel(buyerRows,allBuyers),bars(buyerRows,'เปิดรายการของบริษัทนี้ในทะเบียน',mine?d.buyers.indexOf(mine):0)),
-      note('กดที่บริษัทเพื่อเปิดรายการในทะเบียน · เปอร์เซ็นต์คิดจากยอดสุทธิของทุกบริษัท' + (state.year ? `ในปี ${state.year}` : '')));
+      note('กดที่บริษัทเพื่อเปิดรายการในทะเบียน · เปอร์เซ็นต์ที่แสดงปัดเศษจากยอดสุทธิของทุกบริษัท' + (state.year ? `ในปี ${state.year}` : '')));
 
     /* --- the currencies of the foreign orders: one sum per currency, never added together */
     let chartMoney = null;
@@ -296,7 +299,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         bars(cur.rows.map((r) => ({
           k: 'currency-bar-' + r.currency, label:r.currency, name: h('span', null, r.currency, currencyNames[r.currency] ? h('small', { class: 'pho-bar-more' }, currencyNames[r.currency]) : null),
           value: r.net || 0, text: foreignText(r),
-          sub: count(r.orders) + (r.net === null ? ' · รวมเป็นบาทไม่ได้' : ' · ' + words(r.net)) + (r.noRate ? ` · ${count(r.noRate)}ไม่มีอัตรา` : ''),
+          sub: count(r.orders) + (r.net === null ? ' · รวมเป็นบาทไม่ได้' : ' · ' + exactBaht(r.net)) + (r.noRate ? ` · ${count(r.noRate)}ไม่มีอัตรา` : ''),
           href: register({ currency: r.currency }) })), 'เปิดรายการของสกุลเงินนี้ในทะเบียน'),
         note('ยอดของแต่ละสกุลเงินไม่บวกรวมกัน · ความยาวแท่งเทียบจากยอดที่แปลงเป็นบาทได้ (อัตราแลกเปลี่ยนตามที่บันทึกในใบ)'
           + (cur.noRate ? ` · ${count(cur.noRate)}ไม่มีอัตราแลกเปลี่ยน: อยู่ในยอดของสกุลเงิน แต่ไม่อยู่ในยอดบาท` : '')
@@ -324,13 +327,13 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const byValue = state.vendorBy === 'value';
     const vendorList = byValue ? d.vendors : d.vendors_by_orders;
     const vendorRows = vendorList.map((v) => ({
-      k: 'vendor-bar-' + v.vendor, name: v.vendor, value: byValue ? Number(v.net) || 0 : v.orders,
+      k: 'vendor-bar-' + v.vendor, name: v.vendor, amountText:byValue?exactBaht(v.net):null, value: byValue ? Number(v.net) || 0 : v.orders,
       text: byValue ? words(v.net) : count(v.orders), sub: byValue ? count(v.orders) : v.net === null ? 'ไม่มียอด' : words(v.net),
       href: register({ vendor_is: v.vendor }) }));
     const v0 = vendorList[0];
     const say4 = !v0 ? (byValue ? 'ไม่มีใบที่ระบุทั้งผู้ขายและยอดสุทธิ' : 'ไม่มีใบที่ระบุผู้ขาย')
       : byValue ? `“${v0.vendor}” คือผู้ขายที่ซื้อมากที่สุด: ${words(v0.net)} จาก ${count(v0.orders)}`
-        + (share(v0.net, net) === null ? '' : ` (${percent(share(v0.net, net), v0.net)} ของยอดที่เลือก)`)
+        + (signedVendors || v0.net>net || share(v0.net, net) === null ? '' : ` (${percent(share(v0.net, net), v0.net)} ของยอดที่เลือก)`)
         : `“${v0.vendor}” คือผู้ขายที่สั่งซื้อบ่อยที่สุด: ${count(v0.orders)}` + (v0.net === null ? '' : ` รวม ${words(v0.net)}`);
     const chart4 = card('vendors', 'ซื้อจากผู้ขายรายไหนมากที่สุด', say4,
       toggle('จัดอันดับผู้ขายตาม', [['value', 'มูลค่าสูงสุด'], ['orders', 'จำนวนใบมากที่สุด']], state.vendorBy, (v) => { state.vendorBy = v; draw(); }, 'vendor-by'),
@@ -342,7 +345,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const byOrders = state.itemBy === 'orders';
     const itemList = byOrders ? d.items_by_orders : d.items_by_value;
     const itemRows = itemList.map((it) => ({
-      k: 'item-bar-' + it.name, name: it.name, value: byOrders ? it.orders : Number(it.amount) || 0,
+      k: 'item-bar-' + it.name, name: it.name, amountText:byOrders?null:exactBaht(it.amount), value: byOrders ? it.orders : Number(it.amount) || 0,
       text: byOrders ? count(it.orders) : words(it.amount), sub: byOrders ? (it.amount === null ? 'ไม่มีจำนวนเงิน' : words(it.amount)) : count(it.orders),
       href: register({ item_is: it.name }) }));
     const i0 = itemList[0], il = d.item_lines;

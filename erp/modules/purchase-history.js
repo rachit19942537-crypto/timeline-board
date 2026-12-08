@@ -4,7 +4,7 @@ import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { historyTable, historyDocHref, docNeighbours, historyListFields, filterHistory, historyHref, overviewHref, missingLabels,
-  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, shortBaht, annualChange, donutParts, matchSegments } from '../purchase-history-data.js';
+  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, shortBaht, annualChange, hasNegative, signedAmountsNote, donutParts, matchSegments } from '../purchase-history-data.js';
 
 document.head.append(h('link',{rel:'stylesheet',href:new URL('./purchase-history.css',import.meta.url).href}));
 const historyBase=q=>q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
@@ -14,7 +14,7 @@ const value=v=>v==null || v==='' ? '—' : v;
 const amount=v=>v==null ? '—' : fmt.money(v);
 const sourceDate=r=>r.doc_date ? fmt.date(r.doc_date) : r.source_date ? r.source_date+' (ตรวจสอบวันที่)' : '—';
 const link=(label,href)=>h('a',{class:'btn',href},label);
-const tags={year:'ปีรายงาน พ.ศ.',buyer:'บริษัทผู้ซื้อ',currency:'สกุลเงิน',vendor:'ผู้ขาย',po:'เลข PO',item_names:'ชื่อสินค้า',job:'JOB',missing:'ข้อมูลที่ขาด'};
+const tags={year:'ปีรายงาน พ.ศ.',buyer:'บริษัทผู้ซื้อ',currency:'สกุลเงิน',vendor:'ผู้ขาย',po:'เลข PO',item_names:'ชื่อสินค้า',job:'JOB',note:'หมายเหตุ',missing:'ข้อมูลที่ขาด'};
 // the kinds of the history: the register opens on the domestic orders, the choice stands in the address (kind=import|all)
 const kindWord=kind=>historyKinds[kind] || 'ในประเทศและต่างประเทศ';
 const rateText=v=>fmt.num(v,4);
@@ -82,9 +82,11 @@ function supplierChart(summary,q,previous) {
     if(unnamed)rows.push({...unnamed,label:'ไม่ระบุชื่อผู้ขาย'});
     const max=Math.max(0,...top.map(g=>Math.abs(metric(g)??0)));
     const total=byCount?summary.count:summary.net;
-    const parts=donutParts(rows.map(metric));
+    const signed=!byCount && hasNegative(summary.suppliers.map(metric));
+    const parts=signed?[]:donutParts(rows.map(metric));
+    wheel.hidden=signed;
     const coverage=top.reduce((n,g)=>n+(metric(g)??0),0);
-    heading.querySelector('small').textContent=top.length && total ? 'ผู้ขาย '+top.length+' อันดับแรกคิดเป็น '+percent(coverage/total*100)+' ของ'+(byCount?'จำนวนใบ':'ยอดซื้อรวม'):'ยังไม่มีสัดส่วนให้เปรียบเทียบ';
+    heading.querySelector('small').textContent=signed?signedAmountsNote:top.length && total ? 'ผู้ขาย '+top.length+' อันดับแรกคิดเป็น '+percent(coverage/total*100)+' ของ'+(byCount?'จำนวนใบ':'ยอดซื้อรวม'):'ยังไม่มีสัดส่วนให้เปรียบเทียบ';
     const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนผู้ขาย'});
     graph.append(svg('circle',{cx:60,cy:60,r:48,fill:'none',stroke:'var(--bg-2)','stroke-width':14}));
     wheel.replaceChildren(graph,h('div',{class:'ph-wheel-center'},centerName,centerValue));
@@ -105,17 +107,17 @@ function supplierChart(summary,q,previous) {
       if(g.vendor && !colours.has(g.vendor))colours.set(g.vendor,sliceColours.find(c=>![...colours.values()].includes(c)));
       const colour=g.vendor?colours.get(g.vendor):g===rows.at(-1)&&unnamed?'#8b7867':'#8392a8';
       const href=g.vendor?historyHref({...Object.fromEntries(q),vendor:'',vendor_is:g.vendor,page:''}):null;
-      const share=total && metric(g)!==null?percent(metric(g)/total*100):'—';
-      const description=g.label+' · '+amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ · '+share+(byCount?' ของจำนวนใบ':' ของยอดซื้อรวม');
+      const share=!signed && total && metric(g)!==null?percent(metric(g)/total*100):'—';
+      const description=g.label+' · '+amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ'+(signed?'':' · '+share+(byCount?' ของจำนวนใบ':' ของยอดซื้อรวม'));
       const attrs={class:'ph-rank-row'+(g.vendor?'':' remainder'),title:description,
         onpointerenter:()=>activate(i),onfocus:()=>activate(i)};
       if(href)Object.assign(attrs,{href,'aria-label':'กรองผู้ขาย '+description});
       const row=h(href?'a':'div',attrs,
         h('span',{class:'ph-rank-no','aria-hidden':'true'},g.vendor?i+1:'·'),
         h('span',{class:'ph-rank-name',title:g.label},g.label),
-        h('strong',{class:'ph-rank-amount'},shortBaht(g.net)+' บาท'),
-        g.vendor?h('span',{class:'ph-rank-track'},h('i',{style:{width:(max?Math.abs(metric(g)??0)/max*100:0)+'%',animationDelay:Math.min(i*18,180)+'ms'}})):null,
-        h('small',null,fmt.num(g.count)+' ใบ · '+share));
+        h('strong',{class:'ph-rank-amount'},(signed?amount(g.net):shortBaht(g.net))+' บาท'),
+        g.vendor && !signed?h('span',{class:'ph-rank-track'},h('i',{style:{width:(max?Math.abs(metric(g)??0)/max*100:0)+'%',animationDelay:Math.min(i*18,180)+'ms'}})):null,
+        h('small',null,fmt.num(g.count)+' ใบ'+(signed?'':' · '+share)));
       row.style.setProperty('--series',colour);
       entries.push(row);list.append(h('li',null,row));
       const part=parts[i];
@@ -131,8 +133,7 @@ function supplierChart(summary,q,previous) {
     wheel.onpointerleave=list.onpointerleave=restore;
     list.onfocusout=e=>{if(!list.contains(e.relatedTarget))activate(-1);};
     activate(-1);
-    note.textContent=(rows.some(g=>metric(g)<0)?'ยอดติดลบแสดงในรายการ จึงไม่วาดสัดส่วนโดนัท · ':'')+
-      (byCount?'สัดส่วนตามจำนวนใบ':'สัดส่วนตามยอดบาท')+' · ไม่ระบุชื่อผู้ขาย '+fmt.num(unnamed?.count||0)+' ใบ · ไม่มียอดบาท '+fmt.num(summary.missing)+' ใบ (นับเฉพาะจำนวนใบ)';
+    note.textContent=(signed?signedAmountsNote:(byCount?'สัดส่วนตามจำนวนใบ':'สัดส่วนตามยอดบาท')+' · เปอร์เซ็นต์ปัดเศษ')+' · ไม่ระบุชื่อผู้ขาย '+fmt.num(unnamed?.count||0)+' ใบ · ไม่มียอดบาท '+fmt.num(summary.missing)+' ใบ (นับเฉพาะจำนวนใบ)';
   }
   for(const [mode,label] of [['net','ยอดบาท'],['count','จำนวนใบ']])
     group.append(h('button',{type:'button',value:mode,onclick:()=>draw(mode)},label));
@@ -324,7 +325,18 @@ export function mountHistory(root,params,fixedType) {
     if(location.hash===docHash){closing=true;history.back();}
     else dismiss();
   }
+  function renderDocumentNav(){
+    const {previous,next}=docNeighbours(headers,currentId);
+    const nav=(dir,label,target)=>h('button',{'data-dir':dir,class:'btn',type:'button',disabled:!target,onclick:()=>showDocument(target,'replace')},label);
+    const focused=modal.foot.contains(document.activeElement) && document.activeElement.dataset.dir;
+    modal.foot.replaceChildren(nav('previous','ก่อนหน้า',previous),nav('next','ถัดไป',next),h('button',{'data-dir':'close',class:'btn primary',type:'button',onclick:closeRequest},'ปิด'));
+    if(focused){
+      const same=modal.foot.querySelector('[data-dir="'+focused+'"]');
+      (same && !same.disabled?same:modal.foot.querySelector('[data-dir="close"]')).focus({preventScroll:true});
+    }
+  }
   function showDocument(id,mode) {
+    if(mode==='push' && modal) mode='replace';
     const url=historyDocHref(q,id);
     if(mode==='push'){
       returnHash=location.hash;
@@ -336,7 +348,8 @@ export function mountHistory(root,params,fixedType) {
       modal=openModal({title:'ใบประวัติการสั่งซื้อ',size:'wide',onRequestClose:closeRequest,onLeave:dismiss});
       modal.body.classList.add('ph');
       modal.box.classList.add('ph-document');
-      modal.backdrop.addEventListener('click',e=>{if(e.target===modal?.backdrop)closeRequest();});
+      const openedAt=performance.now();
+      modal.backdrop.addEventListener('click',e=>{if(e.target===modal?.backdrop && performance.now()-openedAt>=300 && e.detail<=1)closeRequest();});
       modal.box.addEventListener('keydown',e=>{
         const dir={ArrowLeft:'previous',ArrowRight:'next'}[e.key];
         if(!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)return;
@@ -348,11 +361,7 @@ export function mountHistory(root,params,fixedType) {
     documentRead?.abort();
     documentRead=new AbortController();
     const signal=documentRead.signal;
-    const {previous,next}=docNeighbours(headers,id);
-    const nav=(label,target)=>h('button',{class:'btn',type:'button',disabled:!target,onclick:()=>showDocument(target,'replace')},label);
-    const hadFootFocus=modal.foot.contains(document.activeElement);
-    modal.foot.replaceChildren(nav('ก่อนหน้า',previous),nav('ถัดไป',next),h('button',{class:'btn primary',type:'button',onclick:closeRequest},'ปิด'));
-    if(hadFootFocus)modal.foot.querySelector('button:not(:disabled)').focus({preventScroll:true});
+    renderDocumentNav();
     const title=text=>{modal.box.querySelector('h3').textContent=text;modal.box.setAttribute('aria-label',text);};
     title(headers.find(r=>r.id===id)?.po||'ใบประวัติการสั่งซื้อ');
     modal.body.replaceChildren(skeleton('กำลังโหลดใบประวัติและรายการสินค้า'));
@@ -372,6 +381,7 @@ export function mountHistory(root,params,fixedType) {
           const job=root.querySelector('[data-job="'+CSS.escape(id)+'"]');
           if(job){job.textContent=update.job||'';job.hidden=!update.job;}
           Object.assign(data,update);
+          if(!ctl.signal.aborted && (q.get('job') || q.get('note')))load();
           if(!signal.aborted)detail(modal.body,data,saved);
         }
         detail(modal.body,data,saved);
@@ -425,8 +435,10 @@ export function mountHistory(root,params,fixedType) {
         if(meta.error)throw meta.error;
         if(signal.aborted)return;
         facets=meta.data;
-        const page=Math.min(100000,Math.max(1,parseInt(q.get('page'),10)||1));
+        const lastPage=Math.max(1,Math.ceil(rows.length/pageSize));
+        const page=Math.min(lastPage,Math.max(1,parseInt(q.get('page'),10)||1));
         headers=rows;
+        if(modal)renderDocumentNav();
         list(root,rows.slice((page-1)*pageSize,page*pageSize),registerSummary(rows),facets,q,page,search);
         root.removeAttribute('aria-busy');
         if(initialId){
