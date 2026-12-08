@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { prepare as prepareWith, makeSQL, sourceDate, toMainUnit, multiplyMoney, unitGap } from '../tools/import-purchase-history.mjs';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 import { buildMenu, menuCatalog, routeAllowed, routeInfo } from './nav.js';
-import { orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
+import { registerSummary, matchSegments, orderHistory, withoutHistoryFilter, filterHistory, historyHref, historyQuery, overviewHref, overviewScope, yearCompare, share, highest, monthSeries, completeness,
   HISTORY_ROUTE, HISTORY_OVERVIEW_ROUTE, historyKinds, historyKind, kindArg, netState, currencySummary, historyListFields, missingLabels } from './purchase-history-data.js';
 
 // the older tests give their amounts in baht; the unit is a required option now (audit H3)
@@ -325,4 +325,22 @@ test('removing a chip keeps the purchase kind, sort and other filters and return
   assert.equal(withoutHistoryFilter(q,'vendor_is').toString(),'kind=import&year=2568&sort=high');
   assert.equal(q.get('page'),'4');
   assert.match(historyHref(Object.fromEntries(withoutHistoryFilter(q,'year'))),/import-history.*sort%3Dhigh/);
+});
+
+test('filtered register agrees with SQL-style yearly totals, vendor identity and latest dated document',()=>{
+  const rows=[
+    {id:'b',report_year:2565,net:'0.105',vendor:' A ',doc_date:'2025-01-02'},
+    {id:'a',report_year:2565,net:'-0.005',vendor:'A',doc_date:'2025-01-02'},
+    {id:'c',report_year:2566,net:null,vendor:' ',doc_date:null},
+    {id:'d',report_year:2567,net:0,vendor:'a',doc_date:'2023-02-01'}];
+  const s=registerSummary(rows);
+  assert.deepEqual([s.count,s.net,s.missing,s.vendors,s.latest.id],[4,0.1,1,2,'a']);
+  assert.deepEqual(s.years,[{year:2565,count:2,net:.1},{year:2566,count:1,net:null},{year:2567,count:1,net:0}]);
+  assert.deepEqual(registerSummary([]),{count:0,net:null,missing:0,vendors:0,latest:null,years:[]});
+  assert.equal(registerSummary([rows[2]]).latest,null);
+});
+test('highlight preserves literal user input, case, repeated matches and Thai text',()=>{
+  assert.deepEqual(matchSegments('PO.[1] / po.[1]','po.[1]'),['','PO.[1]',' / ','po.[1]','']);
+  assert.deepEqual(matchSegments('ผู้ขาย ก','ขาย'),['ผู้','ขาย',' ก']);
+  assert.deepEqual(matchSegments('<x>',''),['<x>']);
 });
