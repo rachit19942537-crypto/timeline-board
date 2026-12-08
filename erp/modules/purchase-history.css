@@ -161,3 +161,11 @@
   .ph-chart-pair:has(.ph-suppliers[open]) .ph-annual .ph-column{grid-template-rows:auto clamp(220px,25vw,360px) auto}
   .ph-ranking{max-height:none;overflow:visible}
 }
+
+.ph-document .modal-body {scrollbar-gutter:stable}
+.ph-document .ph-lines th {position:sticky;top:-4px;background:var(--panel);z-index:1}
+.ph-document .modal-head h3 {overflow-wrap:anywhere}
+@media(max-width:680px){
+  .modal.ph-document {height:100dvh;max-height:100dvh;border-radius:0}
+  .ph-document .modal-body {flex:1}
+}
