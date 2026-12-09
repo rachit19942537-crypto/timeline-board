@@ -1823,8 +1823,15 @@ function viewCompare(product, focus) {
   const emptyBanner = emptyCols.length >= 2 && canWrite() ? `<div class="tip warn noprint" style="margin-bottom:10px">⚠️ มีงานว่างของ ${esc(prodName(CMP.product))} ค้างอยู่ <b>${emptyCols.length} งาน</b> (${emptyCols.map(c => c.id).join(', ')}) — เกิดจากกด "＋ งานใหม่" หลายครั้งโดยยังไม่ได้ใส่ข้อมูล · <button class="btn sm" id="delEmptyCols">🗑 ลบงานว่างทั้งหมด</button> <span class="small muted">(เก็บไว้ 1 งานถ้าติ๊กเลือกอยู่)</span></div>` : '';
   const dlAgency = `<datalist id="dl-agency">${lists('agency').map(l => `<option value="${esc(l.value)}">`).join('')}</datalist>`;
   const head2 = cols.map((c, i) => { const plan = isPlanCol(c); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย<br><span class="s">ปี ${esc(c.fiscal_year)}</span></th><th class="${plan ? 'plan' : 'ref'}">ราคารวม<br><span class="s">จำนวน × ราคา</span></th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
-  const sharedGroups = CMP.rowMode && canWrite() ? PRICE.priceRowGroups(S.db.Items) : null;
+  const allGroups = PRICE.priceRowGroups(S.db.Items);
+  const sharedGroups = CMP.rowMode && canWrite() ? allGroups : null;
   const body = flat.map((r, n) => {
+    const group = allGroups.get(r.k);
+    if (group) {
+      r.master = catByKey(r.k)?.name;
+      r.identity = PRICE.rowIdentity(group, r.master, byC);
+      r.name = r.identity.name;
+    }
     const [br, md] = splitSpec(r.spec);
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0;
     const ed = canWrite() && cols.some(isEditCol);   // ช่องชื่อ/รายละเอียดเปิดเมื่อมีคอลัมน์ที่กด ✎ แก้ไข อยู่
@@ -1832,19 +1839,19 @@ function viewCompare(product, focus) {
       const it = r.cells[c.id], index = r.indexes[c.id];
       const target = `data-job="${esc(c.id)}" data-index="${index}"`;
       return `<fieldset class="item-editor"><legend>${esc(c.contract_no || c.id)} · ${esc(c.fiscal_year)}</legend>
-        <label class="item-text">ชื่อเฉพาะงานนี้<input data-item-text="name" ${target} value="${esc(it.name)}" required></label>
+        <label class="item-text">ชื่อรายการ<input data-item-text="name" ${target} value="${esc(it.name)}" required></label>
         <label class="item-text">รายละเอียด / ยี่ห้อ / รุ่น<input data-item-text="spec" ${target} value="${esc(it.spec)}"></label>
         ${it.catalog_code ? '' : '<small>รายการไม่มี SKU เทียบข้ามงานด้วยชื่อ การเปลี่ยนชื่ออาจแยกแถว</small>'}</fieldset>`;
     }).join('');
     const actions = ed ? `<button type="button" class="rowdel sku" data-chsku="${esc(r.k)}">⇄ เปลี่ยน SKU</button><button type="button" class="rowdel" data-delitem="${esc(r.k)}">🗑 ลบแถว</button>` : '';
-    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div class="small muted">${esc(label)}</div>`).join('')}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
+    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}${(r.identity?.labels || PRICE.jobNames(r, cols)).map(label => `<div class="small muted">${esc(label)}</div>`).join('')}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
     const canMv = ed;   // โหมดแก้ไข: โยกได้ทุกแถว (ลำดับเก็บต่อสินค้า + seq ของงานที่กำลังแก้)
     let line = `<tr class="${r.have < cols.length ? 'partial' : ''}" data-rk="${esc(r.k)}"><td class="c">${canMv ? `<div class="mv"><span class="dh" data-dh="${esc(r.k)}" title="ลากเพื่อย้ายแถว">⠿</span><button type="button" data-mv="${esc(r.k)}" data-dir="-1" title="เลื่อนขึ้น" ${n === 0 ? 'disabled' : ''}>▲</button>${n + 1}<button type="button" data-mv="${esc(r.k)}" data-dir="1" title="เลื่อนลง" ${n === flat.length - 1 ? 'disabled' : ''}>▼</button></div>` : n + 1}</td>${rh}`;
     cols.forEach((c, i) => {
       const it = r.cells[c.id], plan = isPlanCol(c), edit = isEditCol(c), pv = prevVal(r, i), cls = plan ? 'plan' : edit ? 'edit' : '';
       if (!it) line += `<td class="n ${cls}">${edit ? `<button class="btn sm" data-addrow="${c.id}" data-k="${esc(r.k)}" title="ใส่รายการนี้ให้งานนี้">＋ ใส่</button>` : '<span class="bd warn">ไม่มี</span>'}</td><td class="n ${cls}"></td>${i > 0 ? `<td class="c s ${cls}"></td>` : ''}`;
-      else if (edit) line += `<td class="n ${cls}" data-cell="${c.id}|${esc(r.k)}"><div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><input data-pe="qty" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.qty))}" style="width:50px;text-align:right" title="จำนวน">×<input data-pe="price_unit" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.price_unit))}" style="width:104px;text-align:right" title="ราคา/หน่วย"><button class="btn ic sm d" data-delrow="${c.id}" data-k="${esc(r.k)}" title="เอารายการนี้ออกจากงานนี้">✕</button></div><b data-rt="${c.id}|${esc(r.k)}" hidden>${fmt(N(it.price_unit))}</b></td><td class="n ${cls}"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b></td>${i > 0 ? `<td class="c s ${cls}"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
-      else line += `<td class="n">${it.name !== r.name || (it.spec || '') !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<b data-rt="${c.id}|${esc(r.k)}">${fmt(N(it.price_unit))}</b></td><td class="n"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b><div class="small muted">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div></td>${i > 0 ? `<td class="c s"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
+      else if (edit) line += `<td class="n ${cls}" data-cell="${c.id}|${esc(r.k)}">${r.identity?.labels.length || (r.master && it.name !== r.master) || it.spec !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><input data-pe="qty" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.qty))}" style="width:50px;text-align:right" title="จำนวน">×<input data-pe="price_unit" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.price_unit))}" style="width:104px;text-align:right" title="ราคา/หน่วย"><button class="btn ic sm d" data-delrow="${c.id}" data-k="${esc(r.k)}" title="เอารายการนี้ออกจากงานนี้">✕</button></div><b data-rt="${c.id}|${esc(r.k)}" hidden>${fmt(N(it.price_unit))}</b></td><td class="n ${cls}"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b></td>${i > 0 ? `<td class="c s ${cls}"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
+      else line += `<td class="n">${r.identity?.labels.length || (r.master && it.name !== r.master) || it.name !== r.name || (it.spec || '') !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<b data-rt="${c.id}|${esc(r.k)}">${fmt(N(it.price_unit))}</b></td><td class="n"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b><div class="small muted">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div></td>${i > 0 ? `<td class="c s"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
     });
     return line + '</tr>';
   }).join('');
@@ -1852,7 +1859,7 @@ function viewCompare(product, focus) {
   const footPlan = (c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), cls = plan ? 'plan' : edit ? 'edit' : ''; const e = CMP.edits[c.id]; return `<td class="n ${cls}">${edit ? `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-fit="${c.id}" title="ปรับราคาทุกรายการตามสัดส่วนให้ยอดรวม = เป้า">⚖ เท่าเป้า</button><button class="btn ${e && e.dirty ? 'p' : ''} sm" data-save="${c.id}">💾 บันทึก${e && e.dirty ? ' •' : ''}</button></div><div class="small" style="margin-top:4px"><a href="#/contract/${c.id}">เปิดงาน →</a></div>` : `<a href="#/contract/${c.id}">เปิดงาน →</a>`}</td><td class="${cls}"></td>${i > 0 ? `<td class="${cls}"></td>` : ''}`; };
   const addRow = canWrite() && cols.some(isEditCol) ? `<tr class="addrow noprint"><td class="c">＋</td><td colspan="5"><input id="newRowName" list="dl-cmpcat" placeholder="＋ พิมพ์ชื่อรายการใหม่ แล้วกด Enter (ใส่ให้คอลัมน์ขวาสุด)" style="width:100%"><datalist id="dl-cmpcat">${catalogFor(cols[0] && cols[0].brand).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></td><td colspan="${cols.length * 3 - 1}" class="small muted">หรือกด "＋ ใส่" ในช่องของงานที่ยังไม่มีรายการนั้น · กด ✎ แก้ไข ที่หัวคอลัมน์ก่อน แล้วพิมพ์ทับได้</td></tr>` : '';
   return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1>${canWrite() ? `<button id="editRowText" class="btn noprint" aria-pressed="${!!CMP.rowMode}">${CMP.rowMode ? '✓ เสร็จ' : '✎ แก้ชื่อและรายละเอียด'}</button>` : ''}<span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
-  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อและรายละเอียดในช่องที่มีเลขงานกำกับ ใช้ SKU เดิมและบันทึกเฉพาะงานนั้น · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
+  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · เมื่อแก้ชื่อหรือรายละเอียด ให้เลือกเปลี่ยนทุกงานหรือเฉพาะงานนี้ · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
   <div class="card noprint"><div class="filters">
     <div class="f"><label>สินค้า/รุ่น</label><select id="cmpProd">${prods.map(pv => `<option value="${esc(pv)}" ${pv === CMP.product ? 'selected' : ''}>${esc(prodName(pv))} (${withItems.filter(c => c.product === pv).length} งาน)</option>`).join('')}</select></div>
     <div class="f"><label>&nbsp;</label><label class="chip ${CMP.diffOnly ? 'on' : ''}"><input type="checkbox" id="cmpDiff" ${CMP.diffOnly ? 'checked' : ''}> แสดงเฉพาะที่ต่างกัน</label></div>
@@ -2113,38 +2120,60 @@ async function chooseMergeTarget(targets) {
 
 let mergeBusy = false, pendingJobName = null;
 
-// Wait until the typed name settles before deciding between a local label and a move.
-function bindJobName(inp, contract, index) {
-  let timer;
+// Commit text on blur or Enter so the scope dialog never interrupts typing.
+function bindJobText(inp, contract, index, field) {
   const settle = async () => {
-    clearTimeout(timer);
     if (pendingJobName !== settle) return;
     pendingJobName = null;
-    const item = colItems(contract)[index], value = inp.value.trim();
-    if (!value || value === item.name) { inp.value = item.name; return; }
+    const item = colItems(contract)[index], old = item[field] || '', value = inp.value.trim();
+    if ((!value && field === 'name') || value === old) { inp.value = old; return; }
     const key = item.catalog_code || 'n:' + item.name;
-    const targets = mergeTargets(key, value);
+    const targets = field === 'name' ? mergeTargets(key, value) : [];
     if (targets.length && item.id) {
-      inp.value = item.name;
+      inp.value = old;
       await offerMerge(key, contract.id, targets);
       return;
     }
-    const edit = planEdit(contract);
-    edit.items[index].name = value;
+    const group = PRICE.priceRowGroups(S.db.Items).get(key);
+    if (item.id && group && (item.catalog_code || group.jobs.size > 1)) {
+      const scope = await modal('เปลี่ยน' + (field === 'name' ? 'ชื่อรายการ' : 'รายละเอียด'),
+        `<p>${esc(old || '—')} → <strong>${esc(value || '—')}</strong></p>`, [
+          {label:'ยกเลิก',value:false}, {label:'เฉพาะงานนี้',value:'job'},
+          {label:`เปลี่ยน${field === 'name' ? 'ชื่อนี้' : 'รายละเอียดนี้'}ทุกงาน (${group.jobs.size} งาน)`,primary:true,value:'all'}
+        ], {width:520, setup:ov => ov.querySelector('.mf .p').focus()});
+      if (!scope) { inp.value = old; return; }
+      if (scope === 'all') {
+        if (AS_BUSY || cmpDirty()) {
+          inp.value = old;
+          toast('กรุณาบันทึกการแก้ไขคอลัมน์ให้เสร็จก่อนเปลี่ยนทุกงาน', 'bad'); return;
+        }
+        rowDrafts.set(group.items[0].id, { [field]:value });
+        return await flushRowText();
+      }
+    }
+    const live = S.db.Contracts.find(c => c.id === contract.id);
+    const edit = planEdit(live);
+    const line = item.id ? edit.items.find(it => it.id === item.id) : edit.items[index];
+    if (!line) { render(); return toast('รายการเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง', 'bad'); }
+    PRICE.editItemText(line, field, value);
     edit.dirty = true;
-    scheduleAutosave();
+    await autosaveNow();
+    render();
+    return !AS_BUSY && !cmpDirty();
   };
-  inp.oninput = () => {
-    clearTimeout(timer);
-    pendingJobName = settle;
-    timer = setTimeout(settle, 1800);
+  inp.oninput = () => { pendingJobName = settle; };
+  inp.onblur = event => {
+    const finish = event.relatedTarget?.dataset.lock === contract.id;
+    const changed = pendingJobName === settle;
+    const result = settle();
+    if (finish && changed) result.then(saved => {
+      if (saved) { CMP.unlock.delete(contract.id); render(); }
+    });
   };
-  inp.onblur = settle;
   inp.onkeydown = e => {
     if (e.isComposing) return;
-    if (e.key === 'Escape') {
-      clearTimeout(timer); pendingJobName = null; inp.value = colItems(contract)[index].name;
-    } else if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    if (e.key === 'Escape') { pendingJobName = null; inp.value = colItems(contract)[index][field] || ''; }
+    else if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
   };
 }
 function showMergeUndo(receipt, name) {
@@ -2221,7 +2250,7 @@ function rowTextEditor(group, row) {
     const value = draft?.[field] ?? row[field];
     return `<label>${title}<input data-shared-field="${field}" data-line="${esc(id)}" value="${esc(value)}" data-original="${esc(row[field])}"></label>`;
   };
-  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}<button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${row.identity?.names.length > 1 ? `<button type="button" class="btn sm" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : ''}${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}<button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
 }
 
 function redrawRowText() {
@@ -2255,20 +2284,15 @@ async function saveRowDrafts() {
           continue;
         }
       }
-      const { catalogCode, versions } = await api('editRowText', { items: group.items, patch });
-      const catalog = S.db.Catalog.find(x => x.code === catalogCode);
-      if (catalog && patch.name) catalog.name = patch.name;
-      for (const c of S.db.Contracts) {
-        if (versions[c.id]) c._priceVersion = { id: c.id, at: versions[c.id] };
-      }
-      saveCache();
-      group.items.forEach(it => Object.assign(it, patch));
+      const saved = await api('editRowText', { items: group.items, patch });
+      PRICE.applyRowText(S.db, CMP.edits, group.items, patch, saved);
       if (!first.catalog_code && patch.name && key !== 'n:' + patch.name) {
         for (const product of new Set(S.db.Contracts.filter(c => group.jobs.has(c.id)).map(c => c.product))) {
           const list = S.db.Lists.find(l => l.type === 'roworder' && l.value === product);
           if (list) list.label = JSON.stringify(rowOrderOf(product).map(k => k === key ? 'n:' + patch.name : k));
         }
       }
+      saveCache();
     } catch (e) {
       rowDrafts.delete(id);
       error = e.message;
@@ -2302,6 +2326,18 @@ function bindRowText() {
     render();
     $('#editRowText')?.focus();
   };
+  document.querySelectorAll('[data-unify]').forEach(btn => btn.onclick = async () => {
+    if (!await flushRowText()) return;
+    const key = btn.dataset.unify, group = PRICE.priceRowGroups(S.db.Items).get(key);
+    if (!group) return;
+    const identity = PRICE.rowIdentity(group, catByKey(key)?.name, new Map(S.db.Contracts.map(c => [c.id,c])));
+    const name = await modal('ใช้ชื่อเดียวกันทุกงาน',
+      `<label>ชื่อที่ใช้อยู่<select>${identity.names.map(n => `<option ${n === identity.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+       <label>ชื่อที่จะใช้ใน ${group.jobs.size} งาน<input value="${esc(identity.name)}"></label>`,
+      [{label:'ยกเลิก',value:false},{label:'ใช้ชื่อนี้ทุกงาน',primary:true,onClick:ov => ov.querySelector('input').value.trim() || false}],
+      {width:520,setup:ov => { ov.querySelector('select').onchange = e => { ov.querySelector('input').value = e.target.value; }; }});
+    if (name) { rowDrafts.set(group.items[0].id, {name}); await flushRowText(); }
+  });
   document.querySelectorAll('[data-merge-key]').forEach(btn => btn.onclick = async () => {
     if (rowSaving || rowDrafts.size) { if (!await flushRowText()) return; }
     const key = btn.dataset.mergeKey;
@@ -2410,18 +2446,8 @@ function bindCompare() {
   const editCols = () => S.db.Contracts.filter(c => CMP.sel.has(c.id) && isEditCol(c));
   document.querySelectorAll('[data-item-text]').forEach(inp => {
     const c = colOf(inp.dataset.job), index = Number(inp.dataset.index), field = inp.dataset.itemText;
-    inp.oninput = () => {
-      if (!isEditCol(c)) return;
-      const edit = planEdit(c);
-      if (!PRICE.editItemText(edit.items[index], field, inp.value)) return;
-      edit.dirty = true;
-      scheduleAutosave();
-    };
-    inp.onblur = () => {
-      if (field === 'name' && !inp.value.trim()) inp.value = colItems(c)[index].name;
-    };
+    bindJobText(inp, c, index, field);
     if (field !== 'name') return;
-    bindJobName(inp, c, index);
     inp.onpaste = e => {   // วางชื่อรายการหลายบรรทัด → เพิ่มเป็นแถวใหม่
       const lines = (e.clipboardData || window.clipboardData).getData('text').split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (lines.length < 2) return; e.preventDefault();
       const c = colOf(inp.dataset.job); if (!c) return; const ed = planEdit(c);

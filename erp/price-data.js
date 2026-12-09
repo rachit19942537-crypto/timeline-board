@@ -210,3 +210,33 @@ export function jobNames(row, cols) {
 export function catalogAliases(history, master) {
   return [...new Set(history.map(r => r.it.name).filter(name => name && name !== master))];
 }
+
+// Use all jobs for this SKU, even when the user hides a comparison column.
+export function rowIdentity(group, master, contracts) {
+  const sorted = [...group.items].sort((a, b) =>
+    String(contracts.get(b.contract_id)?.fiscal_year || '').localeCompare(String(contracts.get(a.contract_id)?.fiscal_year || '')) ||
+    b.contract_id.localeCompare(a.contract_id) || String(a.id).localeCompare(String(b.id)));
+  const name = sorted.find(it => it.name === master)?.name || sorted[0].name;
+  const names = [...new Set(sorted.map(it => it.name))];
+  const labels = names.length < 2 ? [] : names.map(label => {
+    const jobs = [...new Set(sorted.filter(it => it.name === label).map(it => it.contract_id))];
+    return label + ' · ' + jobs.map(id => {
+      const c = contracts.get(id);
+      return [c?.contract_no || id, c?.fiscal_year].filter(Boolean).join(' / ');
+    }).join(', ');
+  });
+  return { name, names, labels };
+}
+
+export function applyRowText(db, edits, items, patch, {catalogCode, versions}) {
+  const master = db.Catalog.find(c => c.code === catalogCode);
+  if (master && patch.name) master.name = patch.name;
+  for (const job of db.Contracts) {
+    if (versions[job.id]) job._priceVersion = { id: job.id, at: versions[job.id] };
+  }
+  for (const item of items) {
+    Object.assign(item, patch);
+    const copy = edits?.[item.contract_id]?.items.find(it => it.id === item.id);
+    if (copy) Object.assign(copy, patch);
+  }
+}

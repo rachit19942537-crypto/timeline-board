@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -566,4 +566,43 @@ test('catalog search and table, CSV and print labels preserve local job names', 
   const cols = [{id:'A', fiscal_year:'2566'}, {id:'B', fiscal_year:'2567'}, {id:'C',contract_no:'JOB',fiscal_year:'2568'}];
   assert.deepEqual(jobNames({name:'Master',cells}, cols), ['B · 2567: Local','JOB · 2568: Local']);
   assert.deepEqual(catalogAliases(Object.values(cells).map(it => ({it})), 'Master'), ['Local']);
+});
+
+test('mixed SKU uses an in-use master or the newest job, even with hidden or reordered columns', () => {
+  const contracts = new Map(['A','B','C'].map((id,index) => [id,{id,fiscal_year:2566+index}]));
+  const items = ['First','Middle','Last'].map((name,index) =>
+    ({name, contract_id:[...contracts.keys()][index], catalog_code:'QA35'}));
+  const identity = rowIdentity({items}, 'Middle', contracts);
+  assert.equal(identity.name,'Middle');
+  assert.deepEqual(identity.names,['Last','Middle','First']);
+  assert.deepEqual(identity.labels,['Last · C / 2568','Middle · B / 2567','First · A / 2566']);
+  assert.equal(rowIdentity({items:[...items].reverse()}, 'Unused', contracts).name,'Last');
+});
+
+test('editing a price in the same tab after a mixed-row rename keeps the name and sends the new job version', async () => {
+  const items = ['Alpha','Beta','Gamma'].map((name,i) =>
+    ({id:'IT'+i, contract_id:'C'+i, catalog_code:'K', name, spec:'', price_unit:10}));
+  const jobs = items.map(it => ({id:it.contract_id, updated_at:'v1'}));
+  const api = createPriceApi(fakeSupabase({rpc:{
+    erp_price_bootstrap: () => ({contracts:jobs, items, catalog:[{code:'K',name:'Alpha'}]}),
+    erp_price_edit_row_text: ({p_expected}) => {
+      assert.deepEqual(Object.values(p_expected).map(it => it.name), ['Alpha','Beta','Gamma']);
+      return {_catalogCode:'K',C0:'v2',C1:'v2',C2:'v2'};
+    },
+    erp_price_save_contract: ({p_expected,p_items,p_contract}) => {
+      assert.equal(p_expected,'v2');
+      assert.equal(p_items[0].name,'Unified');
+      assert.equal(p_items[0].price_unit,25);
+      return {contract:p_contract,items:p_items};
+    }
+  }}));
+  const {tables} = await api.call('bootstrap');
+  const edits = {C1:{items:[{...tables.Items[1]}]}};
+  const patch = {name:'Unified'};
+  const saved = await api.call('editRowText',{items:tables.Items,patch});
+  applyRowText(tables, edits, tables.Items, patch, saved);
+  assert.equal(tables.Catalog[0].name,'Unified');
+  assert.ok(tables.Items.every(it => it.name==='Unified' && it.price_unit===10));
+  edits.C1.items[0].price_unit=25;
+  await api.call('saveContract',{contract:tables.Contracts[1],items:edits.C1.items});
 });
