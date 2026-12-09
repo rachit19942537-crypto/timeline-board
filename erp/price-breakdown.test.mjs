@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -542,4 +542,28 @@ test('one-job move checks both full groups, freezes the preview, and shares the 
   assert.deepEqual(sb.calls.map(c=>c.slice(1)),[['erp_price_merge_rows',args],['erp_price_undo_merge',{p_receipt:73}]]);
   assert.equal(args.p_job,'C0002');
   assert.equal(args.p_target_id,'IT00003');
+});
+
+test('shared rename returns the matching master and job stamps; a stale draft keeps its original stamp after refresh', async () => {
+  let version = 'v1';
+  const sb = fakeSupabase({ rpc: {
+    erp_price_bootstrap: () => ({ contracts: [{ id: 'C0001', updated_at: version }] }),
+    erp_price_edit_row_text: () => ({ C0001: 'v2', _catalogCode: 'I001' }),
+    erp_price_save_contract: () => ({ contract: { id: 'C0001', updated_at: version } }),
+  } });
+  const api = createPriceApi(sb);
+  const original = (await api.call('bootstrap')).tables.Contracts[0];
+  const result = await api.call('editRowText', { items: [{ id:'IT1', name:'Old' }], patch:{ name:'New' } });
+  assert.deepEqual(result, { catalogCode:'I001', versions:{ C0001:'v2' } });
+  version = 'v3';
+  await api.call('bootstrap');
+  await api.call('saveContract', { contract:original });
+  assert.equal(sb.calls.at(-1)[2].p_expected, 'v1');
+});
+
+test('catalog search and table, CSV and print labels preserve local job names', () => {
+  const cells = { A:{name:'Master'}, B:{name:'Local'}, C:{name:'Local'} };
+  const cols = [{id:'A', fiscal_year:'2566'}, {id:'B', fiscal_year:'2567'}, {id:'C',contract_no:'JOB',fiscal_year:'2568'}];
+  assert.deepEqual(jobNames({name:'Master',cells}, cols), ['B · 2567: Local','JOB · 2568: Local']);
+  assert.deepEqual(catalogAliases(Object.values(cells).map(it => ({it})), 'Master'), ['Local']);
 });
