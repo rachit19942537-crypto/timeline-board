@@ -169,3 +169,11 @@ export function pageRole(erpRole) {
   if (erpRole === 'staff') return 'editor';
   return 'viewer';
 }
+
+// Line text belongs to the contract. Only the explicit SKU picker changes its catalog link.
+export function editItemText(item, field, value) {
+  if (!item || !['name', 'spec'].includes(field)) return false;
+  if ((field === 'name' && !value.trim()) || item[field] === value) return false;
+  item[field] = value;
+  return true;
+}
