@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -488,4 +488,21 @@ test('the page talks only to the ERP', () => {
   assert.ok(page.includes('IMAGE_PLACEHOLDER'));
   const mod = fs.readFileSync(new URL('./modules/price.js', import.meta.url), 'utf8');
   assert.ok(mod.includes('price-breakdown.html'));
+});
+
+test('editing contract line text keeps its shared SKU, history and zero price', async () => {
+  const other = { catalog_code: 'I001', name: 'Original', spec: 'Brand / model', qty: 2, price_unit: 0, price_total: 0 };
+  const line = { ...other };
+  assert.ok(editItemText(line, 'name', 'Alias'));
+  assert.ok(editItemText(line, 'spec', ''));
+  assert.equal(editItemText(line, 'name', '  '), false);
+  assert.equal(editItemText(line, 'catalog_code', 'I002'), false);
+  const sb = fakeSupabase({ rpc: { erp_price_save_contract: ({ p_contract, p_items }) => ({ contract: p_contract, items: p_items }) } });
+  const api = createPriceApi(sb);
+  const saved = await api.call('saveContract', { contract: { id: 'C0001' }, items: [line] });
+  for (const [field, value] of Object.entries({ ...other, name: 'Alias', spec: '' })) {
+    assert.equal(saved.items[0][field], value);
+  }
+  assert.deepEqual([other.name, other.spec], ['Original', 'Brand / model']);
+  assert.equal(sb.calls.length, 1);
 });
