@@ -515,6 +515,8 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
 .erp-msg{max-width:520px;margin:12vh auto 0;padding:28px 24px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
 .erp-msg h2{margin-bottom:8px}.erp-msg p{color:var(--muted);margin:0 0 14px}
 .item-editor{margin:.4rem 0;padding:.4rem;border:1px solid var(--line);border-radius:6px;min-width:0}.item-editor legend,.item-text{font-size:12px}.item-text{display:block;text-align:left}.item-text input{display:block;width:100%;box-sizing:border-box}
+.row-text-editor{box-sizing:border-box;min-width:0;max-width:100%;padding:0;border:0;margin:.35em 0}.row-text-editor input{box-sizing:border-box;min-width:0;width:100%}.row-text-editor label{display:block}.row-text-editor legend{white-space:normal}
+@media(max-width:760px){.sheet td.nm:has(.row-text-editor) .namecell{display:block}}
 </style>
 </head>
 <body>
@@ -563,7 +565,7 @@ const prodName = v => label('product', v) || v || '';
 const prodFull = c => [c.brand, prodName(c.product)].filter(Boolean).join(' ');
 const productsOf = brand => lists('product').filter(l => !brand || !l.group || l.group === brand);
 
-const WRITE_ACTIONS = ['saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
+const WRITE_ACTIONS = ['editRowText', 'saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
 // สถานะการเชื่อมต่อฐานข้อมูล ERP (แสดงบนแถบบน): ok / busy / off
 S.conn = { state: 'ok', msg: '', last: null };
 function setConn(state, msg) {
@@ -779,7 +781,10 @@ function latestPrice(code) {   // "ราคาล่าสุด" = ราค�
 
 /* =========================================================== router */
 let LAST_HASH = location.hash;
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', async () => {
+  if (LAST_HASH.startsWith('#/compare') && !location.hash.startsWith('#/compare')) {
+    await flushRowText(); CMP.rowMode = false;
+  }
   // กันเผลอออกจากหน้าที่ยังไม่ได้บันทึก
   if (ED && ED.dirty && !ED.leaving && !(location.hash.startsWith('#/contract/' + ED.id) && ED.id)) {
     const target = location.hash; ED.leaving = true; location.hash = LAST_HASH;
@@ -836,6 +841,7 @@ const roleName = r => ({ admin: 'ผู้ดูแล', editor: 'แก้ไ�
 function tellHost() { try { const host = window.parent !== window && window.parent.__erpPriceHost; if (host && host.route) host.route(location.hash); } catch (e) { } }
 // The shell asks before it leaves this page: the table saves what is still pending; an open job with edits answers 'unsaved'.
 window.priceLeave = async function () {
+  if (rowDrafts.size || rowSaving) { if (!await flushRowText()) return 'unsaved'; }
   if (AS_BUSY) return 'unsaved';
   try { if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); await autosaveNow(); if (cmpDirty()) return 'unsaved'; } } catch (e) { return 'unsaved'; }
   return ED && ED.dirty ? 'unsaved' : true;
@@ -845,7 +851,7 @@ let LAST_ACT = 0;
 ['pointerdown', 'keydown', 'input', 'focusin', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { LAST_ACT = Date.now(); }, { capture: true, passive: true }));
 function userBusy() {   // กำลังใช้งานอยู่ = ห้าม render ทับ
   const a = document.activeElement; const typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox';
-  return Date.now() - LAST_ACT < 4000 || typing || !!document.querySelector('.ov') || !!(CMP.unlock && CMP.unlock.size) || !!(ED && ED.dirty) || !!(CMP.edits && cmpDirty());
+  return CMP.rowMode || Date.now() - LAST_ACT < 4000 || typing || !!document.querySelector('.ov') || !!(CMP.unlock && CMP.unlock.size) || !!(ED && ED.dirty) || !!(CMP.edits && cmpDirty());
 }
 function safeRender(tries = 0) {   // render เมื่อผู้ใช้ว่าง (รอได้สูงสุด ~30 วิ แล้วค่อยวาดตอนเปลี่ยนหน้า)
   if (!userBusy()) { render(); return true; }
@@ -853,7 +859,7 @@ function safeRender(tries = 0) {   // render เมื่อผู้ใช้�
   return false;
 }
 function applyPending() {   // ข้อมูลใหม่จากฐานข้อมูลที่รอไว้ (ไม่ทับตอนกำลังใช้งาน) → เอาขึ้นเมื่อว่าง/เปลี่ยนหน้า
-  if (!S.pending) return false; const r = S.pending; S.pending = null;
+  if (!S.pending || rowDrafts.size || rowSaving) return false; const r = S.pending; S.pending = null;
   applyTables(r.tables); S.loadedAt = Date.now();
   const bar = document.getElementById('newDataBar'); if (bar) bar.remove(); return true;
 }
@@ -1721,19 +1727,19 @@ function viewCompare(product, focus) {
   const keyOf = it => it.catalog_code || 'n:' + it.name;
   const rowsMap = new Map();
   const nameOrder = [...cols].reverse().sort((a, b) => (isEditCol(b) ? 1 : 0) - (isEditCol(a) ? 1 : 0));   // ชื่อ/รายละเอียดเอาจากคอลัมน์ที่แก้ได้ก่อน (ขวาสุดก่อน) แล้วค่อยงานเก่าที่ล็อก
-  nameOrder.forEach(c => colItems(c).forEach((it, index) => { const k = keyOf(it); if (!rowsMap.has(k)) { const cat = it.catalog_code ? S.db.Catalog.find(x => x.code === it.catalog_code) : null; rowsMap.set(k, { k, name: (cat && cat.name) || it.name, spec: it.spec || '', unit: it.unit || (cat && cat.unit) || '', cat: catOf(it), cells: {}, indexes: {} }); } const r = rowsMap.get(k); r.cells[c.id] = it; r.indexes[c.id] = index; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
+  nameOrder.forEach(c => colItems(c).forEach((it, index) => { const k = keyOf(it); if (!rowsMap.has(k)) { const cat = it.catalog_code ? S.db.Catalog.find(x => x.code === it.catalog_code) : null; rowsMap.set(k, { k, name: it.name || (cat && cat.name), spec: it.spec || '', unit: it.unit || (cat && cat.unit) || '', cat: catOf(it), cells: {}, indexes: {} }); } const r = rowsMap.get(k); r.cells[c.id] = it; r.indexes[c.id] = index; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
   let rows = [...rowsMap.values()];
   // ยี่ห้อ/รุ่น: งานใหม่ ๆ มักไม่ได้กรอก → ถ้าทุกคอลัมน์ที่เลือกว่าง ให้ดึงจากงานอื่นของสินค้านี้ (ปีล่าสุดก่อน) หรือจากรายการสินค้า
   const byC = new Map(S.db.Contracts.map(c => [c.id, c])), yrOf = it => String((byC.get(it.contract_id) || {}).fiscal_year || '');
   const anyField = (k, f) => { if (!k || k.startsWith('n:')) return ''; const its = S.db.Items.filter(it => it.catalog_code === k && String(it[f] || '').trim()).sort((a, b) => (f === 'spec' ? (/[\/|]/.test(b.spec) ? 1 : 0) - (/[\/|]/.test(a.spec) ? 1 : 0) : 0) || yrOf(b).localeCompare(yrOf(a))); if (its.length) return String(its[0][f]).trim(); /* spec: เอาที่มีทั้งยี่ห้อ/รุ่นก่อน แล้วค่อยปีล่าสุด */ const cat = catByKey(k); return cat ? (f === 'spec' ? String(cat.brand || '').trim() : String(cat.unit || '').trim()) : ''; };
-  rows.forEach(r => { if (!String(r.spec || '').trim()) r.spec = anyField(r.k, 'spec'); if (!String(r.unit || '').trim()) r.unit = anyField(r.k, 'unit'); });
+  rows.forEach(r => { if (!String(r.unit || '').trim()) r.unit = anyField(r.k, 'unit'); });
   const isDiff = r => { const vs = cols.map(c => r.cells[c.id]); if (vs.some(v => !v)) return true; const p = vs.map(v => N(v.price_unit)); return Math.max(...p) - Math.min(...p) > 0.5; };
   rows.forEach(r => { r.diff = isDiff(r); r.have = cols.filter(c => r.cells[c.id]).length; });
   if (CMP.diffOnly) rows = rows.filter(r => r.diff);
   const edAny = canWrite() && cols.some(isEditCol);
   const orderCol = (edAny ? cols.find(isEditCol) : null) || [...cols].reverse().find(c => colItems(c).length);   // ลำดับแถวยึดตามงานที่กำลังแก้ (ไม่มีก็งานขวาสุด) → ปุ่ม ▲▼ โยกลำดับได้
   const ordKeys = orderCol ? colItems(orderCol).map(keyOf) : [], inOrd = new Set(ordKeys);
-  const firstRows = ordKeys.map(k => rows.find(r => r.k === k)).filter(Boolean), restRows = rows.filter(r => !inOrd.has(r.k));
+  const firstRows = [...new Set(ordKeys)].map(k => rows.find(r => r.k === k)).filter(Boolean), restRows = rows.filter(r => !inOrd.has(r.k));
   const groups = CAT_ORDER.filter(g => restRows.some(r => r.cat === g)).map(g => ({ g, rows: restRows.filter(r => r.cat === g) }));
   const val = it => N(it.price_unit);   // % เทียบด้วยราคา/หน่วยเสมอ (แสดงทั้งต่อหน่วยและรวมในช่องเดียว)
   const pctHtml = (v, pv) => { if (!pv) return '<span class="small muted">ไม่มีราคาอ้างอิง</span>'; const pct = (v - pv) / pv * 100; return Math.abs(pct) < 0.05 ? '<span class="small muted">เท่าเดิม</span>' : `<span class="small ${pct > 0 ? 'pct-up' : 'pct-down'}">${pct > 0 ? '▲' : '▼'} ${fmt(Math.abs(pct), 1)}%</span>`; };
@@ -1748,11 +1754,12 @@ function viewCompare(product, focus) {
   const headEdit = c => `<div class="hd"><select data-hc="status" data-c="${c.id}" title="สถานะ">${opt('status', c.status)}</select><input data-hc="fiscal_year" data-c="${c.id}" value="${esc(c.fiscal_year)}" placeholder="ปีงบ" title="ปีงบประมาณ" style="width:60px"><input data-hc="qty" data-c="${c.id}" value="${esc(fmtIn(c.qty))}" placeholder="จำนวน" title="จำนวนชุด" style="width:54px;text-align:right"> ชุด <input data-hc="contract_date" data-c="${c.id}" value="${esc(c.contract_date || '')}" placeholder="วันที่" title="วันที่สัญญา/เสนอราคา เช่น ${thDate()}" style="width:92px"> <a href="javascript:void 0" data-deljob="${c.id}" class="small" title="ลบงานนี้ออกจากระบบ (ถามยืนยันก่อน)">🗑</a></div>
     <div class="hd"><select data-hc="company" data-c="${c.id}" title="บริษัทที่ขาย">${opt('company', c.company)}</select><input data-hc="agency" data-c="${c.id}" value="${esc(c.agency)}" placeholder="หน่วยงาน/ลูกค้า" list="dl-agency" title="หน่วยงาน/ลูกค้า" style="width:130px"><input data-hc="contract_no" data-c="${c.id}" value="${esc(c.contract_no)}" placeholder="เลขสัญญา" title="เลขที่สัญญา (ถ้ามี)" style="width:96px"></div>`;
   const showQty = cols.length <= 1, LEFT = showQty ? 5 : 4;   // (เอาคอลัมน์หน่วยออก 12 ต.ค. — หน่วยดูที่ "(n ชุด)" ใต้ราคารวม)   // ดูหลายงาน: ซ่อนคอลัมน์จำนวน (แต่ละงานจำนวนไม่เท่ากัน ดูใต้ราคารวมแทน)
-  const head1 = cols.map((c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), locked = canWrite() && !edit; return `<th class="${plan ? 'plan' : 'ref'} ${edit ? 'hedit' : ''}" colspan="${i > 0 ? 3 : 2}">${edit ? headEdit(c) + `<div class="hd"><button class="btn sm p" data-lock="${c.id}" title="บันทึกและกลับเป็นตัวเลขอ่านอย่างเดียว">✓ เสร็จ</button></div>` : `<div>${esc(colTitle(c))}${locked ? ` <button class="btn sm" data-unlock="${c.id}" title="${LOCKED_STATUS.includes(c.status) ? 'งานนี้ได้งาน/ส่งมอบแล้ว ปกติไม่ควรแก้ — กดถ้าจำเป็น' : 'เปิดช่องป้อนเพื่อแก้ตัวเลขคอลัมน์นี้'}">✎ แก้ไข</button> <a href="javascript:void 0" data-deljob="${c.id}" class="small" title="ลบงานนี้ออกจากระบบ (ถามยืนยันก่อน)">🗑</a>` : ''}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div>`}</th>`; }).join('')
+  const head1 = cols.map((c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), locked = canWrite() && !CMP.rowMode && !edit; return `<th class="${plan ? 'plan' : 'ref'} ${edit ? 'hedit' : ''}" colspan="${i > 0 ? 3 : 2}">${edit ? headEdit(c) + `<div class="hd"><button class="btn sm p" data-lock="${c.id}" title="บันทึกและกลับเป็นตัวเลขอ่านอย่างเดียว">✓ เสร็จ</button></div>` : `<div>${esc(colTitle(c))}${locked ? ` <button class="btn sm" data-unlock="${c.id}" title="${LOCKED_STATUS.includes(c.status) ? 'งานนี้ได้งาน/ส่งมอบแล้ว ปกติไม่ควรแก้ — กดถ้าจำเป็น' : 'เปิดช่องป้อนเพื่อแก้ตัวเลขคอลัมน์นี้'}">✎ แก้ไข</button> <a href="javascript:void 0" data-deljob="${c.id}" class="small" title="ลบงานนี้ออกจากระบบ (ถามยืนยันก่อน)">🗑</a>` : ''}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div>`}</th>`; }).join('')
     + (canWrite() ? `<th rowspan="2" class="addcol"><button class="btn p sm" id="addColBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในคอลัมน์ใหม่">＋ งานใหม่</button><div class="small muted" style="margin-top:4px">เพิ่มเป็น<br>คอลัมน์ขวาสุด</div></th>` : '');
   const emptyBanner = emptyCols.length >= 2 && canWrite() ? `<div class="tip warn noprint" style="margin-bottom:10px">⚠️ มีงานว่างของ ${esc(prodName(CMP.product))} ค้างอยู่ <b>${emptyCols.length} งาน</b> (${emptyCols.map(c => c.id).join(', ')}) — เกิดจากกด "＋ งานใหม่" หลายครั้งโดยยังไม่ได้ใส่ข้อมูล · <button class="btn sm" id="delEmptyCols">🗑 ลบงานว่างทั้งหมด</button> <span class="small muted">(เก็บไว้ 1 งานถ้าติ๊กเลือกอยู่)</span></div>` : '';
   const dlAgency = `<datalist id="dl-agency">${lists('agency').map(l => `<option value="${esc(l.value)}">`).join('')}</datalist>`;
   const head2 = cols.map((c, i) => { const plan = isPlanCol(c); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย<br><span class="s">ปี ${esc(c.fiscal_year)}</span></th><th class="${plan ? 'plan' : 'ref'}">ราคารวม<br><span class="s">จำนวน × ราคา</span></th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
+  const sharedGroups = CMP.rowMode && canWrite() ? PRICE.priceRowGroups(S.db.Items) : null;
   const body = flat.map((r, n) => {
     const [br, md] = splitSpec(r.spec);
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0;
@@ -1766,7 +1773,7 @@ function viewCompare(product, focus) {
         ${it.catalog_code ? '' : '<small>รายการไม่มี SKU เทียบข้ามงานด้วยชื่อ การเปลี่ยนชื่ออาจแยกแถว</small>'}</fieldset>`;
     }).join('');
     const actions = ed ? `<button type="button" class="rowdel sku" data-chsku="${esc(r.k)}">⇄ เปลี่ยน SKU</button><button type="button" class="rowdel" data-delitem="${esc(r.k)}">🗑 ลบแถว</button>` : '';
-    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
+    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
     const canMv = ed;   // โหมดแก้ไข: โยกได้ทุกแถว (ลำดับเก็บต่อสินค้า + seq ของงานที่กำลังแก้)
     let line = `<tr class="${r.have < cols.length ? 'partial' : ''}" data-rk="${esc(r.k)}"><td class="c">${canMv ? `<div class="mv"><span class="dh" data-dh="${esc(r.k)}" title="ลากเพื่อย้ายแถว">⠿</span><button type="button" data-mv="${esc(r.k)}" data-dir="-1" title="เลื่อนขึ้น" ${n === 0 ? 'disabled' : ''}>▲</button>${n + 1}<button type="button" data-mv="${esc(r.k)}" data-dir="1" title="เลื่อนลง" ${n === flat.length - 1 ? 'disabled' : ''}>▼</button></div>` : n + 1}</td>${rh}`;
     cols.forEach((c, i) => {
@@ -1780,7 +1787,7 @@ function viewCompare(product, focus) {
   const nCols = 6 + cols.length * 3 - (cols.length ? 1 : 0);
   const footPlan = (c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), cls = plan ? 'plan' : edit ? 'edit' : ''; const e = CMP.edits[c.id]; return `<td class="n ${cls}">${edit ? `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-fit="${c.id}" title="ปรับราคาทุกรายการตามสัดส่วนให้ยอดรวม = เป้า">⚖ เท่าเป้า</button><button class="btn ${e && e.dirty ? 'p' : ''} sm" data-save="${c.id}">💾 บันทึก${e && e.dirty ? ' •' : ''}</button></div><div class="small" style="margin-top:4px"><a href="#/contract/${c.id}">เปิดงาน →</a></div>` : `<a href="#/contract/${c.id}">เปิดงาน →</a>`}</td><td class="${cls}"></td>${i > 0 ? `<td class="${cls}"></td>` : ''}`; };
   const addRow = canWrite() && cols.some(isEditCol) ? `<tr class="addrow noprint"><td class="c">＋</td><td colspan="5"><input id="newRowName" list="dl-cmpcat" placeholder="＋ พิมพ์ชื่อรายการใหม่ แล้วกด Enter (ใส่ให้คอลัมน์ขวาสุด)" style="width:100%"><datalist id="dl-cmpcat">${catalogFor(cols[0] && cols[0].brand).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></td><td colspan="${cols.length * 3 - 1}" class="small muted">หรือกด "＋ ใส่" ในช่องของงานที่ยังไม่มีรายการนั้น · กด ✎ แก้ไข ที่หัวคอลัมน์ก่อน แล้วพิมพ์ทับได้</td></tr>` : '';
-  return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1><span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
+  return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1>${canWrite() ? `<button id="editRowText" class="btn noprint" aria-pressed="${!!CMP.rowMode}">${CMP.rowMode ? '✓ เสร็จ' : '✎ แก้ชื่อและรายละเอียด'}</button>` : ''}<span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
   ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อและรายละเอียดในช่องที่มีเลขงานกำกับ ใช้ SKU เดิมและบันทึกเฉพาะงานนั้น · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
   <div class="card noprint"><div class="filters">
     <div class="f"><label>สินค้า/รุ่น</label><select id="cmpProd">${prods.map(pv => `<option value="${esc(pv)}" ${pv === CMP.product ? 'selected' : ''}>${esc(prodName(pv))} (${withItems.filter(c => c.product === pv).length} งาน)</option>`).join('')}</select></div>
@@ -1990,7 +1997,121 @@ function recalcPct() {   // คำนวณ % เทียบคอลัมน�
   const sums = cols.map(c => colItems(c).reduce((s, i) => s + N(i.price_total), 0));
   cols.forEach((c, i) => { const fp = document.querySelector(`[data-fp="${c.id}"]`); if (fp && i > 0) { const a = PRICE.perSet(sums[i], c.qty), p = PRICE.perSet(sums[i - 1], cols[i - 1].qty); fp.innerHTML = p ? pctHtmlG(a, p) + '<div class="small muted" style="font-weight:400;white-space:nowrap;font-size:10px">เทียบเฉลี่ย/ชุด</div>' : ''; } });   // % แถวรวม = เทียบเฉลี่ยต่อชุด (จำนวนชุดแต่ละปีไม่เท่ากัน)
 }
+const rowDrafts = new Map();
+let rowSaving = null, rowTimer = null;
+
+function rowTextEditor(group, row) {
+  if (!group) return '';
+  const id = group.items[0].id, draft = rowDrafts.get(id);
+  const input = (field, title) => {
+    const value = draft?.[field] ?? row[field];
+    return `<label>${title}<input data-shared-field="${field}" data-line="${esc(id)}" value="${esc(value)}" data-original="${esc(row[field])}"></label>`;
+  };
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}</fieldset>`;
+}
+
+function redrawRowText() {
+  if (!$('#editRowText')) return;
+  const el = document.activeElement;
+  const focus = el?.dataset.sharedField && [el.dataset.line, el.dataset.sharedField, el.selectionStart, el.selectionEnd];
+  render();
+  if (focus) {
+    const input = document.querySelector(`[data-line="${CSS.escape(focus[0])}"][data-shared-field="${focus[1]}"]`);
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(focus[2], focus[3]);
+  }
+}
+
+async function saveRowDrafts() {
+  let error = '';
+  while (rowDrafts.size) {
+    const [id, patch] = rowDrafts.entries().next().value;
+    rowDrafts.delete(id);
+    try {
+      const first = S.db.Items.find(it => it.id === id);
+      if (!first) throw new Error('ไม่พบรายการ กรุณาโหลดตารางใหม่');
+      const key = first.catalog_code || 'n:' + first.name;
+      const groups = PRICE.priceRowGroups(S.db.Items), group = groups.get(key);
+      if ('name' in patch) {
+        patch.name = patch.name.trim();
+        if (!patch.name) throw new Error('กรุณาใส่ชื่อรายการ');
+        if (!first.catalog_code && patch.name !== first.name && groups.has('n:' + patch.name))
+          throw new Error('ชื่อนี้ตรงกับแถวอื่น กรุณาใช้ชื่ออื่น');
+      }
+      await api('editRowText', { items: group.items, patch });
+      group.items.forEach(it => Object.assign(it, patch));
+      if (!first.catalog_code && patch.name && key !== 'n:' + patch.name) {
+        for (const product of new Set(S.db.Contracts.filter(c => group.jobs.has(c.id)).map(c => c.product))) {
+          const list = S.db.Lists.find(l => l.type === 'roworder' && l.value === product);
+          if (list) list.label = JSON.stringify(rowOrderOf(product).map(k => k === key ? 'n:' + patch.name : k));
+        }
+      }
+    } catch (e) {
+      rowDrafts.delete(id);
+      error = e.message;
+      toast('บันทึกไม่สำเร็จ · ' + error, 'bad');
+    }
+  }
+  redrawRowText();
+  asStatus(error ? 'บันทึกไม่สำเร็จ · ' + error : 'บันทึกแล้ว ✓', error ? 'up' : 'down');
+  return !error;
+}
+
+function flushRowText() {
+  clearTimeout(rowTimer);
+  if (rowSaving) return rowSaving;
+  if (!rowDrafts.size) return Promise.resolve(true);
+  asStatus('กำลังบันทึก…');
+  rowSaving = saveRowDrafts().finally(() => { rowSaving = null; });
+  return rowSaving;
+}
+
+function bindRowText() {
+  const toggle = $('#editRowText');
+  if (!toggle) return;
+  toggle.onclick = async () => {
+    if (!CMP.rowMode) {
+      if (AS_BUSY) return toast('กำลังบันทึกคอลัมน์ กรุณารอสักครู่');
+      if (cmpDirty()) { await autosaveNow(); if (cmpDirty()) return; }
+      CMP.unlock.clear();
+    } else if (!await flushRowText()) return;
+    CMP.rowMode = !CMP.rowMode;
+    render();
+    $('#editRowText')?.focus();
+  };
+  const inputs = [...document.querySelectorAll('[data-shared-field]')];
+  inputs.forEach((el, index) => {
+    const { line, sharedField } = el.dataset;
+    el.oninput = () => {
+      const patch = rowDrafts.get(line) || {};
+      patch[sharedField] = el.value;
+      rowDrafts.set(line, patch);
+      clearTimeout(rowTimer);
+      rowTimer = setTimeout(flushRowText, 2000);
+      asStatus('แก้แล้ว · จะบันทึกอัตโนมัติ…');
+    };
+    el.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        const patch = rowDrafts.get(line);
+        if (patch) {
+          delete patch[sharedField];
+          if (!Object.keys(patch).length) rowDrafts.delete(line);
+        }
+        el.value = el.dataset.original;
+        if (!rowDrafts.size && !rowSaving) asStatus('ยกเลิกการแก้ไขแล้ว');
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        (inputs[index + 1] || toggle).focus();
+        flushRowText();
+      }
+    };
+  });
+}
+
 function bindCompare() {
+  bindRowText();
   const keyOf = it => it.catalog_code || 'n:' + it.name;
   $('#cmpProd').onchange = e => { CMP.product = e.target.value; CMP.sel = null; go('#/compare/' + encodeURIComponent(CMP.product)); render(); };
   $('#cmpDiff').onchange = e => { CMP.diffOnly = e.target.checked; render(); };
@@ -2538,7 +2659,7 @@ function bindView(route, arg) {
   if (route === 'report') bindReport();
   if (route !== 'contract') ED = null;
 }
-window.addEventListener('beforeunload', e => { if (AS_BUSY) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (AS_BUSY || rowSaving || rowDrafts.size) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* =========================================================== boot */
 function maybeFirstHelp() { try { if (!localStorage.getItem('erp-price.helpSeen')) { localStorage.setItem('erp-price.helpSeen', '1'); setTimeout(showHelp, 400); } } catch (e) { } }

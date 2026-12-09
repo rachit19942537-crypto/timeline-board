@@ -86,6 +86,15 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       return { tables, write: !!d.write };
     },
 
+    async editRowText({ items, patch }) {
+      const first = items[0];
+      const versions = await rpc('erp_price_edit_row_text', {
+        p_code: first.catalog_code || '', p_old_name: first.name, p_patch: patch,
+        p_expected: Object.fromEntries(items.map(it => [it.id, { name: it.name, spec: it.spec || '' }])),
+      });
+      for (const [id, version] of Object.entries(versions)) seen.set(id, version);
+    },
+
     async saveContract({ contract, items }) {
       const d = await rpc('erp_price_save_contract', {
         p_contract: toDb('Contracts', { ...contract, id: contract?.id || '' }),
