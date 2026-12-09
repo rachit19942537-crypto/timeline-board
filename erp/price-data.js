@@ -240,3 +240,18 @@ export function applyRowText(db, edits, items, patch, {catalogCode, versions}) {
     if (copy) Object.assign(copy, patch);
   }
 }
+
+// Compare persisted identities, so picking a different SKU or adding an item never renames its master.
+export function contractRowRenames(contractId, draft, persisted) {
+  const byId = new Map(persisted.map(it => [it.id, it]));
+  const groups = priceRowGroups(persisted), changes = new Map();
+  for (const it of draft) {
+    const before = byId.get(it.id);
+    if (!contractId || !before || before.contract_id !== contractId || before.catalog_code !== it.catalog_code || before.name === it.name) continue;
+    const key = before.catalog_code || 'n:' + before.name;
+    const prior = changes.get(key);
+    if (prior && prior.name !== it.name) throw new Error('รายการเดียวกันมีชื่อใหม่สองชื่อ กรุณาเลือกชื่อเดียวก่อนบันทึก');
+    changes.set(key, { code:before.catalog_code || '', oldName:before.name, name:it.name, items:groups.get(key).items });
+  }
+  return [...changes.values()];
+}
