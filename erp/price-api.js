@@ -86,6 +86,9 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       return { tables, write: !!d.write };
     },
 
+    mergeRows(args) { return rpc('erp_price_merge_rows', args); },
+    undoMerge({ receipt }) { return rpc('erp_price_undo_merge', { p_receipt: receipt }); },
+
     async editRowText({ items, patch }) {
       const first = items[0];
       const versions = await rpc('erp_price_edit_row_text', {

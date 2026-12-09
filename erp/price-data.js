@@ -190,3 +190,14 @@ export function priceRowGroups(items) {
   }
   return groups;
 }
+
+// Freeze the reviewed source and target memberships, even when only one job moves.
+export function mergeRowRequest(source, sourceItems, target, targetItems, job = null) {
+  return {
+    p_source: source, p_target_id: target.id, p_job: job,
+    p_expected: Object.fromEntries([...sourceItems, ...targetItems].map(it => [
+      it.id, [it.contract_id, it.catalog_code || '', it.name, it.spec || '',
+        it.price_total === '' || it.price_total == null ? null : Number(it.price_total)]
+    ]))
+  };
+}
