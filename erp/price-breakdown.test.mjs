@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -505,4 +505,24 @@ test('editing contract line text keeps its shared SKU, history and zero price', 
   }
   assert.deepEqual([other.name, other.spec], ['Original', 'Brand / model']);
   assert.equal(sb.calls.length, 1);
+});
+
+test('shared headers group all jobs by exact key and edit all lines in one RPC', async () => {
+  const items = [
+    { id: 'IT00001', contract_id: 'C0001', catalog_code: 'K', name: 'Original', spec: 'X' },
+    { id: 'IT00002', contract_id: 'C0002', catalog_code: 'K', name: 'Alias', spec: 'Y' },
+    { id: 'IT00003', contract_id: 'C0002', catalog_code: 'K', name: 'Alias', spec: 'Z' },
+    { id: 'IT00004', contract_id: 'C0001', catalog_code: '', name: 'Alias' },
+    { id: 'IT00005', contract_id: 'C0003', catalog_code: '', name: 'Alias' },
+  ];
+  const groups = priceRowGroups(items);
+  assert.deepEqual([...groups.keys()], ['K', 'n:Alias']);
+  assert.equal(groups.get('K').jobs.size, 2);
+  assert.equal(groups.get('n:Alias').items.length, 2);
+  const sb = fakeSupabase({ rpc: { erp_price_edit_row_text: () => ({ C0001: 'v1', C0002: 'v2' }) } });
+  await createPriceApi(sb).call('editRowText', { items: groups.get('K').items, patch: { spec: '' } });
+  assert.equal(sb.calls.length, 1);
+  assert.deepEqual(sb.calls[0][2], { p_code: 'K', p_old_name: 'Original', p_patch: { spec: '' },
+    p_expected: { IT00001: { name: 'Original', spec: 'X' }, IT00002: { name: 'Alias', spec: 'Y' },
+      IT00003: { name: 'Alias', spec: 'Z' } } });
 });

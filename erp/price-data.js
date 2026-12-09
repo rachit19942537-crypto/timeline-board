@@ -177,3 +177,16 @@ export function editItemText(item, field, value) {
   item[field] = value;
   return true;
 }
+
+// Membership uses the same exact key as the comparison table, including hidden jobs.
+export function priceRowGroups(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = item.catalog_code || 'n:' + item.name;
+    if (!groups.has(key)) groups.set(key, { items: [], jobs: new Set() });
+    const group = groups.get(key);
+    group.items.push(item);
+    group.jobs.add(item.contract_id);
+  }
+  return groups;
+}
