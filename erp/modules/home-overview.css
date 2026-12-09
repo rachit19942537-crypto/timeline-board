@@ -21,20 +21,23 @@
 .ov-columns .ph-column {grid-template-rows:auto 150px auto auto}
 .ov-columns .ph-column small {color:var(--muted);font-size:var(--fs-xs)}
 .ov-chart .ov-chart-topic .question-symbol,.ov-detail .question-symbol {border-radius:12px;background:var(--primary-soft);color:var(--primary-text)}
+/* ---- 3D ring and ranks ---- */
 .ov-distribution {display:grid;gap:14px;align-items:center;min-width:0}
 .ov-ring {position:relative;width:min(100%,170px);margin:auto}
-.ov-ring svg {width:100%;display:block}
-.ov-ring circle:is(:hover,:focus-visible) {stroke-width:17}
+.ov-ring svg {width:100%;display:block;filter:drop-shadow(0 3px 6px rgba(15,23,42,.18))}
+:root[data-theme="dark"] .ov-ring svg {filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+.ov-ring circle {transition:stroke-width .18s ease,filter .18s ease}
+.ov-ring circle:is(:hover,:focus-visible) {stroke-width:17;filter:brightness(1.1)}
 .ov-ring>div {position:absolute;inset:24%;display:grid;align-content:center;justify-items:center;pointer-events:none}
 .ov-ring b {font-size:var(--fs-2xl)}
 .ov-ring small,.ov-status-ranks small {font-size:var(--fs-xs);color:var(--muted)}
 .ov-status-ranks {padding:0;margin:0;list-style:none;display:grid;gap:9px}
 .ov-status-ranks li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-variant-numeric:tabular-nums}
 .ov-status-ranks b,.ov-status-ranks small {text-align:end}
-.ov-rank-no {grid-row:span 2;text-align:center;padding:3px;border-radius:7px;background:var(--bg-2);border-bottom:3px solid var(--series);font-size:var(--fs-xs)}
+.ov-rank-no {grid-row:span 2;text-align:center;padding:3px;border-radius:7px;background:var(--bg-2);border-bottom:3px solid var(--series);font-size:var(--fs-xs);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35)}
 .ov-status-ranks li:first-child .ov-rank-no {background:#284775;color:#fff}
 .ov-rank-track {border-radius:8px;height:9px;background:var(--bg-2);overflow:hidden}
-.ov-rank-track i,.ov-detail .hbar .hbar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left}
+.ov-rank-track i,.ov-detail .hbar .hbar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.12)}
 .home-charts .card-head h3 {border-inline-start:4px solid var(--primary);padding-inline-start:9px}
 .home-charts .chart-say {background:var(--primary-soft);border-radius:var(--radius-sm);padding:8px 12px}
 @container(min-width:430px){.ov-distribution {grid-template-columns:minmax(125px,.85fr) minmax(0,1.15fr)}}
