@@ -100,14 +100,30 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       return { catalogCode: _catalogCode, versions };
     },
 
-    async saveContract({ contract, items }) {
-      const d = await rpc('erp_price_save_contract', {
+    async saveContract({ contract, items, renames = [] }) {
+      const args = {
         p_contract: toDb('Contracts', { ...contract, id: contract?.id || '' }),
         p_items: Array.isArray(items) ? items.map((item) => toDb('Items', item)) : null,
         p_expected: (contract?.id && (contract._priceVersion?.id === contract.id ? contract._priceVersion.at : seen.get(contract.id))) || null,
+      };
+      if (renames.length) {
+        args.p_renames = renames.map(change => ({
+          code:change.code, old_name:change.oldName, name:change.name,
+          expected:Object.fromEntries(change.items.map(it => [it.id,{name:it.name,spec:it.spec || ''}]))
+        }));
+        const names = new Map(renames.flatMap(change => change.items.map(it => [it.id,change])));
+        args.p_items = args.p_items.map(it => {
+          const change = names.get(it.id);
+          return change && (it.catalog_code || '') === change.code ? {...it,name:change.name} : it;
+        });
+      }
+      const d = await rpc(renames.length ? 'erp_price_save_contract_rename' : 'erp_price_save_contract', args);
+      const synced = (d.renames || []).map(({_catalogCode,...versions}) => {
+        for (const [id, at] of Object.entries(versions)) seen.set(id, at);
+        return {catalogCode:_catalogCode, versions};
       });
       if (d.contract?.id) seen.set(d.contract.id, d.contract.updated_at);
-      return { contract: { ...fromDb('Contracts', d.contract), _priceVersion: { id: d.contract.id, at: d.contract.updated_at } }, items: (d.items || []).map((row) => fromDb('Items', row)) };
+      return { ...(synced.length ? {renames:synced} : {}), contract: { ...fromDb('Contracts', d.contract), _priceVersion: { id: d.contract.id, at: d.contract.updated_at } }, items: (d.items || []).map((row) => fromDb('Items', row)) };
     },
 
     async deleteContract({ id }) { await rpc('erp_price_delete_contract', { p_id: id }); seen.delete(id); return {}; },
