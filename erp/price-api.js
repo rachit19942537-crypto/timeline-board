@@ -80,29 +80,34 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       const rows = (name, list) => (list || []).map((row) => fromDb(name, row));
       const tables = { Contracts: rows('Contracts', d.contracts), Items: rows('Items', d.items), Serials: rows('Serials', d.serials),
         Catalog: rows('Catalog', d.catalog), Lists: rows('Lists', d.lists), Users: [] };
+      tables.Contracts.forEach((c, i) => { c._priceVersion = { id: c.id, at: d.contracts[i].updated_at }; });
       seen.clear();
       for (const row of d.contracts || []) seen.set(row.id, row.updated_at);
       for (const [id, url] of urls) if (!url) { urls.delete(id); asked.delete(id); }   // try again what could not be opened
       return { tables, write: !!d.write };
     },
 
+    mergeRows(args) { return rpc('erp_price_merge_rows', args); },
+    undoMerge({ receipt }) { return rpc('erp_price_undo_merge', { p_receipt: receipt }); },
+
     async editRowText({ items, patch }) {
       const first = items[0];
-      const versions = await rpc('erp_price_edit_row_text', {
+      const { _catalogCode, ...versions } = await rpc('erp_price_edit_row_text', {
         p_code: first.catalog_code || '', p_old_name: first.name, p_patch: patch,
         p_expected: Object.fromEntries(items.map(it => [it.id, { name: it.name, spec: it.spec || '' }])),
       });
       for (const [id, version] of Object.entries(versions)) seen.set(id, version);
+      return { catalogCode: _catalogCode, versions };
     },
 
     async saveContract({ contract, items }) {
       const d = await rpc('erp_price_save_contract', {
         p_contract: toDb('Contracts', { ...contract, id: contract?.id || '' }),
         p_items: Array.isArray(items) ? items.map((item) => toDb('Items', item)) : null,
-        p_expected: (contract?.id && seen.get(contract.id)) || null,
+        p_expected: (contract?.id && (contract._priceVersion?.id === contract.id ? contract._priceVersion.at : seen.get(contract.id))) || null,
       });
       if (d.contract?.id) seen.set(d.contract.id, d.contract.updated_at);
-      return { contract: fromDb('Contracts', d.contract), items: (d.items || []).map((row) => fromDb('Items', row)) };
+      return { contract: { ...fromDb('Contracts', d.contract), _priceVersion: { id: d.contract.id, at: d.contract.updated_at } }, items: (d.items || []).map((row) => fromDb('Items', row)) };
     },
 
     async deleteContract({ id }) { await rpc('erp_price_delete_contract', { p_id: id }); seen.delete(id); return {}; },

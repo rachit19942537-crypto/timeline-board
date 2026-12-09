@@ -625,7 +625,7 @@ const prodName = v => label('product', v) || v || '';
 const prodFull = c => [c.brand, prodName(c.product)].filter(Boolean).join(' ');
 const productsOf = brand => lists('product').filter(l => !brand || !l.group || l.group === brand);
 
-const WRITE_ACTIONS = ['editRowText', 'saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
+const WRITE_ACTIONS = ['mergeRows', 'undoMerge', 'editRowText', 'saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
 // สถานะการเชื่อมต่อฐานข้อมูล ERP (แสดงบนแถบบน): ok / busy / off
 S.conn = { state: 'ok', msg: '', last: null };
 function setConn(state, msg) {
@@ -807,7 +807,7 @@ function autoSku(name, brand, extraUsed) {   // ตั้ง SKU อัตโน
   return sku;
 }
 async function ensureCatalog(items, brand) {   // ทุก part ต้องมี SKU: ถ้าพิมพ์ชื่อใหม่ → สร้างรายการสินค้าให้อัตโนมัติ
-  const need = items.filter(it => String(it.name || '').trim() && !it.catalog_code);
+  const need = items.filter(it => String(it.name || '').trim() && !it.catalog_code && !it.id);
   const rows = [];
   need.forEach(it => {
     const name = it.name.trim();
@@ -830,7 +830,7 @@ async function fixBadSkus() {
   try { await api('saveRows', { table: 'Catalog', rows: rows.map(r => { const o = { ...r }; delete o._row; return o; }) }); toast(`ตั้ง SKU ใหม่ ${rows.length} รายการแล้ว ✓`, 'ok'); render(); } catch (e) { toast(e.message, 'bad'); }
 }
 const nameKey = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();   // เทียบชื่อรายการ: ไม่สนช่องว่างซ้ำ/ท้ายชื่อ/ตัวพิมพ์ (ชีตมีชื่อแบบ "ซม  + พร้อม" อยู่)
-const catByName = (name, extra = []) => { const k = nameKey(name); if (!k) return null; const all = S.db.Catalog.filter(x => nameKey(x.name) === k); return all.find(x => String(x.active).toUpperCase() !== 'N') || all[0] || extra.find(x => nameKey(x.name) === k) || null; };   // ของเดิมที่ชื่อเหมือนกัน (เลือกตัวที่ยังใช้งานก่อน)
+const catByName = (name, extra = []) => { const k = nameKey(name); if (!k) return null; const all = S.db.Catalog.filter(x => nameKey(x.name) === k); return all.find(x => String(x.active).toUpperCase() !== 'N') || extra.find(x => nameKey(x.name) === k) || null; };   // ของเดิมที่ชื่อเหมือนกัน (เลือกตัวที่ยังใช้งานก่อน)
 function catalogFor(brand) { return S.db.Catalog.filter(x => String(x.active).toUpperCase() !== 'N' && (!x.brand || !brand || x.brand === brand)); }
 function latestPrice(code) {   // "ราคาล่าสุด" = ราคาที่ขายจริงล่าสุด (ส่งมอบแล้ว/ได้งาน) · ไม่มีค่อยใช้ราคาเสนอ/แผน
   const h = priceHistory(code).filter(r => N(r.it.price_unit) > 0);
@@ -843,6 +843,7 @@ function latestPrice(code) {   // "ราคาล่าสุด" = ราค�
 let LAST_HASH = location.hash;
 window.addEventListener('hashchange', async () => {
   if (LAST_HASH.startsWith('#/compare') && !location.hash.startsWith('#/compare')) {
+    if (pendingJobName) await pendingJobName();
     await flushRowText(); CMP.rowMode = false;
   }
   // กันเผลอออกจากหน้าที่ยังไม่ได้บันทึก
@@ -901,6 +902,8 @@ const roleName = r => ({ admin: 'ผู้ดูแล', editor: 'แก้ไ�
 function tellHost() { try { const host = window.parent !== window && window.parent.__erpPriceHost; if (host && host.route) host.route(location.hash); } catch (e) { } }
 // The shell asks before it leaves this page: the table saves what is still pending; an open job with edits answers 'unsaved'.
 window.priceLeave = async function () {
+  if (pendingJobName) await pendingJobName();
+  if (mergeBusy) return 'unsaved';
   if (rowDrafts.size || rowSaving) { if (!await flushRowText()) return 'unsaved'; }
   if (AS_BUSY) return 'unsaved';
   try { if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); await autosaveNow(); if (cmpDirty()) return 'unsaved'; } } catch (e) { return 'unsaved'; }
@@ -919,7 +922,7 @@ function safeRender(tries = 0) {   // render เมื่อผู้ใช้�
   return false;
 }
 function applyPending() {   // ข้อมูลใหม่จากฐานข้อมูลที่รอไว้ (ไม่ทับตอนกำลังใช้งาน) → เอาขึ้นเมื่อว่าง/เปลี่ยนหน้า
-  if (!S.pending || rowDrafts.size || rowSaving) return false; const r = S.pending; S.pending = null;
+  if (!S.pending || rowDrafts.size || rowSaving || cmpDirty() || ED?.dirty) return false; const r = S.pending; S.pending = null;
   applyTables(r.tables); S.loadedAt = Date.now();
   const bar = document.getElementById('newDataBar'); if (bar) bar.remove(); return true;
 }
@@ -930,6 +933,7 @@ function showNewDataBar() {
   let box = document.getElementById('toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); } box.appendChild(bar);
 }
 function applyTables(t) {   // รองรับทั้งแบบ object และแบบย่อ {h:[...], r:[[...]]} ที่ backend ส่งมาให้เล็กลง
+  if (ED && !ED.dirty) ED = null;
   S.tablesSig = JSON.stringify(t);   // ลายเซ็นข้อมูล ไว้เช็คว่าชุดใหม่ต่างจากเดิมไหม
   const out = {};
   Object.keys(t).forEach(name => { const v = t[name]; out[name] = v && v.h ? v.r.map(row => Object.fromEntries(v.h.map((c, i) => [c, row[i] === undefined || row[i] === null ? '' : row[i]]))) : v; });
@@ -1318,7 +1322,7 @@ function viewItemsTab() {
     <div class="tw"><table class="grid-edit cards"><thead><tr><th class="w-s">#</th>${X ? '<th style="width:150px">กลุ่ม/ชุด</th><th style="width:110px">ยี่ห้อ/รุ่น</th><th style="width:60px">หน่วย</th>' : ''}<th style="min-width:340px">รายการ</th><th class="w-n num">จำนวน</th>${C ? '<th class="w-m num">ต้นทุน/หน่วย</th>' : ''}<th class="w-m num">ราคา/หน่วย</th><th class="w-m num">ราคารวม</th>${X ? '<th style="width:140px">หมายเหตุ</th>' : ''}<th class="noprint" style="width:120px"></th></tr></thead><tbody>
     ${ED.items.map((it, i) => `<tr data-i="${i}"><td class="muted num" data-l="ลำดับ">${i + 1}</td>
       ${X ? `<td data-l="กลุ่ม/ชุด"><input data-k="group" list="dl-group" value="${esc(it.group)}" ${ro ? 'disabled' : ''} style="min-width:140px"></td><td data-l="ยี่ห้อ/รุ่น"><input data-k="spec" value="${esc(it.spec || '')}" placeholder="ยี่ห้อ / รุ่น" ${ro ? 'disabled' : ''}></td><td data-l="หน่วย"><input data-k="unit" value="${esc(it.unit || '')}" placeholder="ชุด" ${ro ? 'disabled' : ''} style="width:60px"></td>` : ''}
-      <td class="tt"><div class="namecell">${it.catalog_code ? thumbHtml(it.catalog_code, it.name) : ''}<div><input data-k="name" ${it.catalog_code ? '' : 'list="dl-cat"'} aria-label="ชื่อรายการเฉพาะงานนี้" value="${esc(it.name)}" title="${esc(it.name)}" placeholder="พิมพ์ชื่อรายการ…" ${ro ? 'disabled' : ''}>${it.catalog_code ? `<span class="bd n small" style="margin-left:8px" title="SKU">${esc(skuOf(it.catalog_code))}</span>` : '<span class="small muted" style="padding-left:8px">SKU จะตั้งให้ตอนบันทึก</span>'}${!ro ? `<button type="button" class="rowdel sku" data-act="sku" title="เลือก SKU จากรายการสินค้า">⇄ SKU</button>` : ''}${!X && !ro ? `<label class="item-text">รายละเอียด / ยี่ห้อ / รุ่น<input data-k="spec" value="${esc(it.spec)}"></label>` : ''}${!ro && !it.catalog_code ? '<small>รายการไม่มี SKU เทียบข้ามงานด้วยชื่อ การเปลี่ยนชื่ออาจแยกแถว</small>' : ''}</div></div></td>
+      <td class="tt"><div class="namecell">${it.catalog_code ? thumbHtml(it.catalog_code, it.name) : ''}<div><input data-k="name" ${it.catalog_code ? '' : 'list="dl-cat"'} aria-label="ชื่อรายการเฉพาะงานนี้" value="${esc(it.name)}" title="${esc(it.name)}" placeholder="พิมพ์ชื่อรายการ…" ${ro ? 'disabled' : ''}>${it.catalog_code ? `<span class="bd n small" style="margin-left:8px" title="SKU">${esc(skuOf(it.catalog_code))}</span>` : '<span class="small muted" style="padding-left:8px">SKU จะตั้งให้ตอนบันทึก</span>'}${!ro ? `<button type="button" class="rowdel sku" data-act="sku" title="เลือก SKU จากรายการสินค้า">⇄ SKU</button>` : ''}${!X && !ro ? `<label class="item-text">รายละเอียด / ยี่ห้อ / รุ่น<input data-k="spec" value="${esc(it.spec)}"></label>` : ''}${!ro && it.catalog_code ? '<small>แก้ชื่อเฉพาะงานนี้ · แก้ชื่อกลางได้ที่หัวแถวในตารางราคา</small>' : ''}${!ro && !it.catalog_code ? '<small>รายการไม่มี SKU เทียบข้ามงานด้วยชื่อ การเปลี่ยนชื่ออาจแยกแถว</small>' : ''}</div></div></td>
       <td data-l="จำนวน"><input data-k="qty" class="num" type="text" inputmode="decimal" data-money value="${esc(fmtIn(it.qty))}" ${ro ? 'disabled' : ''}></td>
       ${C ? `<td data-l="ต้นทุน/หน่วย"><input data-k="cost_unit" class="num" type="text" inputmode="decimal" data-money value="${esc(fmtIn(it.cost_unit))}" ${ro ? 'disabled' : ''}></td>` : ''}
       <td data-l="ราคา/หน่วย"><input data-k="price_unit" class="num" type="text" inputmode="decimal" data-money value="${esc(fmtIn(it.price_unit))}" ${ro ? 'disabled' : ''}></td>
@@ -1787,7 +1791,7 @@ function viewCompare(product, focus) {
   const keyOf = it => it.catalog_code || 'n:' + it.name;
   const rowsMap = new Map();
   const nameOrder = [...cols].reverse().sort((a, b) => (isEditCol(b) ? 1 : 0) - (isEditCol(a) ? 1 : 0));   // ชื่อ/รายละเอียดเอาจากคอลัมน์ที่แก้ได้ก่อน (ขวาสุดก่อน) แล้วค่อยงานเก่าที่ล็อก
-  nameOrder.forEach(c => colItems(c).forEach((it, index) => { const k = keyOf(it); if (!rowsMap.has(k)) { const cat = it.catalog_code ? S.db.Catalog.find(x => x.code === it.catalog_code) : null; rowsMap.set(k, { k, name: it.name || (cat && cat.name), spec: it.spec || '', unit: it.unit || (cat && cat.unit) || '', cat: catOf(it), cells: {}, indexes: {} }); } const r = rowsMap.get(k); r.cells[c.id] = it; r.indexes[c.id] = index; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
+  nameOrder.forEach(c => colItems(c).forEach((it, index) => { const k = keyOf(it); if (!rowsMap.has(k)) { const cat = it.catalog_code ? S.db.Catalog.find(x => x.code === it.catalog_code) : null; rowsMap.set(k, { k, name: cat?.name || it.name, spec: it.spec || '', unit: it.unit || (cat && cat.unit) || '', cat: catOf(it), cells: {}, indexes: {} }); } const r = rowsMap.get(k); r.cells[c.id] = it; r.indexes[c.id] = index; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
   let rows = [...rowsMap.values()];
   // ยี่ห้อ/รุ่น: งานใหม่ ๆ มักไม่ได้กรอก → ถ้าทุกคอลัมน์ที่เลือกว่าง ให้ดึงจากงานอื่นของสินค้านี้ (ปีล่าสุดก่อน) หรือจากรายการสินค้า
   const byC = new Map(S.db.Contracts.map(c => [c.id, c])), yrOf = it => String((byC.get(it.contract_id) || {}).fiscal_year || '');
@@ -1819,8 +1823,15 @@ function viewCompare(product, focus) {
   const emptyBanner = emptyCols.length >= 2 && canWrite() ? `<div class="tip warn noprint" style="margin-bottom:10px">⚠️ มีงานว่างของ ${esc(prodName(CMP.product))} ค้างอยู่ <b>${emptyCols.length} งาน</b> (${emptyCols.map(c => c.id).join(', ')}) — เกิดจากกด "＋ งานใหม่" หลายครั้งโดยยังไม่ได้ใส่ข้อมูล · <button class="btn sm" id="delEmptyCols">🗑 ลบงานว่างทั้งหมด</button> <span class="small muted">(เก็บไว้ 1 งานถ้าติ๊กเลือกอยู่)</span></div>` : '';
   const dlAgency = `<datalist id="dl-agency">${lists('agency').map(l => `<option value="${esc(l.value)}">`).join('')}</datalist>`;
   const head2 = cols.map((c, i) => { const plan = isPlanCol(c); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย<br><span class="s">ปี ${esc(c.fiscal_year)}</span></th><th class="${plan ? 'plan' : 'ref'}">ราคารวม<br><span class="s">จำนวน × ราคา</span></th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
-  const sharedGroups = CMP.rowMode && canWrite() ? PRICE.priceRowGroups(S.db.Items) : null;
+  const allGroups = PRICE.priceRowGroups(S.db.Items);
+  const sharedGroups = CMP.rowMode && canWrite() ? allGroups : null;
   const body = flat.map((r, n) => {
+    const group = allGroups.get(r.k);
+    if (group) {
+      r.master = catByKey(r.k)?.name;
+      r.identity = PRICE.rowIdentity(group, r.master, byC);
+      r.name = r.identity.name;
+    }
     const [br, md] = splitSpec(r.spec);
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0;
     const ed = canWrite() && cols.some(isEditCol);   // ช่องชื่อ/รายละเอียดเปิดเมื่อมีคอลัมน์ที่กด ✎ แก้ไข อยู่
@@ -1833,14 +1844,14 @@ function viewCompare(product, focus) {
         ${it.catalog_code ? '' : '<small>รายการไม่มี SKU เทียบข้ามงานด้วยชื่อ การเปลี่ยนชื่ออาจแยกแถว</small>'}</fieldset>`;
     }).join('');
     const actions = ed ? `<button type="button" class="rowdel sku" data-chsku="${esc(r.k)}">⇄ เปลี่ยน SKU</button><button type="button" class="rowdel" data-delitem="${esc(r.k)}">🗑 ลบแถว</button>` : '';
-    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
+    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}${(r.identity?.labels || PRICE.jobNames(r, cols)).map(label => `<div class="small muted">${esc(label)}</div>`).join('')}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
     const canMv = ed;   // โหมดแก้ไข: โยกได้ทุกแถว (ลำดับเก็บต่อสินค้า + seq ของงานที่กำลังแก้)
     let line = `<tr class="${r.have < cols.length ? 'partial' : ''}" data-rk="${esc(r.k)}"><td class="c">${canMv ? `<div class="mv"><span class="dh" data-dh="${esc(r.k)}" title="ลากเพื่อย้ายแถว">⠿</span><button type="button" data-mv="${esc(r.k)}" data-dir="-1" title="เลื่อนขึ้น" ${n === 0 ? 'disabled' : ''}>▲</button>${n + 1}<button type="button" data-mv="${esc(r.k)}" data-dir="1" title="เลื่อนลง" ${n === flat.length - 1 ? 'disabled' : ''}>▼</button></div>` : n + 1}</td>${rh}`;
     cols.forEach((c, i) => {
       const it = r.cells[c.id], plan = isPlanCol(c), edit = isEditCol(c), pv = prevVal(r, i), cls = plan ? 'plan' : edit ? 'edit' : '';
       if (!it) line += `<td class="n ${cls}">${edit ? `<button class="btn sm" data-addrow="${c.id}" data-k="${esc(r.k)}" title="ใส่รายการนี้ให้งานนี้">＋ ใส่</button>` : '<span class="bd warn">ไม่มี</span>'}</td><td class="n ${cls}"></td>${i > 0 ? `<td class="c s ${cls}"></td>` : ''}`;
-      else if (edit) line += `<td class="n ${cls}" data-cell="${c.id}|${esc(r.k)}"><div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><input data-pe="qty" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.qty))}" style="width:50px;text-align:right" title="จำนวน">×<input data-pe="price_unit" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.price_unit))}" style="width:104px;text-align:right" title="ราคา/หน่วย"><button class="btn ic sm d" data-delrow="${c.id}" data-k="${esc(r.k)}" title="เอารายการนี้ออกจากงานนี้">✕</button></div><b data-rt="${c.id}|${esc(r.k)}" hidden>${fmt(N(it.price_unit))}</b></td><td class="n ${cls}"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b></td>${i > 0 ? `<td class="c s ${cls}"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
-      else line += `<td class="n">${it.name !== r.name || (it.spec || '') !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<b data-rt="${c.id}|${esc(r.k)}">${fmt(N(it.price_unit))}</b></td><td class="n"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b><div class="small muted">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div></td>${i > 0 ? `<td class="c s"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
+      else if (edit) line += `<td class="n ${cls}" data-cell="${c.id}|${esc(r.k)}">${r.identity?.labels.length || (r.master && it.name !== r.master) || it.spec !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><input data-pe="qty" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.qty))}" style="width:50px;text-align:right" title="จำนวน">×<input data-pe="price_unit" data-c="${c.id}" data-k="${esc(r.k)}" value="${esc(fmtIn(it.price_unit))}" style="width:104px;text-align:right" title="ราคา/หน่วย"><button class="btn ic sm d" data-delrow="${c.id}" data-k="${esc(r.k)}" title="เอารายการนี้ออกจากงานนี้">✕</button></div><b data-rt="${c.id}|${esc(r.k)}" hidden>${fmt(N(it.price_unit))}</b></td><td class="n ${cls}"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b></td>${i > 0 ? `<td class="c s ${cls}"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
+      else line += `<td class="n">${r.identity?.labels.length || (r.master && it.name !== r.master) || it.name !== r.name || (it.spec || '') !== r.spec ? `<div class="small muted">${esc(it.name)} · ${esc(it.spec || '—')}</div>` : ''}<b data-rt="${c.id}|${esc(r.k)}">${fmt(N(it.price_unit))}</b></td><td class="n"><b data-rtt="${c.id}|${esc(r.k)}">${fmt(N(it.price_total))}</b><div class="small muted">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div></td>${i > 0 ? `<td class="c s"><span data-pct="${c.id}|${esc(r.k)}">${pctHtml(val(it), pv)}</span></td>` : ''}`;
     });
     return line + '</tr>';
   }).join('');
@@ -1848,7 +1859,7 @@ function viewCompare(product, focus) {
   const footPlan = (c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), cls = plan ? 'plan' : edit ? 'edit' : ''; const e = CMP.edits[c.id]; return `<td class="n ${cls}">${edit ? `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-fit="${c.id}" title="ปรับราคาทุกรายการตามสัดส่วนให้ยอดรวม = เป้า">⚖ เท่าเป้า</button><button class="btn ${e && e.dirty ? 'p' : ''} sm" data-save="${c.id}">💾 บันทึก${e && e.dirty ? ' •' : ''}</button></div><div class="small" style="margin-top:4px"><a href="#/contract/${c.id}">เปิดงาน →</a></div>` : `<a href="#/contract/${c.id}">เปิดงาน →</a>`}</td><td class="${cls}"></td>${i > 0 ? `<td class="${cls}"></td>` : ''}`; };
   const addRow = canWrite() && cols.some(isEditCol) ? `<tr class="addrow noprint"><td class="c">＋</td><td colspan="5"><input id="newRowName" list="dl-cmpcat" placeholder="＋ พิมพ์ชื่อรายการใหม่ แล้วกด Enter (ใส่ให้คอลัมน์ขวาสุด)" style="width:100%"><datalist id="dl-cmpcat">${catalogFor(cols[0] && cols[0].brand).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></td><td colspan="${cols.length * 3 - 1}" class="small muted">หรือกด "＋ ใส่" ในช่องของงานที่ยังไม่มีรายการนั้น · กด ✎ แก้ไข ที่หัวคอลัมน์ก่อน แล้วพิมพ์ทับได้</td></tr>` : '';
   return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1>${canWrite() ? `<button id="editRowText" class="btn noprint" aria-pressed="${!!CMP.rowMode}">${CMP.rowMode ? '✓ เสร็จ' : '✎ แก้ชื่อและรายละเอียด'}</button>` : ''}<span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
-  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อและรายละเอียดในช่องที่มีเลขงานกำกับ ใช้ SKU เดิมและบันทึกเฉพาะงานนั้น · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
+  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · เมื่อแก้ชื่อหรือรายละเอียด ให้เลือกเปลี่ยนทุกงานหรือเฉพาะงานนี้ · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
   <div class="card noprint"><div class="filters">
     <div class="f"><label>สินค้า/รุ่น</label><select id="cmpProd">${prods.map(pv => `<option value="${esc(pv)}" ${pv === CMP.product ? 'selected' : ''}>${esc(prodName(pv))} (${withItems.filter(c => c.product === pv).length} งาน)</option>`).join('')}</select></div>
     <div class="f"><label>&nbsp;</label><label class="chip ${CMP.diffOnly ? 'on' : ''}"><input type="checkbox" id="cmpDiff" ${CMP.diffOnly ? 'checked' : ''}> แสดงเฉพาะที่ต่างกัน</label></div>
@@ -1904,11 +1915,27 @@ function moveRow(k, dir) {   // โยกลำดับแถวในตาร
 }
 async function pickSku(current, title = 'เลือก SKU') {   // dropdown เลือกรายการสินค้า (SKU) พร้อมช่องค้นหา → คืน catalog ที่เลือก หรือ null
   const cur = S.db.Catalog.find(x => x.code === current);
-  const list = S.db.Catalog.slice().sort((a, b) => (String(a.active).toUpperCase() === 'N') - (String(b.active).toUpperCase() === 'N') || String(a.sku || a.code).localeCompare(String(b.sku || b.code), 'th'));
-  const optHtml = q => { const k = nameKey(q); return list.filter(x => !k || nameKey((x.sku || '') + ' ' + x.name + ' ' + (x.brand || '')).includes(k)).map(x => { const lp = latestPrice(x.code); return `<option value="${esc(x.code)}" ${x.code === current ? 'selected' : ''}>${esc(x.sku || x.code)} · ${esc(x.name)}${x.brand ? ' · ' + esc(x.brand) : ''}${lp ? ' · ' + fmt(lp.price) + ' (ปี ' + lp.year + ')' : ''}${String(x.active).toUpperCase() === 'N' ? ' · ปิดใช้' : ''}</option>`; }).join('') || '<option disabled>ไม่พบรายการที่ตรง</option>'; };
+  const list = catalogFor('').sort((a, b) => String(a.sku || a.code).localeCompare(String(b.sku || b.code), 'th'));
+  const options = list.map(x => {
+    const aliases = PRICE.catalogAliases(priceHistory(x.code), x.name);
+    const lp = latestPrice(x.code);
+    const label = [x.sku || x.code, x.name, x.brand, aliases.length && 'ชื่อเฉพาะงาน: ' + aliases.join(', '),
+      lp && fmt(lp.price) + ' (ปี ' + lp.year + ')'].filter(Boolean).join(' · ');
+    return { key: nameKey(label), html: `<option value="${esc(x.code)}" ${x.code === current ? 'selected' : ''}>${esc(label)}</option>` };
+  });
+  const optHtml = q => options.filter(opt => opt.key.includes(nameKey(q))).map(opt => opt.html).join('') || '<option disabled>ไม่พบรายการที่ตรง</option>';
   PICK_PRICE = null; setTimeout(skuPreview, 0);
   const r = await modal(title, `${cur ? `<p style="margin-top:0" class="small muted">ตอนนี้: <b>${esc(cur.sku || cur.code)}</b> · ${esc(cur.name)}</p>` : ''}<input id="skuq" type="search" placeholder="พิมพ์ SKU / ชื่อ เพื่อกรอง" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px"><div class="skuwrap"><select id="skusel" class="skupick" size="12">${optHtml('')}</select><div id="skuprev" class="skuprev"></div></div><p class="small muted" style="margin:6px 0 0">ดับเบิลคลิกหรือเลือกแล้วกด "ใช้ SKU นี้" · มี ${list.length} รายการ · เลื่อนดูแล้วรูป/ราคาโชว์ด้านข้าง</p>`,
-    [{ label: 'ยกเลิก', value: null }, { label: 'ใช้ SKU นี้', primary: true, onClick: ov => { const v = ov.querySelector('#skusel').value; if (!v) { toast('เลือกรายการก่อน', 'bad'); return false; } return v; } }], { width: 640 });
+    [{ label: 'ยกเลิก', value: null }, { label: 'ใช้ SKU นี้', primary: true, onClick: ov => { const v = ov.querySelector('#skusel').value; if (!v) { toast('เลือกรายการก่อน', 'bad'); return false; } return v; } }], {
+      width: 640, setup(ov) {
+        const input = ov.querySelector('#skuq'), select = ov.querySelector('#skusel');
+        input.oninput = () => {
+          select.innerHTML = optHtml(input.value);
+          select.selectedIndex = 0;
+          skuPreview();
+        };
+      }
+    });
   const cat = r ? S.db.Catalog.find(x => x.code === r) || null : null;
   if (cat && PICK_PRICE && PICK_PRICE.code === cat.code) cat.pickedPrice = PICK_PRICE.price; else if (cat) delete cat.pickedPrice;   // ราคาที่กดเลือกใน preview (ถ้ามี)
   PICK_PRICE = null; return cat;
@@ -1929,7 +1956,6 @@ document.addEventListener('click', e => { const bt = e.target && e.target.closes
 document.addEventListener('change', e => { if (e.target && e.target.id === 'skusel') skuPreview(); });
 document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#skusel')) skuPreview(); });
 document.addEventListener('keyup', e => { if (e.target && e.target.id === 'skusel') skuPreview(); });
-document.addEventListener('input', e => { if (e.target && e.target.id === 'skuq') { const sel = document.getElementById('skusel'); if (sel) { sel.innerHTML = (() => { const list = S.db.Catalog; const k = nameKey(e.target.value); return list.filter(x => !k || nameKey((x.sku || '') + ' ' + x.name + ' ' + (x.brand || '')).includes(k)).map(x => `<option value="${esc(x.code)}">${esc(x.sku || x.code)} · ${esc(x.name)}${x.brand ? ' · ' + esc(x.brand) : ''}${String(x.active).toUpperCase() === 'N' ? ' · ปิดใช้' : ''}</option>`).join('') || '<option disabled>ไม่พบรายการที่ตรง</option>'; })(); if (sel.options.length && !sel.options[0].disabled) sel.selectedIndex = 0; skuPreview(); } } });
 document.addEventListener('dblclick', e => { if (e.target && e.target.tagName === 'OPTION' && e.target.closest('#skusel')) { const ov = e.target.closest('.ov'); const bt = ov && [...ov.querySelectorAll('.mf button')].find(b => b.textContent.includes('ใช้ SKU นี้')); bt && bt.click(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && (e.target.id === 'skusel' || e.target.id === 'skuq')) { e.preventDefault(); const ov = e.target.closest('.ov'); const bt = ov && [...ov.querySelectorAll('.mf button')].find(b => b.textContent.includes('ใช้ SKU นี้')); bt && bt.click(); } });
 async function changeRowSku(k) {   // ตารางราคา: เปลี่ยนแถวนี้ (เฉพาะงานที่กำลังแก้) ไปใช้ SKU อื่นที่มีอยู่แล้ว — งานปีเก่าไม่ถูกแตะ
@@ -2014,6 +2040,8 @@ async function saveCols(ids) {   // บันทึกคอลัมน์ท�
   let keyChanged = false;
   for (const id of ids) {
     const c = S.db.Contracts.find(x => x.id === id), e = CMP.edits[id]; if (!c || !e) continue;
+    const previous = itemsOf(id);
+    if (e.items.some((it, i) => it.name !== previous[i]?.name || it.spec !== previous[i]?.spec)) keyChanged = true;
     const snap = e.items.map(x => ({ ...x })); e.dirty = false;
     const before = snap.map(x => x.catalog_code || 'n:' + x.name).join('|');
     const payload = { ...c }; delete payload._row;
@@ -2057,6 +2085,161 @@ function recalcPct() {   // คำนวณ % เทียบคอลัมน�
   const sums = cols.map(c => colItems(c).reduce((s, i) => s + N(i.price_total), 0));
   cols.forEach((c, i) => { const fp = document.querySelector(`[data-fp="${c.id}"]`); if (fp && i > 0) { const a = PRICE.perSet(sums[i], c.qty), p = PRICE.perSet(sums[i - 1], cols[i - 1].qty); fp.innerHTML = p ? pctHtmlG(a, p) + '<div class="small muted" style="font-weight:400;white-space:nowrap;font-size:10px">เทียบเฉลี่ย/ชุด</div>' : ''; } });   // % แถวรวม = เทียบเฉลี่ยต่อชุด (จำนวนชุดแต่ละปีไม่เท่ากัน)
 }
+function mergeTargets(source, typedName) {
+  const targets = [];
+  for (const [key, group] of PRICE.priceRowGroups(S.db.Items)) {
+    if (key === source) continue;
+    const master = catByKey(key)?.name;
+    const preferred = group.items.find(it => it.name === master) || group.items[0];
+    const item = !typedName || (master && nameKey(master) === nameKey(typedName))
+      ? preferred : group.items.find(it => nameKey(it.name) === nameKey(typedName));
+    if (item) targets.push({ key, group, item });
+  }
+  return targets;
+}
+
+async function chooseMergeTarget(targets) {
+  const years = new Map(S.db.Contracts.map(c => [c.id, c.fiscal_year]));
+  const choices = targets.map(({ item, group }) => ({
+    id: item.id, label: [[catByKey(item.catalog_code)?.name, item.name].filter((v,i,a) => v && a.indexOf(v) === i).join(' / '), item.catalog_code ? 'SKU ' + skuOf(item.catalog_code) : 'ไม่มี SKU',
+      [...new Set([...group.jobs].map(id => years.get(id)))].sort().join(', ')].join(' · ')
+  }));
+  const id = await modal('เลือกรายการที่ถูกต้อง', '<label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><select aria-label="แถวปลายทาง" data-merge-list size="8" style="width:100%"></select>',
+    [{ label:'ยกเลิก', value:null }, { label:'ดูงานที่จะย้าย', primary:true, onClick:ov => ov.querySelector('select').value || false }], {
+      setup(ov) {
+        const search = ov.querySelector('input'), list = ov.querySelector('select');
+        const filter = () => {
+          list.replaceChildren(...choices.filter(c => nameKey(c.label).includes(nameKey(search.value))).map(c => new Option(c.label,c.id)));
+          list.selectedIndex = list.length ? 0 : -1;
+        };
+        search.oninput = filter; filter(); search.focus();
+      }
+    });
+  return targets.find(t => t.item.id === id);
+}
+
+let mergeBusy = false, pendingJobName = null;
+
+// Commit text on blur or Enter so the scope dialog never interrupts typing.
+function bindJobText(inp, contract, index, field) {
+  const settle = async () => {
+    if (pendingJobName !== settle) return;
+    pendingJobName = null;
+    const item = colItems(contract)[index], old = item[field] || '', value = inp.value.trim();
+    if ((!value && field === 'name') || value === old) { inp.value = old; return; }
+    const key = item.catalog_code || 'n:' + item.name;
+    const targets = field === 'name' ? mergeTargets(key, value) : [];
+    if (targets.length && item.id) {
+      inp.value = old;
+      await offerMerge(key, contract.id, targets);
+      return;
+    }
+    const group = PRICE.priceRowGroups(S.db.Items).get(key);
+    if (item.id && group && (item.catalog_code || group.jobs.size > 1)) {
+      const scope = await modal('เปลี่ยน' + (field === 'name' ? 'ชื่อรายการ' : 'รายละเอียด'),
+        `<p>${esc(old || '—')} → <strong>${esc(value || '—')}</strong></p>`, [
+          {label:'ยกเลิก',value:false}, {label:'เฉพาะงานนี้',value:'job'},
+          {label:`เปลี่ยน${field === 'name' ? 'ชื่อนี้' : 'รายละเอียดนี้'}ทุกงาน (${group.jobs.size} งาน)`,primary:true,value:'all'}
+        ], {width:520, setup:ov => ov.querySelector('.mf .p').focus()});
+      if (!scope) { inp.value = old; return; }
+      if (scope === 'all') {
+        if (AS_BUSY || cmpDirty()) {
+          inp.value = old;
+          toast('กรุณาบันทึกการแก้ไขคอลัมน์ให้เสร็จก่อนเปลี่ยนทุกงาน', 'bad'); return;
+        }
+        rowDrafts.set(group.items[0].id, { [field]:value });
+        return await flushRowText();
+      }
+    }
+    const live = S.db.Contracts.find(c => c.id === contract.id);
+    const edit = planEdit(live);
+    const line = item.id ? edit.items.find(it => it.id === item.id) : edit.items[index];
+    if (!line) { render(); return toast('รายการเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง', 'bad'); }
+    PRICE.editItemText(line, field, value);
+    edit.dirty = true;
+    await autosaveNow();
+    render();
+    return !AS_BUSY && !cmpDirty();
+  };
+  inp.oninput = () => { pendingJobName = settle; };
+  inp.onblur = event => {
+    const finish = event.relatedTarget?.dataset.lock === contract.id;
+    const changed = pendingJobName === settle;
+    const result = settle();
+    if (finish && changed) result.then(saved => {
+      if (saved) { CMP.unlock.delete(contract.id); render(); }
+    });
+  };
+  inp.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { pendingJobName = null; inp.value = colItems(contract)[index][field] || ''; }
+    else if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+  };
+}
+function showMergeUndo(receipt, name) {
+  let box = document.getElementById('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const bar = document.createElement('div'), undo = document.createElement('button');
+  bar.className = 'toast ok noprint'; bar.setAttribute('role','status');
+  bar.append('รวมเป็น ' + name + ' แล้ว ');
+  undo.className = 'btn sm'; undo.textContent = 'เลิกทำ'; bar.append(undo); box.append(bar);
+  undo.onclick = async () => {
+    if (mergeBusy || AS_BUSY || cmpDirty() || pendingJobName || ED?.dirty || rowSaving || rowDrafts.size) return toast('รอให้บันทึกงานที่กำลังแก้ก่อน');
+    mergeBusy = true; undo.disabled = true;
+    try {
+      await commitMergeChange('undoMerge', { receipt }, () => bar.remove());
+      toast('คืนรายการและลำดับแถวแล้ว','ok');
+    } catch (e) { toast(e.message,'bad'); undo.disabled = false; }
+    finally { mergeBusy = false; }
+  };
+}
+
+// Do not let a new full-contract draft race the merge or its reload.
+async function commitMergeChange(action, args, onCommitted) {
+  const main = document.querySelector('.main');
+  if (main) main.inert = true;
+  try {
+    const result = await api(action, args);
+    onCommitted(result);
+    await loadAll();
+    ED = null;
+    render();
+  } finally {
+    if (main) main.inert = false;
+  }
+}
+
+async function offerMerge(source, job, targets) {
+  if (!canWrite() || mergeBusy) return;
+  if (!targets.length) return toast('ไม่พบแถวอื่นให้รวม');
+  if (AS_BUSY || cmpDirty()) return toast('มีรายการกำลังบันทึก กรุณารอแล้วเลือกรวมอีกครั้ง','bad');
+  mergeBusy = true;
+  try {
+    const target = targets.length === 1 ? targets[0] : await chooseMergeTarget(targets);
+    if (!target) return;
+    const group = PRICE.priceRowGroups(S.db.Items).get(source);
+    if (!group) throw new Error('ไม่พบรายการต้นทาง กรุณาโหลดตารางใหม่');
+    const moved = group.items.filter(it => !job || it.contract_id === job);
+    const jobs = S.db.Contracts.filter(c => moved.some(it => it.contract_id === c.id));
+    const label = c => (c.contract_no || c.id) + ' · ปี ' + c.fiscal_year;
+    const clashes = jobs.filter(c => target.group.jobs.has(c.id) || moved.filter(i => i.contract_id === c.id).length > 1);
+    if (clashes.length) throw new Error('รวมไม่ได้ งานเหล่านี้จะมีรายการซ้ำ: ' + clashes.map(label).join(', '));
+    const args = PRICE.mergeRowRequest(source, group.items, target.item, target.group.items, job);
+    const preview = jobs.map(c => {
+      const total = itemsOf(c.id).reduce((sum,it) => sum + N(it.price_total),0);
+      return `<tr><td>${esc(label(c))}</td><td class="num">${fmt(total)}</td><td class="num">${fmt(total)}</td></tr>`;
+    }).join('');
+    const ok = await modal('รวมเป็นแถวเดียวกันไหม?', `<p>ย้ายจาก <b>${esc(moved[0].name)}</b> ไปยัง <b>${esc(target.item.name)}</b> (${esc(skuOf(target.item.catalog_code) || 'ไม่มี SKU')} · มีอยู่ ${target.group.jobs.size} งาน)</p>
+      <p>ย้าย ${jobs.length} งาน เก็บรายละเอียดของแต่ละงานไว้ ช่องรายละเอียดที่ว่างจะใช้รายละเอียดปลายทาง</p>
+      <div class="tw"><table><thead><tr><th>งานที่จะย้าย</th><th>ยอดก่อนรวม</th><th>ยอดหลังรวม</th></tr></thead><tbody>${preview}</tbody></table></div>`,
+      [{label:'ยกเลิก',value:false},{label:'รวม',primary:true,value:true}]);
+    if (!ok) return;
+    await commitMergeChange('mergeRows', args, receipt => showMergeUndo(receipt, target.item.name));
+    return true;
+  } catch (e) { toast(e.message,'bad'); return false; }
+  finally { mergeBusy = false; }
+}
+
 const rowDrafts = new Map();
 let rowSaving = null, rowTimer = null;
 
@@ -2067,7 +2250,7 @@ function rowTextEditor(group, row) {
     const value = draft?.[field] ?? row[field];
     return `<label>${title}<input data-shared-field="${field}" data-line="${esc(id)}" value="${esc(value)}" data-original="${esc(row[field])}"></label>`;
   };
-  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}</fieldset>`;
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${row.identity?.names.length > 1 ? `<button type="button" class="btn sm" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : ''}${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}<button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
 }
 
 function redrawRowText() {
@@ -2083,7 +2266,7 @@ function redrawRowText() {
 }
 
 async function saveRowDrafts() {
-  let error = '';
+  let error = '', merged;
   while (rowDrafts.size) {
     const [id, patch] = rowDrafts.entries().next().value;
     rowDrafts.delete(id);
@@ -2095,17 +2278,21 @@ async function saveRowDrafts() {
       if ('name' in patch) {
         patch.name = patch.name.trim();
         if (!patch.name) throw new Error('กรุณาใส่ชื่อรายการ');
-        if (!first.catalog_code && patch.name !== first.name && groups.has('n:' + patch.name))
-          throw new Error('ชื่อนี้ตรงกับแถวอื่น กรุณาใช้ชื่ออื่น');
+        const targets = mergeTargets(key, patch.name);
+        if (targets.length) {
+          merged = !!await offerMerge(key, null, targets);
+          continue;
+        }
       }
-      await api('editRowText', { items: group.items, patch });
-      group.items.forEach(it => Object.assign(it, patch));
+      const saved = await api('editRowText', { items: group.items, patch });
+      PRICE.applyRowText(S.db, CMP.edits, group.items, patch, saved);
       if (!first.catalog_code && patch.name && key !== 'n:' + patch.name) {
         for (const product of new Set(S.db.Contracts.filter(c => group.jobs.has(c.id)).map(c => c.product))) {
           const list = S.db.Lists.find(l => l.type === 'roworder' && l.value === product);
           if (list) list.label = JSON.stringify(rowOrderOf(product).map(k => k === key ? 'n:' + patch.name : k));
         }
       }
+      saveCache();
     } catch (e) {
       rowDrafts.delete(id);
       error = e.message;
@@ -2113,7 +2300,7 @@ async function saveRowDrafts() {
     }
   }
   redrawRowText();
-  asStatus(error ? 'บันทึกไม่สำเร็จ · ' + error : 'บันทึกแล้ว ✓', error ? 'up' : 'down');
+  asStatus(error ? 'บันทึกไม่สำเร็จ · ' + error : merged === false ? 'ยังไม่ได้รวมแถว' : 'บันทึกแล้ว ✓', error ? 'up' : 'down');
   return !error;
 }
 
@@ -2139,6 +2326,23 @@ function bindRowText() {
     render();
     $('#editRowText')?.focus();
   };
+  document.querySelectorAll('[data-unify]').forEach(btn => btn.onclick = async () => {
+    if (!await flushRowText()) return;
+    const key = btn.dataset.unify, group = PRICE.priceRowGroups(S.db.Items).get(key);
+    if (!group) return;
+    const identity = PRICE.rowIdentity(group, catByKey(key)?.name, new Map(S.db.Contracts.map(c => [c.id,c])));
+    const name = await modal('ใช้ชื่อเดียวกันทุกงาน',
+      `<label>ชื่อที่ใช้อยู่<select>${identity.names.map(n => `<option ${n === identity.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+       <label>ชื่อที่จะใช้ใน ${group.jobs.size} งาน<input value="${esc(identity.name)}"></label>`,
+      [{label:'ยกเลิก',value:false},{label:'ใช้ชื่อนี้ทุกงาน',primary:true,onClick:ov => ov.querySelector('input').value.trim() || false}],
+      {width:520,setup:ov => { ov.querySelector('select').onchange = e => { ov.querySelector('input').value = e.target.value; }; }});
+    if (name) { rowDrafts.set(group.items[0].id, {name}); await flushRowText(); }
+  });
+  document.querySelectorAll('[data-merge-key]').forEach(btn => btn.onclick = async () => {
+    if (rowSaving || rowDrafts.size) { if (!await flushRowText()) return; }
+    const key = btn.dataset.mergeKey;
+    await offerMerge(key, null, mergeTargets(key));
+  });
   const inputs = [...document.querySelectorAll('[data-shared-field]')];
   inputs.forEach((el, index) => {
     const { line, sharedField } = el.dataset;
@@ -2242,16 +2446,7 @@ function bindCompare() {
   const editCols = () => S.db.Contracts.filter(c => CMP.sel.has(c.id) && isEditCol(c));
   document.querySelectorAll('[data-item-text]').forEach(inp => {
     const c = colOf(inp.dataset.job), index = Number(inp.dataset.index), field = inp.dataset.itemText;
-    inp.oninput = () => {
-      if (!isEditCol(c)) return;
-      const edit = planEdit(c);
-      if (!PRICE.editItemText(edit.items[index], field, inp.value)) return;
-      edit.dirty = true;
-      scheduleAutosave();
-    };
-    inp.onblur = () => {
-      if (field === 'name' && !inp.value.trim()) inp.value = colItems(c)[index].name;
-    };
+    bindJobText(inp, c, index, field);
     if (field !== 'name') return;
     inp.onpaste = e => {   // วางชื่อรายการหลายบรรทัด → เพิ่มเป็นแถวใหม่
       const lines = (e.clipboardData || window.clipboardData).getData('text').split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (lines.length < 2) return; e.preventDefault();
@@ -2298,12 +2493,12 @@ function bindCompare() {
   $('#csvCmp').onclick = () => {
     const cols = S.db.Contracts.filter(c => CMP.sel.has(c.id)).sort((a, b) => String(a.fiscal_year).localeCompare(String(b.fiscal_year)) || String(a.id).localeCompare(String(b.id)));
     const rows = new Map();
-    [...cols].reverse().forEach(c => colItems(c).forEach(it => { const k = keyOf(it); if (!rows.has(k)) rows.set(k, { k, name: it.name, spec: it.spec || '', unit: it.unit || '', cat: catOf(it), cells: {} }); const r = rows.get(k); r.cells[c.id] = it; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
+    [...cols].reverse().forEach(c => colItems(c).forEach(it => { const k = keyOf(it); if (!rows.has(k)) rows.set(k, { k, name: catByKey(k)?.name || it.name, spec: it.spec || '', unit: it.unit || '', cat: catOf(it), cells: {} }); const r = rows.get(k); r.cells[c.id] = it; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
     const list = CAT_ORDER.flatMap(g => [...rows.values()].filter(r => r.cat === g));
     const val = it => CMP.mode === 'unit' ? N(it.price_unit) : N(it.price_total);
     const head = ['ลำดับ', 'รายการ / รายละเอียด', 'ยี่ห้อ', 'รุ่น', 'จำนวน', 'หน่วย']; cols.forEach((c, i) => { const nm = `${colTitle(c)} (${c.company} ${c.contract_no || c.status}${c.contract_date ? ' ' + c.contract_date : ''})`; head.push(nm + ' ราคา/หน่วย', nm + ' ราคารวม'); if (i > 0) head.push('เพิ่ม/ลด (%)'); });
     const out = list.map((r, n) => { const sp = String(r.spec || '').split(/\s*[\/|]\s*/); const any = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean);   // จำนวน/หน่วย เอาจากคอลัมน์ใหม่สุด (ตรงกับบนจอ)
-      const line = [n + 1, r.name, sp[0] || '', sp.slice(1).join(' / '), any ? any.qty : '', r.unit || 'ชุด'];
+      const line = [n + 1, [r.name,...PRICE.jobNames(r, cols)].join('\n'), sp[0] || '', sp.slice(1).join(' / '), any ? any.qty : '', r.unit || 'ชุด'];
       cols.forEach((c, i) => { const it = r.cells[c.id]; line.push(it ? N(it.price_unit) : '', it ? N(it.price_total) : ''); if (i > 0) { let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } } line.push(it ? (pv ? Math.round((val(it) - pv) / pv * 10000) / 100 : 'ไม่มีราคาอ้างอิง') : ''); } }); return line; });
     const sums = cols.map(c => colItems(c).reduce((s2, x) => s2 + N(x.price_total), 0));
     const tot = ['', 'รวมทั้งสิ้น', '', '', '', '']; cols.forEach((c, i) => { tot.push(N(c.qty) ? Math.round(sums[i] / N(c.qty) * 100) / 100 : '', sums[i]); if (i > 0) tot.push(sums[i - 1] ? Math.round((sums[i] - sums[i - 1]) / sums[i - 1] * 10000) / 100 : ''); });
@@ -2316,7 +2511,7 @@ function compareDoc() {
   const cols = S.db.Contracts.filter(c => CMP.sel.has(c.id)).sort((a, b) => String(a.fiscal_year).localeCompare(String(b.fiscal_year)) || String(a.id).localeCompare(String(b.id)));
   const keyOf = it => it.catalog_code || 'n:' + it.name;
   const rows = new Map();
-  [...cols].reverse().forEach(c => colItems(c).forEach(it => { const k = keyOf(it); if (!rows.has(k)) rows.set(k, { k, name: it.name, spec: it.spec || '', unit: it.unit || '', cat: catOf(it), cells: {} }); const r = rows.get(k); r.cells[c.id] = it; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
+  [...cols].reverse().forEach(c => colItems(c).forEach(it => { const k = keyOf(it); if (!rows.has(k)) rows.set(k, { k, name: catByKey(k)?.name || it.name, spec: it.spec || '', unit: it.unit || '', cat: catOf(it), cells: {} }); const r = rows.get(k); r.cells[c.id] = it; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
   const list = CAT_ORDER.flatMap(g => [...rows.values()].filter(r => r.cat === g));
   const val = it => N(it.price_unit);
   const splitSpec = sp => { const m = String(sp || '').split(/\s*[\/|]\s*/); return [m[0] || '', m.slice(1).join(' / ')]; };
@@ -2327,7 +2522,7 @@ function compareDoc() {
   const title = `ตารางเทียบราคา ${prodName(CMP.product)} ${cols.length ? '· ' + cols.map(c => c.fiscal_year).filter((v, i, a) => a.indexOf(v) === i).join(' / ') : ''}`;
   const head = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}" colspan="${i > 0 ? 3 : 2}"><div>${esc(colTitle(c))}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div></th>`; }).join('');
   const sub = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย</th><th class="${plan ? 'plan' : 'ref'}">ราคารวม</th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
-  const body = list.map((r, n) => { const [br, md] = splitSpec(r.spec); let line = `<tr><td class="c">${n + 1}</td><td>${esc(r.name)}${r.k.startsWith('n:') ? '' : `<div style="font-size:10px;color:#666">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
+  const body = list.map((r, n) => { const [br, md] = splitSpec(r.spec); let line = `<tr><td class="c">${n + 1}</td><td>${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div>${esc(label)}</div>`).join('')}${r.k.startsWith('n:') ? '' : `<div style="font-size:10px;color:#666">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0; line += `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td><td class="c">${esc(r.unit || 'ชุด')}</td>`;
     cols.forEach((c, i) => { const it = r.cells[c.id], plan = PLAN_STATUS.includes(c.status); let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } }
       line += `<td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_unit)) : ''}</td><td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_total)) + (N(it.qty) !== baseQ ? `<div style="font-size:10px;color:#666">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div>` : '') : ''}</td>${i > 0 ? `<td class="c s ${plan ? 'plan' : ''} ${it && typeof pct(val(it), pv) === 'number' ? (pct(val(it), pv) > 0.05 ? 'up' : pct(val(it), pv) < -0.05 ? 'dn' : '') : ''}">${it ? pctTxt(pct(val(it), pv)) : ''}</td>` : ''}`; });
@@ -2566,9 +2761,9 @@ function viewCatalog(code) {
   const rows = S.db.Catalog.slice().sort((a, b) => String(a.code).localeCompare(String(b.code)));
   const sel = code ? rows.find(x => x.code === code) : null;
   const q = nameKey(F.cq || '');
-  const info = new Map(rows.map(x => { const lp = latestPrice(x.code), h = priceHistory(x.code); return [x.code, { lp, n: h.length, price: lp ? N(lp.price) : N(x.default_price) || 0, year: lp ? String(lp.year) : '' }]; }));
+  const info = new Map(rows.map(x => { const lp = latestPrice(x.code), h = priceHistory(x.code); return [x.code, { lp, aliases: PRICE.catalogAliases(h,x.name), n: h.length, price: lp ? N(lp.price) : N(x.default_price) || 0, year: lp ? String(lp.year) : '' }]; }));
   const isOff = x => String(x.active).toUpperCase() === 'N';
-  let shown = rows.filter(x => (!q || nameKey([x.name, x.code, x.sku, x.category, x.brand].join(' ')).includes(q))
+  let shown = rows.filter(x => (!q || nameKey([x.name, x.code, x.sku, x.category, x.brand, ...info.get(x.code).aliases].join(' ')).includes(q))
     && (!F.cbr || (F.cbr === '-' ? !x.brand : x.brand === F.cbr)) && (!F.ccat || (F.ccat === '-' ? !x.category : x.category === F.ccat))
     && (!F.cst || (F.cst === 'N' ? isOff(x) : !isOff(x))) && (!F.cimg || (F.cimg === 'y' ? !!x.image : !x.image)) && (!F.cused || (F.cused === 'y' ? info.get(x.code).n > 0 : info.get(x.code).n === 0)));
   const sk = F.cs || 'code', sd = F.cd || 1;   // เรียงตามหัวคอลัมน์ที่กด (ค่าเริ่มต้น = รหัสภายใน)
@@ -2583,7 +2778,7 @@ function viewCatalog(code) {
   ${tip('catalog', 'รายชื่อของทุกชิ้นที่เคยขาย พร้อม<b>ราคาล่าสุด</b> · แตะชิ้นไหน จะเห็นว่าแต่ละปีขายเท่าไร ถูกสุด/แพงสุดเท่าไร · ปุ่ม ✎ แก้ชื่อ/หมวด/ยี่ห้อ')}
   ${fbar}<div class="grid ${sel ? 'catsplit' : ''}" style="grid-template-columns:${sel ? '5fr 4fr' : '1fr'}">
   <div class="card tight"><div class="tw"><table class="cards"><thead><tr>${th('sku', 'SKU')}${th('name', 'รายการ')}${th('brand', 'ยี่ห้อ')}${th('category', 'หมวด')}${th('price', 'ราคาล่าสุด', 'num')}${th('n', 'เคยขาย (ครั้ง)', 'num')}<th></th></tr></thead><tbody>
-  ${shown.map(x => { const { lp, n } = info.get(x.code); return `<tr class="click ${sel && sel.code === x.code ? 'b' : ''}" onclick="go('#/catalog/${x.code}')" style="${String(x.active).toUpperCase() === 'N' ? 'opacity:.5' : ''}"><td data-l="SKU" class="cat-sku"><b>${esc(x.sku || '')}</b><div class="small muted">${x.code}</div></td><td class="tt"><div class="namecell">${thumbHtml(x.code, x.name)}<div>${esc(x.name)}${String(x.active).toUpperCase() === 'N' ? ' <span class="bd n">ปิดใช้</span>' : ''}</div></div></td><td class="small" data-l="ยี่ห้อ">${esc(x.brand) || '<span class="muted">ใช้ร่วม</span>'}</td><td class="small" data-l="หมวด">${esc(x.category)}</td><td class="num cat-price" data-l="ราคาล่าสุด">${lp ? fmt(lp.price) + `<div class="small muted">ปี ${lp.year}</div>` : (N(x.default_price) ? fmt(x.default_price) + ' <span class="small muted">ตั้งต้น</span>' : '')}</td><td class="num" data-l="ใช้ใน (สัญญา)">${n || ''}</td><td class="act">${canWrite() ? `<button class="btn ic sm" onclick="event.stopPropagation();editCatalog('${x.code}')" title="แก้ไข">✎</button> <button class="btn ic sm d" onclick="event.stopPropagation();deleteCatalog('${x.code}')" title="ลบ SKU นี้">🗑</button>` : ''}</td></tr>`; }).join('')}
+  ${shown.map(x => { const { lp, n } = info.get(x.code); return `<tr class="click ${sel && sel.code === x.code ? 'b' : ''}" onclick="go('#/catalog/${x.code}')" style="${String(x.active).toUpperCase() === 'N' ? 'opacity:.5' : ''}"><td data-l="SKU" class="cat-sku"><b>${esc(x.sku || '')}</b><div class="small muted">${x.code}</div></td><td class="tt"><div class="namecell">${thumbHtml(x.code, x.name)}<div>${esc(x.name)}${info.get(x.code).aliases.map(name => `<div class="small muted">ชื่อเฉพาะงาน · ${esc(name)}</div>`).join('')}${String(x.active).toUpperCase() === 'N' ? ' <span class="bd n">ปิดใช้</span>' : ''}</div></div></td><td class="small" data-l="ยี่ห้อ">${esc(x.brand) || '<span class="muted">ใช้ร่วม</span>'}</td><td class="small" data-l="หมวด">${esc(x.category)}</td><td class="num cat-price" data-l="ราคาล่าสุด">${lp ? fmt(lp.price) + `<div class="small muted">ปี ${lp.year}</div>` : (N(x.default_price) ? fmt(x.default_price) + ' <span class="small muted">ตั้งต้น</span>' : '')}</td><td class="num" data-l="ใช้ใน (สัญญา)">${n || ''}</td><td class="act">${canWrite() ? `<button class="btn ic sm" onclick="event.stopPropagation();editCatalog('${x.code}')" title="แก้ไข">✎</button> <button class="btn ic sm d" onclick="event.stopPropagation();deleteCatalog('${x.code}')" title="ลบ SKU นี้">🗑</button>` : ''}</td></tr>`; }).join('')}
   </tbody></table></div></div>
   ${sel ? `<div class="card"><div class="row"><h2>${esc(sel.name)}</h2><span class="sp"></span>${canWrite() ? `<button class="btn sm" onclick="editCatalog('${sel.code}')">✎ แก้ไข</button><button class="btn sm d" onclick="deleteCatalog('${sel.code}')">🗑 ลบ SKU</button>` : ''}<a class="btn sm" href="#/catalog">ปิด</a></div><p class="small muted">SKU <b>${esc(sel.sku || '-')}</b> · ${sel.code} · ${esc(sel.brand) || 'ใช้ร่วมทุกยี่ห้อ'} · ${esc(sel.category)} · หน่วย ${esc(sel.unit)} ${sel.note ? '· ' + esc(sel.note) : ''}</p>${sel.image ? `<div style="margin:6px 0 12px"><img class="thumb lg" style="max-width:320px;max-height:240px;margin:0" src="${esc(imgUrl(sel.image, 600))}" data-imgview="${esc(sel.code)}" alt=""><div class="small muted">กดรูปเพื่อดูใหญ่ / เปลี่ยน / ลบ</div></div>` : (canWrite() ? `<p><button class="btn sm" data-imgadd="${esc(sel.code)}">📷 ใส่รูปสินค้า</button></p>` : '')}<div class="histwrap">${historyTable(sel.code, sel.name)}</div></div>` : ''}
   </div>`;
@@ -2594,7 +2789,7 @@ function historyTable(code, name) {
   const max = Math.max(...prices, 1);
   const hs = sortRows(h, r => ({ year: String(r.c.fiscal_year || ''), company: String(r.c.company || ''), contract: String(r.c.contract_no || ''), qty: N(r.it.qty), price: N(r.it.price_unit) })[F.hs], 'hs', 'hd');
   return `<div class="row small muted" style="margin-bottom:8px"><span>ต่ำสุด <b>${fmt(Math.min(...prices))}</b></span><span>สูงสุด <b>${fmt(Math.max(...prices))}</b></span><span>เฉลี่ย <b>${fmt(prices.reduce((a, b) => a + b, 0) / (prices.length || 1))}</b></span></div>
-  <table class="hist" data-hist="${esc(code || '')}" data-histname="${esc(name || '')}"><thead><tr>${sortTh('hs', 'hd', 'year', 'ปีงบ', '', -1)}${sortTh('hs', 'hd', 'company', 'บริษัท')}${sortTh('hs', 'hd', 'contract', 'สัญญา')}${sortTh('hs', 'hd', 'qty', 'จำนวน', 'num', -1)}${sortTh('hs', 'hd', 'price', 'ราคา/หน่วย', 'num', -1)}<th style="width:30%"></th></tr></thead><tbody>${hs.map(r => `<tr><td>${esc(r.c.fiscal_year)}</td><td>${esc(r.c.company)} <span class="muted">${esc(r.c.agency)}</span></td><td><a href="#/contract/${r.c.id}">${esc(r.c.contract_no || r.c.status)}</a></td><td class="num">${fmt0(r.it.qty)}</td><td class="num b">${fmt(r.it.price_unit)}</td><td><div class="bar"><i style="width:${N(r.it.price_unit) / max * 100}%"></i></div></td></tr>`).join('')}</tbody></table>`;
+  <table class="hist" data-hist="${esc(code || '')}" data-histname="${esc(name || '')}"><thead><tr>${sortTh('hs', 'hd', 'year', 'ปีงบ', '', -1)}${sortTh('hs', 'hd', 'company', 'บริษัท')}${sortTh('hs', 'hd', 'contract', 'สัญญา')}${sortTh('hs', 'hd', 'qty', 'จำนวน', 'num', -1)}${sortTh('hs', 'hd', 'price', 'ราคา/หน่วย', 'num', -1)}<th style="width:30%"></th></tr></thead><tbody>${hs.map(r => `<tr><td>${esc(r.c.fiscal_year)}</td><td>${esc(r.c.company)} <span class="muted">${esc(r.c.agency)}</span></td><td><a href="#/contract/${r.c.id}">${esc(r.c.contract_no || r.c.status)}</a>${r.it.name !== name ? `<div class="small muted">ชื่อเฉพาะงาน · ${esc(r.it.name)}</div>` : ''}</td><td class="num">${fmt0(r.it.qty)}</td><td class="num b">${fmt(r.it.price_unit)}</td><td><div class="bar"><i style="width:${N(r.it.price_unit) / max * 100}%"></i></div></td></tr>`).join('')}</tbody></table>`;
 }
 async function deleteCatalog(code) {   // ลบ SKU จากหน้ารายการสินค้า · ถ้ามีงานใช้อยู่ เสนอ "ปิดใช้" หรือลบจริง (งานเก่าเก็บชื่อ+ราคาไว้ แค่ไม่ผูก SKU แล้ว)
   const cat = S.db.Catalog.find(x => x.code === code); if (!cat) return;
@@ -2719,7 +2914,7 @@ function bindView(route, arg) {
   if (route === 'report') bindReport();
   if (route !== 'contract') ED = null;
 }
-window.addEventListener('beforeunload', e => { if (AS_BUSY || rowSaving || rowDrafts.size) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (pendingJobName || mergeBusy || AS_BUSY || rowSaving || rowDrafts.size) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* =========================================================== boot */
 function maybeFirstHelp() { try { if (!localStorage.getItem('erp-price.helpSeen')) { localStorage.setItem('erp-price.helpSeen', '1'); setTimeout(showHelp, 400); } } catch (e) { } }
