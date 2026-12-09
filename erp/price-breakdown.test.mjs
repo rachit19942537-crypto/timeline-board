@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  contractRowRenames, applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -605,4 +605,25 @@ test('editing a price in the same tab after a mixed-row rename keeps the name an
   assert.ok(tables.Items.every(it => it.name==='Unified' && it.price_unit===10));
   edits.C1.items[0].price_unit=25;
   await api.call('saveContract',{contract:tables.Contracts[1],items:edits.C1.items});
+});
+
+test('saving a job renames matching lines in one transaction, including duplicates; changing SKU does not rename its master', async () => {
+  const original = ['A','A','B'].map((contract_id,i) => ({id:'IT'+i,contract_id,catalog_code:'SKU',name:'Old',price_unit:10+i}));
+  const draft = original.slice(0,2).map(it => ({...it}));
+  draft[1].name = 'New';
+  const renames = contractRowRenames('A', draft, original);
+  assert.equal(renames.length,1);
+  assert.deepEqual(contractRowRenames('',draft,original),[]);
+  assert.deepEqual(contractRowRenames('B',draft,original),[]);
+  assert.deepEqual(contractRowRenames('A',[{...draft[1],catalog_code:'Other'}],original),[]);
+  const api = createPriceApi(fakeSupabase({rpc:{
+    erp_price_save_contract_rename: ({p_items,p_contract,p_renames,p_expected}) => {
+      assert.deepEqual(p_items.map(it => [it.name,it.price_unit]),[['New',10],['New',11]]);
+      assert.deepEqual(Object.keys(p_renames[0].expected),['IT0','IT1','IT2']);
+      assert.equal(p_expected,'v1');
+      return {contract:p_contract,items:p_items,renames:[{_catalogCode:'SKU',A:'v2',B:'v2'}]};
+    }
+  }}));
+  const saved = await api.call('saveContract',{contract:{id:'A',_priceVersion:{id:'A',at:'v1'}},items:draft,renames});
+  assert.equal(saved.renames[0].versions.B,'v2');
 });
