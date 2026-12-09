@@ -625,7 +625,7 @@ const prodName = v => label('product', v) || v || '';
 const prodFull = c => [c.brand, prodName(c.product)].filter(Boolean).join(' ');
 const productsOf = brand => lists('product').filter(l => !brand || !l.group || l.group === brand);
 
-const WRITE_ACTIONS = ['editRowText', 'saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
+const WRITE_ACTIONS = ['mergeRows', 'undoMerge', 'editRowText', 'saveContract', 'deleteContract', 'saveSerials', 'saveRows', 'deleteRow', 'uploadImage', 'removeImage'];
 // สถานะการเชื่อมต่อฐานข้อมูล ERP (แสดงบนแถบบน): ok / busy / off
 S.conn = { state: 'ok', msg: '', last: null };
 function setConn(state, msg) {
@@ -843,6 +843,7 @@ function latestPrice(code) {   // "ราคาล่าสุด" = ราค�
 let LAST_HASH = location.hash;
 window.addEventListener('hashchange', async () => {
   if (LAST_HASH.startsWith('#/compare') && !location.hash.startsWith('#/compare')) {
+    if (pendingJobName) await pendingJobName();
     await flushRowText(); CMP.rowMode = false;
   }
   // กันเผลอออกจากหน้าที่ยังไม่ได้บันทึก
@@ -901,6 +902,8 @@ const roleName = r => ({ admin: 'ผู้ดูแล', editor: 'แก้ไ�
 function tellHost() { try { const host = window.parent !== window && window.parent.__erpPriceHost; if (host && host.route) host.route(location.hash); } catch (e) { } }
 // The shell asks before it leaves this page: the table saves what is still pending; an open job with edits answers 'unsaved'.
 window.priceLeave = async function () {
+  if (pendingJobName) await pendingJobName();
+  if (mergeBusy) return 'unsaved';
   if (rowDrafts.size || rowSaving) { if (!await flushRowText()) return 'unsaved'; }
   if (AS_BUSY) return 'unsaved';
   try { if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); await autosaveNow(); if (cmpDirty()) return 'unsaved'; } } catch (e) { return 'unsaved'; }
@@ -2057,6 +2060,136 @@ function recalcPct() {   // คำนวณ % เทียบคอลัมน�
   const sums = cols.map(c => colItems(c).reduce((s, i) => s + N(i.price_total), 0));
   cols.forEach((c, i) => { const fp = document.querySelector(`[data-fp="${c.id}"]`); if (fp && i > 0) { const a = PRICE.perSet(sums[i], c.qty), p = PRICE.perSet(sums[i - 1], cols[i - 1].qty); fp.innerHTML = p ? pctHtmlG(a, p) + '<div class="small muted" style="font-weight:400;white-space:nowrap;font-size:10px">เทียบเฉลี่ย/ชุด</div>' : ''; } });   // % แถวรวม = เทียบเฉลี่ยต่อชุด (จำนวนชุดแต่ละปีไม่เท่ากัน)
 }
+function mergeTargets(source, typedName) {
+  const targets = [];
+  for (const [key, group] of PRICE.priceRowGroups(S.db.Items)) {
+    if (key === source) continue;
+    const item = typedName ? group.items.find(it => nameKey(it.name) === nameKey(typedName)) : group.items[0];
+    if (item) targets.push({ key, group, item });
+  }
+  return targets;
+}
+
+async function chooseMergeTarget(targets) {
+  const years = new Map(S.db.Contracts.map(c => [c.id, c.fiscal_year]));
+  const choices = targets.map(({ item, group }) => ({
+    id: item.id, label: [item.name, item.catalog_code ? 'SKU ' + skuOf(item.catalog_code) : 'ไม่มี SKU',
+      [...new Set([...group.jobs].map(id => years.get(id)))].sort().join(', ')].join(' · ')
+  }));
+  const id = await modal('เลือกรายการที่ถูกต้อง', '<label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><select aria-label="แถวปลายทาง" data-merge-list size="8" style="width:100%"></select>',
+    [{ label:'ยกเลิก', value:null }, { label:'ดูงานที่จะย้าย', primary:true, onClick:ov => ov.querySelector('select').value || false }], {
+      setup(ov) {
+        const search = ov.querySelector('input'), list = ov.querySelector('select');
+        const filter = () => {
+          list.replaceChildren(...choices.filter(c => nameKey(c.label).includes(nameKey(search.value))).map(c => new Option(c.label,c.id)));
+          list.selectedIndex = list.length ? 0 : -1;
+        };
+        search.oninput = filter; filter(); search.focus();
+      }
+    });
+  return targets.find(t => t.item.id === id);
+}
+
+let mergeBusy = false, pendingJobName = null;
+
+// Wait until the typed name settles before deciding between a local label and a move.
+function bindJobName(inp, contract, index) {
+  let timer;
+  const settle = async () => {
+    clearTimeout(timer);
+    if (pendingJobName !== settle) return;
+    pendingJobName = null;
+    const item = colItems(contract)[index], value = inp.value.trim();
+    if (!value || value === item.name) { inp.value = item.name; return; }
+    const key = item.catalog_code || 'n:' + item.name;
+    const targets = mergeTargets(key, value);
+    if (targets.length && item.id) {
+      inp.value = item.name;
+      await offerMerge(key, contract.id, targets);
+      return;
+    }
+    const edit = planEdit(contract);
+    edit.items[index].name = value;
+    edit.dirty = true;
+    scheduleAutosave();
+  };
+  inp.oninput = () => {
+    clearTimeout(timer);
+    pendingJobName = settle;
+    timer = setTimeout(settle, 1800);
+  };
+  inp.onblur = settle;
+  inp.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      clearTimeout(timer); pendingJobName = null; inp.value = colItems(contract)[index].name;
+    } else if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+  };
+}
+function showMergeUndo(receipt, name) {
+  let box = document.getElementById('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const bar = document.createElement('div'), undo = document.createElement('button');
+  bar.className = 'toast ok noprint'; bar.setAttribute('role','status');
+  bar.append('รวมเป็น ' + name + ' แล้ว ');
+  undo.className = 'btn sm'; undo.textContent = 'เลิกทำ'; bar.append(undo); box.append(bar);
+  undo.onclick = async () => {
+    if (mergeBusy || AS_BUSY || cmpDirty() || pendingJobName || ED?.dirty || rowSaving || rowDrafts.size) return toast('รอให้บันทึกงานที่กำลังแก้ก่อน');
+    mergeBusy = true; undo.disabled = true;
+    try {
+      await commitMergeChange('undoMerge', { receipt }, () => bar.remove());
+      toast('คืนรายการและลำดับแถวแล้ว','ok');
+    } catch (e) { toast(e.message,'bad'); undo.disabled = false; }
+    finally { mergeBusy = false; }
+  };
+}
+
+// Do not let a new full-contract draft race the merge or its reload.
+async function commitMergeChange(action, args, onCommitted) {
+  const main = document.querySelector('.main');
+  if (main) main.inert = true;
+  try {
+    const result = await api(action, args);
+    onCommitted(result);
+    await loadAll();
+    ED = null;
+    render();
+  } finally {
+    if (main) main.inert = false;
+  }
+}
+
+async function offerMerge(source, job, targets) {
+  if (!canWrite() || mergeBusy) return;
+  if (!targets.length) return toast('ไม่พบแถวอื่นให้รวม');
+  if (AS_BUSY || cmpDirty()) return toast('มีรายการกำลังบันทึก กรุณารอแล้วเลือกรวมอีกครั้ง','bad');
+  mergeBusy = true;
+  try {
+    const target = targets.length === 1 ? targets[0] : await chooseMergeTarget(targets);
+    if (!target) return;
+    const group = PRICE.priceRowGroups(S.db.Items).get(source);
+    if (!group) throw new Error('ไม่พบรายการต้นทาง กรุณาโหลดตารางใหม่');
+    const moved = group.items.filter(it => !job || it.contract_id === job);
+    const jobs = S.db.Contracts.filter(c => moved.some(it => it.contract_id === c.id));
+    const label = c => (c.contract_no || c.id) + ' · ปี ' + c.fiscal_year;
+    const clashes = jobs.filter(c => target.group.jobs.has(c.id) || moved.filter(i => i.contract_id === c.id).length > 1);
+    if (clashes.length) throw new Error('รวมไม่ได้ งานเหล่านี้จะมีรายการซ้ำ: ' + clashes.map(label).join(', '));
+    const args = PRICE.mergeRowRequest(source, group.items, target.item, target.group.items, job);
+    const preview = jobs.map(c => {
+      const total = itemsOf(c.id).reduce((sum,it) => sum + N(it.price_total),0);
+      return `<tr><td>${esc(label(c))}</td><td class="num">${fmt(total)}</td><td class="num">${fmt(total)}</td></tr>`;
+    }).join('');
+    const ok = await modal('รวมเป็นแถวเดียวกันไหม?', `<p>ย้ายจาก <b>${esc(moved[0].name)}</b> ไปยัง <b>${esc(target.item.name)}</b> (${esc(skuOf(target.item.catalog_code) || 'ไม่มี SKU')} · มีอยู่ ${target.group.jobs.size} งาน)</p>
+      <p>ย้าย ${jobs.length} งาน เก็บรายละเอียดของแต่ละงานไว้ ช่องรายละเอียดที่ว่างจะใช้รายละเอียดปลายทาง</p>
+      <div class="tw"><table><thead><tr><th>งานที่จะย้าย</th><th>ยอดก่อนรวม</th><th>ยอดหลังรวม</th></tr></thead><tbody>${preview}</tbody></table></div>`,
+      [{label:'ยกเลิก',value:false},{label:'รวม',primary:true,value:true}]);
+    if (!ok) return;
+    await commitMergeChange('mergeRows', args, receipt => showMergeUndo(receipt, target.item.name));
+    return true;
+  } catch (e) { toast(e.message,'bad'); return false; }
+  finally { mergeBusy = false; }
+}
+
 const rowDrafts = new Map();
 let rowSaving = null, rowTimer = null;
 
@@ -2067,7 +2200,7 @@ function rowTextEditor(group, row) {
     const value = draft?.[field] ?? row[field];
     return `<label>${title}<input data-shared-field="${field}" data-line="${esc(id)}" value="${esc(value)}" data-original="${esc(row[field])}"></label>`;
   };
-  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}</fieldset>`;
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}<button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
 }
 
 function redrawRowText() {
@@ -2083,7 +2216,7 @@ function redrawRowText() {
 }
 
 async function saveRowDrafts() {
-  let error = '';
+  let error = '', merged;
   while (rowDrafts.size) {
     const [id, patch] = rowDrafts.entries().next().value;
     rowDrafts.delete(id);
@@ -2095,8 +2228,11 @@ async function saveRowDrafts() {
       if ('name' in patch) {
         patch.name = patch.name.trim();
         if (!patch.name) throw new Error('กรุณาใส่ชื่อรายการ');
-        if (!first.catalog_code && patch.name !== first.name && groups.has('n:' + patch.name))
-          throw new Error('ชื่อนี้ตรงกับแถวอื่น กรุณาใช้ชื่ออื่น');
+        const targets = mergeTargets(key, patch.name);
+        if (targets.length) {
+          merged = !!await offerMerge(key, null, targets);
+          continue;
+        }
       }
       await api('editRowText', { items: group.items, patch });
       group.items.forEach(it => Object.assign(it, patch));
@@ -2113,7 +2249,7 @@ async function saveRowDrafts() {
     }
   }
   redrawRowText();
-  asStatus(error ? 'บันทึกไม่สำเร็จ · ' + error : 'บันทึกแล้ว ✓', error ? 'up' : 'down');
+  asStatus(error ? 'บันทึกไม่สำเร็จ · ' + error : merged === false ? 'ยังไม่ได้รวมแถว' : 'บันทึกแล้ว ✓', error ? 'up' : 'down');
   return !error;
 }
 
@@ -2139,6 +2275,11 @@ function bindRowText() {
     render();
     $('#editRowText')?.focus();
   };
+  document.querySelectorAll('[data-merge-key]').forEach(btn => btn.onclick = async () => {
+    if (rowSaving || rowDrafts.size) { if (!await flushRowText()) return; }
+    const key = btn.dataset.mergeKey;
+    await offerMerge(key, null, mergeTargets(key));
+  });
   const inputs = [...document.querySelectorAll('[data-shared-field]')];
   inputs.forEach((el, index) => {
     const { line, sharedField } = el.dataset;
@@ -2253,6 +2394,7 @@ function bindCompare() {
       if (field === 'name' && !inp.value.trim()) inp.value = colItems(c)[index].name;
     };
     if (field !== 'name') return;
+    bindJobName(inp, c, index);
     inp.onpaste = e => {   // วางชื่อรายการหลายบรรทัด → เพิ่มเป็นแถวใหม่
       const lines = (e.clipboardData || window.clipboardData).getData('text').split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (lines.length < 2) return; e.preventDefault();
       const c = colOf(inp.dataset.job); if (!c) return; const ed = planEdit(c);
@@ -2719,7 +2861,7 @@ function bindView(route, arg) {
   if (route === 'report') bindReport();
   if (route !== 'contract') ED = null;
 }
-window.addEventListener('beforeunload', e => { if (AS_BUSY || rowSaving || rowDrafts.size) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (pendingJobName || mergeBusy || AS_BUSY || rowSaving || rowDrafts.size) { e.preventDefault(); e.returnValue = ''; } else if (CMP.edits && cmpDirty()) { clearTimeout(AS_T); autosaveNow(); e.preventDefault(); e.returnValue = ''; } else if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* =========================================================== boot */
 function maybeFirstHelp() { try { if (!localStorage.getItem('erp-price.helpSeen')) { localStorage.setItem('erp-price.helpSeen', '1'); setTimeout(showHelp, 400); } } catch (e) { } }

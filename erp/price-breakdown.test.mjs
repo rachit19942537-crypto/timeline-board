@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -525,4 +525,21 @@ test('shared headers group all jobs by exact key and edit all lines in one RPC',
   assert.deepEqual(sb.calls[0][2], { p_code: 'K', p_old_name: 'Original', p_patch: { spec: '' },
     p_expected: { IT00001: { name: 'Original', spec: 'X' }, IT00002: { name: 'Alias', spec: 'Y' },
       IT00003: { name: 'Alias', spec: 'Z' } } });
+});
+
+test('one-job move checks both full groups, freezes the preview, and shares the merge RPC', async () => {
+  const a = { id:'IT00001', contract_id:'C0001', catalog_code:'', name:'Wrong', spec:'', price_total:'' };
+  const b = { ...a, id:'IT00002', contract_id:'C0002', price_total:0 };
+  const dest = { ...a, id:'IT00003', contract_id:'C0003', catalog_code:'K', name:'Right', price_total:9 };
+  const args = mergeRowRequest('n:Wrong',[a,b],dest,[dest],'C0002');
+  a.name = 'Later';
+  assert.deepEqual(args.p_expected,{ IT00001:['C0001','','Wrong','',null], IT00002:['C0002','','Wrong','',0],
+    IT00003:['C0003','K','Right','',9] });
+  const sb = fakeSupabase({rpc:{erp_price_merge_rows:()=>73,erp_price_undo_merge:()=>null}});
+  const api = createPriceApi(sb);
+  const receipt = await api.call('mergeRows',args);
+  await api.call('undoMerge',{receipt});
+  assert.deepEqual(sb.calls.map(c=>c.slice(1)),[['erp_price_merge_rows',args],['erp_price_undo_merge',{p_receipt:73}]]);
+  assert.equal(args.p_job,'C0002');
+  assert.equal(args.p_target_id,'IT00003');
 });
