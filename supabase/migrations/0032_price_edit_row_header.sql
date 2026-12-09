@@ -38,7 +38,7 @@ begin
         from jsonb_array_elements_text(l.label::jsonb) with ordinality parts(k,pos))
       where l.type = 'roworder' and l.value in
         (select c.product from public.erp_price_contracts c where c.id = any(jobs))
-        and l.label::jsonb ? ('n:' || p_old_name);
+        and case when l.type = 'roworder' then l.label::jsonb ? ('n:' || p_old_name) else false end;
   end if;
   update public.erp_price_items i set name = coalesce(new_name,i.name), spec = coalesce(p_patch->>'spec',i.spec)
     where i.id = any(ids);
