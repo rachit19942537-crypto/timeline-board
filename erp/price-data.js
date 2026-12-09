@@ -201,3 +201,12 @@ export function mergeRowRequest(source, sourceItems, target, targetItems, job = 
     ]))
   };
 }
+
+// Keep job-specific names visible wherever a shared SKU labels several sales.
+export function jobNames(row, cols) {
+  return cols.filter(c => row.cells[c.id] && row.cells[c.id].name !== row.name)
+    .map(c => (c.contract_no || c.id) + ' · ' + c.fiscal_year + ': ' + row.cells[c.id].name);
+}
+export function catalogAliases(history, master) {
+  return [...new Set(history.map(r => r.it.name).filter(name => name && name !== master))];
+}
