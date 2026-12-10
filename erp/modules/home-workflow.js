@@ -40,23 +40,14 @@ function poDraft(type, label) {
 
 const TRACKING_ROUTE = 'purchase/tracking';
 
-// "รอรับต่างประเทศ" follows the overseas tracker when the account sees it: jobs already ordered (steps 4-10)
-// whose goods are not at the company yet. Purchase orders waiting for goods stay as the second line.
-function importIncoming(poMetric, seesOrders) {
+// "รอรับต่างประเทศ" has one source when the account sees the overseas tracker: its jobs already ordered
+// (steps 4-10) whose goods are not at the company yet. Purchase orders are not mixed in.
+function importIncoming(poMetric) {
   return {
     route: TRACKING_ROUTE, label: poMetric.label, unit: 'งาน', title: poMetric.title,
     read: async (signal) => {
-      const [jobs, orders] = await Promise.all([
-        documentPages(() => sb.from('erp_import_jobs').select('id,step,state').is('deleted_at', null).order('id').abortSignal(signal)),
-        seesOrders ? poMetric.read(signal).catch(() => null) : null,
-      ]);
-      const note = !orders ? '' : orders.count
-        ? 'ใบสั่งซื้อรอรับ ' + fmt.num(orders.count) + ' ใบ' + (orders.baht != null ? ' · ' + fmt.money(orders.baht) + ' บาท' : '')
-        : 'สั่งซื้อแล้ว ของยังไม่ถึงบริษัท';
-      const incoming = importIncomingCount(jobs);
-      // no ordered job in the tracker but purchase orders still wait for goods: show those, never a bare zero
-      if (!incoming && orders?.count) return { ...orders, unit: 'ใบ', href: poMetric.href };
-      return { count: incoming, note };
+      const jobs = await documentPages(() => sb.from('erp_import_jobs').select('id,step,state').is('deleted_at', null).order('id').abortSignal(signal));
+      return { count: importIncomingCount(jobs), note: 'สั่งซื้อแล้ว ของยังไม่ถึงบริษัท' };
     },
   };
 }
@@ -108,7 +99,7 @@ function workflowStages(visible) {
           route: 'quotation-purchase/'+kind+'-receive', href: '#/quotation-purchase/'+kind+'-receive/waiting/year/all',
           label, unit: 'ใบ', title: stationNames.receive,
           read: readTotals(() => selectPurchaseOrderList(kind+'-receive', poFields), poBaht),
-        })).map((metric) => (metric.label === 'รอรับต่างประเทศ' && visible(TRACKING_ROUTE) ? importIncoming(metric, visible(metric.route)) : metric)),
+        })).map((metric) => (metric.label === 'รอรับต่างประเทศ' && visible(TRACKING_ROUTE) ? importIncoming(metric) : metric)),
         {
           route: 'projects/milestones', label: 'งวดรอส่งมอบ', unit: 'งวด', title: stationNames.deliver,
           read: readTotals(() => sb.from('erp_milestones').select('id,amount').eq('status', 'pending'), (row) => row.amount),
@@ -151,8 +142,7 @@ function metricLink(metric, signal) {
     icon('arrow', 'sm'));
   metric.read(signal).then((summary) => {
     if (signal.aborted) return;
-    if (summary.href) link.setAttribute('href', summary.href);
-    count.textContent = fmt.num(summary.count) + ' ' + (summary.unit || metric.unit);
+    count.textContent = fmt.num(summary.count) + ' ' + metric.unit;
     if (summary.note) { value.textContent = summary.note; value.hidden = false; return; }
     if (summary.baht == null) return;
     const label = summary.valued < summary.count ? 'รวมที่ทราบ' : metric.amountLabel || 'รวม';
