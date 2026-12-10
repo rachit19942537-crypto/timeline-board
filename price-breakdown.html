@@ -697,6 +697,111 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   .price-in-shell .erp-msg { margin-top:calc(var(--price-viewport) * .12); }
   .price-in-shell .login-wrap { min-height:calc(var(--price-viewport) - 60px); }
 }
+/* ================= price-fx: motion for this page =================
+   The frame cannot load erp/vivid.css, so this is a small copy of the shell's effect set (same names and timings).
+   Only transform, opacity and box-shadow move; nothing here changes layout, numbers or saved data.
+   Off when the shell switch "ลดเอฟเฟกต์" is on (html.fx-off) or the device asks for reduced motion. */
+:root{--fx-fast:140ms;--fx-base:200ms;--fx-slow:320ms;--fx-ease:cubic-bezier(.2,.7,.2,1);--fx-ease-in:cubic-bezier(.4,0,1,1);--fx-spring:cubic-bezier(.3,1.45,.5,1);--fx-shift:8px;--fx-step:28ms}
+.main{animation:none}
+/* Still marks (no motion): cheapest / dearest unit price in a row, to-check dots, empty-state picture, loading bars */
+@media screen{
+  table.sheet td.fx-lo{background-image:linear-gradient(135deg,var(--ok) 0 7px,transparent 7px)!important;background-repeat:no-repeat!important}
+  table.sheet td.fx-hi{background-image:linear-gradient(135deg,var(--warn) 0 7px,transparent 7px)!important;background-repeat:no-repeat!important}
+  table.sheet tbody td.n:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--brand) 38%,transparent)}
+  .agrp .ct .bd::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:middle}
+  .fx-empty::before{content:"";display:inline-block;width:30px;height:24px;margin-right:10px;vertical-align:middle;background:currentColor;opacity:.55;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14l4-9h16l4 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3Cpath d='M3 14h7l1.5 3h7L20 14h7'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14l4-9h16l4 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3Cpath d='M3 14h7l1.5 3h7L20 14h7'/%3E%3C/svg%3E") center/contain no-repeat}
+}
+.fx-skel{display:grid;gap:10px;width:min(440px,78vw);margin-top:8px}
+.fx-skel i{display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--muted) 20%,transparent);position:relative;overflow:hidden}
+.fx-skel i:nth-child(2){width:82%}.fx-skel i:nth-child(3){width:60%}
+@media print{.fx-skel,.fx-empty::before,.agrp .ct .bd::before{display:none}}
+@media (prefers-reduced-motion:no-preference){
+  @keyframes fx-rise{from{opacity:0;transform:translateY(var(--fx-shift))}to{opacity:1;transform:none}}
+  @keyframes fx-fade{from{opacity:0}to{opacity:1}}
+  @keyframes fx-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+  @keyframes fx-drop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes fx-flash{from{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--brand) 24%,transparent)}to{box-shadow:inset 0 0 0 999px transparent}}
+  @keyframes fx-grow{from{transform:scaleY(0)}to{transform:none}}
+  @keyframes fx-growx{from{transform:scaleX(0)}to{transform:none}}
+  @keyframes fx-draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+  @keyframes fx-blink{0%,100%{opacity:1}50%{opacity:.25}}
+  @keyframes fx-breathe{0%,100%{transform:none}50%{transform:translateY(-3px)}}
+  @keyframes fx-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+  @keyframes fx-field-glow{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--brand) 55%,transparent)}}
+  @keyframes fx-alarm{0%,100%{box-shadow:0 0 0 0 transparent}30%,70%{box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 38%,transparent)}}
+
+  /* Entering a page or a tab: the content rises in order. Only when the view really changed (#app[data-fx-in]). */
+  .fx-on #app[data-fx-in] .main>*:not(.sticky-save){animation:fx-rise var(--fx-slow) var(--fx-ease) backwards}
+  .fx-on #app[data-fx-in] .main>*:nth-child(1){animation-delay:calc(45ms * 1)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(2){animation-delay:calc(45ms * 2)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(3){animation-delay:calc(45ms * 3)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(4){animation-delay:calc(45ms * 4)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(5){animation-delay:calc(45ms * 5)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(6){animation-delay:calc(45ms * 6)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(7){animation-delay:calc(45ms * 7)}
+  .fx-on #app[data-fx-in] .main>*:nth-child(8){animation-delay:calc(45ms * 8)}
+  .fx-on #app[data-fx-in] :is(.top nav a.on,.bnav a.on,.tabs a.on){animation:fx-pop var(--fx-slow) var(--fx-spring) backwards}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q){animation:fx-pop var(--fx-slow) var(--fx-spring) backwards}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(1){animation-delay:calc(40ms * 1)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(2){animation-delay:calc(40ms * 2)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(3){animation-delay:calc(40ms * 3)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(4){animation-delay:calc(40ms * 4)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(5){animation-delay:calc(40ms * 5)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(6){animation-delay:calc(40ms * 6)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(7){animation-delay:calc(40ms * 7)}
+  .fx-on #app[data-fx-in] .main :is(.kpi,.pipe,.quick .q):nth-child(8){animation-delay:calc(40ms * 8)}
+  /* Table rows follow one by one, first 14 only; the sticky header never moves. The wide price sheet only fades. */
+  .fx-on #app[data-fx-in] .main table:not(.sheet) tbody tr:nth-child(-n+14){animation:fx-rise var(--fx-base) var(--fx-ease) backwards}
+  .fx-on #app[data-fx-in] .main table.sheet tbody tr:nth-child(-n+14){animation:fx-fade var(--fx-slow) var(--fx-ease) backwards}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(1){animation-delay:calc(var(--fx-step) * 1)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(2){animation-delay:calc(var(--fx-step) * 2)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(3){animation-delay:calc(var(--fx-step) * 3)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(4){animation-delay:calc(var(--fx-step) * 4)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(5){animation-delay:calc(var(--fx-step) * 5)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(6){animation-delay:calc(var(--fx-step) * 6)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(7){animation-delay:calc(var(--fx-step) * 7)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(8){animation-delay:calc(var(--fx-step) * 8)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(9){animation-delay:calc(var(--fx-step) * 9)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(10){animation-delay:calc(var(--fx-step) * 10)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(11){animation-delay:calc(var(--fx-step) * 11)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(12){animation-delay:calc(var(--fx-step) * 12)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(13){animation-delay:calc(var(--fx-step) * 13)}
+  .fx-on #app[data-fx-in] .main tbody tr:nth-child(14){animation-delay:calc(var(--fx-step) * 14)}
+  /* Charts and bars draw themselves */
+  .fx-on #app[data-fx-in] .viz svg :is(rect.mk,path.mk:not([fill="none"]):not(.vz-horizontal)){transform-box:fill-box;transform-origin:50% 100%;animation:fx-grow 520ms var(--fx-ease) 120ms backwards}
+  .fx-on #app[data-fx-in] .viz svg path.mk.vz-horizontal{transform-box:fill-box;transform-origin:0 50%;animation:fx-growx 520ms var(--fx-ease) 120ms backwards}
+  .fx-on #app[data-fx-in] .viz svg path.mk[fill="none"]{animation:fx-draw 700ms var(--fx-ease) 120ms backwards}
+  .fx-on #app[data-fx-in] .bar>i{transform-origin:0 50%;animation:fx-growx 520ms var(--fx-ease) 160ms backwards}
+
+  /* Touch feedback */
+  .fx-on :is(.btn,.chip,.pipe,.kpi,.tabs a,.bnav a,.menu button,.menu a){transition:transform var(--fx-fast) var(--fx-ease),box-shadow var(--fx-base) var(--fx-ease),background-color var(--fx-fast) linear,border-color var(--fx-fast) linear,color var(--fx-fast) linear}
+  .fx-on :is(.btn,.chip):active:not(:disabled){transform:translateY(1px) scale(.97);box-shadow:none}
+  .fx-on :is(.pipe,.kpi):hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  .fx-on :is(.f input,.f select,.f textarea,.grid-edit input,table.sheet td input,table.sheet td textarea,.filters input):focus{animation:fx-field-glow 420ms var(--fx-ease)}
+  .fx-on .err{animation:fx-alarm 480ms var(--fx-ease) 2}
+
+  /* Windows, menus, messages */
+  .fx-on .ov{animation:fx-fade var(--fx-base) linear}
+  .fx-on .ov>.md{animation:fx-pop var(--fx-slow) var(--fx-spring)}
+  .fx-on .menu.open{transform-origin:100% 0;animation:fx-drop var(--fx-base) var(--fx-ease)}
+  .fx-on .toast{animation:fx-pop var(--fx-slow) var(--fx-spring)}
+  .fx-on #asStatus.down{display:inline-block;animation:fx-pop var(--fx-slow) var(--fx-spring)}
+
+  /* New row in the price sheet */
+  .fx-on table.sheet tbody tr.fx-born{animation:fx-fade var(--fx-slow) var(--fx-ease)}
+  .fx-on table.sheet tbody tr.fx-born td{animation:fx-flash 1100ms var(--fx-ease)}
+
+  /* Things that keep moving: to-check dots, loading bars, empty picture. Paused while the tab is hidden. */
+  .fx-on .agrp .ct .bd::before{animation:fx-blink 1.6s ease-in-out infinite}
+  .fx-on .fx-skel i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--panel) 75%,transparent),transparent);animation:fx-sweep 1.3s linear infinite}
+  .fx-on .fx-skel i:nth-child(2)::after{animation-delay:.15s}.fx-on .fx-skel i:nth-child(3)::after{animation-delay:.3s}
+  .fx-on .fx-empty::before{animation:fx-breathe 3.2s ease-in-out infinite}
+  html.fx-paused *,html.fx-paused *::before,html.fx-paused *::after{animation-play-state:paused!important}
+}
+html.fx-off *:not(.spin),html.fx-off *:not(.spin)::before,html.fx-off *:not(.spin)::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*:not(.spin),*:not(.spin)::before,*:not(.spin)::after{animation:none!important;transition:none!important}}
 </style>
 <script>
 /* Same path as timeline.html: the shell stores erp-theme and paints --text, --panel, --bg-0. */
@@ -722,6 +827,26 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   }
   applyPriceTheme();
   window.addEventListener('storage', function (ev) { if (ev.key === KEY) applyPriceTheme(); });
+})();
+</script>
+<script>
+/* Effects follow the ERP switch "ลดเอฟเฟกต์" (localStorage erp-fx = off). A frame has its own document,
+   so the page reads the switch itself and follows a change at once (same as timeline.html). */
+(function () {
+  var root = document.documentElement, shell = null;
+  try { if (window.parent !== window) shell = window.parent.document.documentElement; } catch (e) {}
+  function sync() {
+    var off = false;
+    try { off = localStorage.getItem('erp-fx') === 'off'; } catch (e) {}
+    try { if (shell) off = shell.classList.contains('fx-off'); } catch (e) {}
+    root.classList.toggle('fx-off', off);
+    root.classList.toggle('fx-on', !off);
+  }
+  function pause() { root.classList.toggle('fx-paused', document.hidden); }
+  sync(); pause();
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === 'erp-fx') sync(); });
+  try { if (shell) new MutationObserver(sync).observe(shell, {attributes:true, attributeFilter:['class']}); } catch (e) {}
+  document.addEventListener('visibilitychange', pause);
 })();
 </script>
 <link rel="stylesheet" href="erp/chart-depth.css">
@@ -1042,12 +1167,65 @@ window.addEventListener('hashchange', async () => {
 });
 function go(h) { location.hash = h; }
 let LAST_VIEW = '';
+/* ---------- price-fx: decoration only ----------
+   Nothing here feeds a calculation or a save. A rolling number always ends on the exact text the page wrote,
+   and stops at once when the page writes that place again. */
+const FX = { sig: '', on: () => document.documentElement.classList.contains('fx-on') && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches };
+function fxRoll(node, wasText) {
+  const final = node.textContent, re = /-?\d[\d,]*(?:\.\d+)?/, m = final.match(re), w = String(wasText || '').match(re);
+  cancelAnimationFrame(node._fxRaf);
+  if (!m || !w || !FX.on()) return;
+  const to = N(m[0]), from = N(w[0]); if (from === to) return;
+  const dec = (m[0].split('.')[1] || '').length, pre = final.slice(0, m.index), post = final.slice(m.index + m[0].length), t0 = performance.now(), dur = 420;
+  let last = final;
+  const step = now => {
+    if (node.textContent !== last) return;   // the page wrote a newer value: leave it alone
+    const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+    if (t >= 1 || !FX.on()) { node.textContent = final; return; }
+    last = pre + (from + (to - from) * e).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + post;
+    node.textContent = last; node._fxRaf = requestAnimationFrame(step);
+  };
+  node._fxRaf = requestAnimationFrame(step);
+}
+function fxFlash(el, rgb) { if (el && el.animate && FX.on()) el.animate([{ boxShadow: `inset 0 0 0 999px rgba(${rgb || '29,95,209'},.26)` }, { boxShadow: 'inset 0 0 0 999px rgba(0,0,0,0)' }], { duration: 900, easing: 'ease-out' }); }
+function fxLeaveThen(el, fn) {   // fade the removed cell or row, then draw the page; the data is already changed before this runs
+  if (!el || !el.animate || !FX.on()) return fn();
+  let done = false; const go = () => { if (!done) { done = true; fn(); } };
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = go; setTimeout(go, 260);
+}
+function fxMarks(only) {   // corner mark on the cheapest (green) and dearest (amber) unit price among the jobs shown in a row
+  (only ? [only] : document.querySelectorAll('table.sheet tbody tr[data-rk]')).forEach(tr => {
+    tr.querySelectorAll('td.fx-lo,td.fx-hi').forEach(td => { td.classList.remove('fx-lo', 'fx-hi'); if (td.dataset.fxTitle) { td.removeAttribute('title'); delete td.dataset.fxTitle; } });
+    const cells = [...tr.querySelectorAll('b[data-rt]')].map(b => ({ td: b.closest('td'), v: N(b.textContent) })).filter(x => x.td && x.v > 0);
+    if (cells.length < 2) return;
+    const lo = Math.min(...cells.map(x => x.v)), hi = Math.max(...cells.map(x => x.v)); if (lo === hi) return;
+    cells.forEach(x => { if (x.v !== lo && x.v !== hi) return; x.td.classList.add(x.v === lo ? 'fx-lo' : 'fx-hi'); if (!x.td.title) { x.td.title = x.v === lo ? 'ราคา/หน่วยต่ำสุดของแถวนี้ (ในงานที่แสดง)' : 'ราคา/หน่วยสูงสุดของแถวนี้ (ในงานที่แสดง)'; x.td.dataset.fxTitle = '1'; } });
+  });
+}
+function fxAfterRender(app, had) {
+  try {
+    const sig = LAST_VIEW + '|' + (app.querySelector('.main .tabs a.on')?.textContent || ''), entered = sig !== FX.sig; FX.sig = sig;
+    fxMarks();
+    app.querySelectorAll('.main tbody>tr:only-child>td.muted[colspan],.main p.muted[style*="padding:16px"]').forEach(e => e.classList.add('fx-empty'));
+    if (entered) app.dataset.fxIn = '1'; else delete app.dataset.fxIn;
+    if (!FX.on()) return;
+    if (entered) {
+      app.querySelectorAll('.viz svg path.mk[fill="none"]').forEach(p => p.setAttribute('pathLength', '1'));
+      [...app.querySelectorAll('.kpi .v,.pipe b,.facts .fa.big .v,.lead b')].slice(0, 24).forEach(el => { if (!el.childElementCount) fxRoll(el, '0'); });
+    } else if (had && had.size) app.querySelectorAll('table.sheet tbody tr[data-rk]').forEach(tr => { if (!had.has(tr.dataset.rk)) tr.classList.add('fx-born'); });
+  } catch (e) { console.warn('price-fx', e); }
+}
+document.addEventListener('change', ev => {   // a price was typed: move the marks of that row and flash the cell
+  const inp = ev.target; if (!inp || !inp.matches || !inp.matches('table.sheet input[data-pe]')) return;
+  try { const tr = inp.closest('tr[data-rk]'); if (tr) fxMarks(tr); fxFlash(inp.closest('td')); } catch (e) { }
+});
 function render() {
   const app = $('#app');
   const viewKey = (location.hash.replace(/^#\/?/, '') || 'compare').split('/').slice(0, 2).join('/');
   const host = priceScrollHost();
   const keepY = viewKey === LAST_VIEW ? (host?.scrollTop ?? window.scrollY) : 0;   // อยู่หน้าเดิม (เพิ่มแถว/แก้ค่า) → คงตำแหน่งเลื่อน ไม่เด้งขึ้นบน
   const keepX = viewKey === LAST_VIEW ? (document.querySelector('.tw')?.scrollLeft || 0) : 0;   // ตารางราคาเลื่อนไปดูปีอื่นอยู่ → วาดใหม่แล้วไม่เด้งกลับซ้ายสุด
+  const fxHad = viewKey === LAST_VIEW ? new Set([...document.querySelectorAll('table.sheet tbody tr[data-rk]')].map(tr => tr.dataset.rk)) : null;   // price-fx: rows on screen before this draw
   LAST_VIEW = viewKey;
   if (!S.user) { LAST_VIEW = ''; return; }   // the ERP has not signed in yet (see bootPrice)
   const [route, arg, arg2] = (location.hash.replace(/^#\/?/, '') || 'compare').split('/');
@@ -1068,7 +1246,7 @@ function render() {
     if (v === 'reload') refreshInBackground();
   });
   tellHost();
-  bindView(route, arg); bindTips(); scheduleCache();
+  bindView(route, arg); bindTips(); scheduleCache(); fxAfterRender(app, fxHad);
   if (host) host.scrollTo(keepY); else window.scrollTo(0, keepY);
   if (keepX) { const tw = document.querySelector('.tw'); if (tw) tw.scrollLeft = keepX; }
 }
@@ -2241,7 +2419,7 @@ async function deleteItemRow(k) {   // ลบแถว (กรณีเพิ่
     try { if (cmpDirty()) await autosaveNow(); if (cat.image) { try { await api('removeImage', { code: cat.code }); } catch (x) { } } await api('deleteRow', { table: 'Catalog', key: cat.code }); S.db.Catalog = S.db.Catalog.filter(x => x.code !== cat.code); const ord = rowOrderOf(CMP.product); if (ord.includes(k)) saveRowOrder(CMP.product, ord.filter(x => x !== k)); saveCache(); toast(`ลบ "${name}" ออกจากรายการสินค้าแล้ว`, 'ok'); }
     catch (err) { toast('ลบออกจากรายการสินค้าไม่สำเร็จ: ' + err.message, 'bad'); }
   } else { if (cmpDirty()) scheduleAutosave(); toast(`เอา "${name}" ออกจากงานแล้ว`, 'ok'); }
-  LAST_ACT = Date.now(); render();
+  LAST_ACT = Date.now(); fxLeaveThen(usedElsewhere ? null : [...document.querySelectorAll('table.sheet tbody tr[data-rk]')].find(tr => tr.dataset.rk === k), render);
 }
 async function applyRowOrder(keys) {   // ใช้ลำดับใหม่: จำต่อสินค้า + เรียง seq ของงานที่กำลังแก้ + autosave + วาดใหม่
   const keyOf = it => PRICE.priceRowKey(it);
@@ -2321,6 +2499,7 @@ async function saveDirtyColumns() {
     asStatus('บันทึกแล้ว ✓ ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), 'down');
     document.querySelectorAll('[data-save]').forEach(b => { b.textContent = '💾 บันทึก'; b.classList.remove('p'); }); const sa = $('#saveAll'); if (sa) { sa.textContent = '💾 บันทึกทั้งหมด'; sa.classList.remove('p'); }
     if (changed) deferRender();
+    ids.forEach(id => fxFlash($(`[data-fs="${id}"]`), '22,163,74'));
   } catch (e) { AS_ERR = e.message; ids.forEach(id => { if (CMP.edits[id]) CMP.edits[id].dirty = true; }); saveCmpDraft(); asStatus('บันทึกไม่สำเร็จ — เก็บไว้ในเครื่องแล้ว จะลองใหม่ใน 8 วินาที (' + e.message.split(' — ')[0].slice(0, 60) + ')', 'up'); AS_T = setTimeout(autosaveNow, 8000); }
   finally { AS_BUSY = false; if (Object.keys(CMP.edits || {}).some(id => CMP.edits[id].dirty)) scheduleAutosave(); }
 }
@@ -2732,7 +2911,7 @@ function bindCompare() {
 
   const refreshCol = id => {   // อัปเดตยอดรวม/เป้า ของคอลัมน์ โดยไม่ render ใหม่ (ไม่ให้เสียโฟกัส)
     const c = colOf(id), sum = colItems(c).reduce((s, i) => s + N(i.price_total), 0), tgt = N(c.sale_total);
-    const fs = $(`[data-fs="${id}"] div`); if (fs) fs.textContent = fmt(sum); const av = $(`[data-avg="${id}"]`); if (av) av.firstChild.textContent = N(c.qty) ? fmt(sum / N(c.qty)) : '';
+    const fs = $(`[data-fs="${id}"] div`); if (fs) { const was = fs.textContent; fs.textContent = fmt(sum); fxRoll(fs, was); } const av = $(`[data-avg="${id}"]`); if (av) { const tn = av.firstChild, was = tn.textContent; tn.textContent = N(c.qty) ? fmt(sum / N(c.qty)) : ''; fxRoll(tn, was); }
     const ft = $(`[data-ft="${id}"]`); if (ft) ft.innerHTML = tgt ? (Math.abs(sum - tgt) < 1 ? '<span class="down">✓ ตรงเป้า</span>' : `<span class="up">${sum > tgt ? 'เกินเป้า' : 'ต่ำกว่าเป้า'} ${fmt0(Math.abs(sum - tgt))}</span>`) : '';
     const sv = $(`[data-save="${id}"]`); if (sv) { sv.textContent = '💾 บันทึก •'; sv.classList.add('p'); } const sa = $('#saveAll'); if (sa) { sa.textContent = '💾 บันทึกทั้งหมด •'; sa.classList.add('p'); }
     scheduleAutosave(); clearTimeout(refreshCol._t); refreshCol._t = setTimeout(refreshAnalysis, 400);   // การ์ดวิเคราะห์ตามตัวเลขที่พิมพ์ (หน่วงนิดหน่อย)
@@ -2772,7 +2951,7 @@ function bindCompare() {
     e.items.push({ catalog_code: src ? src.catalog_code : (cat ? cat.code : ''), name: src ? src.name : (cat ? cat.name : k.replace(/^n:/, '')), spec: src ? src.spec || '' : '', unit: src ? src.unit || '' : (cat ? cat.unit : ''), qty, cost_unit: '', price_unit: pu, price_total: qty * pu, note: '', group: '' });
     e.dirty = true; render(); scheduleAutosave();
   });
-  document.querySelectorAll('[data-delrow]').forEach(b => b.onclick = () => { const c = colOf(b.dataset.delrow), e = planEdit(c); e.items = e.items.filter(x => keyOf(x) !== b.dataset.k); e.dirty = true; render(); scheduleAutosave(); });
+  document.querySelectorAll('[data-delrow]').forEach(b => b.onclick = () => { const c = colOf(b.dataset.delrow), e = planEdit(c); e.items = e.items.filter(x => keyOf(x) !== b.dataset.k); e.dirty = true; fxLeaveThen(b.closest('td'), () => { render(); scheduleAutosave(); }); });
   document.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => {
     const c = colOf(b.dataset.fit), e = planEdit(c), tgt = N(c.sale_total), sum = e.items.reduce((s, i) => s + N(i.price_total), 0);
     if (!tgt) return toast('ใส่เป้าหมาย (ราคาขายรวม) ของคอลัมน์นี้ก่อน', 'bad'); if (!sum) return toast('ยังไม่มีรายการในแผน', 'bad');
@@ -3278,7 +3457,7 @@ window.addEventListener('beforeunload', e => { if (pendingJobName || mergeBusy |
 
 /* =========================================================== boot */
 function maybeFirstHelp() { try { if (!localStorage.getItem('erp-price.helpSeen')) { localStorage.setItem('erp-price.helpSeen', '1'); setTimeout(showHelp, 400); } } catch (e) { } }
-function splash(msg) { $('#app').innerHTML = `<div class="splash"><div class="mark">฿</div><div><b>${esc(msg)}</b></div></div>`; }
+function splash(msg) { $('#app').innerHTML = `<div class="splash"><div class="mark">฿</div><div><b>${esc(msg)}</b></div><div class="fx-skel" aria-hidden="true"><i></i><i></i><i></i></div></div>`; }
 function erpMessage(title, text, retry) {
   $('#app').innerHTML = `<div class="erp-msg"><h2>${esc(title)}</h2><p>${esc(text)}</p>${retry ? '<button class="btn p" id="erpRetry">ลองใหม่</button>' : ''}</div>`;
   if (retry) $('#erpRetry').onclick = retry;
