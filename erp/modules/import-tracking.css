@@ -1,0 +1,109 @@
+/* Overseas order tracker (erp/modules/import-tracking.js). Shell variables only: follows the light and dark theme. */
+.imp-track .it-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-3); }
+.imp-track .it-chip b { font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold); color: var(--text); }
+.imp-track .it-chip[aria-pressed="true"] b { color: inherit; }
+.imp-track .it-chip.zero { opacity: .6; }
+.imp-track .it-chip-warn b { color: var(--warning-text); }
+.imp-track .it-chip-off b { color: var(--danger-text); }
+.imp-track .it-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+.imp-track .it-total { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); }
+.imp-track .it-total strong { font-variant-numeric: tabular-nums; }
+
+.imp-track .it-name { display: grid; gap: 1px; min-width: 0; }
+.imp-track .it-table td:first-child .it-name { min-width: 18ch; }
+.imp-track .it-po td:first-child { min-width: 15ch; }
+.imp-track .it-name strong { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.imp-track .it-name small, .imp-track .it-late small, .imp-track .it-cost small { font-size: var(--fs-xs); color: var(--muted); }
+.imp-track .it-late small, .imp-track .it-cost small.text-warn { color: inherit; }
+.imp-track .it-cost small.text-warn { color: var(--warning-text); }
+.imp-track .it-late, .imp-track .it-cost { display: inline-grid; gap: 1px; }
+.imp-track .it-cost { justify-items: end; font-variant-numeric: tabular-nums; }
+.imp-track .it-next { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 28ch; }
+.imp-track .it-progress { display: grid; gap: 5px; justify-items: start; }
+.imp-track .it-table td { vertical-align: top; }
+
+/* 11-dot progress strip */
+.imp-track .it-dots { display: inline-flex; gap: 3px; align-items: center; }
+.imp-track .it-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--border-strong); background: transparent; }
+.imp-track .it-dot.done { background: var(--success); border-color: var(--success); }
+.imp-track .it-dot.current { width: 13px; height: 13px; background: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.imp-track .it-dot.skipped { border-style: dashed; border-color: var(--dim); }
+.imp-track .it-dots.off .it-dot.done { background: var(--dim); border-color: var(--dim); }
+
+/* detail */
+.imp-track .it-status { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: var(--sp-3); }
+.imp-track .it-detail { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.imp-track .it-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
+.imp-track .card h3 { margin: 0 0 var(--sp-3); font-size: var(--fs-md); }
+.imp-track .it-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: var(--sp-3); }
+.imp-track .it-card-head h3 { margin: 0; }
+
+.imp-track .it-timeline { list-style: none; margin: 0; padding: 0; }
+.imp-track .it-timeline li { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding-bottom: 14px; }
+.imp-track .it-timeline li:last-child { padding-bottom: 0; }
+.imp-track .it-timeline li::before { content: ""; position: absolute; left: 12px; top: 26px; bottom: 0; width: 2px; background: var(--border); }
+.imp-track .it-timeline li:last-child::before { display: none; }
+.imp-track .it-timeline li.done::before { background: var(--success); }
+.imp-track .it-mark {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; font-size: var(--fs-xs); font-weight: var(--fw-semibold);
+  border: 1.5px solid var(--border-strong); background: var(--panel); color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.imp-track .it-timeline li.done .it-mark { background: var(--success-soft); border-color: var(--success); color: var(--success-text); }
+.imp-track .it-timeline li.current .it-mark { background: var(--primary); border-color: var(--primary); color: var(--panel); box-shadow: 0 0 0 3px var(--primary-soft); }
+.imp-track .it-timeline li.skipped .it-mark { border-style: dashed; }
+.imp-track .it-step { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-weight: var(--fw-semibold); }
+.imp-track .it-timeline li.todo .it-step, .imp-track .it-timeline li.skipped .it-step { font-weight: var(--fw-normal); color: var(--muted); }
+.imp-track .it-when { font-size: var(--fs-sm); color: var(--muted); }
+.imp-track .it-timeline.off li.done .it-mark { background: var(--panel); border-color: var(--border-strong); color: var(--muted); }
+.imp-track .it-timeline.off li.done::before { background: var(--border); }
+
+.imp-track .it-note { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.imp-track .it-note li { overflow-wrap: anywhere; }
+.imp-track .it-po tr.off td { color: var(--dim); }
+.imp-track .it-po td { vertical-align: middle; }
+.imp-track .it-sum { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.imp-track .it-sum strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; text-align: right; }
+.it-hint { margin: 6px 0 0; font-size: var(--fs-sm); }
+
+/* purchase-order picker (inside a dialog, outside .imp-track) */
+.it-pick { display: grid; gap: 6px; margin-top: 8px; max-height: min(52vh, 460px); overflow-y: auto; }
+.it-pick-row {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; gap: 2px 12px; align-items: center; text-align: left; width: 100%;
+  padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); color: var(--text); font: inherit; cursor: pointer;
+}
+.it-pick-row:hover:not(:disabled) { background: var(--panel-strong); border-color: var(--border-strong); }
+.it-pick-row:disabled { cursor: not-allowed; opacity: .6; }
+.it-pick-no { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.it-pick-who { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.it-pick-sum { display: grid; justify-items: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.it-pick-sum small { font-size: var(--fs-xs); }
+.it-pick-taken { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--warning-text); }
+
+@media (max-width: 900px) {
+  .imp-track .it-detail { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .imp-track .it-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .imp-track .filter-bar .count { margin-left: 0; }
+  /* a job has up to six header buttons: let them wrap instead of sharing one row */
+  .imp-track .page-head .actions .btn { flex: 1 1 auto; }
+  /* the list and the purchase orders become cards: one job per card, label on the left */
+  .imp-track .it-table table.dt thead, .imp-track .it-po thead { display: none; }
+  .imp-track .it-table table.dt, .imp-track .it-table table.dt tbody, .imp-track .it-po, .imp-track .it-po tbody { display: block; width: 100%; }
+  .imp-track .it-table table.dt tr, .imp-track .it-po tr {
+    display: grid; gap: 6px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel);
+  }
+  .imp-track .it-table table.dt td, .imp-track .it-po td {
+    display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 0; border: 0; text-align: left;
+  }
+  .imp-track .it-table table.dt td[data-label]::before, .imp-track .it-po td[data-label]::before {
+    content: attr(data-label); color: var(--muted); font-size: var(--fs-xs);
+  }
+  .imp-track .it-table table.dt td[colspan], .imp-track .it-po td:not([data-label]) { grid-template-columns: minmax(0, 1fr); }
+  .imp-track .it-cost { justify-items: start; }
+  .imp-track .it-next { max-width: none; }
+  .imp-track .it-sum { flex-direction: column; gap: 2px; }
+  .imp-track .it-sum strong { text-align: left; }
+  .it-pick-row { grid-template-columns: minmax(0, 1fr); }
+  .it-pick-sum { justify-items: start; }
+}
