@@ -465,6 +465,35 @@
   .timeline-readonly .color-dot { pointer-events: none; }
   .timeline-readonly .task-bar { cursor: pointer; }
   #exportPdf {white-space:nowrap}
+
+  .board-canvas {--default-name-width:420px}
+  .head-name,.list-cells {--date-col:clamp(56px,5vw,76px);display:grid;grid-template-columns:minmax(0,1fr) repeat(2,var(--date-col));gap:3px;align-items:center;padding:4px}
+  .head-name {align-items:end;padding-bottom:9px}
+  .date-heading {text-align:center}
+  .list-title {display:flex;align-items:center;min-width:0}
+  .list-title button.row-name,.list-title button.sub-name {background:transparent;border:0;padding:3px;text-align:left;min-width:0}
+  .list-title .row-period {display:none}
+  .sort-grip {cursor:grab;touch-action:none;user-select:none;flex:none;color:var(--muted);padding:3px;min-width:24px;min-height:30px}
+  .board-row.drop-before::before,.board-row.drop-after::after {content:'';position:absolute;left:0;right:0;height:3px;background:var(--blue);z-index:5;pointer-events:none}
+  .drop-before::before {top:0}.drop-after::after {bottom:0}
+  .lane-reset,.backdrop-select {font-size:var(--type-caption);color:var(--muted)}
+  .backdrop-select select {background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px}
+  .inline-date {position:relative;display:grid;place-items:center;min-height:30px;border-radius:5px;font-size:var(--type-caption);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .inline-date:has(input) {background:var(--soft);cursor:pointer}
+  .inline-date:focus-within {outline:2px solid var(--blue)}
+  .inline-date input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .board-canvas .grid-guides {background:none}
+  .board-canvas[data-grid=day] .grid-guides {background:repeating-linear-gradient(90deg,transparent 0 calc(var(--day-width) - 1px),var(--line) calc(var(--day-width) - 1px) var(--day-width))}
+  .board-canvas .weekend-shade {background:color-mix(in srgb,var(--blue) 3%,transparent)}
+  .board-canvas .month-edge {border-width:1px}
+  .today-line {width:1px}
+  .task-row:nth-child(even),.sub-row:nth-child(even) {background:color-mix(in srgb,var(--muted) 4%,transparent)}
+  @container (max-width:720px) {
+    .list-cells,.head-name {grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+    .list-title,.head-name>span:first-child {grid-column:1/-1}
+    .inline-date {min-height:23px}
+    .lane-caption {flex-wrap:wrap}
+  }
 </style>
 <style id="pdfStyles" media="not all">
   @page {size:A4 landscape;margin:10mm}
@@ -551,6 +580,7 @@
     <div class="board-tools">
       <button class="btn ghost" id="btnSidebar" aria-controls="categoryPanel" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M6 12h12M9 18h6"/></svg><span id="filterLabel">ทุกหมวด</span> ▾</button>
       <div class="zoom-row" id="zoomRow" aria-label="มาตราส่วนเวลา"><button data-zoom="day">วัน</button><button data-zoom="week" class="active">สัปดาห์</button><button data-zoom="month">เดือน</button><button data-zoom="year">ปี</button></div>
+      <label class="backdrop-select">พื้นหลัง <select id="gridStyle"><option value="plain">เรียบ</option><option value="week">เส้นรายสัปดาห์</option><option value="day">เส้นรายวัน</option></select></label>
       <div class="zoom-level" id="zoomLevel" role="group" aria-label="ย่อขยายเส้นเวลา">
         <button type="button" class="btn ghost" id="zoomOut" title="ย่อ" aria-label="ย่อ">−</button>
         <output id="zoomValue" aria-label="ระดับการย่อขยาย">100%</output>
@@ -588,7 +618,7 @@
         <div class="timeline-body" id="timelineBody" tabindex="0" aria-label="ตารางแผนงาน เลื่อนเพื่อดูวันอื่น">
           <div class="board-canvas" id="boardCanvas">
             <div class="timeline-header">
-              <div class="head-name">หมวด / ชื่องาน
+              <div class="head-name"><span>หมวด / ชื่องาน</span><span class="date-heading">เริ่ม</span><span class="date-heading">สิ้นสุด</span>
                 <div class="name-column-grip" id="nameColumnGrip" role="separator" tabindex="0" aria-label="ปรับความกว้างคอลัมน์ชื่องาน"
                   aria-orientation="vertical" aria-controls="timelineGrid" title="ลากหรือใช้ลูกศรซ้าย–ขวาเพื่อปรับความกว้าง ดับเบิลคลิกเพื่อคืนค่า"></div>
               </div>
@@ -721,6 +751,7 @@ function loadConfig() {
    STATE
    ========================================================= */
 const STATE = {
+  positions: new Map(),
   tasks: [],
   categories: [],            // [{id, name, color, sort_order}]
   zoom: 'week',              // day | week | month | year
@@ -816,13 +847,16 @@ async function initSupabase() {
 
 async function loadAll() {
   $('#loader').style.display = 'flex';
-  const [tasksRes, catsRes] = await Promise.all([
+  const [tasksRes, catsRes, orderRes] = await Promise.all([
     supabase.from('tasks').select('*').order('start_date'),
     supabase.from('categories').select('*').order('sort_order'),
+    supabase.from('erp_timeline_order').select('task_id,position'),
   ]);
   $('#loader').style.display = 'none';
   if (tasksRes.error) { toast('โหลดงานไม่สำเร็จ: ' + tasksRes.error.message, 'error'); return; }
   if (catsRes.error)  { toast('โหลดรายการงานไม่สำเร็จ: ' + catsRes.error.message, 'error'); return; }
+  if (orderRes.error) { toast('โหลดลำดับงานไม่สำเร็จ: ' + orderRes.error.message,'error'); return; }
+  STATE.positions = new Map(orderRes.data.map(r => [r.task_id,r.position]));
   STATE.tasks = tasksRes.data || [];
   STATE.categories = catsRes.data || [];
   recomputeRange();
@@ -830,9 +864,26 @@ async function loadAll() {
   scrollToToday();
 }
 
+async function refreshManualOrder() {
+  if (!supabase || savingBoard || ordering || document.hidden) return;
+  const {data,error} = await supabase.from('erp_timeline_order').select('task_id,position');
+  if (error || savingBoard || ordering || !STATE.startDate) return;
+  const changed = data.length !== STATE.positions.size || data.some(r => STATE.positions.get(r.task_id)!==r.position);
+  if (changed) {
+    const focus = preserveCellFocus();
+    STATE.positions = new Map(data.map(r => [r.task_id,r.position]));
+    render(); focus();
+  }
+}
+document.addEventListener('visibilitychange',refreshManualOrder);
+
 function setupRealtime() {
   if (STATE.rtChannel) STATE.rtChannel.unsubscribe();
+  let orderTimer;
   STATE.rtChannel = supabase.channel('tb-rt')
+    .on('postgres_changes',{event:'*',schema:'public',table:'erp_timeline_order'},() => {
+      clearTimeout(orderTimer); orderTimer=setTimeout(refreshManualOrder,180);
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, payload => {
       const { eventType, new: nw, old } = payload;
       if (eventType === 'INSERT') {
@@ -870,7 +921,7 @@ function setupRealtime() {
     });
 }
 
-async function saveTask(task, isNew) {
+async function saveTask(task, isNew, expected) {
   if (isNew) {
     const { data, error } = await supabase.from('tasks').insert(task).select().single();
     if (error) { toast('บันทึกไม่สำเร็จ: ' + error.message, 'error'); return null; }
@@ -878,7 +929,9 @@ async function saveTask(task, isNew) {
     return data;
   } else {
     const { id, ...rest } = task;
-    const { data, error } = await supabase.from('tasks').update(rest).eq('id', id).select().single();
+    let query = supabase.from('tasks').update(rest).eq('id',id);
+    if (expected) query = query.eq('updated_at',expected);
+    const { data,error } = await query.select().single();
     if (error) { toast('บันทึกไม่สำเร็จ: ' + error.message, 'error'); return null; }
     toast('บันทึกแล้ว', 'success');
     return data;
@@ -1093,6 +1146,7 @@ function render() {
   $('#zoomRow').hidden = showAgenda;
   $('#zoomLevel').hidden = showAgenda;
   $('#rangeLabel').hidden = showAgenda;
+  $('#gridStyle').parentElement.hidden = showAgenda;
   $('#agendaView').hidden = !showAgenda;
   $('#timelineView').hidden = showAgenda;
   if (showAgenda) renderAgenda(tasks);
@@ -1384,12 +1438,14 @@ function appendTrackBar(track,bar) {
 }
 
 function renderTimeline() {
+  if (ordering) ordering();
   const body = $('#timelineBody');
   const left = body.scrollLeft, top = body.scrollTop;
   const totalDays = diffDays(STATE.startDate, STATE.endDate) + 1;
   const dayWidth = STATE.dayWidth = dayColumnWidth(), totalW = totalDays * dayWidth;
   const canvas = $('#boardCanvas'), header = $('#dateHeader'), grid = $('#timelineGrid');
   canvas.dataset.zoom = STATE.zoom;
+  canvas.dataset.grid = $('#gridStyle').value;
   canvas.style.setProperty('--days-width', totalW + 'px');
   canvas.style.setProperty('--day-width', dayWidth + 'px');
   // In each row the date track starts immediately after the same sticky name column.
@@ -1426,16 +1482,16 @@ function renderTimeline() {
       header.append(month);
       const edge = node('i','month-edge');
       edge.style.left = x + 'px';
-      backdrop.append(edge);
+      if (canvas.dataset.grid !== 'plain') backdrop.append(edge);
     }
-    if (near && (wd === 6 || (i === 0 && wd === 0))) {
+    if (canvas.dataset.grid === 'day' && near && (wd === 6 || (i === 0 && wd === 0))) {
       const weekend = node('i','weekend-shade');
       weekend.style.left = x + 'px';
       weekend.style.width = Math.min(wd === 6 ? 2 : 1, totalDays-i) * dayWidth + 'px';
       backdrop.append(weekend);
     }
     const isToday = +date === +today;
-    if ((STATE.zoom === 'month' && [8,15,22].includes(day)) || (STATE.zoom === 'year' && day === 15)) {
+    if (canvas.dataset.grid === 'week' && wd === 1) {
       const tick = node('i','ruler-tick');
       tick.style.left = x + 'px'; backdrop.append(tick);
     }
@@ -1458,6 +1514,7 @@ function renderTimeline() {
     if (!rows.length && STATE.filter.scope) continue;
     const group = node('div','lane-head board-row');
     group.dataset.category = cat.id;
+    group.dataset.kind = 'category'; group.dataset.key = cat.id;
     const name = node('div','name-cell lane-caption');
     const dot = node('i','cat-indicator'); dot.style.backgroundColor = safeColor(cat.color);
     name.append(dot,node('strong','',cat.name),node('span','group-count',rows.length));
@@ -1465,7 +1522,13 @@ function renderTimeline() {
       const add = node('button','lane-add','+');
       add.title = 'เพิ่มงานในหมวด ' + cat.name;
       add.onclick = () => openModal(null,cat.id);
+      name.prepend(orderHandle(group,cat.name));
       name.append(add);
+    }
+    if (editable && tasksInLane(STATE.tasks,cat).some(t => STATE.positions.has(t.id))) {
+      const reset = node('button','lane-reset','เรียงตามวันเริ่ม');
+      reset.onclick = () => reorder({kind:'reset',category:cat.id},null);
+      name.append(reset);
     }
     const ranges = rows.filter(hasTaskDates);
     const start = ranges.map(t=>t.start_date).sort()[0];
@@ -1483,9 +1546,10 @@ function renderTimeline() {
       label.append(meta);
       const track = node('div','lane-track');
       if (calendarDays(t.start_date,t.end_date)) appendTrackBar(track,makeTaskBar(t));
-      row.append(label,track);
+      setRowIdentity(row,'task',t.id,cat.id);
+      row.append(listCells(row,label,t),track);
       grid.append(row);
-      for (const raw of Array.isArray(t.subtasks) ? t.subtasks : []) {
+      for (const [subIndex,raw] of (Array.isArray(t.subtasks) ? t.subtasks : []).entries()) {
         const sub = normalizeSubtask(raw,t.start_date,t.end_date);
         const r = node('div','board-row sub-row');
         r.dataset.category = cat.id;
@@ -1497,7 +1561,8 @@ function renderTimeline() {
         n.replaceChildren(node('span','sub-symbol',sub.done ? '✓' : '↳'),info);
         const st = node('div','lane-track');
         if (calendarDays(sub.start_date,sub.end_date)) appendTrackBar(st,makeSubtaskBar(t,sub));
-        r.append(n,st); grid.append(r);
+        setRowIdentity(r,'sub',String(subIndex),cat.id,t.id);
+        r.append(listCells(r,n,sub),st); grid.append(r);
       }
     }
   }
@@ -1509,9 +1574,227 @@ function renderTimeline() {
   queueTrackHints();
 }
 
+let savingBoard = false;
+let ordering = null;
+const gridStyle = $('#gridStyle');
+try { gridStyle.value = localStorage.getItem('tb-grid-style') || 'plain'; } catch {}
+if (!gridStyle.value) gridStyle.value = 'plain';
+gridStyle.onchange = () => {
+  try { localStorage.setItem('tb-grid-style',gridStyle.value); } catch {}
+  renderTimeline();
+};
+function setRowIdentity(row,kind,key,category,parent='') {
+  Object.assign(row.dataset,{kind,key,category,parent});
+}
+function dateLabel(iso) {
+  return safeISO(iso) ? fmtDatePill(iso) : '—';
+}
+function setCellDates(row,start,end) {
+  for (const [field,value] of [['start_date',start],['end_date',end]]) {
+    const cell = row.querySelector(`[data-date-cell="${field}"]`);
+    if (!cell) continue;
+    cell.firstChild.textContent = dateLabel(value);
+    const input = cell.querySelector('input');
+    if (input) input.value = value || '';
+  }
+}
+function listCells(row,title,item) {
+  const cells = node('div','name-cell list-cells'), wrap = node('div','list-title');
+  title.classList.remove('name-cell');
+  if (editable) wrap.append(orderHandle(row,item.title));
+  wrap.append(title); cells.append(wrap);
+  for (const [field,caption] of [['start_date','เริ่ม'],['end_date','สิ้นสุด']]) {
+    const cell = node('label','inline-date'), value = safeISO(item[field]);
+    cell.dataset.dateCell = field;
+    cell.title = caption + ' ' + fmtDateShort(value);
+    cell.append(node('span','',dateLabel(value)));
+    if (editable) {
+      const input = node('input'); input.type='date'; input.required=true; input.value=value;
+      input.setAttribute('aria-label',caption + ' ' + item.title);
+      input.onclick = () => { try { input.showPicker(); } catch {} };
+      input.onchange = () => updateCellDate(row,field,input);
+      input.onkeydown = e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const inputs = [...$('#timelineGrid').querySelectorAll('.inline-date input')];
+        inputs[inputs.indexOf(input)+1]?.focus();
+      };
+      cell.append(input);
+    }
+    cells.append(cell);
+  }
+  return cells;
+}
+function preserveCellFocus() {
+  const input = document.activeElement, row = input?.closest('.board-row');
+  const field = input?.closest('[data-date-cell]')?.dataset.dateCell;
+  if (!row || !field) return () => {};
+  const {kind,key,parent} = row.dataset;
+  return () => findRow(kind,key,parent)?.querySelector(`[data-date-cell="${field}"] input`)?.focus({preventScroll:true});
+}
+function findRow(kind,key,parent) {
+  return [...$('#timelineGrid').querySelectorAll('[data-kind]')].find(row =>
+    row.dataset.kind===kind && row.dataset.key===key && (!parent || row.dataset.parent===parent));
+}
+async function updateCellDate(row,field,input) {
+  const {kind,key,parent} = row.dataset;
+  const task = STATE.tasks.find(t => t.id===(parent || key));
+  if (!task) return;
+  const item = kind==='sub' ? normalizeSubtask(task.subtasks[+key],task.start_date,task.end_date) : task;
+  const old = item[field], value = safeISO(input.value);
+  const start = field==='start_date' ? value : item.start_date, end = field==='end_date' ? value : item.end_date;
+  const reject = message => { input.value=old; toast(message,'error'); };
+  if (!value || end<start) return reject('กรุณาระบุวันที่ทั้งสองช่อง โดยวันสิ้นสุดต้องไม่ก่อนวันเริ่ม');
+  if (savingBoard) return reject('กำลังบันทึก กรุณาลองอีกครั้ง');
+  const patch = {id:task.id,[field]:value};
+  if (kind==='sub') {
+    delete patch[field];
+    patch.subtasks = task.subtasks.map((sub,i) => i===+key ? {...sub,[field]:value} : sub);
+    Object.assign(patch,subRange(patch.subtasks,task.start_date,task.end_date));
+  } else if ((task.subtasks||[]).some(sub => (sub.start_date && sub.start_date<start) || ((sub.end_date||sub.due_date) && (sub.end_date||sub.due_date)>end))) {
+    return reject('ช่วงงานหลักต้องครอบคลุมวันของงานย่อย');
+  }
+  savingBoard = true;
+  const bar = row.querySelector('.task-bar,.subtask-bar');
+  if (bar) paintBarDates(bar,item,start,end);
+  try {
+    const saved = await saveTask(patch,false,task.updated_at);
+    if (saved) STATE.tasks = STATE.tasks.map(t=>t.id===task.id?saved:t);
+  } catch { toast('บันทึกวันที่ไม่สำเร็จ กรุณาลองอีกครั้ง','error'); }
+  finally {
+    const focus = preserveCellFocus();
+    savingBoard=false; recomputeRange(); render(); focus();
+  }
+}
+function orderHandle(row,title) {
+  const handle = node('button','sort-grip','⠿');
+  handle.type='button'; handle.title='ลากเพื่อจัดลำดับ หรือใช้ Alt + ↑ / ↓';
+  handle.setAttribute('aria-label','จัดลำดับ '+title);
+  handle.onpointerdown = e => {
+    if (e.button!==0 || savingBoard || ordering) return;
+    e.preventDefault();
+    const body=$('#timelineBody');
+    let x=e.clientX,y=e.clientY,frame=0,target=null,after=false;
+    function clear() { target?.classList.remove('drop-before','drop-after'); }
+    function locateTarget() {
+      clear();
+      target=document.elementFromPoint(x,y)?.closest('.board-row[data-kind]');
+      if (!validDrop(row,target)) target=null;
+      if (target) {
+        const box=target.getBoundingClientRect();
+        after=y>box.top+box.height/2;
+        target.classList.add(after?'drop-after':'drop-before');
+      }
+    }
+    function tick() {
+      const bounds=body.getBoundingClientRect();
+      if (y<bounds.top+105) body.scrollTop-=8;
+      else if (y>bounds.bottom-36) body.scrollTop+=8;
+      locateTarget();
+      frame=requestAnimationFrame(tick);
+    }
+    const move=ev=>{ if(ev.pointerId===e.pointerId){x=ev.clientX;y=ev.clientY;} };
+    const finish=(ev,commit=false)=>{
+      if (ev?.pointerId!=null && ev.pointerId!==e.pointerId) return;
+      if (commit) { x=ev.clientX; y=ev.clientY; locateTarget(); }
+      cancelAnimationFrame(frame); clear(); ordering=null;
+      document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
+      document.removeEventListener('pointercancel',finish);document.removeEventListener('keydown',escape);
+      if(commit && target && row.isConnected) reorder(row.dataset,target.dataset,after);
+    };
+    const up=ev=>finish(ev,true), escape=ev=>{if(ev.key==='Escape')finish();};
+    ordering=()=>finish();document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
+    document.addEventListener('pointercancel',finish);document.addEventListener('keydown',escape);
+    frame=requestAnimationFrame(tick);
+  };
+  handle.onkeydown=e=>{
+    if (!e.altKey || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const horizontal=['ArrowLeft','ArrowRight'].includes(e.key);
+    if (horizontal && row.dataset.kind!=='task') return;
+    const rows=[...$('#timelineGrid').querySelectorAll('.board-row[data-kind]')];
+    const choices=horizontal ? rows.filter(r=>r.dataset.kind==='category') :
+      rows.filter(r=>r.dataset.kind===row.dataset.kind && (r===row || validDrop(row,r)) &&
+        (row.dataset.kind!=='task'||r.dataset.category===row.dataset.category));
+    const index=horizontal ? choices.findIndex(r=>r.dataset.key===row.dataset.category) : choices.indexOf(row);
+    const forward=['ArrowDown','ArrowRight'].includes(e.key), target=choices[index+(forward?1:-1)];
+    if (target) {
+      const key = row.dataset.kind==='sub' ? target.dataset.key : row.dataset.key;
+      reorder(row.dataset,target.dataset,forward).then(() => findRow(row.dataset.kind,key,row.dataset.parent)?.querySelector('.sort-grip')?.focus());
+    }
+  };
+  return handle;
+}
+function validDrop(row,target) {
+  if (!target || row===target) return false;
+  const a=row.dataset,b=target.dataset;
+  if(a.kind==='task')return b.kind==='task'||b.kind==='category';
+  return a.kind===b.kind && (a.kind==='sub' ? a.parent===b.parent : b.key!==UNCATEGORIZED.id);
+}
+function moveInList(ids,key,target,after) {
+  const rest=ids.filter(id=>id!==key);
+  const index=target===null ? rest.length : rest.indexOf(target);
+  if(index<0)return ids;
+  rest.splice(index+(target!==null&&after?1:0),0,key);
+  return rest;
+}
+async function reorder(src,dst,after=false) {
+  if(!editable || savingBoard)return;
+  savingBoard=true;
+  const before={positions:new Map(STATE.positions),tasks:STATE.tasks,categories:STATE.categories};
+  const args={p_kind:src.kind,p_ids:null,p_task:null,p_from:null,p_lane:null};
+  const laneId=id=>id===UNCATEGORIZED.id?null:id;
+  try {
+    if(src.kind==='sub') {
+      const parent=STATE.tasks.find(t=>t.id===src.parent), subs=parent.subtasks;
+      const order=moveInList(subs.map((_,i)=>i),+src.key,+dst.key,after);
+      const changed={...parent,subtasks:order.map(i=>subs[i])};
+      STATE.tasks=STATE.tasks.map(t=>t===parent?changed:t); render();
+      const saved=await saveTask({id:parent.id,subtasks:changed.subtasks},false,parent.updated_at);
+      if(!saved)throw Error('งานย่อยอาจถูกแก้จากอีกหน้าต่าง');
+      STATE.tasks=STATE.tasks.map(t=>t.id===parent.id?saved:t);
+    } else {
+      if(src.kind==='category'){
+        args.p_kind='categories';args.p_ids=moveInList(allLanes().filter(c=>c.id!==UNCATEGORIZED.id).map(c=>c.id),src.key,dst.key,after);
+        STATE.categories=args.p_ids.map((id,i)=>({...STATE.categories.find(c=>c.id===id),sort_order:i+1}));
+      } else if(src.kind==='reset'){
+        args.p_lane=laneId(src.category);
+        STATE.tasks.filter(t=>t.category_id===args.p_lane).forEach(t=>STATE.positions.delete(t.id));
+      } else {
+        const ids=tasksInLane(STATE.tasks,{id:dst.category}).map(t=>t.id);
+        args.p_kind='tasks';args.p_task=src.key;args.p_from=laneId(src.category);args.p_lane=laneId(dst.category);
+        args.p_ids=moveInList(ids,src.key,dst.kind==='category'?null:dst.key,after);
+        args.p_ids.forEach((id,i)=>STATE.positions.set(id,i+1));
+        STATE.tasks=STATE.tasks.map(t=>t.id===src.key?{...t,category_id:args.p_lane}:t);
+      }
+      render();
+      const {error}=await supabase.rpc('erp_timeline_reorder',args);
+      if(error)throw error;
+      toast('บันทึกลำดับแล้ว','success');
+    }
+  } catch(e){
+    // Roll back only our optimistic edits. A realtime event may already have delivered a newer row.
+    const affected = args.p_ids || before.tasks.filter(t=>t.category_id===args.p_lane).map(t=>t.id);
+    if (src.kind==='task' || src.kind==='reset') {
+      for (const id of affected) {
+        if (before.positions.has(id)) STATE.positions.set(id,before.positions.get(id));
+        else STATE.positions.delete(id);
+      }
+    }
+    if (src.kind==='category') {
+      const old = new Map(before.categories.map(c=>[c.id,c.sort_order]));
+      STATE.categories=STATE.categories.map(c=>old.has(c.id)?{...c,sort_order:old.get(c.id)}:c);
+    } else if (src.kind==='task' || src.kind==='sub') {
+      const key=src.kind==='sub' ? src.parent : src.key, old=before.tasks.find(t=>t.id===key);
+      STATE.tasks=STATE.tasks.map(t=>t.id===key && t.updated_at===old?.updated_at ? old : t);
+    }
+    toast('บันทึกลำดับไม่สำเร็จ · '+e.message,'error');
+  } finally {savingBoard=false;render();}
+}
+
 function tasksInLane(tasks, cat) {
   return tasks.filter(t => cat.id === UNCATEGORIZED.id ? !t.category_id : t.category_id === cat.id)
-    .sort((a,b) => (a.start_date || '').localeCompare(b.start_date || '') || a.title.localeCompare(b.title,'th'));
+    .sort((a,b) => (STATE.positions.get(a.id) ?? Infinity) - (STATE.positions.get(b.id) ?? Infinity) || (a.start_date || '').localeCompare(b.start_date || '') || a.title.localeCompare(b.title,'th') || a.id.localeCompare(b.id));
 }
 
 /* The print window uses the selected range and tasks with its own paper-sized scale. */
@@ -1688,6 +1971,8 @@ async function exportTimelinePdf() {
 }
 
 function paintBarDates(bar, item, start, end) {
+  const row = bar.closest('.board-row');
+  if (row) setCellDates(row,start,end);
   const days = calendarDays(start,end);
   const left = dayX(start), width = days * STATE.dayWidth;
   const isSub = bar.classList.contains('subtask-bar');
