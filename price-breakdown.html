@@ -677,6 +677,9 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
 }
 /* Embedded pages share the shell scrollbar. Keep viewport controls within the visible slice. */
 @media screen {
+  .price-scroll-target { scrollbar-width:none; }
+  .price-scroll-target::-webkit-scrollbar { display:none; }
+  .price-scroll-target:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
   html.price-in-shell { overflow:clip; }
   .price-in-shell body { display:flow-root; }
   .price-in-shell table.sheet thead { position:relative; z-index:5; transform:translateY(var(--price-head-offset, 0px)); }
