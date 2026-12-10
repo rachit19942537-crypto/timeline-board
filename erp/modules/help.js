@@ -1,6 +1,7 @@
 import './module-layout.js';
 import { routeAllowed } from '../nav.js';
 import { h, pageHeader, user } from '../core.js';
+import { MILESTONES_ON } from '../features.js';
 
 // Every link leads to a list or a read-only landing screen.
 const topics = [
@@ -198,6 +199,29 @@ const topics = [
   ] },
 ];
 
+const DELIVER_NOTE = 'ป้ายสถานีคิดจากเอกสารที่บันทึกไว้เท่านั้น แก้ที่ป้ายโดยตรงไม่ได้ งานจะเลื่อนไปสถานีถัดไปเมื่อ: ส่งใบเสนอราคาที่ผูกกับโครงการให้ลูกค้า → ใบเสนอราคาเป็น “ได้รับงาน” เลือกผลการเสนองานของโครงการเป็น “ได้รับงาน” หรือเปลี่ยนสถานะโครงการเป็น “กำลังดำเนินการ” → ออกใบสั่งซื้อของโครงการ → ใบสั่งซื้อทุกใบรับของครบ → งานอยู่ที่ขั้นส่งมอบ และขั้นถัดไปคือออกใบแจ้งหนี้ (พอออกใบแจ้งหนี้แล้ว ขั้นส่งมอบถูกข้าม) → รับชำระครบทุกใบ → เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”';
+
+function guideTopics() {
+  if (MILESTONES_ON) return topics;
+  return topics.map((topic) => {
+    if (topic.title === 'จากการขายถึงรับเงิน') {
+      return { ...topic, flow: topic.flow.filter(([label]) => label !== 'งวดงาน' && label !== 'ส่งมอบ') };
+    }
+    if (topic.title === 'โครงการ') {
+      return {
+        ...topic,
+        steps: topic.steps.filter((step) => !step.includes('งวด') && !step.includes('ส่งมอบแล้ว')),
+        notes: topic.notes.map((note) => (note.includes('งวดงาน') ? DELIVER_NOTE : note)),
+        links: topic.links.filter(([, path]) => path !== 'projects/milestones'),
+      };
+    }
+    if (topic.title === 'การเงิน') {
+      return { ...topic, steps: topic.steps.map((step) => step.replace('โครงการหรืองวดงานที่เกี่ยวข้อง', 'โครงการที่เกี่ยวข้อง')) };
+    }
+    return topic;
+  });
+}
+
 function topicCard(topic) {
   const allowed = (path) => routeAllowed(user(), path);
   const link = ([label, path]) => allowed(path) ? h('a', { class: 'btn small', href: '#/' + path }, label) : h('span', null, label);
@@ -222,7 +246,7 @@ function mount(el) {
   const status = h('p', { class: 'count', role: 'status' });
   el.append(h('div', { class: 'filter-bar' }, h('label', { for: 'help-search' }, 'ค้นหาหัวข้อ'), search, status));
   const sections = new Map();
-  const cards = topics.map(topic => {
+  const cards = guideTopics().map(topic => {
     if (!sections.has(topic.group)) {
       const section = h('section', null, h('h2', null, topic.group));
       el.append(section);
