@@ -12,6 +12,8 @@
 import { confirmBox, setLeaveGuard } from '../core.js';
 import { PRICE_ROUTE } from '../price-data.js';
 
+import { mountPriceScroll } from './price-scroll.js';
+
 const BASE = '#/' + PRICE_ROUTE;
 
 function mount(el) {
@@ -26,6 +28,11 @@ function mount(el) {
   frame.title = 'แตกราคา';
   frame.style.cssText = 'display:block;border:0;width:100%;height:1px;background:var(--bg-0)';
 
+  const styles = document.createElement('link');
+  styles.rel = 'stylesheet';
+  styles.href = new URL('./price-scroll.css', import.meta.url).href;
+  document.head.append(styles);
+  let disposeScroll;
   let alive = true;
   let doc;
   // Wheel events over shell buttons never reach the iframe or the page below them.
@@ -81,7 +88,9 @@ function mount(el) {
     size.disconnect();
     overlays.disconnect();
     doc?.removeEventListener('wheel', fieldWheel);
+    disposeScroll?.();
     doc = frame.contentDocument;
+    disposeScroll = mountPriceScroll(page, doc);
     doc.addEventListener('wheel', fieldWheel, { passive: false });
     doc.documentElement.classList.add('price-in-shell');
     size.observe(page);
@@ -115,6 +124,8 @@ function mount(el) {
   el.append(frame);
   return () => {
     alive = false;
+    disposeScroll?.();
+    styles.remove();
     size.disconnect();
     overlays.disconnect();
     page.removeEventListener('scroll', syncPosition);
