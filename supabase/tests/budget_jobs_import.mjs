@@ -57,7 +57,7 @@ try {
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
   grant usage on schema auth to authenticated; create schema extensions; create extension pgcrypto schema extensions;
   create function public.set_updated_at() returns trigger language plpgsql as $$begin new.updated_at:=clock_timestamp();return new;end$$;
-  create table public.tasks(id int); create table public.categories(id int);
+  create table public.tasks(id uuid primary key, category_id uuid, start_date date); create table public.categories(id uuid primary key);
   create schema storage; create table storage.buckets(id text primary key,name text,public boolean);
   create table storage.objects(id uuid default gen_random_uuid() primary key,bucket_id text,name text,updated_at timestamptz default now());
   alter table storage.objects enable row level security; grant usage on schema storage to authenticated;
