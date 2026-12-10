@@ -27,12 +27,6 @@ function askMode() {
   });
 }
 
-function httpsLink(info) {
-  if (!info || typeof info.url !== 'string' || !info.url.startsWith('https://')) return null;
-  const name = String(info.name || 'ใบเสนอราคา').slice(0, 240);
-  return h('p', null, 'ไฟล์ที่แนบไว้: ', h('a', { href: info.url, target: '_blank', rel: 'noopener noreferrer' }, name));
-}
-
 function renderSummary(host, plan, formTotal, money) {
   const show = (value, code) => (typeof money === 'function' ? money(value, code || 'THB') : String(value));
   const nodes = [
@@ -54,7 +48,7 @@ function renderSummary(host, plan, formTotal, money) {
 
 /**
  * api: { canWrite, formType(), vendors(), rows(), snapshot(), restore(snap), apply(plan, mode),
- *        clearMarks(), formTotal(), money(n, code), markDirty(), attachDrop(handler) }
+ *        clearMarks(), formTotal(), money(n, code), markDirty(), attachment }
  * Returns null when the role cannot edit a purchase order.
  */
 export function poQuoteAssist(api) {
@@ -71,7 +65,7 @@ export function poQuoteAssist(api) {
   let working = false;
   let ctrl = null;
   const label = '🤖 แนบใบเสนอราคาผู้ขาย ให้ AI กรอก';
-  const button = h('button', { type: 'button', class: 'btn qpo-btn primary', 'aria-label': 'แนบใบเสนอราคาผู้ขาย ให้ AI กรอก' }, label);
+  const button = h('button', { type: 'button', class: 'btn qpo-btn', 'aria-label': 'แนบใบเสนอราคาผู้ขาย ให้ AI กรอก' }, label);
   const cancel = h('button', { type: 'button', class: 'btn qpo-btn', hidden: true }, 'ยกเลิก');
   const undo = h('button', { type: 'button', class: 'btn qpo-btn', hidden: true }, 'คืนค่าก่อน AI กรอก');
   const confirm = h('button', { type: 'button', class: 'btn qpo-btn', hidden: true }, 'ตรวจแล้ว');
@@ -89,6 +83,7 @@ export function poQuoteAssist(api) {
       status.textContent = problem;
       return;
     }
+    const previousFile = api.attachment.draft.file;
     working = true;
     setBusy(true);
     ctrl = new AbortController();
@@ -119,14 +114,14 @@ export function poQuoteAssist(api) {
       let attached = null;
       try {
         attached = await uploadQuotation(picked);
-        if (typeof api.rememberFile === 'function') api.rememberFile(attached);
+        api.attachment.choose(attached);
       } catch (error) {
-        if (typeof api.rememberFile === 'function') api.rememberFile(null);
+        api.attachment.fail();
         attached = { failed: error?.message || 'แนบไฟล์ไม่สำเร็จ' };
       }
       undo.onclick = () => {
         api.restore(snap);
-        if (typeof api.rememberFile === 'function') api.rememberFile(null);
+        if (attached?.url && attached === api.attachment.draft.file) api.attachment.choose(previousFile);
         summary.replaceChildren();
         undo.hidden = true;
         confirm.hidden = true;
@@ -155,23 +150,21 @@ export function poQuoteAssist(api) {
   file.addEventListener('change', () => {
     const picked = file.files && file.files[0];
     file.value = '';
-    if (picked) runFile(picked);
+    if (picked) api.attachment.run(picked, runFile);
   });
   cancel.addEventListener('click', () => ctrl?.abort());
-  if (typeof api.attachDrop === 'function') api.attachDrop((picked) => runFile(picked));
 
   return h(
     'section',
     { class: 'card pad-0 qpo-panel qpo-ai-card' },
-    h('header', { class: 'card-head' }, h('h3', null, 'ใบเสนอราคาผู้ขาย')),
+    h('header', { class: 'card-head' }, h('h3', null, 'ใบเสนอราคาของผู้ขาย')),
     h(
       'div',
       { class: 'card-body qpo-pad' },
+      api.attachment.box,
       h('div', { class: 'qpo-ai-bar' }, button, cancel, undo, confirm, file),
       status,
       summary,
-      httpsLink(typeof api.existingFile === 'function' ? api.existingFile() : null),
-      h('p', { class: 'qpo-hint' }, 'ลากไฟล์รูปหรือ PDF มาวางบนฟอร์มได้'),
     ),
   );
 }

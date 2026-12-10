@@ -272,7 +272,8 @@ function list(root,rows,summary,facets,q,page,search) {
   const current=kind==='import'?['ใบสั่งซื้อต่างประเทศ','quotation-purchase/import']:['ใบสั่งซื้อในประเทศ','quotation-purchase/domestic'];
   // replaceChildren would print a missing part as the word "null": keep only real nodes
   const title=heading('ประวัติการสั่งซื้อ','ใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า · จัดตามปี พ.ศ. ที่ระบุในรายงาน',overviewLink(q),
-      routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null);
+      routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null,
+      routeAllowed(user(),current[1]) ? link('📎 ใบเสนอราคาของใบสั่งซื้อ ERP','#/'+current[1]+'/attached/year/all') : null);
   const panel=summaryPanel(summary,q,root.querySelector('.ph-trend')?.open ?? matchMedia('(min-width:681px)').matches,root.querySelector('.ph-suppliers'));
   const results=h('section',{class:'card ph-card'},facets.years.length?header:null,chips.length?h('div',{class:'ph-applied'},chips):null,rows.length?h('div',{class:'ph-table-wrap'},table):none,
       rows.length ? h('nav',{class:'ph-pages','aria-label':'หน้าประวัติ'},page>1 && pageLink('ก่อนหน้า',page-1),

@@ -30,6 +30,8 @@ import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
 import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
 import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNoticeLines, COMPANY_LOCKED_BY_EXPENSES } from '../po-edit.js';
+import { attachmentEditor, quoteLink } from '../po-quote-attachment.js';
+import { quoteDraft, matchesQuoteFilter } from '../po-quote-file.js';
 import { poQuoteAssist } from '../po-quote-ui.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
@@ -188,7 +190,7 @@ const loadCounters = () =>
 const currentVendors = () =>
   all(() => sb.from(VENDORS).select('*').is('deleted_at', null).order('name').order('id'));
 const listCols =
-  'id,purchase_type,company_id,project_id,doc_no,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
+  'id,purchase_type,company_id,project_id,doc_no,quote_file_url,quote_file_name,status,doc_date,expected_date,updated_at,deleted_at,total,currency,exchange_rate,supplier_id,form_data,history,supplier:erp_suppliers(name),items:erp_po_items(description,line_no)';
 async function orders(ctx) {
   const list = await all(() => {
     let q = selectPurchaseOrderList(ctx.routePage, listCols);
@@ -295,7 +297,7 @@ async function preview(ctx, company, document, items, provisional, onIssue) {
       )
     : null;
   dialog.append(
-    h('header', { class: 'card-head qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), button('ปิด', close)),
+    h('header', { class: 'card-head qpo-head' }, h('h2', null, 'ตัวอย่างใบสั่งซื้อ'), quoteLink(document), button('ปิด', close)),
     pad(companyChip(company)),
     body,
     err,
@@ -386,6 +388,39 @@ async function trash(ctx, o, remove) {
   }
   else await ctx.refresh();
 }
+async function persistQuote(id, file) {
+  const { error } = await sb.rpc('erp_po_set_quote_file', { p_id:id, p_url:file?.url ?? null, p_name:file?.name ?? null });
+  if (error) throw Error(dbError(error));
+}
+
+function editAttachment(ctx, order) {
+  const draft = quoteDraft(order);
+  const editor = attachmentEditor(draft, () => {});
+  const dialog = h('dialog', { class:'qpo-dialog', 'aria-label':'ใบเสนอราคาของผู้ขาย' });
+  const status = h('p', { role:'status', class:'qpo-error' });
+  const close = () => dialog.close();
+  const save = button('บันทึกไฟล์แนบ', async () => {
+    dialog.inert = true;
+    try {
+      await editor.wait();
+      if (draft.failed) { status.textContent = 'แนบไฟล์ไม่สำเร็จ กรุณาลองอีกครั้ง'; return; }
+      if (draft.changed) {
+        await persistQuote(order.id, draft.file);
+        documentListsChanged('purchase');
+      }
+      close();
+      await ctx.refresh();
+    } catch (error) { status.textContent = message(error); }
+    finally { dialog.inert = false; }
+  }, 'primary');
+  dialog.append(pad(h('h3', null, 'ใบเสนอราคาของผู้ขาย · ' + order.doc_no), editor.box, status,
+    group(button('ปิด', close), save)));
+  dialog.oncancel = event => { if (dialog.inert) event.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  ctx.root.append(dialog);
+  dialog.showModal();
+}
+
 function actions(ctx, o) {
   const write = can('write');
   const next = {
@@ -404,6 +439,7 @@ function actions(ctx, o) {
   return group(
     canEditPo(o, write) ? go(o.purchase_type==='import'?'import-create':'create', 'แก้ไข', o.id, true) : null,
     button('พิมพ์', () => savedPreview(ctx, o.id)),
+    write ? button('จัดการไฟล์แนบ', () => editAttachment(ctx, o)) : null,
     write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
     write && !['received', 'cancelled'].includes(o.status)
       ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
@@ -426,10 +462,12 @@ function listPage(ctx, rows, receive) {
       if (ctx.params[0] === 'scope') location.hash = purchaseHref(ctx.routePage, ctx.year.value, {...scope, company:co.value});
       else draw();
     } }).select,
+    attachmentFilter = select('ใบเสนอราคา', [['','ทั้งหมด'],['attached','มีใบเสนอราคาแนบ'],['missing','ยังไม่แนบ']]),
     types = typeSelector(),
     results = h('div'),
     count = h('small', {class: 'qpo-hint', role: 'status'});
   const scope = purchaseScope(ctx.params), scopeDay = today();
+  if (ctx.params.includes('attached')) attachmentFilter.value = 'attached';
   if (scope.company) co.value = scope.company;
   const { company, ...detailScope } = scope;
   const supplier = scope.supplier && rows.find(o => (o.supplier_id || vendorName(o)) === scope.supplier);
@@ -452,6 +490,7 @@ function listPage(ctx, rows, receive) {
     const term = search.value.trim().toLowerCase();
     let visible = rows.filter((o) => {
       if (!matchesPurchaseScope(o, detailScope, scopeDay)) return false;
+      if (!matchesQuoteFilter(o, attachmentFilter.value)) return false;
       if (receive && !waiting.includes(o.status)) return false;
       if (types.value && o.purchase_type !== types.value) return false;
       if (co.value && Number(co.value) !== o.company_id) return false;
@@ -480,7 +519,7 @@ function listPage(ctx, rows, receive) {
         ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'อ้างอิง', 'วันที่', 'กำหนดส่ง', 'ยอดรวม', 'สถานะ', 'จัดการ'],
         visible,
         (o) => [
-          col(h('b', null, o.doc_no), typeBadge(o.purchase_type)),
+          col(h('b', null, o.doc_no), typeBadge(o.purchase_type), quoteLink(o)),
           companyChip(issuer(ctx, o.company_id)),
           vendorCell(o, ctx.jobs),
           o.form_data?.ref || '—',
@@ -495,6 +534,7 @@ function listPage(ctx, rows, receive) {
       ),
     );
   }
+  attachmentFilter.onchange = draw;
   search.oninput = draw;
   types.onchange = draw;
   draw();
@@ -508,7 +548,7 @@ function listPage(ctx, rows, receive) {
       ['domestic','import','list'].map(page => h('a',{class:'btn qpo-btn',href:purchaseHref(page,ctx.year.value,{company:co.value}),
         'aria-current':page===ctx.page?'page':null},pages[page]))),
     h('section', { class: 'card pad-0 qpo-panel' }, pad(group(field('ค้นหา',search), field('บริษัท',co),
-      ctx.fixedType ? null : field('ประเภทการซื้อ',types), count), receive ? null : tabs), results));
+      ctx.fixedType ? null : field('ประเภทการซื้อ',types), receive ? null : field('ใบเสนอราคา',attachmentFilter), count), receive ? null : tabs), results));
 
 }
 async function vendorTrash(ctx, v, remove) {
@@ -656,7 +696,7 @@ function trashPage(ctx, docs, vendors) {
         ['เลขที่ใบสั่งซื้อ', 'บริษัท', 'ผู้ขาย / งาน', 'วันที่ลบ', 'จัดการ'],
         docs,
         (o) => [
-          col(o.doc_no,typeBadge(o.purchase_type)),
+          col(o.doc_no,typeBadge(o.purchase_type),quoteLink(o)),
           companyChip(issuer(ctx, o.company_id)),
           vendorCell(o),
           fmt.dateTime(o.deleted_at),
@@ -865,8 +905,7 @@ function editor(ctx, original, vendors, projects) {
     form = h('form', { class: 'qpo-form qpo-editor' }),
     error = h('p', { class: 'qpo-error', role: 'alert' });
   let dirty = false,
-    saving = false,
-    pendingQuote = null;
+    saving = false;
   const aiFields = new Set();
   let c = issuer(ctx, original?.company_id || 1),
     supplierId = original?.supplier_id || '',
@@ -878,6 +917,7 @@ function editor(ctx, original, vendors, projects) {
   const mark = () => {
     dirty = true;
   };
+  const attachment = attachmentEditor(quoteDraft(original), mark);
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
   let asking = false;
@@ -1341,7 +1381,10 @@ function editor(ctx, original, vendors, projects) {
     };
   }
   async function submit(draft) {
-    if (saving || !form.reportValidity()) return;
+    if (saving || form.inert) return;
+    form.inert = true;
+    try { await attachment.wait(); } finally { form.inert = false; }
+    if (!form.reportValidity()) return;
     error.textContent = '';
     try {
       const p = collect(saveStatus(original, draft));
@@ -1353,6 +1396,8 @@ function editor(ctx, original, vendors, projects) {
         !(await confirmBox('ตัวเลขในต้นฉบับไม่ครบ เมื่อบันทึกจะคำนวณใหม่จากรายการที่แสดง ต้องการบันทึกหรือไม่?', { okText: 'บันทึก' }))
       )
         return;
+      p.document.quote_file_url = attachment.draft.file?.url;
+      p.document.quote_file_name = attachment.draft.file?.name;
       const save = async () => {
         if (saving) return;
         saving = true;
@@ -1366,17 +1411,14 @@ function editor(ctx, original, vendors, projects) {
             items: p.items,
             expectedUpdatedAt: original?.updated_at || null,
           });
-          if (pendingQuote) {
-            const { error: fileError } = await sb.rpc('erp_po_set_quote_file', {
-              p_id: saved.id || id,
-              p_url: pendingQuote.url,
-              p_name: pendingQuote.name,
-            });
-            if (fileError) toast('บันทึกใบแล้ว แต่ยังเก็บลิงก์ใบเสนอราคาไม่ได้', 'err');
-            else pendingQuote = null;
+          let fileProblem = attachment.draft.failed;
+          if (attachment.draft.changed) {
+            try { await persistQuote(saved.id || id, attachment.draft.file); }
+            catch { fileProblem = true; }
           }
           dirty = false;
-          toast('บันทึก ' + saved.doc_no + ' แล้ว · ' + statusText[saved.status]);
+          if (fileProblem) toast('บันทึกใบสั่งซื้อ ' + saved.doc_no + ' แล้ว แต่แนบไฟล์ไม่สำเร็จ', 'err');
+          else toast('บันทึก ' + saved.doc_no + ' แล้ว · ' + statusText[saved.status]);
           documentListsChanged('purchase');
           ctx.navigate(route(draft ? (purchaseType==='import'?'import-create':'create') : purchaseType, draft ? id : null));
           if (draft && original && ctx.root.isConnected) await ctx.refresh();
@@ -1506,26 +1548,7 @@ function editor(ctx, original, vendors, projects) {
     formTotal: quoteTotal,
     money,
     markDirty: mark,
-    rememberFile(info) { pendingQuote = info && info.url ? info : null; },
-    existingFile() {
-      const url = original?.quote_file_url;
-      return typeof url === 'string' && url.startsWith('https://') ? { url, name: original.quote_file_name || 'ใบเสนอราคา' } : null;
-    },
-    attachDrop(handler) {
-      form.addEventListener('dragover', (event) => {
-        event.preventDefault();
-        form.classList.add('qpo-drop');
-      });
-      form.addEventListener('dragleave', (event) => {
-        if (!form.contains(event.relatedTarget)) form.classList.remove('qpo-drop');
-      });
-      form.addEventListener('drop', (event) => {
-        event.preventDefault();
-        form.classList.remove('qpo-drop');
-        const dropped = event.dataTransfer?.files?.[0];
-        if (dropped) handler(dropped);
-      });
-    },
+    attachment,
   });
   const priorEdits = editedNote(original);
   const fieldSet = (keys) =>
@@ -1661,7 +1684,7 @@ async function mount(root, routeCtx, routePage) {
           result = panel(
             doc.doc_no,
             status(doc),
-            pad('ใบสั่งซื้อที่ยกเลิกแล้วแก้ไขไม่ได้ ', go('list', 'ใบสั่งซื้อทั้งหมด')),
+            pad('ใบสั่งซื้อที่ยกเลิกแล้วแก้ไขไม่ได้ ', quoteLink(doc), go('list', 'ใบสั่งซื้อทั้งหมด')),
           );
         } else result = editor(ctx, doc, vendors, projects);
       } else if (page === 'settings') {
