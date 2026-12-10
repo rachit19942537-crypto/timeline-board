@@ -30,6 +30,7 @@ import { poStations } from '../project-stations.js';
 import { miniStrip } from './project-stations-view.js';
 import { jobKey, jobPicker, loadJobProjects, projectLabel } from '../job-link.js';
 import { canEditPo, keepsStatus, saveStatus, editNotice, editEntries, editLine, companyMoved, typedNumber, companyNoticeLines, COMPANY_LOCKED_BY_EXPENSES } from '../po-edit.js';
+import { poQuoteAssist } from '../po-quote-ui.js';
 
 const style = new URL('./quotation-purchase.css', import.meta.url).href;
 if (![...document.querySelectorAll('link[rel=stylesheet]')].some((link) => link.href === style))
@@ -865,6 +866,7 @@ function editor(ctx, original, vendors, projects) {
     error = h('p', { class: 'qpo-error', role: 'alert' });
   let dirty = false,
     saving = false;
+  const aiFields = new Set();
   let c = issuer(ctx, original?.company_id || 1),
     supplierId = original?.supplier_id || '',
     manual = false,
@@ -1230,14 +1232,29 @@ function editor(ctx, original, vendors, projects) {
         }
         for (const f of [name, qty, unit, price]) f.oninput = sync;
         sync();
+        if (row.aiFilled) {
+          name.classList.add('qpo-ai');
+          qty.classList.add('qpo-ai');
+          price.classList.add('qpo-ai');
+        }
+        for (const f of [name, qty, unit, price]) f.addEventListener('input', () => {
+          row.aiFilled = false;
+          row.aiReview = [];
+          name.classList.remove('qpo-ai');
+          qty.classList.remove('qpo-ai');
+          price.classList.remove('qpo-ai');
+          const flag = name.parentElement?.parentElement?.querySelector('.qpo-ai-flag');
+          if (flag) flag.remove();
+        });
         return h(
           'div',
-          { class: 'qpo-line' },
+          { class: 'qpo-line' + (row.aiReview?.length ? ' qpo-ai-review' : '') },
           field('รายการ ' + (i + 1), name),
           field('จำนวน', qty),
           field('หน่วย', unit),
           field('ราคาซื้อ/หน่วย', price),
           col(hint('จำนวนเงิน'), amount),
+          row.aiReview?.length ? h('small', { class: 'qpo-hint qpo-ai-flag' }, 'ตรวจรายการนี้: ' + row.aiReview.join(' · ')) : null,
           button(
             'ลบแถว',
             () => {
@@ -1369,6 +1386,132 @@ function editor(ctx, original, vendors, projects) {
     e.preventDefault();
     submit(false);
   };
+  function paintAiFields() {
+    fields.vendorName.classList.toggle('qpo-ai', aiFields.has('vendorName'));
+    currency.classList.toggle('qpo-ai', aiFields.has('currency'));
+    shipping.classList.toggle('qpo-ai', aiFields.has('shipping'));
+  }
+  for (const [key, el] of [['vendorName', fields.vendorName], ['currency', currency], ['shipping', shipping]]) {
+    el.addEventListener('input', () => {
+      aiFields.delete(key);
+      el.classList.remove('qpo-ai');
+    });
+  }
+  function quoteSnapshot() {
+    return JSON.parse(JSON.stringify({
+      supplierId, purchaseType, importCurrency, importRate, manualType,
+      currency: currency.value, fx: fx.value, shipping: shipping.value,
+      vendor: Object.fromEntries(Object.keys(vendorKeys).map((key) => [key, fields[key].value])),
+      rows,
+    }));
+  }
+  function quoteRestore(snap) {
+    supplierId = snap.supplierId || '';
+    pick.value = supplierId;
+    purchaseType = snap.purchaseType;
+    importCurrency = snap.importCurrency;
+    importRate = snap.importRate;
+    manualType = snap.manualType;
+    for (const [key, value] of Object.entries(snap.vendor || {})) if (fields[key]) fields[key].value = value;
+    rows.splice(0, rows.length, ...(snap.rows?.length ? snap.rows : [blank()]));
+    aiFields.clear();
+    selectType(purchaseType);
+    currency.value = snap.currency;
+    fx.value = snap.fx;
+    shipping.value = snap.shipping;
+    importCurrency = purchaseType === 'import' ? snap.currency : importCurrency;
+    importRate = purchaseType === 'import' ? snap.fx : importRate;
+    drawItems();
+    paintAiFields();
+  }
+  function quoteApply(plan, mode) {
+    aiFields.clear();
+    if (plan.match?.status === 'one' && plan.match.matches[0]) {
+      const vendor = active.find((item) => item.id === plan.match.matches[0].id) || plan.match.matches[0];
+      supplierId = vendor.id;
+      pick.value = vendor.id;
+      for (const [key, column] of Object.entries(vendorKeys)) fields[key].value = vendor[column] || '';
+      aiFields.add('vendorName');
+    } else if (plan.supplierName) {
+      supplierId = '';
+      pick.value = '';
+      fields.vendorName.value = plan.supplierName;
+      aiFields.add('vendorName');
+    }
+    if (plan.applyCurrency && plan.applyCurrency !== 'THB' && purchaseType === 'import') {
+      importCurrency = plan.applyCurrency;
+      importRate = '';
+      selectType('import');
+      aiFields.add('currency');
+    }
+    const incoming = (plan.lines || []).map((line) => ({
+      description: line.description,
+      qty: line.qty === '' ? '' : line.qty,
+      unit: line.unit || 'ชุด',
+      unit_price: line.unit_price,
+      aiFilled: true,
+      aiReview: line.review || [],
+    }));
+    if (mode === 'append') {
+      if (rows.length === 1 && !String(rows[0].description || '').trim() && !String(rows[0].unit_price ?? '').trim()) rows.pop();
+      rows.push(...incoming);
+    } else if (mode === 'replace') {
+      rows.splice(0, rows.length, ...(incoming.length ? incoming : [blank()]));
+    }
+    while (rows.length > 300) rows.pop();
+    if (!rows.length) rows.push(blank());
+    if (plan.shipping != null && plan.shipping >= 0) {
+      shipping.value = String(plan.shipping);
+      aiFields.add('shipping');
+    }
+    drawItems();
+    paintAiFields();
+    mark();
+  }
+  function quoteTotal() {
+    try {
+      const a = amounts(lines(), decimal(discount.value, 'ส่วนลด', 1e12), decimal(shipping.value, 'ค่าจัดส่ง', 1e12), mode, decimal(rate.value, 'VAT', 100));
+      return a.total;
+    } catch {
+      return null;
+    }
+  }
+  const quoteAssist = poQuoteAssist({
+    canWrite: can('write'),
+    formType: () => purchaseType,
+    vendors: () => active,
+    rows: () => rows,
+    snapshot: quoteSnapshot,
+    restore: quoteRestore,
+    apply: quoteApply,
+    clearMarks() {
+      aiFields.clear();
+      for (const row of rows) {
+        row.aiFilled = false;
+        row.aiReview = [];
+      }
+      paintAiFields();
+      drawItems();
+    },
+    formTotal: quoteTotal,
+    money,
+    markDirty: mark,
+    attachDrop(handler) {
+      form.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        form.classList.add('qpo-drop');
+      });
+      form.addEventListener('dragleave', (event) => {
+        if (!form.contains(event.relatedTarget)) form.classList.remove('qpo-drop');
+      });
+      form.addEventListener('drop', (event) => {
+        event.preventDefault();
+        form.classList.remove('qpo-drop');
+        const dropped = event.dataTransfer?.files?.[0];
+        if (dropped) handler(dropped);
+      });
+    },
+  });
   const fieldSet = (keys) =>
     h(
       'div',
@@ -1379,6 +1522,7 @@ function editor(ctx, original, vendors, projects) {
     );
   form.append(
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
+    ...(quoteAssist ? [quoteAssist] : []),
     editedNote(original),
     panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
     panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick, original?.expenseLocked ? hint(COMPANY_LOCKED_BY_EXPENSES) : null, moveNote)),
