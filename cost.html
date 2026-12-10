@@ -1267,17 +1267,42 @@ function setupCanvas(cv){
   ctx.setTransform(dpr,0,0,dpr,0,0);   // รีเซ็ต transform ทุกครั้ง ไม่ให้ scale ทบกัน
   return {ctx,w,h:hgt};
 }
+const COST_PALETTE=['#1d4ed8','#ea580c','#0f766e','#db2777','#4f46e5','#ca8a04','#0369a1','#9a3412','#7c3aed','#3f6212','#0e7490','#be185d'];
+function costKeyIndex(key){
+  const text=String(key||'').normalize('NFC').replace(/\s+/g,' ').trim();
+  let hash=2166136261;
+  for(let i=0;i<text.length;i++){ hash^=text.charCodeAt(i); hash=Math.imul(hash,16777619); }
+  return (hash>>>0)%48;
+}
+function costShade(colour,target,fraction){
+  const rgb=hex=>hex.slice(1).match(/../g).map(part=>parseInt(part,16));
+  const from=rgb(colour), to=rgb(target);
+  return '#'+from.map((value,i)=>Math.round(value+(to[i]-value)*fraction).toString(16).padStart(2,'0')).join('');
+}
+function costColour(key){
+  if(String(key).includes('กำไร')) return '#15803d';
+  const n=costKeyIndex(key), base=COST_PALETTE[n%COST_PALETTE.length], step=Math.floor(n/COST_PALETTE.length);
+  return step?costShade(base,'#0b1220',Math.min(0.42,0.16*step)):base;
+}
+function costInk(colour){
+  const ch=colour.slice(1).match(/../g).map(part=>{
+    const v=parseInt(part,16)/255;
+    return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+  });
+  const lum=ch[0]*0.2126+ch[1]*0.7152+ch[2]*0.0722;
+  return (1.05/(lum+0.05))>=((lum+0.05)/0.05)?'#ffffff':'#102033';
+}
 function drawPie(p){
   const cv=$('pie'); const {ctx,w,h}=setupCanvas(cv);
   ctx.clearRect(0,0,w,h);
   // เรียงตามลำดับใน P&L: ต้นทุนก้อนใหญ่ก่อน แล้วปิดท้ายด้วยกำไรสุทธิ
   const segs=[
-    {n:t('CGS (ต้นทุนขาย)'), v:p.cgs, c:'#0f4c81'},
-    {n:t('Fixcost + Operating'), v:p.fixop, c:'#5b8def'},
-    {n:t('Tax + หัก ณ ที่จ่าย'), v:p.tax+p.wht, c:'#e0a526'},
-    {n:t('ต้นทุนแฝง'), v:p.hidden, c:'#9b51c0'},
-    {n:t('เงินปันผล'), v:p.dividend, c:'#0ea5a5'},
-    {n:t('กำไรสุทธิ (หลังหักแฝง)'), v:p.netFinal, c:'#1faa63'},
+    {n:t('CGS (ต้นทุนขาย)'), v:p.cgs, c:costColour('CGS')},
+    {n:t('Fixcost + Operating'), v:p.fixop, c:costColour('Fixcost')},
+    {n:t('Tax + หัก ณ ที่จ่าย'), v:p.tax+p.wht, c:costColour('Tax')},
+    {n:t('ต้นทุนแฝง'), v:p.hidden, c:costColour('hidden')},
+    {n:t('เงินปันผล'), v:p.dividend, c:costColour('dividend')},
+    {n:t('กำไรสุทธิ (หลังหักแฝง)'), v:p.netFinal, c:costColour('กำไรสุทธิ')},
   ].filter(s=>s.v>0.005);
   const tot=segs.reduce((a,s)=>a+Math.max(0,s.v),0)||1;
   const cx=w/2, cy=h/2, R=Math.min(w,h)/2-8;
@@ -1288,7 +1313,7 @@ function drawPie(p){
     ctx.fillStyle=s.c; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
     if(ang>0.25){
       const mid=a+ang/2, lr=R*0.62;
-      ctx.fillStyle='#fff'; ctx.font='600 12px Anuphan,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle=costInk(s.c); ctx.font='600 12px Anuphan,sans-serif'; ctx.textAlign='center';
       ctx.fillText(Math.round(s.v/tot*100)+'%', cx+Math.cos(mid)*lr, cy+Math.sin(mid)*lr+4);
     }
     a+=ang;
@@ -1305,16 +1330,16 @@ function drawBar(p){
   // ชั้นย่อยของต้นทุนรวม — บวกกันได้เท่า p.totalCost พอดี (= ยอดขาย − กำไรสุทธิ)
   // ใช้หัวข้อและสีชุดเดียวกับกราฟวงกลม "สัดส่วนของยอดขาย" — อ่านคู่กันแล้วตรงกันทุกช่อง
   const costParts=[
-    {n:t('CGS (ต้นทุนขาย)'),      v:p.cgs,       c:'#0f4c81'},
-    {n:t('Fixcost + Operating'),  v:p.fixop,     c:'#5b8def'},
-    {n:t('Tax + หัก ณ ที่จ่าย'),   v:p.tax+p.wht, c:'#e0a526'},
-    {n:t('ต้นทุนแฝง'),            v:p.hidden,    c:'#9b51c0'},
-    {n:t('เงินปันผล'),            v:p.dividend,  c:'#0ea5a5'},
+    {n:t('CGS (ต้นทุนขาย)'),      v:p.cgs,       c:costColour('CGS')},
+    {n:t('Fixcost + Operating'),  v:p.fixop,     c:costColour('Fixcost')},
+    {n:t('Tax + หัก ณ ที่จ่าย'),   v:p.tax+p.wht, c:costColour('Tax')},
+    {n:t('ต้นทุนแฝง'),            v:p.hidden,    c:costColour('hidden')},
+    {n:t('เงินปันผล'),            v:p.dividend,  c:costColour('dividend')},
   ].filter(x=>x.v>0.005);
   const bars=[
-    {n:'SALES', v:p.salesIncl, c:'#1769aa'},
-    {n:t('ต้นทุนรวม'), v:p.totalCost, c:'#c08a1e', parts:costParts},
-    {n:t('กำไรสุทธิ'), v:p.netFinal, c:'#1faa63'},
+    {n:'SALES', v:p.salesIncl, c:costColour('SALES')},
+    {n:t('ต้นทุนรวม'), v:p.totalCost, c:costColour('ต้นทุนรวม'), parts:costParts},
+    {n:t('กำไรสุทธิ'), v:p.netFinal, c:costColour('กำไรสุทธิ')},
   ];
   const max=Math.max(...bars.map(b=>b.v))*1.18||1;
   const padB=42, padT=24, padL=8, padR=8;
@@ -1334,7 +1359,7 @@ function drawBar(p){
         ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1;   // เส้นคั่นให้เห็นรอยต่อชั้น
         ctx.beginPath(); ctx.moveTo(x,yy+.5); ctx.lineTo(x+bwi,yy+.5); ctx.stroke();
         if(sh>=13){                                    // ชั้นหนาพอ ใส่ตัวเลขลงไปในแท่งเลย
-          ctx.fillStyle='#fff'; ctx.font='600 11px Anuphan,sans-serif'; ctx.textAlign='center';
+          ctx.fillStyle=costInk(sg.c); ctx.font='600 11px Anuphan,sans-serif'; ctx.textAlign='center';
           ctx.fillText(fmtShort(sg.v), x+bwi/2, yy+sh/2+3.5);
         }
       });

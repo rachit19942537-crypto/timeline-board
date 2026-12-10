@@ -16,7 +16,8 @@ import {
   historyKinds, kindArg, hasNegative, signedAmountsNote, currencySummary, annualChange, donutParts, shortBaht,
 } from '../purchase-history-data.js';
 
-import { chartColour, chartColumns, counted, sliceColours, svg } from './purchase-history-charts.js';
+import { chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
+import { coloursFor } from '../chart-palette.js';
 import { companyColours, companyChip } from '../company-colour.js';
 
 const style = new URL('./purchase-history-overview.css', import.meta.url).href;
@@ -90,15 +91,20 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
           pairs.map(([v, text, none]) => h('option', { value: v }, text + (none ? ' (ไม่มีใบ)' : '')))); el.value = value; return el; })());
   }
   /** Ranked horizontal bars. rows = [{ k, name, value, text, sub, href }]; the first row is the one the conclusion names. */
+  function rowInks(rows) {
+    const inks = coloursFor(rows.map((r) => r.k || r.label || r.name));
+    return rows.map((r, i) => r.color || inks[i]);
+  }
   function bars(rows, word, marked = 0) {
     const signed = hasNegative(rows.map(r => r.value));
     const max = Math.max(1, ...rows.map((r) => r.value || 0));
+    const inks = rowInks(rows);
     return h('div',null,signed?note(signedAmountsNote):null,h('ol', { class:'pho-bars' }, rows.map((r,i) => {
       const description = [r.label || r.name,r.text,r.sub,word].filter(Boolean).join(' · ');
       return h('li',null,h('a',{
         class:'pho-bar'+(i===marked?' hi':''), href:r.href, title:description,
         'aria-label':description,'data-k':r.k,
-        style:'--series:'+chartColour(r.color || sliceColours[i%sliceColours.length])+';--delay:'+Math.min(i*18,180)+'ms'
+        style:'--series:'+chartColour(inks[i])+';--delay:'+Math.min(i*18,180)+'ms'
       }, h('span',{class:'pho-bar-no','aria-hidden':'true'},String(i+1)),
         h('span',{class:'pho-bar-name'},r.name),
         h('span',{class:'pho-bar-val'},h('b',null,signed && r.amountText ? r.amountText : r.text),h('small',null,r.sub)),
@@ -109,13 +115,14 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const parts=donutParts(rows.map(r=>r.value));
     if(!parts.length)return null;
     const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนยอดซื้อของบริษัท'});
+    const inks=rowInks(rows);
     rows.forEach((row,i)=>{
       const {start,size}=parts[i];
       if(!size)return;
       const description=[row.label,row.text,row.sub].join(' · ');
       const link=svg('a',{href:row.href,'aria-label':description});
       const title=svg('title',{});title.textContent=description;
-      link.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',pathLength:100,stroke:row.color,
+      link.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',pathLength:100,stroke:chartColour(inks[i]),
         'stroke-width':12,'stroke-dasharray':size+' '+(100-size),transform:'rotate('+(-90+start*3.6)+' 60 60)'}));
       graph.append(link);
     });
@@ -270,7 +277,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const allBuyers = d.buyers.reduce((n, r) => n + (Number(r.net) || 0), 0);
     const signedBuyers=hasNegative(d.buyers.map(b=>b.net));
     const buyerRows = d.buyers.map((b) => ({
-      k: 'buyer-bar-' + b.buyer, name: companyChip({code:b.buyer}), label:b.buyer, amountText:b.net==null?null:exactBaht(b.net), color:chartColour(companyColours({code:b.buyer}).colour), value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
+      k: 'buyer-bar-' + b.buyer, name: companyChip({code:b.buyer}), label:b.buyer, amountText:b.net==null?null:exactBaht(b.net), color: companyColours({code:b.buyer}).colour === '#64748b' ? null : chartColour(companyColours({code:b.buyer}).colour), value: Number(b.net) || 0, text: b.net === null ? 'ไม่มียอด' : words(b.net),
       sub: count(b.orders) + (signedBuyers || share(b.net, allBuyers) === null ? '' : ' · ' + percent(share(b.net, allBuyers), b.net)),
       href: historyHref({ kind: state.kind, year: state.year, buyer: b.buyer }) }));
     const topBuyer = d.buyers[0];

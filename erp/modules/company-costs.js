@@ -12,7 +12,8 @@ import {
 } from '../company-cost-data.js';
 import { ICON_PATHS, groupIcon, groupTone, categoryIcon } from '../company-cost-icons.js';
 
-import { prepareChartPrint, chartColour, chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { prepareChartPrint, chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
+import { coloursFor } from '../chart-palette.js';
 import { hasNegative, signedAmountsNote, donutParts, shortBaht } from '../purchase-history-data.js';
 import { companyColours } from '../company-colour.js';
 
@@ -436,8 +437,9 @@ export async function mountCompanyCosts(root, ctx) {
       const sum=groups.reduce((n,p)=>n+p.amount,0);
       const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':label});
       const list=h('ol',{class:'cc-bars','aria-label':label});
+      const bumped = coloursFor(groups.map((p) => p.key || p.name));
       groups.forEach((p,i)=>{
-        const ink=chartColour(colour(p,i));
+        const ink=chartColour(colour ? colour(p,i) : bumped[i]);
         const shareText=signed?'':percent(sum?p.amount/sum*100:0);
         const desc=[p.name,baht(p.amount)+' บาท',shareText,p.remainder?'':action].filter(Boolean).join(' · ');
         const part=slices[i];
@@ -459,7 +461,7 @@ export async function mountCompanyCosts(root, ctx) {
         h('span',null,h('small',null,'รวมที่แสดง'),h('b',null,shortBaht(sum/100)),h('small',null,'บาท'))):null,list);
     }
     const chart1=panel('parts','chart','ค่าใช้จ่ายแยกตาม'+partWord,say1,
-      breakdown('สัดส่วนตาม'+partWord,focusCat?costChartRows(parts):parts,pick,drillWord,(_,i)=>sliceColours[i%sliceColours.length],signedParts),
+      breakdown('สัดส่วนตาม'+partWord,focusCat?costChartRows(parts):parts,pick,drillWord,null,signedParts),
       note((focusCat && parts.length>8?'แสดง 8 อันดับแรก และรวมรายการที่เหลือไว้ในแถวอื่น ๆ':'เลือก'+partWord+'เพื่อ'+drillWord)+(signedParts?'':' · เปอร์เซ็นต์ปัดเศษ')));
 
     const say2 = stat.peakIndex < 0 ? `ไม่มียอดรายเดือน${what ? 'ของ' + what : ''}ในปี ${state.year}`
@@ -523,6 +525,12 @@ export async function mountCompanyCosts(root, ctx) {
     const share = (amount) => (positive > 0 ? Math.max(0, amount) / positive * 100 : 0);
 
     // table 1: groups and their categories
+    const shareCodes = [];
+    for (const g of groups.filter((x) => !state.group || x.code === state.group)) {
+      const mine = relevant.filter((c) => c.group_code === g.code && c.code !== 'donations' && totals.has(c.code));
+      for (const c of mine) shareCodes.push(c.code);
+    }
+    const shareInk = new Map(coloursFor(shareCodes).map((ink, i) => [shareCodes[i], ink]));
     const byCategory = [];
     for (const g of groups.filter((x) => !state.group || x.code === state.group)) {
       const mine = relevant.filter((c) => c.group_code === g.code && c.code !== 'donations' && totals.has(c.code));
@@ -535,7 +543,7 @@ export async function mountCompanyCosts(root, ctx) {
           h('button', { type: 'button', class: 'cc-cat-pick', 'data-k': 'cat-' + c.code, title: 'ดูเฉพาะหมวดนี้', onclick: () => go({ group: c.group_code, category: c.code, item: '' }) }, categoryLabel(c.code)),
           fmt.num(t.count),
           baht(t.amount),
-          h('span', { class: 'cc-share' }, h('i', { class: 'cc-tone-' + groupTone(g.code), 'aria-hidden': 'true' }, h('b', { style: `width:${share(t.amount).toFixed(2)}%` })), percent(share(t.amount))),
+          h('span', { class: 'cc-share' }, h('i', { style: '--cc-hue:' + (shareInk.get(c.code) || '#64748b'), 'aria-hidden': 'true' }, h('b', { style: `width:${share(t.amount).toFixed(2)}%` })), percent(share(t.amount))),
         ] });
       }
     }

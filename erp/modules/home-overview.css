@@ -52,7 +52,7 @@
 .home-charts .chart-plain {counter-reset:home-rank}
 .home-charts .chart-plain .hbar {counter-increment:home-rank}
 .home-charts .chart-plain .hbar-name::before {content:counter(home-rank);display:inline-grid;place-items:center;min-width:1.4em;margin-inline-end:6px;border-radius:6px;background:var(--primary-soft);color:var(--primary-text);font-size:var(--fs-xs)}
-.home-charts .chart-plain .hbar-track i {border-radius:inherit;background:linear-gradient(90deg,#3666a9,#73a9d7)}
-.home-charts .chart-plain .hi .hbar-track i {background:linear-gradient(90deg,#13766f,#52beb4)}
+.home-charts .chart-plain .hbar-track i {border-radius:inherit;background:linear-gradient(90deg,var(--series, var(--chart-item-1)),color-mix(in srgb,var(--series, var(--chart-item-1)) 72%,white))}
+.home-charts .chart-plain .hi .hbar-track i {background:linear-gradient(90deg,var(--series, var(--chart-item-3)),color-mix(in srgb,var(--series, var(--chart-item-3)) 72%,white))}
 .home-charts .chart-plain .neg .hbar-track i {background:var(--danger)}
 @media(prefers-reduced-motion:no-preference){.home-charts .chart-plain .hbar-track i {transform-origin:left;animation:ov-expand 320ms ease-out backwards}}

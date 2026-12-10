@@ -6,6 +6,7 @@ import { loadFailed } from './module-layout.js';
 import { chartCard } from '../charts.js';
 import { plainMoney } from '../exec-data.js';
 import { companyColours, companyChip } from '../company-colour.js';
+import { coloursFor } from '../chart-palette.js';
 import { norm, fyLabel, fyOptions, typeOptions, deptOptions, filterBids, summarise, millions, RESULTS, PENDING, projectJobs, toCsv, NO_TYPE, NO_BRAND } from '../bids-data.js';
 
 const FIELDS = 'id,code,name,status,company_id,quotation_id,contract_value,fiscal_year,fiscal_year_label,budget_source,dept_code,dept_name,product,quantity,unit_price,'
@@ -166,7 +167,7 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
     const hosts = Object.fromEntries(['company', 'dept', 'year', 'product', 'result'].map((k) => [k, h('div', { class: 'bid-chart', dataset: { chart: k } })]));
     charts.append(hosts.company, hosts.dept, hosts.year, hosts.product, hosts.result);
     const renderers = {
-      company: chartCard(hosts.company, 'มูลค่างานของแต่ละบริษัท', 'บริษัทของเราใช้สีประจำบริษัท บริษัทอื่นเป็นสีเทา · แตะแถบเพื่อดูรายการงาน'),
+      company: chartCard(hosts.company, 'มูลค่างานของแต่ละบริษัท', 'บริษัทของเราใช้สีประจำบริษัท บริษัทอื่นคนละสี · แตะแถบเพื่อดูรายการงาน'),
       dept: chartCard(hosts.dept, 'มูลค่างาน แยกตามกรม', 'เรียงจากมูลค่ามากไปน้อย · แตะแถบเพื่อดูรายการงาน'),
       year: chartCard(hosts.year, 'มูลค่างาน แยกตามปีงบ', 'ทุกประเภทงบของปีเดียวกันรวมเป็นปีเดียว · แตะแถบเพื่อดูรายการงาน'),
       product: chartCard(hosts.product, 'สินค้าที่มูลค่างานสูงสุด', 'รวมตามยี่ห้อ ไม่เกิน 8 อันดับ · แตะแถบเพื่อดูรายการงาน'),
@@ -248,7 +249,10 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
       }
       const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'แยกตาม' }, Object.entries(dims).map(([k, [label]]) =>
         h('button', { type: 'button', 'aria-pressed': String(dim === k), onclick: () => { dim = k; drawMatrix(sum); } }, label)));
-      const body = namedFirst(sum.byWinner, NO_WINNER).map((w) => {
+      const matrixWinners = namedFirst(sum.byWinner, NO_WINNER);
+      const matrixForeign = coloursFor(matrixWinners.filter((w) => !find(w.key)).map((w) => w.key));
+      let matrixAt = 0;
+      const body = matrixWinners.map((w) => {
         const ours = find(w.key);
         const tr = h('tr', null, h('th', { scope: 'row' }, w.key === NO_WINNER ? h('span', { class: 'dim' }, NO_WINNER_LABEL) : winnerCell(w.key, find)),
           heads.map((col) => {
@@ -259,7 +263,7 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
               onclick: () => setPick({ label, test: (b) => (b.winner || NO_WINNER) === w.key && colOf(b) === col }) }, h('b', null, millions(c.total)), h('small', null, `${c.count} งาน`)));
           }),
           h('td', { class: 'sum' }, h('b', null, millions(w.total)), h('small', null, `${w.count} งาน`)));
-        tr.style.setProperty('--co', ours ? companyColours(ours).colour : 'var(--bid-other-bar)');
+        tr.style.setProperty('--co', ours ? companyColours(ours).colour : matrixForeign[matrixAt++]);
         return tr;
       });
       const foot = h('tr', { class: 'foot' }, h('th', { scope: 'row' }, 'รวม'), heads.map((col) => {
@@ -305,7 +309,9 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
 
       // who got the job: our companies in their own colour
       const winners = namedFirst(sum.byWinner, NO_WINNER).map((w) => ({ ...w, label: winnerName(w.key), ours: find(w.key) }));
-      winners.forEach((w, i) => hosts.company.style.setProperty('--bid-c' + i, w.ours ? companyColours(w.ours).colour : 'var(--bid-other-bar)'));
+      const winnerForeign = coloursFor(winners.filter((w) => !w.ours).map((w) => w.key));
+      let winnerAt = 0;
+      winners.forEach((w, i) => hosts.company.style.setProperty('--bid-c' + i, w.ours ? companyColours(w.ours).colour : winnerForeign[winnerAt++]));
       const oursTotal = winners.filter((w) => w.ours).reduce((s, w) => s + w.total, 0);
       bars(hosts.company, 'company', winners, {
         name: 'มูลค่างาน', colors: winners.map((_, i) => '--bid-c' + i),
