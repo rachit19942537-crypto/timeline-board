@@ -71,6 +71,23 @@ export function progress(row) {
   });
 }
 
+/**
+ * Counts for the summary above the timeline, from the same marks as progress().
+ *   passed  steps that carry a date (the finished last step counts as passed)
+ *   skipped earlier steps without a date (the step a cancelled job stopped at is not one of them)
+ *   left    steps not reached yet
+ */
+export function progressCount(row) {
+  const status = jobStatus(row);
+  const marks = progress(row);
+  const count = (mark) => marks.filter((m) => m.mark === mark).length;
+  const stop = status.kind === 'cancelled' && status.step && !stepDate(row, status.step) ? 1 : 0;
+  return {
+    kind: status.kind, step: status.step, total: LAST_STEP, done: status.done,
+    passed: count('done') + (status.done ? 1 : 0), skipped: count('skipped') - stop, left: count('todo'),
+  };
+}
+
 /** Day of the last change: a change made in the ERP wins over the date written in the sheet. */
 export function lastUpdate(row) {
   const erp = row?.updated_by ? ymdLocal(row.updated_at) : '';

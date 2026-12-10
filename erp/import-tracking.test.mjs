@@ -1,7 +1,7 @@
 // Rules of the overseas order tracker (erp/import-tracking.js). Run: node erp/import-tracking.test.mjs
 // Fictional rows only.
 import {
-  STEPS, LAST_STEP, UNCONFIRMED, CANCELLED, stepName, stepLabel, stepDateKey, stepDate, jobStatus, progress, lastUpdate,
+  STEPS, LAST_STEP, UNCONFIRMED, CANCELLED, stepName, stepLabel, stepDateKey, stepDate, jobStatus, progress, progressCount, lastUpdate,
   isOverdue, isPastContract, noteLines, chipCounts, filterJobs, sortJobs, liveOrders, jobCost, costTotal, poMentions,
 } from './import-tracking.js';
 
@@ -34,6 +34,14 @@ eq('progress: unconfirmed shows only what has a date', progress({ state: 'unconf
   'todo,done,todo,todo,todo,todo,todo,todo,todo,todo,todo');
 eq('progress: cancelled has no current step', progress({ state: 'cancelled', step: 3, step2_date: '2026-01-01' }).map((s) => s.mark).join(),
   'skipped,done,skipped,todo,todo,todo,todo,todo,todo,todo,todo');
+eq('progress count: passed, skipped and left add up with the current step',
+  [progressCount(at9).passed, progressCount(at9).skipped, progressCount(at9).left, progressCount(at9).total], [5, 3, 2, 11]);
+eq('progress count: a later date of a job moved back counts as passed',
+  progressCount({ state: 'active', step: 5, step5_date: '2026-01-01', step8_date: '2026-02-01' }), { kind: 'step', step: 5, total: 11, done: false, passed: 1, skipped: 4, left: 5 });
+eq('progress count: finished counts the last step', [progressCount({ state: 'active', step: 11, step11_date: '2026-03-01' }).passed, progressCount({ state: 'active', step: 11 }).done], [1, true]);
+eq('progress count: unconfirmed has no step, only dates', progressCount({ state: 'unconfirmed', step2_date: '2026-01-01' }), { kind: 'unconfirmed', step: null, total: 11, done: false, passed: 1, skipped: 0, left: 10 });
+eq('progress count: the step a cancelled job stopped at is not a skipped step',
+  [progressCount({ state: 'cancelled', step: 3, step2_date: '2026-01-01' }).skipped, progressCount({ state: 'cancelled', step: 3, step3_date: '2026-01-01' }).skipped, progressCount({ state: 'cancelled' }).skipped], [1, 2, 0]);
 eq('progress: finished', progress({ state: 'active', step: 11, step11_date: '2026-03-01' }).at(-1).mark, 'current');
 
 /* ---------------------------------------------------------------- dates */
