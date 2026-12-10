@@ -8,7 +8,7 @@ import {
 import { poBaht } from '../report-values.js';
 import { typeBadge } from '../purchase-type.js';
 import {
-  STEPS, LAST_STEP, UNCONFIRMED, CANCELLED, stepLabel, stepDateKey, jobStatus, progress, lastUpdate, isOverdue,
+  STEPS, LAST_STEP, UNCONFIRMED, CANCELLED, stepLabel, stepDateKey, jobStatus, progress, progressCount, lastUpdate, isOverdue,
   isPastContract, noteLines, chipCounts, filterJobs, sortJobs, liveOrders, jobCost, costTotal,
 } from '../import-tracking.js';
 
@@ -101,12 +101,47 @@ function markText(item) {
   return 'ยังไม่ถึง';
 }
 
-/** 11 dots: passed, current, skipped, not reached. */
-function dotStrip(job) {
+/**
+ * The 11 steps as one connected track: passed steps are filled, the current one is larger, a skipped one is a dashed
+ * line, the rest are empty. Shape tells them apart as well as colour, so it still reads on paper.
+ */
+function progressTrack(job, big = false) {
   const status = jobStatus(job);
-  const label = status.kind === 'step' ? `ขั้น ${status.step} จาก ${LAST_STEP}: ${STEPS[status.step - 1].name}` : status.label;
-  return h('span', { class: 'it-dots' + (status.kind === 'cancelled' ? ' off' : ''), role: 'img', 'aria-label': label },
-    progress(job).map((item) => h('i', { class: 'it-dot ' + item.mark, title: `${item.no} ${item.name} · ${markText(item)}` })));
+  const label = status.kind === 'cancelled' ? CANCELLED + (status.step ? ` ตอนอยู่ขั้น ${status.step} จาก ${LAST_STEP}` : '')
+    : status.kind !== 'step' ? status.label
+      : (status.done ? 'สำเร็จ ครบ ' : 'ขั้น ') + `${status.step} จาก ${LAST_STEP}: ${STEPS[status.step - 1].name}`;
+  const state = status.kind === 'cancelled' ? ' off' : status.kind === 'unconfirmed' ? ' unknown' : status.done ? ' complete' : '';
+  return h('span', { class: 'it-track' + state + (big ? ' big' : ''), role: 'img', 'aria-label': label },
+    progress(job).map((item) => {
+      const stop = status.kind === 'cancelled' && item.no === status.step;
+      return h('i', { class: 'it-seg ' + item.mark + (stop ? ' stop' : ''), title: `${item.no} ${item.name} · ${markText(item)}` + (stop ? ' · ยกเลิกตอนอยู่ขั้นนี้' : '') },
+        stop ? '✕' : status.done && item.mark === 'current' ? '✓' : null);
+    }));
+}
+
+/** The words above the track in the list: where the job stands, readable without pointing at anything. */
+function progressHead(job) {
+  const status = jobStatus(job);
+  const line = (tone, badge, words, quiet) => [h('span', { class: 'badge ' + tone }, badge), h('span', { class: 'it-prog-name' + (quiet ? ' quiet' : '') }, words)];
+  if (status.kind === 'cancelled') return line('red', CANCELLED, status.step ? `ตอนอยู่ขั้น ${status.step}/${LAST_STEP}` : 'ก่อนยืนยันขั้น', true);
+  if (status.kind === 'unconfirmed') return line('amber', UNCONFIRMED, 'ยังไม่รู้ว่าอยู่ขั้นไหน', true);
+  if (status.done) return line('green', 'สำเร็จ', `ครบ ${LAST_STEP}/${LAST_STEP} · ${STEPS[LAST_STEP - 1].name}`);
+  return line('blue', `ขั้น ${status.step}/${LAST_STEP}`, STEPS[status.step - 1].name);
+}
+
+/** Summary above the timeline of one job: how many steps are behind it, and the same track, larger. */
+function progressSummary(job) {
+  const status = jobStatus(job);
+  const count = progressCount(job);
+  const where = status.kind === 'cancelled' ? (status.step ? `ยกเลิกตอนอยู่ขั้น ${stepLabel(status.step)}` : 'ยกเลิกก่อนยืนยันขั้น')
+    : status.kind === 'unconfirmed' ? 'ยังไม่มีใครยืนยันว่าอยู่ขั้นไหน'
+      : status.done ? 'ของถึงบริษัทแล้ว งานเสร็จ' : `ตอนนี้อยู่ขั้น ${stepLabel(status.step)}`;
+  return h('div', { class: 'it-summary' },
+    h('div', { class: 'it-summary-top' },
+      h('strong', null, `ผ่านแล้ว ${count.passed} จาก ${count.total} ขั้น`),
+      status.done ? h('span', { class: 'badge green' }, 'สำเร็จ') : status.kind !== 'step' ? h('span', { class: 'badge ' + status.tone }, status.label) : null),
+    progressTrack(job, true),
+    h('small', null, where + (count.skipped ? ` · ข้าม ${count.skipped} ขั้น` : '') + (status.kind === 'step' && !status.done ? ` · เหลืออีก ${count.left} ขั้น` : '')));
 }
 
 function costCell(job) {
@@ -186,7 +221,7 @@ function drawList(root, jobs, ctx, load) {
       { label: 'สินค้า / ผู้ผลิต', sortable: false, format: (_, job) => h('div', { class: 'it-name' }, h('strong', null, job.product), h('small', null, show(job.maker))) },
       { label: 'เลขอ้างอิง / Job', sortable: false, format: (_, job) => (job.ref_no || job.job_no
         ? h('div', { class: 'it-name' }, h('span', null, show(job.ref_no)), job.job_no ? h('small', null, 'Job ' + job.job_no) : null) : dash()) },
-      { label: 'ความคืบหน้า', sortable: false, format: (_, job) => h('div', { class: 'it-progress' }, dotStrip(job), h('span', { 'data-status-row': job.id },statusPill(job))) },
+      { label: 'ความคืบหน้า', sortable: false, format: (_, job) => h('div', { class: 'it-progress' }, h('span', { class: 'it-prog-head', 'data-status-row': job.id }, progressHead(job)), progressTrack(job)) },
       { label: 'ถัดไปต้องทำ', sortable: false, format: (_, job) => h('span', { class: 'it-next' }, show(job.next_action)) },
       { label: 'ผู้รับผิดชอบ', sortable: false, format: (_, job) => show(job.owner_name) },
       { label: 'วันนัดถัดไป', sortable: false, format: (_, job) => nextDate(job, today) },
@@ -240,11 +275,11 @@ function drawDetail(root, job, jobs, ctx, load, orderStatus) {
       ? h('span', null, 'เหตุผล: ', status.detail || 'ไม่ได้ระบุ', status.step ? ` · ยกเลิกตอนอยู่ขั้น ${stepLabel(status.step)}` : '')
       : h('span', { class: 'muted' }, status.kind === 'unconfirmed' ? 'ยังไม่มีใครยืนยันว่างานนี้อยู่ขั้นไหน' : status.detail));
 
-  const timeline = h('ol', { class: 'it-timeline' + (status.kind === 'cancelled' ? ' off' : '') }, progress(job).map((item) =>
-    h('li', { class: item.mark, 'aria-current': item.mark === 'current' ? 'step' : null },
-      h('span', { class: 'it-mark', 'aria-hidden': 'true' }, item.mark === 'done' ? '✓' : String(item.no)),
+  const timeline = h('ol', { class: 'it-timeline' + (status.kind === 'cancelled' ? ' off' : status.done ? ' complete' : '') }, progress(job).map((item) =>
+    h('li', { class: item.mark + (status.step && item.no < status.step ? ' past' : ''), 'aria-current': item.mark === 'current' ? 'step' : null },
+      h('span', { class: 'it-mark', 'aria-hidden': 'true' }, item.mark === 'done' || (status.done && item.mark === 'current') ? '✓' : String(item.no)),
       h('div', null,
-        h('div', { class: 'it-step' }, `${item.no} ${item.name}`, item.mark === 'current' ? h('span', { class: 'badge blue' }, 'ขั้นปัจจุบัน') : null),
+        h('div', { class: 'it-step' }, `${item.no} ${item.name}`, item.mark === 'current' ? (status.done ? h('span', { class: 'badge green' }, 'สำเร็จ') : h('span', { class: 'badge blue' }, 'ขั้นปัจจุบัน')) : null),
         h('div', { class: 'it-when' }, item.mark === 'current' && item.date ? 'เข้าขั้นนี้ ' + fmt.date(item.date) : markText(item))))));
 
   const late = isOverdue(job, today), pastDue = isPastContract(job, today);
@@ -260,7 +295,7 @@ function drawDetail(root, job, jobs, ctx, load, orderStatus) {
   const note = lines.length ? h('ul', { class: 'it-note' }, lines.map((line) => h('li', null, line))) : h('p', { class: 'dim' }, 'ไม่มีหมายเหตุ');
 
   root.append(banner, h('div', { class: 'it-detail' },
-    h('section', { class: 'card' }, h('h3', null, 'ขั้นตอน'), timeline),
+    h('section', { class: 'card' }, h('h3', null, 'ขั้นตอน'), progressSummary(job), timeline),
     h('div', { class: 'it-side' },
       h('section', { class: 'card' }, h('h3', null, 'รายละเอียด'), facts),
       ordersCard(job, jobs, load, orderStatus),

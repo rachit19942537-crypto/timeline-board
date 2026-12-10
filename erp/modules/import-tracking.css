@@ -19,16 +19,43 @@
 .imp-track .it-late, .imp-track .it-cost { display: inline-grid; gap: 1px; }
 .imp-track .it-cost { justify-items: end; font-variant-numeric: tabular-nums; }
 .imp-track .it-next { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 28ch; }
-.imp-track .it-progress { display: grid; gap: 5px; justify-items: start; }
 .imp-track .it-table td { vertical-align: top; }
 
-/* 11-dot progress strip */
-.imp-track .it-dots { display: inline-flex; gap: 3px; align-items: center; }
-.imp-track .it-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--border-strong); background: transparent; }
-.imp-track .it-dot.done { background: var(--success); border-color: var(--success); }
-.imp-track .it-dot.current { width: 13px; height: 13px; background: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
-.imp-track .it-dot.skipped { border-style: dashed; border-color: var(--dim); }
-.imp-track .it-dots.off .it-dot.done { background: var(--dim); border-color: var(--dim); }
+/* progress: a line of words and the 11 steps as one connected track (list cell, and larger above the timeline) */
+.imp-track .it-progress { display: grid; gap: 7px; min-width: 196px; max-width: 290px; }
+.imp-track .it-prog-head { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; border-radius: var(--radius-sm); }
+.imp-track .it-prog-name { font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.imp-track .it-prog-name.quiet { font-weight: var(--fw-normal); color: var(--muted); }
+.imp-track .it-track { --it-h: 6px; --it-now: 14px; display: flex; align-items: center; gap: 2px; width: 100%; min-height: calc(var(--it-now) + 6px); padding: 0 3px; box-sizing: border-box; }
+.imp-track .it-track.big { --it-h: 8px; --it-now: 18px; gap: 3px; }
+.imp-track .it-seg {
+  flex: 1 1 0; min-width: 0; height: var(--it-h); box-sizing: border-box; border-radius: 1px; background: var(--border-strong);
+  font-style: normal; print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.imp-track .it-seg:first-child { border-radius: var(--it-h) 1px 1px var(--it-h); }
+.imp-track .it-seg:last-child { border-radius: 1px var(--it-h) var(--it-h) 1px; }
+.imp-track .it-seg.done { background: var(--success); }
+.imp-track .it-seg.skipped { height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--dim) 0 3px, transparent 3px 6px); }
+.imp-track .it-seg.current {
+  flex: 0 0 var(--it-now); height: var(--it-now); border-radius: 50%; background: var(--primary);
+  border: 3px solid var(--panel); box-shadow: 0 0 0 2px var(--primary); margin: 0 3px;
+}
+/* arrived at the company: the whole track is green and ends in a tick */
+.imp-track .it-track.complete .it-seg.current, .imp-track .it-seg.stop {
+  display: grid; place-items: center; flex: 0 0 calc(var(--it-now) + 4px); height: calc(var(--it-now) + 4px); margin: 0 0 0 3px;
+  border: 0; border-radius: 50%; font-size: 10px; font-weight: var(--fw-semibold); line-height: 1;
+}
+.imp-track .it-track.complete .it-seg.current { background: var(--success); color: var(--panel); box-shadow: 0 0 0 3px var(--success-soft); }
+/* cancelled: what was done turns grey, a cross marks where it stopped */
+.imp-track .it-track.off .it-seg.done { background: var(--dim); }
+.imp-track .it-track.off .it-seg.stop { margin: 0 3px; background: var(--danger-soft); color: var(--danger-text); border: 1.5px solid var(--danger-text); font-size: 11px; }
+/* nobody confirmed the step: hatched, so it never looks like "nothing done yet" */
+.imp-track .it-track.unknown .it-seg.todo { background: repeating-linear-gradient(135deg, var(--warning) 0 2px, transparent 2px 5px); }
+
+.imp-track .it-summary { display: grid; gap: 8px; margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
+.imp-track .it-summary-top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; }
+.imp-track .it-summary-top strong { font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.imp-track .it-summary small { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
 
 /* detail */
 .imp-track .it-status { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: var(--sp-3); }
@@ -43,7 +70,9 @@
 .imp-track .it-timeline li:last-child { padding-bottom: 0; }
 .imp-track .it-timeline li::before { content: ""; position: absolute; left: 12px; top: 26px; bottom: 0; width: 2px; background: var(--border); }
 .imp-track .it-timeline li:last-child::before { display: none; }
-.imp-track .it-timeline li.done::before { background: var(--success); }
+.imp-track .it-timeline li.done::before, .imp-track .it-timeline li.past::before { background: var(--success); }
+.imp-track .it-timeline li.skipped.past::before { background: repeating-linear-gradient(180deg, var(--success) 0 4px, transparent 4px 8px); }
+.imp-track .it-timeline li.current::before { background: linear-gradient(180deg, var(--primary), var(--border) 85%); }
 .imp-track .it-mark {
   width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; font-size: var(--fs-xs); font-weight: var(--fw-semibold);
   border: 1.5px solid var(--border-strong); background: var(--panel); color: var(--muted); font-variant-numeric: tabular-nums;
@@ -55,7 +84,27 @@
 .imp-track .it-timeline li.todo .it-step, .imp-track .it-timeline li.skipped .it-step { font-weight: var(--fw-normal); color: var(--muted); }
 .imp-track .it-when { font-size: var(--fs-sm); color: var(--muted); }
 .imp-track .it-timeline.off li.done .it-mark { background: var(--panel); border-color: var(--border-strong); color: var(--muted); }
-.imp-track .it-timeline.off li.done::before { background: var(--border); }
+.imp-track .it-timeline.off li:is(.done, .past, .skipped)::before { background: var(--border); }
+/* arrived at the company: the last step is a green tick, not a step still in progress */
+.imp-track .it-timeline.complete li.current .it-mark { background: var(--success); border-color: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+.imp-track .it-mark { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+/* effects, from the shared set (erp/vivid.css): html.fx-off switches them off there, html.fx-paused holds them */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes it-seg-in { from { opacity: 0; transform: scaleX(.2); } to { opacity: 1; transform: none; } }
+  @keyframes it-pulse { 0% { box-shadow: 0 0 0 2px var(--primary), 0 0 0 2px var(--it-ring); } 70%, 100% { box-shadow: 0 0 0 2px var(--primary), 0 0 0 9px transparent; } }
+  @keyframes it-mark-pulse { 0% { box-shadow: 0 0 0 3px var(--primary-soft), 0 0 0 3px var(--it-ring); } 70%, 100% { box-shadow: 0 0 0 3px var(--primary-soft), 0 0 0 11px transparent; } }
+  .imp-track { --it-ring: color-mix(in srgb, var(--primary) 55%, transparent); }
+  /* the track fills from the left when the page arrives (.fx-fresh), not again on every search */
+  html:not(.fx-off) .fx-fresh .it-seg { transform-origin: left center; animation: it-seg-in var(--fx-base) var(--fx-ease) backwards; animation-delay: calc(var(--it-i, 0) * var(--fx-step) + 120ms); }
+  .imp-track .it-seg:nth-child(2) { --it-i: 1; } .imp-track .it-seg:nth-child(3) { --it-i: 2; } .imp-track .it-seg:nth-child(4) { --it-i: 3; }
+  .imp-track .it-seg:nth-child(5) { --it-i: 4; } .imp-track .it-seg:nth-child(6) { --it-i: 5; } .imp-track .it-seg:nth-child(7) { --it-i: 6; }
+  .imp-track .it-seg:nth-child(8) { --it-i: 7; } .imp-track .it-seg:nth-child(9) { --it-i: 8; } .imp-track .it-seg:nth-child(10) { --it-i: 9; }
+  .imp-track .it-seg:nth-child(11) { --it-i: 10; }
+  /* the current step beats softly: always on the page of one job, in the long list only on the row in use */
+  html:not(.fx-off) .imp-track :is(.it-track.big, tr:hover .it-track, tr:focus-within .it-track):not(.complete) .it-seg.current { animation: it-pulse 2.4s ease-out infinite; }
+  html:not(.fx-off) .imp-track .it-timeline:not(.off, .complete) li.current .it-mark { animation: it-mark-pulse 2.4s ease-out infinite; }
+}
 
 .imp-track .it-note { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .imp-track .it-note li { overflow-wrap: anywhere; }
@@ -101,6 +150,7 @@
   }
   .imp-track .it-table table.dt td[colspan], .imp-track .it-po td:not([data-label]) { grid-template-columns: minmax(0, 1fr); }
   .imp-track .it-cost { justify-items: start; }
+  .imp-track .it-progress { min-width: 0; max-width: none; }
   .imp-track .it-next { max-width: none; }
   .imp-track .it-sum { flex-direction: column; gap: 2px; }
   .imp-track .it-sum strong { text-align: left; }
