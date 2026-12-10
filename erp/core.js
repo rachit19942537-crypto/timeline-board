@@ -331,6 +331,16 @@ export function flashRow(el) {
   el.classList.add('fx-flash');
   setTimeout(() => el.classList.remove('fx-flash'), 1000);
 }
+/** One blink of the ring round a field whose value was just filled in for the user or saved. */
+export function flashField(el) {
+  if (!el || !fxOn()) return;
+  el.classList.remove('fx-field-flash');
+  void el.offsetWidth;
+  el.classList.add('fx-field-flash');
+  setTimeout(() => el.classList.remove('fx-field-flash'), 1000);
+}
+// endless pulses rest while the tab is in the background
+document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('fx-paused', document.hidden));
 /** A tick that draws itself: the mark of a saved or finished action. */
 export function successTick() {
   return h('span', { class: 'fx-tick', 'aria-hidden': 'true' }, h('span', { class: 'fx-tick-ring' }), icon('check'));
@@ -757,16 +767,24 @@ export function openForm({ title, fields = [], values = {}, onSubmit, submitText
       return out;
     };
     const showError = (msg) => { errBox.textContent = msg || ''; errBox.hidden = !msg; if (msg) errBox.scrollIntoView({ block: 'nearest' }); };
-    const fieldError = (c, msg) => { c.wrap.classList.toggle('invalid', !!msg); c.errEl.textContent = msg || ''; c.errEl.hidden = !msg; };
+    const fieldError = (c, msg) => {
+      // taken off first, so a field that is still wrong on the next try blinks again (vivid.css fx-field-alarm) and then stays marked
+      if (msg && c.wrap.classList.contains('invalid')) { c.wrap.classList.remove('invalid'); void c.wrap.offsetWidth; }
+      c.wrap.classList.toggle('invalid', !!msg); c.errEl.textContent = msg || ''; c.errEl.hidden = !msg;
+    };
 
+    let shownAt = 0;
     const api = {
       getValues: collect,
       setValue(key, v) {
         const c = ctl[key];
         if (!c) return;
+        const was = c.f.type === 'checkbox' ? c.input.checked : c.input.value;
         if (c.f.type === 'checkbox') c.input.checked = !!v;
         else if (c.f.type === 'date') c.input.value = fmt.dateInput(v);
         else c.input.value = v == null ? '' : String(v);
+        // filled in for the user while the form is open (not the first fill): show which field changed
+        if (shownAt && Date.now() - shownAt > 400 && c.f.type !== 'checkbox' && c.input.value !== was && c.input.value !== '') flashField(c.input);
       },
       field: (key) => ctl[key]?.input || null,
       setError: showError,
@@ -833,6 +851,7 @@ export function openForm({ title, fields = [], values = {}, onSubmit, submitText
     }
     if (!extraHost.childNodes.length) extraHost.remove();
     m.focusFirst();
+    shownAt = Date.now();
   });
 }
 
