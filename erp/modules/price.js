@@ -17,17 +17,83 @@ const BASE = '#/' + PRICE_ROUTE;
 function mount(el) {
   const page = el.parentElement;
   const prev = page.getAttribute('style');
-  page.setAttribute('style', 'padding:0;overflow:hidden;display:flex;flex-direction:column');
-  el.style.cssText = 'flex:1;display:flex;min-height:0;max-width:none;margin:0;height:100%';
+  page.setAttribute('style', 'padding:0;overflow:auto;scrollbar-gutter:stable');
+  el.style.cssText = 'max-width:none;margin:0;min-width:0';
 
   // the part of the address after #/price/breakdown is the address inside the frame (kept as typed, not decoded)
   const inner = location.hash.startsWith(BASE + '/') ? location.hash.slice(BASE.length + 1) : '';
   const frame = document.createElement('iframe');
   frame.title = 'แตกราคา';
-  frame.style.cssText = 'flex:1;border:0;width:100%;height:100%;min-height:0;background:var(--bg-0)';
+  frame.style.cssText = 'display:block;border:0;width:100%;height:1px;background:var(--bg-0)';
 
   let alive = true;
+  let doc;
+  // Wheel events over shell buttons never reach the iframe or the page below them.
+  function forwardWheel(event) {
+    if (event.ctrlKey || event.shiftKey || event.defaultPrevented || !event.deltaY ||
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) || doc?.querySelector('.ov')) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1;
+    page.scrollTop += event.deltaY * unit;
+    event.preventDefault();
+  }
+  function shellWheel(event) {
+    if (event.target.closest?.('.chat-launch,.back-to-top')) forwardWheel(event);
+  }
+  function fieldWheel(event) {
+    // A focused numeric field can consume the wheel as a value change.
+    if (event.target.matches('input[type="number"],textarea') &&
+        event.target.scrollHeight <= event.target.clientHeight + 1) forwardWheel(event);
+  }
+  document.addEventListener('wheel', shellWheel, { passive: false });
+  const size = new ResizeObserver(syncSize);
+  const overlays = new MutationObserver(() => {
+    page.style.overflowY = doc.body.querySelector(':scope > .ov') ? 'hidden' : 'auto';
+  });
+  function syncPosition() {
+    if (!doc) return;
+    const y = page.scrollTop;
+    const table = doc.querySelector('table.sheet');
+    if (table?.tHead && table.offsetHeight) {
+      // The horizontal wrapper clips native sticky headers. Move the two header rows
+      // together, in unscaled table coordinates, and stop at the table's last row.
+      const rect = table.getBoundingClientRect();
+      const scale = rect.height / table.offsetHeight || 1;
+      const toolbar = doc.querySelector('.top')?.offsetHeight || 0;
+      const limit = table.offsetHeight - table.tHead.offsetHeight;
+      const offset = Math.min(limit, Math.max(0, (y + toolbar - rect.top) / scale));
+      table.tHead.style.setProperty('--price-head-offset', offset + 'px');
+    }
+    doc.documentElement.style.setProperty('--price-scroll', y + 'px');
+  }
+  function syncSize() {
+    if (!doc || !alive) return;
+    const viewport = page.clientHeight;
+    if (doc.documentElement.style.getPropertyValue('--price-viewport') !== viewport + 'px') {
+      doc.documentElement.style.setProperty('--price-viewport', viewport + 'px');
+      frame.contentWindow.dispatchEvent(new Event('price-viewport-resize'));
+    }
+    const height = Math.max(viewport, Math.ceil(doc.body.getBoundingClientRect().height));
+    if (frame.offsetHeight !== height) frame.style.height = height + 'px';
+    syncPosition();
+  }
+  frame.addEventListener('load', () => {
+    if (!alive) return;
+    size.disconnect();
+    overlays.disconnect();
+    doc?.removeEventListener('wheel', fieldWheel);
+    doc = frame.contentDocument;
+    doc.addEventListener('wheel', fieldWheel, { passive: false });
+    doc.documentElement.classList.add('price-in-shell');
+    size.observe(page);
+    size.observe(doc.body);
+    overlays.observe(doc.body, { childList: true });
+    syncSize();
+  });
+  page.addEventListener('scroll', syncPosition, { passive: true });
   window.__erpPriceHost = {
+    get scrollTop() { return page.scrollTop; },
+    get viewportHeight() { return page.clientHeight; },
+    scrollTo(y) { page.scrollTop = y; syncPosition(); },
     // the frame opened another of its pages: show that address, without a hashchange (which would mount this page again)
     route(hash) {
       if (!alive) return;
@@ -49,6 +115,11 @@ function mount(el) {
   el.append(frame);
   return () => {
     alive = false;
+    size.disconnect();
+    overlays.disconnect();
+    page.removeEventListener('scroll', syncPosition);
+    document.removeEventListener('wheel', shellWheel);
+    doc?.removeEventListener('wheel', fieldWheel);
     delete window.__erpPriceHost;
     if (prev == null) page.removeAttribute('style');
     else page.setAttribute('style', prev);
