@@ -382,6 +382,8 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 .pj-status-btn:hover, .pj-status-btn[aria-expanded="true"] { border-color: var(--border); background: var(--bg-2); }
 .pj-status-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pj-status-btn .icon { flex: none; color: var(--muted); }
+.pj-status-action { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.pj-status-action .icon { flex: none; }
 .pj-status-menu {
   position: fixed; z-index: 90; box-sizing: border-box;
   max-height: min(70vh, calc(100dvh - 16px)); overflow: auto;

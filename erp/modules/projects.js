@@ -82,14 +82,15 @@ function undoToast(message, onUndo) {
 }
 
 /** Badge that opens the one status menu. A reader sees the plain badge. Saving writes only the columns that change. */
-function statusControl(project, reload) {
-  const badge = projectBadge(project);
-  if (!can('write')) return badge;
+function statusControl(project, reload, asAction = false) {
+  // asAction: a plain "เปลี่ยนสถานะ" button for the row's action column, opening the same menu as the badge.
+  const badge = asAction ? 'เปลี่ยนสถานะ' : projectBadge(project);
+  if (!can('write')) return asAction ? null : badge;
   const current = currentStatusChoice(project);
   const sheet = sheetBadge(project);
   const btn = h('button', {
     type: 'button',
-    class: 'pj-status-btn',
+    class: asAction ? 'btn small pj-status-action' : 'pj-status-btn',
     'aria-haspopup': 'menu',
     'aria-expanded': 'false',
     'aria-label': `เปลี่ยนสถานะ ตอนนี้ ${sheet ? sheet[0] : choiceLabel(current)}`,
@@ -871,6 +872,7 @@ function mountProjectsList(el, ctx) {
           'div',
           { class: 'pj-row-actions' },
           openDrive,
+          statusControl(row, load, true),
           can('write')
             ? h(
                 'button',
