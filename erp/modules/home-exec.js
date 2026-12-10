@@ -1,3 +1,4 @@
+import { reliefRing } from '../chart-depth.js';
 import { periodRoute } from '../overview-period.js';
 // The numbers of the overview page, in the order a reader needs them:
 //   top     one period switch (the period also written in words) and up to five big answers in plain Thai:
@@ -120,6 +121,12 @@ function customerBars(rows, fy) {
     bars.querySelectorAll('.hbar').forEach((row, i) => {
       const b = story.bars[i];
       if (!b) return;
+      const fill=row.querySelector('.hbar-track > i');
+      fill.classList.add('customer-stack');
+      for (const key of ['pipeline','won','done']) {
+        const value=b.groups[key].baht;
+        if (value>0) fill.append(h('span',{class:'customer-'+key,style:{flexGrow:value}}));
+      }
       const open = () => { location.hash = '#/' + b.route; };
       row.dataset.k = b.key;
       row.title = b.description + ' · แตะเพื่อเปิดรายการโครงการ';
@@ -132,6 +139,8 @@ function customerBars(rows, fy) {
     });
     host.replaceChildren(...[
       h('div', { class: 'seg', role: 'group', 'aria-label': 'ปีงบที่นับ', style: 'margin-bottom:12px' }, pick('year', `ปีงบ ${fy}`), pick('all', 'ทุกปีงบ')),
+      h('div',{class:'customer-key'},[['pipeline','ยังไม่ได้งาน'],['won','ได้งาน รอส่ง/รอเก็บเงิน'],['done','รับเงินแล้ว/ปิดงาน']].map(
+        ([key,label])=>h('span',null,h('i',{class:'customer-'+key,'aria-hidden':'true'}),label))),
       bars,
       story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, story.note)) : null,
       story.more ? h('p', { class: 'exec-note' }, h('span', null, story.more)) : null,
@@ -169,7 +178,7 @@ function projectDistribution(pills) {
     }
     return {...p,percent,colour,description};
   }).sort((a,b)=>b.count-a.count);
-  return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},ring,h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
+  return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},reliefRing(ring),h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
     h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{title:r.description,style:'--series:'+r.colour+(r.route?';cursor:pointer':''),
       ...(r.route?{role:'link',tabindex:0,...open(r),onkeydown:e=>{if(e.key==='Enter')open(r).onclick();}}:{})},
       h('span',{class:'ov-rank-no'},i+1),h('span',null,r.label),h('b',null,X.count(r.count)),

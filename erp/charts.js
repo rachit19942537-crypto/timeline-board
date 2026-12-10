@@ -2,6 +2,7 @@
 // Every card reads without a legend lesson: a sentence computed from the data on top, one stated unit,
 // and the value written on or beside the bars. One-series charts ('horizontal', 'donut') are plain HTML bars
 // (the .hbars styles of core.css); months and multi-series charts stay SVG with the total above each column.
+import { barSurface } from './chart-depth.js';
 import { chartUnit, plainMoney, count, decimal, scaleNote } from './exec-data.js';
 const NS = 'http://www.w3.org/2000/svg';
 let patternSerial = 0;
@@ -297,8 +298,19 @@ function chartPicture(host, spec, width) {
   const companyEnds = new Map();
   const color = (i) => series[i]?.companyColour?.colour || palette.series[i % palette.series.length];
   // Local SVG paint servers need unique IDs when several cards are on the page.
+  function areaWash(ink) {
+    const defs = svg('defs', {});
+    const id = 'chart-wash-' + (++patternSerial);
+    const ramp = svg('linearGradient', {id, x2:'0%', y2:'100%'});
+    ramp.append(svg('stop', {offset:'0%', 'stop-color':ink, 'stop-opacity':.25}),
+      svg('stop', {offset:'100%', 'stop-color':ink, 'stop-opacity':.015}));
+    defs.append(ramp);
+    canvas.prepend(defs);
+    return 'url(#' + id + ')';
+  }
   const barFills = series.map((s, i) => {
-    if (s.pattern !== 'stripe') return color(i);
+    if (donut || ['line','area','sparkline'].includes(type)) return color(i);
+    if (s.pattern !== 'stripe') return barSurface(canvas,color(i),horizontal);
     const id = 'chart-stripe-' + (++patternSerial);
     const defs = svg('defs', {});
     const pattern = svg('pattern', {id, width: 6, height: 6, patternUnits: 'userSpaceOnUse'});
@@ -394,16 +406,17 @@ function chartPicture(host, spec, width) {
     }
     if (['line', 'area', 'sparkline'].includes(type)) {
       series.forEach((s, j) => {
+        const wash = areaWash(color(j));
         let points = [];
         const draw = () => {
           if (!points.length) return;
           const d = 'M ' + points.map(([x, y]) => x + ' ' + y).join(' L ');
-          if (type === 'area')
-            canvas.append(
+          canvas.append(
               svg('path', {
                 d: d + ' L ' + points.at(-1)[0] + ' ' + pos(0) + ' L ' + points[0][0] + ' ' + pos(0) + ' Z',
-                fill: color(j),
-                opacity: 0.14,
+                fill: type==='area' ? color(j) : 'none',
+                opacity: type==='area' ? .14 : 1,
+                class:'chart-wash',style:'--chart-wash:'+wash,'pointer-events':'none',
               }),
             );
           canvas.append(
@@ -412,7 +425,7 @@ function chartPicture(host, spec, width) {
               fill: 'none',
               stroke: color(j),
               'stroke-width': 2.5,
-              'stroke-linejoin': 'round',
+              class:'chart-lit-line', 'stroke-linejoin': 'round',
               'stroke-dasharray': DASHES[j % DASHES.length],
             }),
           );
@@ -470,7 +483,8 @@ function chartPicture(host, spec, width) {
           mark(
             svg('rect', {
               ...attrs,
-              fill: v === 0 ? 'transparent' : barFills[j],
+              fill: v === 0 ? 'transparent' : (series[j].pattern==='stripe' ? barFills[j] : color(j)),
+              ...(v!==0 ? {class:'chart-solid','style':'--chart-paint:'+barFills[j]} : {}),
               ...(v !== 0 && series[j].companyColour ? { stroke: palette.axis, 'stroke-width': .6 } : {}),
               rx: Math.min(2, thickness / 3),
             }),
