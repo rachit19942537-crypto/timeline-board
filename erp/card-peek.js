@@ -2,6 +2,32 @@ import { h, openModal } from './core.js';
 
 const controls = 'a[href],button,input,textarea,select,summary,label,[role="button"],[role="tab"],[tabindex],[contenteditable="true"]';
 
+// The read-only summary dialog itself. Embedded pages (timeline, price breakdown, import cost) open it through
+// window.erpPeek so their cards look and behave like the shell's; onClose lets them put the focus back in the frame.
+export function peekDialog({ title, value, detail, facts = [], rows = [], href, onAll, actionLabel }, onClose) {
+  const modal = openModal({title, size:'narrow peek-dialog'});
+  if (onClose) { const close = modal.close; modal.close = () => { close(); onClose(); }; }
+  modal.backdrop.addEventListener('click', e => { if (e.target === modal.backdrop) modal.close(); });
+  modal.body.append(h('strong',{class:'peek-value'},value));
+  if (detail) modal.body.append(h('p',{class:'peek-detail'},detail));
+  function lines(items, limit, heading) {
+    if (!items.length) return;
+    const list = h('dl',{class:'peek-lines'}, items.slice(0,limit).map(([name,text]) =>
+      h('div',null,h('dt',null,name),h('dd',null,text))));
+    if (heading) modal.body.append(h('h4',null,heading));
+    modal.body.append(list);
+  }
+  lines(facts,6);
+  lines(rows,8,'รายการที่เกี่ยวข้อง');
+  if (rows.length > 8) modal.body.append(h('small',{class:'muted'},'แสดง 8 จาก '+rows.length.toLocaleString('th-TH')+' รายการ'));
+  if (href) modal.foot.append(h('a',{class:'btn primary',href,onclick:()=>modal.close()},actionLabel || 'ดูทั้งหมด'));
+  else if (onAll) modal.foot.append(h('button',{type:'button',class:'btn primary',onclick:()=>{ modal.close(); onAll(); }},actionLabel || 'ดูทั้งหมด'));
+  modal.foot.append(h('button',{type:'button',class:'btn',onclick:()=>modal.close()},'ปิด'));
+  modal.box.querySelector('.modal-head button').focus();
+  return modal;
+}
+if (typeof window !== 'undefined') window.erpPeek = peekDialog;
+
 // Each renderer supplies only the figures and rows that its current view may display.
 export function cardPeek(card, read, composite = false) {
   const native = card.matches('button,a[href],summary');
@@ -20,31 +46,11 @@ export function cardPeek(card, read, composite = false) {
   card.classList.add('peek-card');
   let replay = false;
   function open() {
-    const { title, value, detail, facts = [], rows = [], href, onAll, original, actionLabel } = read();
+    const data = read();
     trigger.focus({preventScroll:true});
-    const modal = openModal({title, size:'narrow peek-dialog'});
-    modal.backdrop.addEventListener('click', e => { if (e.target === modal.backdrop) modal.close(); });
-    modal.body.append(h('strong',{class:'peek-value'},value));
-    if (detail) modal.body.append(h('p',{class:'peek-detail'},detail));
-    function lines(items, limit, heading) {
-      if (!items.length) return;
-      const list = h('dl',{class:'peek-lines'}, items.slice(0,limit).map(([name,text]) =>
-        h('div',null,h('dt',null,name),h('dd',null,text))));
-      if (heading) modal.body.append(h('h4',null,heading));
-      modal.body.append(list);
-    }
-    lines(facts,6);
-    lines(rows,8,'รายการที่เกี่ยวข้อง');
-    if (rows.length > 8) modal.body.append(h('small',{class:'muted'},'แสดง 8 จาก '+rows.length.toLocaleString('th-TH')+' รายการ'));
-    const target = href || (card.matches('a[href]') ? card.getAttribute('href') : null);
-    if (target) modal.foot.append(h('a',{class:'btn primary',href:target,onclick:()=>modal.close()},actionLabel || 'ดูทั้งหมด'));
-    else if (onAll || original) modal.foot.append(h('button',{type:'button',class:'btn primary',onclick:()=>{
-      modal.close();
-      if (onAll) onAll();
-      else { replay = true; try { card.click(); } finally { replay = false; } }
-    }},actionLabel || 'ดูทั้งหมด'));
-    modal.foot.append(h('button',{type:'button',class:'btn',onclick:()=>modal.close()},'ปิด'));
-    modal.box.querySelector('.modal-head button').focus();
+    peekDialog({ ...data,
+      href: data.href || (card.matches('a[href]') ? card.getAttribute('href') : null),
+      onAll: data.onAll || (data.original ? () => { replay = true; try { card.click(); } finally { replay = false; } } : null) });
   }
   card.addEventListener('click', e => {
     const inner = e.target.closest(controls + ',details,erp-chart-graphic');
