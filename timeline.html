@@ -922,6 +922,7 @@
 
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { framePeek } from './erp/frame-peek.js';
 
 /* =========================================================
    CONFIG
@@ -3178,6 +3179,43 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); showPanel(false); }
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openModal(null); }
 });
+
+/* =========================================================
+   CARD SUMMARIES (same dialog as the ERP cards, erp/frame-peek.js)
+   ========================================================= */
+// Reads the same rows and the same rule (inScope) as updateCounts, at the moment of the click.
+function summaryPeek(btn) {
+  const scope = btn.dataset.scope, now = new Date(), today = toISO(now), weekEnd = toISO(addDays(now, 7));
+  const pool = categoryTasks(), rows = pool.filter(t => inScope(t, scope, today, weekEnd));
+  const count = (list, key) => { const m = new Map(); for (const t of list) m.set(key(t), (m.get(key(t)) || 0) + 1); return [...m]; };
+  const filtered = STATE.filter.catId !== 'all';
+  const catName = STATE.filter.catId === UNCATEGORIZED.id ? UNCATEGORIZED.name : STATE.categories.find(c => c.id === STATE.filter.catId)?.name;
+  const order = ['late', 'active', 'next', 'undated', 'done'];
+  const range = t => hasTaskDates(t) ? fmtDateShort(t.start_date) + ' – ' + fmtDateShort(t.end_date) : statusText.undated;
+  let facts, list;
+  if (scope === 'all') {
+    const states = new Map(count(rows, t => taskState(t, today)));
+    facts = order.filter(k => states.get(k)).map(k => [statusText[k], states.get(k) + ' งาน']);
+    list = rows.slice().sort((a, b) => order.indexOf(taskState(a, today)) - order.indexOf(taskState(b, today)) ||
+      String(a.start_date || '').localeCompare(String(b.start_date || '')));
+  } else {
+    facts = count(rows, t => catOfTask(t)?.name || UNCATEGORIZED.name).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => [name, n + ' งาน']);
+    const late = pool.filter(t => taskState(t, today) === 'late').length;
+    if (late) facts.push(['เลยกำหนด (ไม่นับในงานวันนี้)', late + ' งาน']);
+    list = rows.slice().sort((a, b) => a.end_date.localeCompare(b.end_date) || a.start_date.localeCompare(b.start_date));
+  }
+  const pressed = btn.getAttribute('aria-pressed') === 'true';
+  return {
+    title: scope === 'all' ? 'งานทั้งหมด' : 'งานวันนี้',
+    value: rows.length + ' งาน',
+    detail: (scope === 'all' ? 'นับงานทุกสถานะ' : 'นับงานที่ยังไม่เสร็จ และวันนี้อยู่ระหว่างวันเริ่มกับวันสิ้นสุด') + (filtered ? ' · เฉพาะหมวด ' + (catName || '') : ' · ทุกหมวดงาน'),
+    facts,
+    rows: list.map(t => [t.title || 'ไม่มีชื่องาน', range(t)]),
+    original: true,
+    actionLabel: scope === 'all' ? 'แสดงงานทั้งหมด' : pressed ? 'เลิกกรอง แสดงทั้งหมด' : 'กรองเฉพาะงานวันนี้',
+  };
+}
+framePeek(document, [{ sel: '.board-summary button[data-scope]', read: summaryPeek }]);
 
 /* =========================================================
    BOOT
