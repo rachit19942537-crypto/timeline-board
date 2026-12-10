@@ -1,5 +1,5 @@
 import { makePeriod, monthKeys, monthSeries, satang } from './exec-data.js';
-import { amount, documentDate, digits } from './report-values.js';
+import { amount, dateKey, digits } from './report-values.js';
 
 const baht = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
 const million = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -71,16 +71,16 @@ export function homePeriod(kind,today,pickedYear) {
 }
 
 export function reportYears(rows,currentYear) {
-  const years=new Set();
+  let first = currentYear - 1;
   for (const row of rows) {
-    const date=documentDate(row) || row.paid_date || row.cost_date;
-    const fiscal=digits(row.fiscal_year);
-    for (const raw of [String(date || '').slice(0,4), fiscal]) {
-      if (!/^\d{2}$|^\d{4}$/.test(raw)) continue;
-      const number=Number(raw);
-      const year=raw.length===2 ? 2500+number-543 : number>=2400 ? number-543 : number;
-      if (year>=1900 && year<=currentYear) years.add(year);
+    const date = dateKey(row.doc_date || row.paid_date || row.cost_date);
+    const fiscal = digits(row.fiscal_year) || digits(row.fiscal_year_label).match(/^\d+/)?.[0];
+    for (const raw of [String(row.printed_year || ''), date?.slice(0, 4), fiscal]) {
+      if (!/^(?:\d{2}|\d{4})$/.test(raw)) continue;
+      const n = Number(raw);
+      const year = raw.length === 2 ? 2500 + n - 543 : n >= 2400 ? n - 543 : n;
+      if (year >= 1900 && year < first) first = year;
     }
   }
-  return [...years].sort((a,b)=>b-a);
+  return Array.from({length: currentYear - first + 1}, (_, i) => currentYear - i);
 }

@@ -564,7 +564,6 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
 .exec-how > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; border-radius: var(--radius-sm); }
 .exec-how[open] { flex-basis: 100%; margin-left: 0; }
 .exec-how > p { margin: 2px 0 4px; line-height: 1.6; }
-.exec-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--sp-3); }
 .exec-more > summary { display: inline-flex; align-items: center; min-height: 36px; cursor: pointer; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); border-radius: var(--radius-sm); }
 .exec-more[open] > summary { margin-bottom: var(--sp-3); }
 /* horizontal bars: name · bar · value */
@@ -615,7 +614,7 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   .exec-period .seg > button { min-height: 44px; }
 }
 @media print {
-  .exec-period .seg, .exec-period .seg-year, .exec-period-label, .exec-foot, .exec-links, .exec-more, .page-head .actions { display: none !important; }
+  .exec-period .seg, .exec-period .seg-year, .exec-period-label, .exec-foot, .exec-more, .page-head .actions { display: none !important; }
   .exec-period-now { margin-left: 0; font-weight: var(--fw-semibold); color: #000; }
   .exec-card, .kpi { break-inside: avoid; box-shadow: none; }
   /* bars and tinted boxes are backgrounds: without this a printer leaves them out and the charts come out empty */
@@ -625,7 +624,6 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   .kpi-grid .kpi { padding: 10px; }
   .kpi-grid .kpi-value { font-size: var(--fs-xl); }
   .exec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .section-head:has(+ .exec-links) { display: none; }
 }
 /* ------------------------------------------------------------ overview page (erp/modules/home.js, home-exec.js, home-follow.js) */
 /* Reading order: the period in words → the big answers → what to follow up today → two charts → details folded away. */
