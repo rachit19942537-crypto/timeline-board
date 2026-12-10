@@ -34,7 +34,7 @@ h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}
 .lead{font-size:17px;line-height:1.6;padding:14px 18px;background:var(--brand-soft);border-radius:10px;border-left:4px solid var(--brand)}
 .lead b{font-size:19px}
 /* ---------- charts ---------- */
-:root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s-other:#9aa3ad;--grid:#e9edf2;--ink2:#6b7280}
+:root{--s1:#1d4ed8;--s2:#ea580c;--s3:#0f766e;--s4:#db2777;--s5:#4f46e5;--s6:#ca8a04;--s7:#0369a1;--s8:#9a3412;--s9:#7c3aed;--s10:#3f6212;--s11:#0e7490;--s12:#be185d;--s-other:#9aa3ad;--grid:#e9edf2;--ink2:#6b7280}
 .viz{position:relative}
 .viz svg{width:100%;height:auto;display:block;font-family:inherit}
 .viz .ax{font-size:var(--price-caption,11px);fill:var(--ink2)}
@@ -638,6 +638,7 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   background: transparent; color: inherit; cursor: pointer;
 }
 :root[data-theme="dark"] {
+  --s1:#93c5fd;--s2:#fdba74;--s3:#5eead4;--s4:#f9a8d4;--s5:#a5b4fc;--s6:#fcd34d;--s7:#7dd3fc;--s8:#fb923c;--s9:#d8b4fe;--s10:#bef264;--s11:#67e8f9;--s12:#fb7185;
   color-scheme: dark;
   --bg:#0b111e; --panel:#121a2b; --line:#243049; --text:#e6ebf4; --muted:#a7b3c9;
   --brand:#8eb4de; --brand-2:#b7d0ea; --brand-soft:#18283c;
@@ -702,6 +703,11 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
 })();
 </script>
 <link rel="stylesheet" href="erp/chart-depth.css">
+<script type="module">
+import { colourFor, coloursFor, chartTheme } from './erp/chart-palette.js';
+window.erpChartColourFor = (key) => colourFor(key, chartTheme());
+window.erpChartColoursFor = (keys) => coloursFor(keys, chartTheme());
+</script>
 </head>
 <body>
 <div id="app"></div>
@@ -1134,7 +1140,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 /* =========================================================== charts (inline SVG) */
 const VZ = (() => {
-  const SER = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
+  const SER = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)','var(--s8)','var(--s9)','var(--s10)','var(--s11)','var(--s12)'];
+  const inkOf = (key, i) => window.erpChartColourFor ? window.erpChartColourFor(key) : SER[(i || 0) % SER.length];
+  const inksOf = (keys) => window.erpChartColoursFor ? window.erpChartColoursFor(keys) : keys.map((key, i) => inkOf(key, i));
   const niceStep = max => { if (max <= 0) return 1; const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(st => max / st <= 5) || 10 * p; };
   const short = v => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + ' ล.' : v >= 1e3 ? Math.round(v / 1e3) + ' พ.' : String(Math.round(v));
   const W = 640, H = 240, PL = 56, PR = 16, PT = 14, PB = 30;
@@ -1165,7 +1173,7 @@ const VZ = (() => {
     cats.forEach((c, i) => {
       const x = PL + band * i + (band - bw) / 2, y = f.y(c.value), h = H - PB - y;
       m += `<rect class="hit" x="${PL + band * i}" y="${PT}" width="${band}" height="${H - PT - PB}" data-tip="${esc(c.label)}&#10;${esc(opt.unit || 'ยอดขาย')} ${fmt0(c.value)} บาท${c.sub ? '&#10;' + esc(c.sub) : ''}"/>`;
-      m += `<path class="mk" fill="${opt.color || SER[0]}" d="M${x},${H - PB} v${-Math.max(h - 4, 0)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${Math.max(h - 4, 0)} z"/>`;
+      m += `<path class="mk" fill="${opt.color || inksOf(cats.map(row => row.label))[i]}" d="M${x},${H - PB} v${-Math.max(h - 4, 0)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${Math.max(h - 4, 0)} z"/>`;
       if (i === maxI || i === cats.length - 1) m += `<text class="dl" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${short(c.value)}</text>`;
       m += `<text class="ax" x="${x + bw / 2}" y="${H - PB + 16}" text-anchor="middle">${esc(c.label)}</text>`;
     });
@@ -1181,7 +1189,7 @@ const VZ = (() => {
       const x = PL + band * i + (band - bw) / 2; let acc = 0;
       m += `<rect class="hit" x="${PL + band * i}" y="${PT}" width="${band}" height="${H - PT - PB}" data-tip="${esc(c)}&#10;${series.map(r => N(r.values[i]) ? esc(r.name) + ' ' + fmt0(r.values[i]) : '').filter(Boolean).join('&#10;')}&#10;รวม ${fmt0(tot[i])}"/>`;
       series.forEach((r, k) => { const v = N(r.values[i]); if (!v) return; const y1 = f.y(acc + v), y0 = f.y(acc); const h = Math.max(y0 - y1 - 2, 0);   // เว้นช่องว่าง 2px ระหว่างชั้น
-        m += `<rect class="mk" fill="${r.color || SER[k] || 'var(--s-other)'}" x="${x}" y="${y1 + 1}" width="${bw}" height="${h}" rx="${acc + v >= tot[i] - .5 ? 4 : 0}"/>`; acc += v; });
+        m += `<rect class="mk" fill="${r.color || inkOf(r.name, k)}" x="${x}" y="${y1 + 1}" width="${bw}" height="${h}" rx="${acc + v >= tot[i] - .5 ? 4 : 0}"/>`; acc += v; });
       if (tot[i]) m += `<text class="dl" x="${x + bw / 2}" y="${f.y(tot[i]) - 5}" text-anchor="middle">${short(tot[i])}</text>`;
       m += `<text class="ax" x="${x + bw / 2}" y="${H - PB + 16}" text-anchor="middle">${esc(c)}</text>`;
     });
@@ -1196,7 +1204,7 @@ const VZ = (() => {
     let m = f.g;
     cats.forEach((c, i) => m += `<text class="ax" x="${xs(i)}" y="${H - PB + 16}" text-anchor="middle">${esc(c)}</text>`);
     series.forEach((r, k) => {
-      const col = r.color || SER[k] || 'var(--s-other)'; let d = '', prev = false;
+      const col = r.color || inkOf(r.name, k); let d = '', prev = false;
       r.values.forEach((v, i) => { if (v == null) return; d += (prev ? 'L' : 'M') + xs(i) + ',' + f.y(v) + ' '; prev = true; });   // ปีที่ไม่มีข้อมูล ลากข้ามให้ เส้นต่อเนื่องอ่านง่ายกว่า
       const first=r.values.findIndex(v=>v!=null),last=r.values.findLastIndex(v=>v!=null);
       if(first>=0 && last>first){
@@ -1218,10 +1226,10 @@ const VZ = (() => {
     const max = Math.max(...cats.map(c => c.value), 1), rowH = 30, h = cats.length * rowH + 8, L = 150, R = 70;
     let m = '';
     cats.forEach((c, i) => { const y = 4 + i * rowH, w = (W - L - R) * c.value / max;
-      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk vz-horizontal" fill="${opt.color || SER[0]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
+      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk vz-horizontal" fill="${opt.color || inksOf(cats.map(row => row.label))[i]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
     return `<svg viewBox="0 0 ${W} ${h}">${m}</svg>`;
   }
-  const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || SER[k] || 'var(--s-other)'}"></i>${esc(r.name)}</span>`).join('')}</div>`;
+  const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || inkOf(r.name, k)}"></i>${esc(r.name)}</span>`).join('')}</div>`;
   // การ์ดกราฟ + สลับดูเป็นตาราง (ทางเลือกสำหรับคนอ่านสีไม่ชัด/พิมพ์)
   const card = (id, title, sub, svg, table) => `<div class="card" id="${id}"><div class="vhead"><h2>${esc(title)}</h2><span class="sub">${esc(sub)}</span><span class="sp"></span><button class="btn sm" data-vt="${id}">ตาราง</button></div><div class="viz">${svg}</div><div class="vtable tw">${table}</div></div>`;
   const bindAll = () => { bind(document); document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { const c = $('#' + b.dataset.vt); c.classList.toggle('tbl'); b.textContent = c.classList.contains('tbl') ? 'กราฟ' : 'ตาราง'; }); };

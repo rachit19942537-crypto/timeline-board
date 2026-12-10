@@ -34,12 +34,10 @@
   .customer-key {display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin:0 0 .75rem;font-size:.83rem;color:var(--text)}
   .customer-key span {display:inline-flex;align-items:center;gap:.4rem}
   .customer-key i {width:.8em;height:.8em;border-radius:3px}
-  .customer-pipeline {background:#7853a2}
-  .customer-won {background:#aa6029}
-  .customer-done {background:#16716e}
-  [data-theme="dark"] .customer-pipeline {background:#b597dd}
-  [data-theme="dark"] .customer-won {background:#e5a261}
-  [data-theme="dark"] .customer-done {background:#6ec9bd}
+  .ov-customers { --series: var(--chart-item-1, #1d4ed8); }
+  .customer-pipeline {background:color-mix(in srgb, var(--series) 72%, #140c08)}
+  .customer-won {background:var(--series)}
+  .customer-done {background:color-mix(in srgb, var(--series) 58%, #fff)}
   .chart-plot .chart-solid,.viz .chart-solid {fill:var(--chart-paint)}
   .chart-solid,.viz .mk:not([fill="none"]) {
     filter:drop-shadow(1px 1px 0 rgb(30 44 66 / .55)) drop-shadow(1px 2px 2px rgb(10 25 46 / .19))

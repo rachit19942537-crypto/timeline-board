@@ -136,6 +136,9 @@ erp-chart-graphic {
   --chart-4: #9dbff5;
   --chart-5: #6f86b3;
   --chart-cyan: var(--chart-2);
+  --chart-item-1: #1d4ed8; --chart-item-2: #ea580c; --chart-item-3: #0f766e; --chart-item-4: #db2777;
+  --chart-item-5: #4f46e5; --chart-item-6: #ca8a04; --chart-item-7: #0369a1; --chart-item-8: #9a3412;
+  --chart-item-9: #7c3aed; --chart-item-10: #3f6212; --chart-item-11: #0e7490; --chart-item-12: #be185d;
 }
 :root[data-theme='dark'] {
   --chart-1: #c3d3f7;
@@ -143,6 +146,9 @@ erp-chart-graphic {
   --chart-3: #86aefb;
   --chart-4: #2f55a3;
   --chart-5: #8395b8;
+  --chart-item-1: #93c5fd; --chart-item-2: #fdba74; --chart-item-3: #5eead4; --chart-item-4: #f9a8d4;
+  --chart-item-5: #a5b4fc; --chart-item-6: #fcd34d; --chart-item-7: #7dd3fc; --chart-item-8: #fb923c;
+  --chart-item-9: #d8b4fe; --chart-item-10: #bef264; --chart-item-11: #67e8f9; --chart-item-12: #fb7185;
 }
 /* a card without data keeps its title but not the full chart height */
 .chart-card.chart-card-empty > .chart-box {

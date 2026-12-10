@@ -1,5 +1,6 @@
 import { h } from '../core.js';
 import { columnScale, shortBaht } from '../purchase-history-data.js';
+import { CHART_PALETTE, chartShade, coloursFor } from '../chart-palette.js';
 
 export function counted(n,format) {
   const final=format(n), el=h('strong',{'aria-label':final},final);
@@ -17,7 +18,7 @@ export function counted(n,format) {
 
 export { chartColour } from '../purchase-history-data.js';
 
-export const sliceColours=['#3264af','#03887e','#8a61bc','#d08a29','#4295bd','#be586f','#697e38','#5766b3','#ab6850','#46858b'];
+export const sliceColours = CHART_PALETTE;
 export function svg(tag,attrs) {
   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
   for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
@@ -30,10 +31,13 @@ export function chartColumns(rows, initial) {
   const tip = h('div', { class:'ph-year-tip', role:'tooltip' }, initial.description);
   const show = row => { tip.textContent = row.description; };
   const grid = h('div', { class:'ph-columns', style:{gridTemplateColumns:'repeat('+rows.length+', minmax(var(--column-min),1fr))'} });
+  const inks = coloursFor(rows.map((row) => row.key || row.label));
   rows.forEach((row,i) => {
     const bar = scale(row.net);
+    const ink = inks[i];
     const attrs = {
       class:'ph-column'+(row.peak?' peak':''), title:row.description,
+      style: row.peak ? null : '--bar-base:'+ink+';--bar-tip:'+chartShade(ink,'#ffffff',0.32)+';--bar-depth-dark:'+chartShade(ink,'#000000',0.35)+';--bar-depth-light:'+chartShade(ink,'#ffffff',0.4)+';--series:'+ink,
       'aria-label':row.description, 'data-k':row.key,
       onpointerenter:()=>show(row), onfocus:()=>show(row),
       href:row.href, tabindex:row.href?null:0, role:row.href?null:'img'
