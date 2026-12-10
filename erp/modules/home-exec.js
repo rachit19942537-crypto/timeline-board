@@ -1193,7 +1193,9 @@ export function mountExec({ today, visible }) {
   let cashSeq = 0;
   function drawCashStrip(period) {
     const seq = ++cashSeq;
-    if (!show.receipts && !show.expenses) { cashStrip.hidden = true; cashStrip.replaceChildren(); return []; }
+    // the owner asked to take the money in/out strip off the home page (2026-12-10); the code below stays for an easy return
+    const CASH_STRIP = false;
+    if (!CASH_STRIP || (!show.receipts && !show.expenses)) { cashStrip.hidden = true; cashStrip.replaceChildren(); return []; }
     cashStrip.hidden = false;
     const snapshot = src;
     const inTo = periodRoute('finance/income-register', period);
