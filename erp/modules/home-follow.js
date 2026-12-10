@@ -18,6 +18,7 @@
 //   a slow answer does not hold the others back for more than SLOW_MS (its place shows as loading).
 // - Counts stop at FETCH_MAX rows ('200+').
 import { sb, h, icon, fmt, dbError, statusBadge } from '../core.js';
+import { MILESTONES_ON } from '../features.js';
 import { followLine, followOrder } from '../home-data.js';
 
 const LIST_MAX = 6;      // rows shown when a line is opened
@@ -149,7 +150,7 @@ export const FOLLOW_UPS = [
       };
     },
   },
-];
+].filter((item) => MILESTONES_ON || item.key !== 'milestones');
 
 const TAG = { danger: ['เกินกำหนด', 'red'], warn: ['ใกล้ถึงกำหนด', 'amber'], info: ['รออยู่', 'blue'] };
 

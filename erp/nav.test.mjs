@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildMenu, menuCatalog, menuItemEnabled, routeAllowed } from './nav.js';
+import { MILESTONES_ON } from './features.js';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 
 const staff = { role: 'staff', active: true, menu_groups: null, menu_hidden: null };
@@ -130,14 +131,20 @@ test('chat tools and cross-domain counts honor hidden submenus', async () => {
 });
 
 test('one project module: no bidding entry, old bidding links follow the page they lead to', () => {
+  const projectMenu = ['projects/list', 'projects/analysis', ...(MILESTONES_ON ? ['projects/milestones'] : [])];
   const items = (profile) => buildMenu(profile).find(({ key }) => key === 'projects')?.items.map(({ route }) => route);
-  assert.deepEqual(items(staff), ['projects/list', 'projects/analysis', 'projects/milestones']);
-  assert.deepEqual(items({ ...staff, menu_hidden: ['projects/analysis'] }), ['projects/list', 'projects/milestones']);
+  assert.deepEqual(items(staff), projectMenu);
+  assert.deepEqual(items({ ...staff, menu_hidden: ['projects/analysis'] }), projectMenu.filter((route) => route !== 'projects/analysis'));
   // the redirects #/bids/... are allowed exactly when their target is
   assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/analysis'] }, 'bids/analysis'), false);
   assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/list'] }, 'bids/list/123'), false);
   assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/list'] }, 'bids/analysis'), true);
   assert.equal(routeAllowed(fallback, 'bids/analysis'), false); // projects group not granted
   // the old key alone no longer hides the page (migration 0017 gave such accounts the new key)
-  assert.deepEqual(items({ ...staff, menu_hidden: ['bids/analysis'] }), ['projects/list', 'projects/analysis', 'projects/milestones']);
+  assert.deepEqual(items({ ...staff, menu_hidden: ['bids/analysis'] }), projectMenu);
+  if (!MILESTONES_ON) {
+    assert.equal(routeAllowed(staff, 'projects/milestones'), routeAllowed(staff, 'projects/list'));
+    assert.equal(routeAllowed({ ...staff, menu_hidden: ['projects/list'] }, 'projects/milestones'), false);
+    assert.equal(menuCatalog().some((group) => group.items.some((item) => item.route === 'projects/milestones')), false);
+  }
 });

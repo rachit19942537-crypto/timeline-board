@@ -2,6 +2,7 @@
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
 import { menuCatalog, menuItemEnabled, roleCan, routeAllowed } from '../nav.js';
+import { MILESTONES_ON } from '../features.js';
 import { mountDocTypes } from './project-drive-view.js';
 import { staffName } from '../access-log.js';
 import {
@@ -367,7 +368,7 @@ const BACKUP_TABLES = [
   ['erp_users', 'ผู้ใช้ระบบ'],
   ['tasks', 'งานใน Timeline'],
   ['categories', 'หมวดงานใน Timeline'],
-].map(([name, label, key = 'id']) => ({ name, label, key }));
+].filter(([name]) => MILESTONES_ON || name !== 'erp_milestones').map(([name, label, key = 'id']) => ({ name, label, key }));
 const BACKUP_PAGE = 1000;
 
 // Continue from the last primary key, including a composite key for yearly issuer counters.

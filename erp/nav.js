@@ -1,6 +1,7 @@
 // ERP Survey — the one place that defines the menu.
 // Groups, labels, routes, role rules and per-user menu visibility.
 // Modules do not describe the menu any more: add or move an entry here, nowhere else.
+import { MILESTONES_ON } from './features.js';
 
 /* ============================================================ menu groups (stable keys) */
 /**
@@ -130,6 +131,12 @@ const MODULE_GROUP = {
   cost: 'cost', admin: 'settings', help: 'help',
 };
 
+/** Menu rows the signed-in user can be offered. The milestones row stays in MENU so one flip brings it back. */
+function shownMenu(key) {
+  const items = MENU[key] || [];
+  return MILESTONES_ON ? items : items.filter((item) => item.route !== 'projects/milestones');
+}
+
 const GROUP_BY_KEY = new Map(NAV_GROUPS.map((g) => [g.key, g]));
 const ENTRY_BY_ROUTE = new Map();
 for (const g of NAV_GROUPS) for (const item of MENU[g.key] || []) ENTRY_BY_ROUTE.set(item.route, { ...item, group: g.key });
@@ -156,9 +163,9 @@ export function menuCatalog() {
   // Both sidebars use the original purchase grant. Keep one editable set of stored rights.
   return NAV_GROUPS.filter(g => !g.permissionGroup).map((g) => {
     const purchase = g.key === 'purchase';
-    const entries = purchase ? [...MENU.purchase, ...MENU['purchase-import'],
+    const entries = purchase ? [...shownMenu('purchase'), ...shownMenu('purchase-import'),
       { route: 'quotation-purchase/receive', label: 'รอรับของ (ทั้งสองประเภท)' }]
-      : [...MENU[g.key], ...NAV_GROUPS.filter(x => x.permissionGroup === g.key).flatMap(x => MENU[x.key])];
+      : [...shownMenu(g.key), ...NAV_GROUPS.filter(x => x.permissionGroup === g.key).flatMap(x => shownMenu(x.key))];
     const items = entries.filter(item => !item.right)
       .map(({ rightLabel, ...item }) => rightLabel ? { ...item, label: rightLabel } : item);
     return { ...g, label: purchase ? 'สั่งซื้อในประเทศและต่างประเทศ' : g.label, items };
@@ -210,6 +217,8 @@ export function routeInfo(route) {
 /** May the signed-in user open this route? (menu group visibility + the role rule of the menu entry) */
 export function routeAllowed(profile, path) {
   const route = menuPageKey(path);
+  // The old address only redirects to the project list, so it follows that page's right.
+  if (!MILESTONES_ON && route === 'projects/milestones') return routeAllowed(profile, 'projects/list');
   const info = routeInfo(route);
   return (!info.need || roleCan(profile, info.need)) && menuItemEnabled(profile, route);
 }
@@ -222,7 +231,7 @@ export function routeAllowed(profile, path) {
 export function buildMenu(profile, hasPage = () => true) {
   const out = [];
   for (const g of NAV_GROUPS) {
-    const all = MENU[g.key] || [];
+    const all = shownMenu(g.key);
     const items = all.filter((item) => routeAllowed(profile, item.route) && hasPage(item.route)).map((item) => ({ route: item.route, label: item.label }));
     if (!items.length) continue;
     const landing = g.landing ? items.find(({ route }) => route === g.landing) || items[0] : undefined;
