@@ -35,7 +35,7 @@
   .customer-key span {display:inline-flex;align-items:center;gap:.4rem}
   .customer-key i {width:.8em;height:.8em;border-radius:3px}
   .ov-customers { --series: var(--chart-item-1, #1d4ed8); }
-  .customer-pipeline {background:color-mix(in srgb, var(--series) 72%, #140c08)}
+  .customer-pipeline {background:color-mix(in srgb, var(--series) 88%, #1f2937)}
   .customer-won {background:var(--series)}
   .customer-done {background:color-mix(in srgb, var(--series) 58%, #fff)}
   .chart-plot .chart-solid,.viz .chart-solid {fill:var(--chart-paint)}

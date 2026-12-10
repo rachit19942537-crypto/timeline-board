@@ -17,7 +17,7 @@ import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js
 import * as X from '../exec-data.js';
 import {
   periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectStageOverview, fiscalYearOf, projectCustomerSummary,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
@@ -65,6 +65,8 @@ function sources(today, visible) {
       if (visible('purchase/shipments')) fields.push('shipments:erp_shipments!erp_shipments_po_id_fkey(ref_no,status,etd,eta)');
       return documentPages(() => selectPurchaseOrderList('import-receive', fields.join(',')).order('id'));
     }),
+    // the tracker page's own jobs (migration 0041); only read when the account sees that page
+    importJobs: once('importJobs', () => env.rows('erp_import_jobs', 'step,state,next_date', (q) => q.is('deleted_at', null))),
     importDrafts: once('importDrafts', () => visible('quotation-purchase/import')
       ? documentPages(() => selectPurchaseOrderList('import', 'id,total,currency,exchange_rate').eq('status', 'draft').order('id'))
       : Promise.resolve(null)),
@@ -184,7 +186,10 @@ function projectDistribution(pills) {
       h('span',{class:'ov-rank-track','aria-hidden':'true'},h('i',{style:{width:(ranked[0].count?r.count/ranked[0].count*100:0)+'%'}})),h('small',null,r.percent)))));
 }
 
+// Card "สถานะของต่างประเทศ" follows this page when the account sees it; otherwise it counts import POs as before.
+const TRACKING_ROUTE = 'purchase/tracking';
 const executiveMenus = {
+  importTracking: TRACKING_ROUTE,
   projects: 'projects/list',
   quoteRequests: 'quotation/requests',
   quoteDrafts: 'quotation/drafts',
@@ -546,8 +551,9 @@ export function mountExec({ today, visible }) {
         }
 
         if (kind === 'importOrders') {
-          const [waiting, drafts, companies] = await Promise.all([
+          const [waiting, drafts, companies, jobs] = await Promise.all([
             snapshot.importWaiting(), snapshot.importDrafts(), snapshot.companies(),
+            visible(TRACKING_ROUTE) ? snapshot.importJobs() : null,
           ]);
           if (!modal.box.isConnected) return;
           modal.body.setAttribute('aria-busy', 'false');
@@ -568,6 +574,13 @@ export function mountExec({ today, visible }) {
               h('strong', { class: 'ov-co-amt' }, `${X.count(s.count)} ใบ`)))) : null;
 
           const scroll = h('div', { class: 'ov-modal-scroll' });
+          if (jobs) {
+            const track = importJobsOverview({ jobs, today });
+            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+              noteBox(`ติดตามสั่งของต่างประเทศ: ค้างอยู่ ${X.count(track.count)} งาน` + (track.count ? ` · ${track.say}` : ''),
+                [track.note, 'รายการด้านล่างคือใบสั่งซื้อต่างประเทศที่รอรับของ'].filter(Boolean).join(' · '))));
+            if (!modal.foot.querySelector('[data-track]')) modal.foot.append(h('a', { class: 'btn primary', dataset: { track: '1' }, href: '#/' + TRACKING_ROUTE, onclick: () => modal.close() }, 'เปิดหน้าติดตามสั่งของ', icon('arrow', 'sm')));
+          }
           if (!ov.rows.length) {
             scroll.append(h('div', { class: 'ov-modal-pad-box' },
               emptyState('เมื่อมีใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วและยังรับของไม่ครบ รายการจะแสดงที่นี่',
@@ -1040,7 +1053,27 @@ export function mountExec({ today, visible }) {
         return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf };
       },
     }));
-    if (show.importReceive) work.push(answer({
+    if (visible(TRACKING_ROUTE) && show.importReceive) work.push(answer({
+      // both pages at once: the jobs of the tracker on the card, the POs waiting for goods under them and in the dialog
+      kind: 'importOrders', label: 'สถานะของต่างประเทศ', ico: 'truck', to: 'quotation-purchase/import-receive',
+      load: async () => {
+        const [jobs, waiting, drafts] = await Promise.all([src.importJobs(), src.importWaiting(), src.importDrafts()]);
+        const track = importJobsOverview({ jobs, today });
+        const ov = importOrdersOverview({ waiting, drafts, today });
+        const wait = ov.count
+          ? `รอรับของ ${X.count(ov.count)} ใบ` + (ov.waitingTotals.baht != null ? ` (${exact(ov.waitingTotals.baht)})` : '')
+          : 'ไม่มีใบสั่งซื้อรอรับของ';
+        return { count: track.count, unit: track.unit, say: track.say, note: [wait, track.counts.overdue ? `เลยวันนัด ${X.count(track.counts.overdue)} งาน` : ''].filter(Boolean).join(' · ') };
+      },
+    }));
+    else if (visible(TRACKING_ROUTE)) work.push(answer({
+      kind: 'importJobs', label: 'สถานะของต่างประเทศ', ico: 'truck', to: TRACKING_ROUTE,
+      load: async () => {
+        const ov = importJobsOverview({ jobs: await src.importJobs(), today });
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note };
+      },
+    }));
+    else if (show.importReceive) work.push(answer({
       kind: 'importOrders', label: 'สถานะของต่างประเทศ', ico: 'truck', to: 'quotation-purchase/import-receive',
       load: async () => {
         const [waiting, drafts] = await Promise.all([src.importWaiting(), src.importDrafts()]);
@@ -1081,7 +1114,8 @@ export function mountExec({ today, visible }) {
   const HOW = {
     projects: ['สถานะโครงการ', 'นับเฉพาะโครงการที่ได้งานแล้วและกำลังเดิน (กำลังดำเนินการ และวางแผน) ยังไม่ปิดและไม่ได้พักไว้ งานที่ยังไม่ยื่นหรือยังรอผลไม่นับ'],
     todoQuotes: ['ใบเสนอราคาที่ต้องทำ', 'รวมคำขอใบเสนอราคาที่ยังรอทำ กับใบเสนอราคาฉบับร่างที่ยังไม่ถูกลบ'],
-    importOrders: ['สถานะของต่างประเทศ', 'ใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วแต่ยังรับของไม่ครบ มูลค่าแปลงเป็นบาทตามอัตราที่บันทึกในใบสั่งซื้อ'],
+    importOrders: ['สถานะของต่างประเทศ', 'ตัวเลขใหญ่คืองานที่ค้างอยู่ในหน้า "ติดตามสั่งของต่างประเทศ" (ยังไม่ถึงบริษัทและไม่ยกเลิก) แบ่งเป็นขอราคา สั่งซื้อแล้ว และกำลังส่ง/ถึงไทย · บรรทัดล่างคือใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วแต่ยังรับของไม่ครบ มูลค่าแปลงเป็นบาทตามอัตราที่บันทึกในใบสั่งซื้อ'],
+    importJobs: ['สถานะของต่างประเทศ', 'นับจากหน้า "ติดตามสั่งของต่างประเทศ" เฉพาะงานที่ยังไม่ถึงบริษัทและไม่ยกเลิก แบ่งเป็นขอราคา (ขั้น 1-3) สั่งซื้อแล้ว (ขั้น 4-8) และกำลังส่ง/ถึงไทย (ขั้น 9-10) · กดการ์ดเพื่อเปิดหน้านั้น'],
     owed: ['ลูกค้ายังค้างจ่ายเรา', 'ราคาทั้งหมดของแต่ละงานในทะเบียนรับเงินตามงาน หักยอดที่ลูกค้าจ่ายมาแล้ว ทุกปีงบ'],
     owe: ['เรายังต้องจ่าย', 'ค่าใช้จ่ายที่บันทึกแล้วแต่ยังไม่ได้ทำเครื่องหมายว่าจ่าย รวมภาษีมูลค่าเพิ่ม · ยังไม่รวมใบสั่งซื้อที่ยังไม่ได้บันทึกเป็นค่าใช้จ่าย'],
     in: ['เงินเข้า', 'ยอดในทะเบียนรับเงินตามงาน นับตามวันที่รับเงินจริง'],

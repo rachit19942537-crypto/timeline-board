@@ -4,6 +4,7 @@
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
 import { amount, dateKey, documentDate, poBaht } from './report-values.js';
+import { jobStatus, isOverdue } from './import-tracking.js';
 import { poStations, projectStage, projectYear, stageRoute, customerOf, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
 
 const money2 = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -322,6 +323,37 @@ export function importOrdersOverview({ waiting = [], drafts = [], shipmentsByPo 
     ? `ฉบับร่างอีก ${count(drafts.length)} ใบ` + (draftTotals.baht != null ? ` (${plainMoney(draftTotals.baht)})` : '')
     : 'ไม่มีฉบับร่างค้าง';
   return { count: rows.length, unit: 'ใบ', say, note, rows, waitingTotals, draftCount: drafts?.length ?? null, draftTotals };
+}
+
+/**
+ * Card 3 when the account sees "ติดตามสั่งของต่างประเทศ": the same jobs as that page (erp_import_jobs).
+ * Main count = jobs still open (not arrived at the company, not cancelled), the number the page shows as "ทั้งหมด".
+ * Phases: asking for prices (steps 1-3), ordered and paying (4-8), on the way (9-10).
+ */
+export function importJobsOverview({ jobs = [], today }) {
+  const c = { open: 0, asking: 0, ordered: 0, shipping: 0, unconfirmed: 0, overdue: 0, arrived: 0, cancelled: 0 };
+  for (const row of jobs || []) {
+    const st = jobStatus(row);
+    if (st.kind === 'cancelled') { c.cancelled++; continue; }
+    if (st.done) { c.arrived++; continue; }
+    c.open++;
+    if (st.kind === 'unconfirmed') c.unconfirmed++;
+    else if (st.step <= 3) c.asking++;
+    else if (st.step <= 8) c.ordered++;
+    else c.shipping++;
+    if (isOverdue(row, today)) c.overdue++;
+  }
+  const say = !c.open ? 'ตอนนี้ไม่มีงานสั่งของต่างประเทศที่ค้างอยู่' : [
+    c.asking ? `ขอราคา ${count(c.asking)}` : '',
+    c.ordered ? `สั่งซื้อแล้ว ${count(c.ordered)}` : '',
+    c.shipping ? `กำลังส่ง/ถึงไทย ${count(c.shipping)}` : '',
+    c.unconfirmed ? `ยังไม่ยืนยันขั้น ${count(c.unconfirmed)}` : '',
+  ].filter(Boolean).join(' · ');
+  const note = [
+    c.overdue ? `เลยวันนัดถัดไป ${count(c.overdue)} งาน` : '',
+    c.arrived ? `ของถึงบริษัทแล้ว ${count(c.arrived)} งาน` : '',
+  ].filter(Boolean).join(' · ') || (c.open ? 'ไม่มีงานเลยวันนัด' : '');
+  return { count: c.open, unit: 'งาน', say, note, counts: c };
 }
 
 // Empty elapsed months are zero; a future month has no observation or comparison.

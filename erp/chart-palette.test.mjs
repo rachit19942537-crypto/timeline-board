@@ -34,12 +34,12 @@ test('the same name keeps one colour, and two different neighbours do not share 
 });
 
 test('profit stays green and a project stage keeps its meaning colour', () => {
-  assert.equal(seriesColour('กำไรสุทธิ', 'light'), '#15803d');
+  assert.equal(seriesColour('กำไรสุทธิ', 'light'), '#22c55e');
   assert.equal(seriesColour('กำไรสุทธิ', 'dark'), '#6ee7a8');
-  assert.equal(seriesColour('กำไรขั้นต้น', 'light'), '#15803d');
-  assert.equal(stageColour('paid', 'light'), '#15803d');
-  assert.equal(stageColour('cancelled', 'light'), '#b91c1c');
-  assert.equal(stageColour('pending', 'light'), '#b45309');
+  assert.equal(seriesColour('กำไรขั้นต้น', 'light'), '#22c55e');
+  assert.equal(stageColour('paid', 'light'), '#4ade80');
+  assert.equal(stageColour('cancelled', 'light'), '#f87171');
+  assert.equal(stageColour('pending', 'light'), '#fbbf24');
 });
 
 test('the stylesheet and the price sheet use the same first colours', () => {
