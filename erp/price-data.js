@@ -211,7 +211,7 @@ export function mergeRowRequest(source, sourceItems, target, targetItems, job = 
 // Keep job-specific names visible wherever a shared SKU labels several sales.
 export function jobNames(row, cols) {
   return cols.filter(c => row.cells[c.id] && row.cells[c.id].name !== row.name)
-    .map(c => (c.contract_no || c.id) + ' · ' + c.fiscal_year + ': ' + row.cells[c.id].name);
+    .map(c => 'ปี ' + c.fiscal_year + ': ' + row.cells[c.id].name);
 }
 export function catalogAliases(history, master) {
   return [...new Set(history.map(r => r.it.name).filter(name => name && name !== master))];
@@ -226,10 +226,9 @@ export function rowIdentity(group, master, contracts) {
   const names = [...new Set(sorted.map(it => it.name))];
   const labels = names.length < 2 ? [] : names.map(label => {
     const jobs = [...new Set(sorted.filter(it => it.name === label).map(it => it.contract_id))];
-    return label + ' · ' + jobs.map(id => {
-      const c = contracts.get(id);
-      return [c?.contract_no || id, c?.fiscal_year].filter(Boolean).join(' / ');
-    }).join(', ');
+    // no contract numbers in the item column (the owner asked on 2026-12-10): the years tell the jobs apart
+    const years = [...new Set(jobs.map(id => contracts.get(id)?.fiscal_year).filter(Boolean))];
+    return label + (years.length ? ' · ปี ' + years.join(', ') : '');
   });
   return { name, names, labels };
 }

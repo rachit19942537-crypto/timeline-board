@@ -372,29 +372,60 @@ export function projectYear(project) {
   const m = String(project?.fiscal_year_label ?? '').match(/\d+/);
   return m ? short(Number(m[0])) : null;
 }
+const tidyText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+export const NO_CUSTOMER = 'ไม่ระบุลูกค้า';
+/**
+ * Who a job is for, for summaries per customer: the customer linked to the project; without one the department of
+ * the job (dept_code, "กรม", upper case as the department filter of the project list reads it); without that the
+ * division (dept_name, "กอง/สำนัก"); else nobody. project.customer = { name } when the caller joined the customer.
+ * → { kind: 'customer' | 'dept' | 'division' | 'none', key, label }   kind + key identify the customer.
+ */
+export function customerOf(project) {
+  if (project?.customer_id != null && project.customer_id !== '') {
+    return { kind: 'customer', key: String(project.customer_id), label: tidyText(project.customer?.name) || 'ลูกค้า (ไม่มีชื่อ)' };
+  }
+  const dept = tidyText(project?.dept_code).toUpperCase();
+  if (dept) return { kind: 'dept', key: dept, label: dept };
+  const division = tidyText(project?.dept_name);
+  if (division) return { kind: 'division', key: division, label: division };
+  return { kind: 'none', key: '', label: NO_CUSTOMER };
+}
 /**
  * The address of the project list narrowed the way a summary counted: year (number, or 'none' for jobs without a
- * year), group (STAGE_GROUPS key) or stage (PROJECT_STAGES key). → 'projects/list/filter/year=69/group=paid'
+ * year), group (STAGE_GROUPS key) or stage (PROJECT_STAGES key), who (a customerOf() result) and live (true: without
+ * the jobs that were lost, not joined or cancelled). → 'projects/list/filter/year=69/group=paid'
  */
-export function stageRoute({ year = null, group = '', stage = '' } = {}) {
-  const parts = [year != null && year !== '' ? `year=${year}` : '', group ? `group=${group}` : '', stage ? `stage=${stage}` : ''].filter(Boolean);
+export function stageRoute({ year = null, group = '', stage = '', who = null, live = false } = {}) {
+  const parts = [year != null && year !== '' ? `year=${year}` : '', group ? `group=${group}` : '', stage ? `stage=${stage}` : '',
+    who ? `who=${who.kind}:${encodeURIComponent(who.key)}` : '', live ? 'live=1' : ''].filter(Boolean);
   return 'projects/list' + (parts.length ? '/filter/' + parts.join('/') : '');
 }
-/** ['filter', 'year=69', 'group=paid'] (route params) → { year, group, stage, test(project), label } or null. */
-export function stageFilter(params = []) {
+/**
+ * ['filter', 'year=69', 'group=paid'] (route params) → { year, group, stage, who, live, test(project), label } or null.
+ * customerName(id): the name of a linked customer, for the label of a filter by customer.
+ */
+export function stageFilter(params = [], { customerName = () => '' } = {}) {
   if (params[0] !== 'filter') return null;
-  const got = Object.fromEntries(params.slice(1).map((p) => String(p).split('=')).filter((kv) => kv.length === 2));
+  const plain = (text) => { try { return decodeURIComponent(text); } catch { return text; } };
+  const got = Object.fromEntries(params.slice(1).map((p) => { const at = String(p).indexOf('='); return at < 0 ? [] : [String(p).slice(0, at), plain(String(p).slice(at + 1))]; }).filter((kv) => kv.length === 2));
+  const whoAt = String(got.who ?? '').indexOf(':');
+  const whoKind = whoAt < 0 ? '' : got.who.slice(0, whoAt), whoKey = whoAt < 0 ? '' : plain(got.who.slice(whoAt + 1));
+  const who = ['customer', 'dept', 'division'].includes(whoKind) && whoKey ? { kind: whoKind, key: whoKey } : whoKind === 'none' ? { kind: 'none', key: '' } : null;
+  const live = got.live === '1';
   const year = got.year === 'none' ? 'none' : /^\d{1,4}$/.test(got.year || '') ? Number(got.year) : null;
   const group = STAGE_GROUPS.some((g) => g.key === got.group) || got.group === 'stopped' ? got.group : '';
   const stage = STAGE_BY_KEY[got.stage] ? got.stage : '';
-  if (year == null && !group && !stage) return null;
-  const words = [year === 'none' ? 'ไม่ระบุปีงบ' : year != null ? `ปีงบ ${year}` : '',
-    stage ? STAGE_BY_KEY[stage].label : group ? (STAGE_GROUPS.find((g) => g.key === group)?.label || STAGE_BY_KEY.stopped.label) : ''].filter(Boolean);
+  if (year == null && !group && !stage && !who && !live) return null;
+  const whoWord = !who ? '' : who.kind === 'customer' ? 'ลูกค้า ' + (tidyText(customerName(who.key)) || 'ที่เลือก') : who.kind === 'none' ? NO_CUSTOMER : who.key;
+  const words = [year === 'none' ? 'ไม่ระบุปีงบ' : year != null ? `ปีงบ ${year}` : '', whoWord,
+    stage ? STAGE_BY_KEY[stage].label : group ? (STAGE_GROUPS.find((g) => g.key === group)?.label || STAGE_BY_KEY.stopped.label) : '',
+    live ? 'ไม่รวมงานที่ไม่ได้/ยกเลิก' : ''].filter(Boolean);
   return {
-    year, group, stage, label: words.join(' · '),
+    year, group, stage, who, live, label: words.join(' · '),
     test: (project) => {
-      const at = projectStage(project), y = projectYear(project);
-      return (year == null || (year === 'none' ? y == null : y === year)) && (!group || at.group === group) && (!stage || at.key === stage);
+      const at = projectStage(project), y = projectYear(project), c = who ? customerOf(project) : null;
+      return (year == null || (year === 'none' ? y == null : y === year)) && (!group || at.group === group) && (!stage || at.key === stage)
+        && (!who || (c.kind === who.kind && c.key === who.key)) && (!live || at.group !== 'stopped');
     },
   };
 }

@@ -562,7 +562,7 @@ test('shared rename returns the matching master and job stamps; a stale draft ke
 test('catalog search and table, CSV and print labels preserve local job names', () => {
   const cells = { A:{name:'Master'}, B:{name:'Local'}, C:{name:'Local'} };
   const cols = [{id:'A', fiscal_year:'2566'}, {id:'B', fiscal_year:'2567'}, {id:'C',contract_no:'JOB',fiscal_year:'2568'}];
-  assert.deepEqual(jobNames({name:'Master',cells}, cols), ['B · 2567: Local','JOB · 2568: Local']);
+  assert.deepEqual(jobNames({name:'Master',cells}, cols), ['ปี 2567: Local','ปี 2568: Local']);
   assert.deepEqual(catalogAliases(Object.values(cells).map(it => ({it})), 'Master'), ['Local']);
 });
 
@@ -573,7 +573,7 @@ test('mixed SKU uses an in-use master or the newest job, even with hidden or reo
   const identity = rowIdentity({items}, 'Middle', contracts);
   assert.equal(identity.name,'Middle');
   assert.deepEqual(identity.names,['Last','Middle','First']);
-  assert.deepEqual(identity.labels,['Last · C / 2568','Middle · B / 2567','First · A / 2566']);
+  assert.deepEqual(identity.labels,['Last · ปี 2568','Middle · ปี 2567','First · ปี 2566']);
   assert.equal(rowIdentity({items:[...items].reverse()}, 'Unused', contracts).name,'Last');
 });
 

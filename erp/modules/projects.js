@@ -596,7 +596,7 @@ function mountProjectsList(el, ctx) {
   let stationFilter = '';   // a station key, or finished / on_hold / cancelled / lost / not_joined
   // a filter that came with the address (#/projects/list/filter/year=69/group=paid, from the charts of the overview):
   // fiscal year and stage of the job, counted exactly as the chart counted them
-  const preset = stageFilter(ctx.params);
+  const preset = stageFilter(ctx.params, { customerName: (id) => customers.find((c) => String(c.id) === id)?.name || '' });
   const summaryPill = h('span', { class: 'pj-summary-pill' });
   const hasNotWon = enriched.some((r) => NOT_WON[r.bid_result]);
 
