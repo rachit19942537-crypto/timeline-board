@@ -21,6 +21,7 @@ import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-s
 import { RESULTS, tidy, norm, splitYear, yearLabel, deptOptions, fyOf, fyOptions, budgetType, typeOptions, NO_TYPE } from '../bids-data.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
+import { MILESTONES_ON } from '../features.js';
 import { JOB_HINT, jobKey, jobProblem } from '../job-link.js';
 import { projectJobSection } from './project-job.js';
 import { ensureDriveStyles, DRIVE_LINK_FIELD, driveFolderPatch, driveOpenButton, projectDocumentsSection } from './project-drive-view.js';
@@ -434,9 +435,7 @@ async function deleteProject(project, onDeleted) {
   if (!can('delete')) return;
   const ok = await confirmBox(
     `ยืนยันลบโครงการ ${project.code} (${project.name})?
-
-งวดงานทั้งหมดของโครงการนี้จะถูกลบด้วย
-หากเพียงไม่ใช้งานแล้ว แนะนำให้แก้ไขสถานะเป็น "ยกเลิก" แทนการลบ`,
+${MILESTONES_ON ? '\nงวดงานทั้งหมดของโครงการนี้จะถูกลบด้วย\n' : '\n'}หากเพียงไม่ใช้งานแล้ว แนะนำให้แก้ไขสถานะเป็น "ยกเลิก" แทนการลบ`,
     { okText: 'ลบโครงการ', danger: true },
   );
   if (!ok) return;
@@ -476,7 +475,9 @@ async function loadStations(projects, today) {
     const [orders, milestones, invoices, ...quoteParts] = await Promise.all([
       readAll(() => sb.from('erp_purchase_orders').select('id, project_id, doc_no, doc_date, status, currency, total, expected_date')
         .not('project_id', 'is', null).is('deleted_at', null).order('id')),
-      readAll(() => sb.from('erp_milestones').select('id, project_id, seq, title, due_date, amount, status, delivered_date').order('id')),
+      MILESTONES_ON
+        ? readAll(() => sb.from('erp_milestones').select('id, project_id, seq, title, due_date, amount, status, delivered_date').order('id'))
+        : [],
       readAll(() => sb.from('erp_invoices').select('id, project_id, milestone_id, doc_no, doc_date, due_date, status, total, paid_amount')
         .not('project_id', 'is', null).order('id')),
       ...chunks.map((ids) => readAll(() => sb.from('erp_quotations').select('id, doc_no, doc_date, valid_until, status, total, deleted_at').in('id', ids).order('id'))),
@@ -1019,13 +1020,10 @@ function mountProjectDetail(el, ctx, projectId) {
       const [projRes, sumRes, msRes, poRes, invRes, custList, userList, supList, cashByProject] = await Promise.all([
         sb.from('erp_projects').select('*').eq('id', projectId).maybeSingle(),
         sb.from('erp_project_summary').select('*').eq('project_id', projectId).maybeSingle(),
-        sb
-          .from('erp_milestones')
-          .select('*')
-          .eq('project_id', projectId)
-          .order('seq', { ascending: true })
-          .order('due_date', { ascending: true, nullsFirst: false })
-          .limit(500),
+        MILESTONES_ON
+          ? sb.from('erp_milestones').select('*').eq('project_id', projectId)
+            .order('seq', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false }).limit(500)
+          : Promise.resolve({ data: [], error: null }),
         sb
           .from('erp_purchase_orders')
           .select('id, company_id, doc_no, doc_date, supplier_id, status, currency, exchange_rate, total, expected_date')
@@ -1561,7 +1559,7 @@ function mountProjectDetail(el, ctx, projectId) {
         fact('วันที่เสนอราคา / ประมูล', project.bid_date ? fmt.date(project.bid_date) : '')))
     : null;
 
-  root.append(headHost, stationCard, ...(bidCard ? [bidCard] : []), overviewCard, jobSection, docsSection.el, moneyCard, msSection, ...relatedBlocks);
+  root.append(headHost, stationCard, ...(bidCard ? [bidCard] : []), overviewCard, jobSection, docsSection.el, moneyCard, ...(MILESTONES_ON ? [msSection] : []), ...relatedBlocks);
   el.replaceChildren(root);
   }
 
@@ -1581,6 +1579,7 @@ function statBox(label, value, sub, tone = '') {
 
 // ---------- Page 3: All Milestones / Delivery (#/projects/milestones)
 function mountMilestones(el, ctx) {
+  if (!MILESTONES_ON) { ctx.navigate('projects/list'); return; }
   let alive = true;
 
   async function load() {
@@ -1827,6 +1826,8 @@ export default {
     {
       id: 'milestones',
       title: 'งวดงานและส่งมอบ',
+      // Old bookmarks land on the project list while the feature is hidden. Nothing on this page is mounted.
+      ...(MILESTONES_ON ? {} : { redirect: 'projects/list' }),
       mount: (el, ctx) => {
         ensureStyles();
         return mountMilestones(el, ctx);

@@ -5,6 +5,7 @@ import { overviewPeriod, periodChip, overviewChip } from '../overview-period.js'
 import { monthlyFinance, agingIndex } from '../exec-data.js';
 import { chartSlot, labelResponsiveTables } from './module-layout.js';
 import { routeAllowed } from '../nav.js';
+import { MILESTONES_ON } from '../features.js';
 // Finance module: invoices, receipts & receivables, expenses, profit report. Owner: Claude 1.
 // Money rules (ERP-DEV.md): invoices are saved only through erp_save_document (totals come from the database),
 // receipts are plain rows (a database trigger keeps invoice.paid_amount / status), this module keeps the
@@ -362,7 +363,7 @@ function issuerDetails(row) {
   return row && h('div', null, h('strong', null, row.name || row.code),
     row.address && sub(row.address), row.tax_id && sub('เลขประจำตัวผู้เสียภาษี ' + row.tax_id));
 }
-const INV_FULL = `*, issuer:erp_company(${ISSUER_FIELDS}), customer:erp_customers(id,name,tax_id,address,contact_name,phone), project:erp_projects(id,code,name,company_id), milestone:erp_milestones(id,seq,title,status,delivered_date), quotation:erp_quotations(id,doc_no,company_id,deleted_at)`;
+const INV_FULL = `*, issuer:erp_company(${ISSUER_FIELDS}), customer:erp_customers(id,name,tax_id,address,contact_name,phone), project:erp_projects(id,code,name,company_id), ${MILESTONES_ON ? 'milestone:erp_milestones(id,seq,title,status,delivered_date), ' : ''}quotation:erp_quotations(id,doc_no,company_id,deleted_at)`;
 
 async function loadInvoice(id) {
   const [inv, items, receipts] = await Promise.all([
@@ -375,6 +376,7 @@ async function loadInvoice(id) {
 
 /** Status a milestone should have, given the invoices that point at it (null = leave it alone). */
 async function milestoneTarget(milestoneId) {
+  if (!MILESTONES_ON || !milestoneId) return null;
   const [ms, invs] = await Promise.all([
     run(sb.from('erp_milestones').select('id,status,delivered_date').eq('id', milestoneId).maybeSingle()),
     run(sb.from('erp_invoices').select('status').eq('milestone_id', milestoneId).in('status', BILLED)),
@@ -387,7 +389,7 @@ async function milestoneTarget(milestoneId) {
 }
 /** Bring the milestone in step with its invoices: invoiced when one is issued, paid when all are paid, back otherwise. */
 async function syncMilestone(milestoneId) {
-  if (!milestoneId) return;
+  if (!MILESTONES_ON || !milestoneId) return;
   const next = await milestoneTarget(milestoneId);
   if (!next) return;
   const rows = await run(sb.from('erp_milestones').update({ status: next }).eq('id', milestoneId).select('id'));
@@ -395,7 +397,7 @@ async function syncMilestone(milestoneId) {
 }
 /** After a status / receipt change: sync the milestone, but report a failure softly (the money part is already saved). */
 async function syncMilestoneSoft(milestoneId) {
-  if (!milestoneId) return;
+  if (!MILESTONES_ON || !milestoneId) return;
   try { await syncMilestone(milestoneId); } catch (e) {
     toast('บันทึกแล้ว แต่ปรับสถานะงวดงานของโครงการไม่สำเร็จ: ' + dbError(e) + ' — เปิดใบแจ้งหนี้แล้วกด "ปรับสถานะงวดงาน" ได้ภายหลัง', 'err');
   }
@@ -557,7 +559,7 @@ ${kvRow('เลขที่', `<b>${esc(inv.doc_no)}</b>`)}
 ${kvRow('วันที่', esc(fmt.date(inv.doc_date)))}
 ${kvRow('ครบกำหนดชำระ', inv.due_date ? esc(fmt.date(inv.due_date)) : '')}
 ${kvRow('โครงการ', inv.project ? esc(`${inv.project.code} ${inv.project.name}`) : '')}
-${kvRow('งวดงาน', inv.milestone ? esc(`งวดที่ ${inv.milestone.seq} ${inv.milestone.title}`) : '')}
+${MILESTONES_ON ? kvRow('งวดงาน', inv.milestone ? esc(`งวดที่ ${inv.milestone.seq} ${inv.milestone.title}`) : '') : ''}
 ${kvRow('บริษัท', esc(issuerCode(inv.company_id)))}
 ${kvRow('อ้างอิงใบเสนอราคา', inv.quotation && !inv.quotation.deleted_at ? esc(issuerCode(inv.quotation.company_id) + ' ' + inv.quotation.doc_no) : '')}
 </table></div></div>
@@ -761,7 +763,7 @@ async function invoiceDetail(el, ctx, scope, id) {
     holder.replaceChildren();
     if (!inv) { pageHeader(holder, { title: 'ใบแจ้งหนี้' }); notFound(holder, ctx); return; }
     let msHint = null;
-    if (inv.milestone_id && inv.status !== 'draft' && can('write')) {
+    if (MILESTONES_ON && inv.milestone_id && inv.status !== 'draft' && can('write')) {
       try { msHint = scope.live(await milestoneTarget(inv.milestone_id)); } catch (e) { if (e === STALE) throw e; }
     }
     render(inv, items, receipts, msHint);
@@ -835,7 +837,7 @@ async function invoiceDetail(el, ctx, scope, id) {
       h('dt', null, 'วันที่เอกสาร'), h('dd', null, fmt.date(inv.doc_date)),
       h('dt', null, 'ครบกำหนดชำระ'), h('dd', null, inv.due_date ? fmt.date(inv.due_date) : 'ไม่กำหนดวันครบ'),
       inv.project ? [h('dt', null, 'โครงการ'), h('dd', null, `${inv.project.code} ${inv.project.name}`)] : null,
-      inv.milestone ? [h('dt', null, 'งวดงาน'), h('dd', null, `งวดที่ ${inv.milestone.seq} ${inv.milestone.title} `, statusBadge(msHint || inv.milestone.status, MS_STATUS))] : null,
+      MILESTONES_ON && inv.milestone ? [h('dt', null, 'งวดงาน'), h('dd', null, `งวดที่ ${inv.milestone.seq} ${inv.milestone.title} `, statusBadge(msHint || inv.milestone.status, MS_STATUS))] : null,
       inv.quotation && !inv.quotation.deleted_at ? [h('dt', null, 'อ้างอิงใบเสนอราคา'), h('dd', null, issuerBadge(inv.quotation.company_id), ' ', inv.quotation.doc_no)] : null,
       text(inv.note) ? [h('dt', null, 'หมายเหตุ'), h('dd', { style: 'white-space:pre-line' }, inv.note)] : null);
 
@@ -853,7 +855,7 @@ async function invoiceDetail(el, ctx, scope, id) {
 
     // ---- right: payment
     const side = h('div', { class: 'stack' });
-    if (msHint && inv.milestone) {
+    if (MILESTONES_ON && msHint && inv.milestone) {
       side.append(h('div', { class: 'card fin-warn' },
         h('div', null, `สถานะงวดงานของโครงการยังเป็น "${(MS_STATUS[inv.milestone.status] || [inv.milestone.status])[0]}" ซึ่งไม่ตรงกับใบแจ้งหนี้นี้ (ควรเป็น "${(MS_STATUS[msHint] || [msHint])[0]}")`),
         h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', onclick: async (ev) => { await attempt(async () => { await syncMilestone(inv.milestone_id); toast('ปรับสถานะงวดงานแล้ว'); }, ev.currentTarget); reload(); } }, 'ปรับสถานะงวดงาน')));
@@ -988,7 +990,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     date: field('วันที่เอกสาร', f.date, { required: true }),
     due: field('ครบกำหนดชำระ', f.due),
     project: field('โครงการ (ถ้ามี)', f.project),
-    milestone: field('งวดงานของโครงการ (ถ้ามี)', f.milestone, { help: 'เลือกแล้วระบบจะเติมรายการจากชื่อและมูลค่างวด' }),
+    ...(MILESTONES_ON ? { milestone: field('งวดงานของโครงการ (ถ้ามี)', f.milestone, { help: 'เลือกแล้วระบบจะเติมรายการจากชื่อและมูลค่างวด' }) } : {}),
     vat: field('อัตรา VAT (%)', f.vat),
     wht: field('ลูกค้าหักภาษี ณ ที่จ่าย', f.wht, { help: 'คิดจากยอดก่อน VAT' }),
     note: field('หมายเหตุ', f.note, { full: true }),
@@ -1065,6 +1067,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   // ---- project → milestones
   let milestones = [];
   async function loadMilestones(selected) {
+    if (!MILESTONES_ON) return;
     const pid = f.project.value;
     milestones = [];
     f.milestone.replaceChildren(h('option', { value: '' }, pid ? 'กำลังโหลดงวดงาน…' : '— เลือกโครงการก่อน —'));
@@ -1089,7 +1092,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
     drawQuote();
     const p = projects.find((x) => x.id === f.project.value);
     if (p?.customer_id && !f.customer.value && [...f.customer.options].some((o) => o.value === p.customer_id)) f.customer.value = p.customer_id;
-    loadMilestones('');
+    if (MILESTONES_ON) loadMilestones('');
   });
   f.milestone.addEventListener('change', async () => {
     markDirty();
@@ -1109,7 +1112,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
   // ---- save
   const values = () => ({
     customer_id: f.customer.value, doc_date: f.date.value, due_date: f.due.value, project_id: f.project.value,
-    milestone_id: f.milestone.value, vat_rate: f.vat.value, wht_rate: f.wht.value, note: f.note.value,
+    milestone_id: MILESTONES_ON ? f.milestone.value : '', vat_rate: f.vat.value, wht_rate: f.wht.value, note: f.note.value,
   });
   const saveStash = () => {
     if (!st.dirty || st.saved) return;
@@ -1191,7 +1194,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
 
   body.replaceChildren(
     h('div', { class: 'card' }, st.docNo ? h('div', { class: 'row', style: 'margin-bottom:12px' }, h('span', { class: 'num' }, st.docNo), statusBadge('draft', INV_STATUS)) : null,
-      h('div', { class: 'fin-form' }, field('บริษัทผู้ออกเอกสาร', issuerField), wrap.customer, wrap.date, wrap.due, wrap.project, wrap.milestone, wrap.vat, wrap.wht, wrap.note)),
+      h('div', { class: 'fin-form' }, field('บริษัทผู้ออกเอกสาร', issuerField), wrap.customer, wrap.date, wrap.due, wrap.project, ...(MILESTONES_ON ? [wrap.milestone] : []), wrap.vat, wrap.wht, wrap.note)),
     h('div', { class: 'card' },
       h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, 'รายการ'), quoteChip, h('span', { class: 'spacer' }),
         h('button', { class: 'btn small', type: 'button', onclick: pullQuotation }, icon('quote'), 'ดึงรายการจากใบเสนอราคา')),
@@ -1200,7 +1203,7 @@ async function invoiceEditor(el, ctx, scope, id, copyFrom) {
       h('div', { class: 'action-bar fin-actions' }, cancelBtn, saveBtn)));
   drawQuote();
   drawTotals();
-  if (f.project.value) loadMilestones(init.milestone_id);
+  if (MILESTONES_ON && f.project.value) loadMilestones(init.milestone_id);
   if (!id) f.customer.focus();
 }
 

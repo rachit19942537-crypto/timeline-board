@@ -1,6 +1,10 @@
 // Where a job is, as stations on one line (like the strip above a skytrain door).
 // Pure: no DOM and no network. Every station is derived from rows that already exist; nothing here changes a status.
 // Tests: node erp/project-stations.test.mjs
+import { MILESTONES_ON } from './features.js';
+
+/** What the deliver station says while it is the current step and milestones are switched off. */
+export const DELIVER_WAITING = 'งานรอส่งมอบ ขั้นถัดไปคือออกใบแจ้งหนี้';
 
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
@@ -71,12 +75,15 @@ const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m
  *   "งานงบ" sheet says about an imported job: its stations are done without documents (station.bySheet = true).
  * quotation: the linked quotation or null · orders: purchase orders of the job (not in the trash)
  * shipments: shipments of those orders · milestones · invoices · receipts (of those invoices) · today: 'YYYY-MM-DD'
+ * milestonesOn: defaults to MILESTONES_ON. When false, milestone rows are ignored (the job has no milestones):
+ *   deliver is not proved by them, and it is skipped once a later station is proved. While deliver is current,
+ *   the waiting line is DELIVER_WAITING. The invoice station then depends on invoices only.
  *
  * A station is "done" only when the rows prove it. A station with nothing recorded is "skipped" when the job has
  * provably gone further (for example no purchase order but the work was delivered); otherwise it is still ahead.
  * The current station is the first one that is neither done nor skipped.
  */
-export function projectStations({ project, quotation = null, orders = [], shipments = [], milestones = [], invoices = [], receipts = [], today }) {
+export function projectStations({ project, quotation = null, orders = [], shipments = [], milestones = [], invoices = [], receipts = [], today, milestonesOn = MILESTONES_ON }) {
   const status = project?.status || 'planning';
   const bid = project?.bid_result || '';
   const notWon = NOT_WON[bid] ? bid : null;
@@ -85,7 +92,8 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const placed = pos.filter((o) => PO_PLACED.includes(o.status));
   const waitingPos = pos.filter((o) => PO_OPEN.includes(o.status));
   const draftPos = pos.filter((o) => o.status === 'draft');
-  const ms = [...milestones].sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+  const useMs = milestonesOn === true;
+  const ms = (useMs ? milestones : []).slice().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
   const pendingMs = ms.filter((m) => m.status === 'pending');
   const toBill = ms.filter((m) => m.status === 'delivered');
   const inv = invoices.filter((i) => i.status !== 'void').sort(byDate('doc_date'));
@@ -98,7 +106,7 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const sheet = SHEET_STAGE[project?.sheet_stage] || null;
 
   const quoteDocs = q ? [{ kind: 'quotation', id: q.id, no: q.doc_no, date: q.doc_date, amount: q.total, currency: 'THB', status: QUOTE_LABEL[q.status] || q.status }] : [];
-  const invoiceDone = issued.length > 0 && (ms.length === 0 || !tiedToMilestone || ms.every((m) => m.status === 'invoiced' || m.status === 'paid'));
+  const invoiceDone = issued.length > 0 && (!useMs || ms.length === 0 || !tiedToMilestone || ms.every((m) => m.status === 'invoiced' || m.status === 'paid'));
   const facts = {
     quote: { done: bid === 'won' || (Boolean(q) && ['sent', 'sent_line', 'won', 'lost'].includes(q.status)), seen: Boolean(q),
       docs: quoteDocs },
@@ -153,7 +161,8 @@ export function projectStations({ project, quotation = null, orders = [], shipme
       + (ship ? ` · รายการขนส่ง ${ship.ref_no} ${SHIP_LABEL[ship.status] || ''}${thaiDate(ship.eta) ? ' ถึงประมาณ ' + thaiDate(ship.eta) : ''}` : '');
     lateFrom(waitingPos.map((p) => ymd(p.expected_date)).filter(Boolean).sort()[0], 'เลยกำหนดรับของ');
   } else if (at?.key === 'deliver') {
-    if (!ms.length) waiting = 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ';
+    if (!useMs) waiting = DELIVER_WAITING;
+    else if (!ms.length) waiting = 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ';
     else {
       const m = pendingMs[0];
       waiting = `รอส่งมอบงวดที่ ${m.seq}${m.title ? ': ' + m.title : ''}${pendingMs.length > 1 ? ` (เหลือ ${pendingMs.length} งวด)` : ''}` + since('กำหนดส่ง', m.due_date);
