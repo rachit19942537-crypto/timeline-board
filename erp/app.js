@@ -40,6 +40,7 @@ function applyTheme(theme, { save = true, fade = false } = {}) {
   document.documentElement.dataset.theme = theme;
   if (save) { try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ } }
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#121a2b');
+  syncFxArea();
   if (ui?.themeBtn) {
     const label = theme === 'light' ? 'เปลี่ยนเป็นโหมดมืด' : 'เปลี่ยนเป็นโหมดสว่าง';
     ui.themeBtn.replaceChildren(icon(theme === 'light' ? 'moon' : 'sun'));
@@ -378,6 +379,12 @@ function toggleGroup(el, ev) {
   try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
 }
 let navWatch = null;
+// The colour of the open section for parts that live outside the shell (dialogs): the glow of a field in use (vivid.css --fx-area).
+function syncFxArea() {
+  if (!ui?.shell) return;
+  const c = getComputedStyle(ui.shell).getPropertyValue('--area').trim();
+  if (c) document.documentElement.style.setProperty('--fx-area', c); else document.documentElement.style.removeProperty('--fx-area');
+}
 // The marker that glides down the side menu to the open page (vivid.css .nav-ind; hidden with effects off).
 function syncNavInd() {
   const ind = ui?.navInd;
@@ -519,7 +526,13 @@ function refreshMenuCounts({ group, route, force = false } = {}) {
         return;
       }
       const label = fmt.num(count);
-      entry.pill.textContent = count >= 1000 ? '999+' : label;
+      const shown = count >= 1000 ? '999+' : label;
+      if (entry.pill.textContent && entry.pill.textContent !== shown && fxOn()) {   // the number moved: two blinks of its ring
+        const pill = entry.pill;
+        pill.classList.remove('fx-blink'); void pill.offsetWidth; pill.classList.add('fx-blink');
+        setTimeout(() => pill.classList.remove('fx-blink'), 900);
+      }
+      entry.pill.textContent = shown;
       entry.pill.classList.toggle('zero', count === 0);
       entry.link.setAttribute('aria-label', `${entry.label} ${label} ${entry.unit}`);
       syncRailDots();
@@ -791,6 +804,7 @@ function setActive(routeKey, title) {
 
   ui.active = { routeKey, title };
   ui.shell.dataset.area = info.group || 'settings';
+  syncFxArea();
   ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon || 'settings';
   const withGroup = info.groupLabel && info.groupLabel !== title;
   ui.crumbs.replaceChildren(
