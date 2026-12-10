@@ -143,12 +143,49 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     facts[key].done = true;
     facts[key].docs = [...facts[key].docs, { kind: 'sheet', no: `ตามชีตงานงบ: ${sheet.label}`, status: 'นำเข้าจากชีต ไม่มีเอกสารของขั้นนี้ในระบบ' }];
   }
+  // Where the documents (and the sheet) put the job, ignoring status and bid_result.
+  // manual_stage null keeps the station the facts above already give, so existing jobs do not move.
+  const paperDone = {
+    quote: (Boolean(q) && ['sent', 'sent_line', 'won', 'lost'].includes(q.status)) || Boolean(sheet?.done.includes('quote')),
+    won: q?.status === 'won' || Boolean(sheet?.done.includes('won')),
+    order: placed.length > 0 || Boolean(sheet?.done.includes('order')),
+    receive: (placed.length > 0 && waitingPos.length === 0) || Boolean(sheet?.done.includes('receive')),
+    deliver: ((ms.length > 0 && pendingMs.length === 0) || Boolean(deliveredOn)) || Boolean(sheet?.done.includes('deliver')),
+    invoice: invoiceDone || Boolean(sheet?.done.includes('invoice')),
+    paid: (invoiceDone && unpaid.length === 0) || Boolean(sheet?.done.includes('paid')),
+    closed: false,
+  };
+  const paperLast = STATIONS.reduce((at, s, i) => (paperDone[s.key] ? i : at), -1);
+  let paperAt = STATIONS.length;
+  for (let i = 0; i < STATIONS.length; i++) {
+    const key = STATIONS[i].key;
+    if (paperDone[key]) continue;
+    if (!facts[key].seen && i < paperLast) continue;
+    paperAt = i;
+    break;
+  }
+  const manualAt = STATIONS.findIndex((s) => s.key === project?.manual_stage);
+  const manualMark = new Set();
+  if (manualAt >= 0 && !notWon && !hold) {
+    facts.quote.done = paperDone.quote;
+    facts.won.done = paperDone.won;
+    // status "done" must not jump past a hand-set step that is still before ปิดงาน
+    if (manualAt < STATIONS.length - 1) facts.closed.done = false;
+    const target = Math.max(paperAt, manualAt);
+    for (let i = 0; i < target && i < STATIONS.length; i++) {
+      const key = STATIONS[i].key;
+      if (!facts[key].done) manualMark.add(key);
+      facts[key].done = true;
+    }
+  }
   const lastDone = STATIONS.reduce((at, s, i) => (facts[s.key].done ? i : at), -1);
   const stations = STATIONS.map((s, i) => {
     const f = facts[s.key];
     if (notWon) return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: false, state: 'next' };
     return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: !f.done && f.seen,
-      state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next', ...(sheetKeys.includes(s.key) ? { bySheet: true } : {}) };
+      state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next',
+      ...(sheetKeys.includes(s.key) ? { bySheet: true } : {}),
+      ...(manualMark.has(s.key) ? { byManual: true } : {}) };
   });
   const phrase = deliverPhrase(deliveredOn);
   if (phrase) {
@@ -202,24 +239,25 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     }
   } else if (at?.key === 'closed') {
     const last = receipts.map((r) => ymd(r.doc_date)).filter(Boolean).sort().pop();
-    waiting = 'รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”)' + since('รับเงินล่าสุดเมื่อ', last);
+    waiting = 'รับเงินครบแล้ว รอปิดงาน (เลือกขั้น “ปิดงาน”)' + since('รับเงินล่าสุดเมื่อ', last);
   }
   if (hold) late = null;
   // an imported job: say what the sheet says first, then what the ERP is waiting for
   if (sheet && !notWon) waiting = `ตามชีตงานงบ: ${sheet.label}` + (waiting ? ' · ' + waiting : '');
 
   const total = STATIONS.length;
-  const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: ปิดงานแล้ว';
+  const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: ปิดงาน';
   const holdLabel = hold ? NOT_WON[hold] || HOLD[hold] : '';
   const winner = String(project?.winner || '').trim();
   const stopped = notWon
     ? (notWon === 'lost' ? 'เสนอราคาแล้วแต่ไม่ได้งานนี้' : 'ไม่ได้เข้าร่วมเสนอราคางานนี้') + (winner ? ` · ผู้ได้งาน: ${winner}` : '') + ' · งานจบที่ขั้น “เสนอราคา”'
     : hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` + (sheet ? ` · ตามชีตงานงบ: ${sheet.label}` : '') : '';
   return {
-    stations, current, currentKey: at?.key || 'finished', currentName: at ? at.name : 'ปิดงานแล้ว', total,
+    stations, current, currentKey: at?.key || 'finished', currentName: at ? at.name : 'ปิดงาน', total,
     waiting: hold ? stopped : waiting,
     late, hold, holdLabel,
     sheetLabel: sheet && !notWon ? sheet.label : '', // the state of the "งานงบ" sheet, for a short tag in lists
+    paperKey: paperAt >= STATIONS.length ? 'finished' : STATIONS[paperAt].key,
     label: hold ? `${holdLabel} · ${at ? (notWon ? 'จบที่' : 'หยุดที่') + where : where}` : where,
   };
 }

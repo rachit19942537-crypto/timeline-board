@@ -1,3 +1,4 @@
+import { countValue } from './home-motion.js';
 import { sb, h, icon, fmt } from '../core.js';
 import { STATIONS } from '../project-stations.js';
 import { documentPages } from '../document-year.js';
@@ -75,7 +76,7 @@ function workflowStages(visible) {
       alt: 'เจ้าหน้าที่โครงการตรวจแบบสำรวจบนโต๊ะ',
       metrics: [
         {
-          route: 'projects/list', label: 'วางแผนหรือกำลังทำ', unit: 'โครงการ', title: 'โครงการ',
+          route: 'projects/list', label: 'งานที่ยังเดิน', unit: 'โครงการ', title: 'โครงการ',
           read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
             .in('status', ['planning', 'active']), (row) => row.contract_value),
         },
@@ -138,14 +139,14 @@ function workflowStages(visible) {
 }
 
 function metricLink(metric, signal) {
-  const count = h('strong', { class: 'workflow-count' }, 'กำลังโหลด…');
+  const count = h('span', { class: 'workflow-count' }, 'กำลังโหลด…');
   const value = h('span', { class: 'workflow-value', hidden: true });
   const link = h('a', { class: 'workflow-metric', href: metric.href || '#/' + metric.route },
     h('span', { class: 'workflow-metric-name' }, metric.label), count, value,
     icon('arrow', 'sm'));
   metric.read(signal).then((summary) => {
     if (signal.aborted) return;
-    count.textContent = fmt.num(summary.count) + ' ' + metric.unit;
+    count.replaceChildren(countValue(summary.count,v=>fmt.num(Math.round(v))+' '+metric.unit));
     if (summary.note) { value.textContent = summary.note; value.hidden = false; return; }
     if (summary.baht == null) return;
     const label = summary.valued < summary.count ? 'รวมที่ทราบ' : metric.amountLabel || 'รวม';
@@ -193,7 +194,19 @@ export function mountWorkflow(host, visible) {
     viewport.tabIndex = hint.hidden ? -1 : 0;
   });
   resize.observe(viewport);
-  animateWorkers(steps, controller.signal);
+  let workers;
+  function syncMotion() {
+    if (document.documentElement.classList.contains('fx-off')) {
+      workers?.abort();
+      workers = null;
+    } else if (!workers) {
+      workers = new AbortController();
+      animateWorkers(steps,workers.signal);
+    }
+  }
+  const setting = new MutationObserver(syncMotion);
+  setting.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+  syncMotion();
 
-  return { shown: true, stop() { controller.abort(); resize.disconnect(); } };
+  return { shown: true, stop() { controller.abort(); workers?.abort(); setting.disconnect(); resize.disconnect(); } };
 }

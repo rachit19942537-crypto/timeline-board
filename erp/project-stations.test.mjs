@@ -95,9 +95,9 @@ eq('one milestone still to bill: back at the invoice station, money has started'
 r = PS({ ...billed, milestones: [M(1, 'delivered')], invoices: [I('issued')] });
 eq('invoice not tied to a milestone still counts as billed', letters(r), 'DDDDDDCN');
 r = PS({ ...billed, milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 })], receipts: [{ id: 'r1', doc_no: 'RC-1', doc_date: '2026-12-04', amount: 107000 }] });
-eq('paid, waiting to be closed', [letters(r), r.label, r.waiting], ['DDDDDDDC', 'ขั้นที่ 8 จาก 8: ปิดงาน', 'รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”) · รับเงินล่าสุดเมื่อ 4 ธ.ค. 2569']);
+eq('paid, waiting to be closed', [letters(r), r.label, r.waiting], ['DDDDDDDC', 'ขั้นที่ 8 จาก 8: ปิดงาน', 'รับเงินครบแล้ว รอปิดงาน (เลือกขั้น “ปิดงาน”) · รับเงินล่าสุดเมื่อ 4 ธ.ค. 2569']);
 r = PS({ ...billed, project: { status: 'done' }, milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 }), I('void', { id: 'i9', doc_no: 'INV-9' })] });
-eq('closed', [letters(r), r.current, r.label, r.currentKey, r.waiting], ['DDDDDDDD', -1, 'ครบทุกขั้น: ปิดงานแล้ว', 'finished', '']);
+eq('closed', [letters(r), r.current, r.label, r.currentKey, r.waiting], ['DDDDDDDD', -1, 'ครบทุกขั้น: ปิดงาน', 'finished', '']);
 
 // ---------- skipped steps and out-of-order work
 r = PS({ milestonesOn: true, project: active, quotation: Q('won'), milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1' })], today: TODAY });
@@ -181,9 +181,9 @@ eq('switch off: the sheet still proves delivery, and a pending milestone is not 
 r = sheetJob('delivered', 'active', 'won', { milestonesOn: true, milestones: [M(1, 'pending')] });
 eq('sheet: delivered wins over a pending milestone of the ERP', [letters(r), sheetOnly(r), r.stations[4].docs.length], ['DDSSDCNN', ['deliver'], 2]);
 r = sheetJob('paid', 'done', 'won');
-eq('sheet: paid and closed', [letters(r), r.label, r.waiting, r.current, sheetOnly(r)], ['DDSSDDDD', 'ครบทุกขั้น: ปิดงานแล้ว', 'ตามชีตงานงบ: รับเงินแล้ว', -1, ['deliver', 'invoice', 'paid']]);
+eq('sheet: paid and closed', [letters(r), r.label, r.waiting, r.current, sheetOnly(r)], ['DDSSDDDD', 'ครบทุกขั้น: ปิดงาน', 'ตามชีตงานงบ: รับเงินแล้ว', -1, ['deliver', 'invoice', 'paid']]);
 r = sheetJob('paid', 'active', 'won');
-eq('sheet: paid, project still open', [letters(r), r.currentKey, r.waiting], ['DDSSDDDC', 'closed', 'ตามชีตงานงบ: รับเงินแล้ว · รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”)']);
+eq('sheet: paid, project still open', [letters(r), r.currentKey, r.waiting], ['DDSSDDDC', 'closed', 'ตามชีตงานงบ: รับเงินแล้ว · รับเงินครบแล้ว รอปิดงาน (เลือกขั้น “ปิดงาน”)']);
 r = sheetJob('paid', 'done', 'won', { invoices: [I('issued')] });
 eq('sheet: paid, an invoice of the ERP is unpaid: the sheet still proves the station', [letters(r), sheetOnly(r)], ['DDSSDDDD', ['deliver', 'paid']]);
 eq('sheet: a job marked lost ends at the first station', [letters(sheetJob('delivered', 'cancelled', 'lost')), sheetOnly(sheetJob('delivered', 'cancelled', 'lost')), sheetJob('delivered', 'cancelled', 'lost').waiting.includes('ชีต')], ['CNNNNNNN', [], false]);
@@ -266,6 +266,21 @@ eq('stage filter: what a route says is what the filter reads', pick(stageRoute({
   eq('filter: an address the browser encoded again', (() => { const f = sf(['filter', 'who=dept:' + encodeURIComponent(encodeURIComponent('กรม ก'))]); return [f.who, f.label]; })(), [{ kind: 'dept', key: 'กรม ก' }, 'กรม ก']);
   eq('filter: a bad who is ignored', [sf(['filter', 'who=x:1']), sf(['filter', 'who=dept:'])], [null, null]);
 }
+
+// A hand-set step. Null keeps today's station. Papers can pull the badge forward. Status and bid cannot.
+const manualJob = (manual, extra = {}) => PS({ project: { status: 'active', bid_result: 'won', manual_stage: manual, start_date: '2026-11-25' }, today: TODAY, ...extra });
+r = manualJob(null);
+eq('manual null: an active won job still waits at the order step', [letters(r), r.currentKey], ['DDCNNNNN', 'order']);
+r = manualJob('won');
+eq('manual won: the badge stays on ได้รับงาน when nothing is ordered', [letters(r), r.currentKey, r.stations.filter((s) => s.byManual).map((s) => s.key)], ['DCNNNNNN', 'won', ['quote']]);
+r = manualJob('deliver');
+eq('manual deliver: jumped steps are marked by hand, not as documents', [letters(r), r.currentKey, r.stations.filter((s) => s.byManual).map((s) => s.key)], ['DDDDCNNN', 'deliver', ['quote', 'won', 'order', 'receive']]);
+r = manualJob('quote', { orders: [P('issued')] });
+eq('paper ahead of the hand-set step: the badge stays with the paper', [r.currentKey, r.paperKey, r.stations.filter((s) => s.byManual).map((s) => s.key)], ['receive', 'receive', ['quote', 'won']]);
+r = PS({ project: { status: 'done', manual_stage: 'closed' }, today: TODAY });
+eq('manual closed with status done is the finished chip, not a step still open', [r.currentKey, r.currentName], ['finished', 'ปิดงาน']);
+r = PS({ project: { status: 'done', manual_stage: 'deliver' }, today: TODAY });
+eq('status done does not jump past a hand-set step before ปิดงาน', [r.currentKey, r.stations.find((s) => s.key === 'closed').state], ['deliver', 'next']);
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

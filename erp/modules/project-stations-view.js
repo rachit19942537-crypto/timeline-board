@@ -12,7 +12,7 @@ const STATE_WORD = { done: 'ผ่านแล้ว', current: 'ตอนนี
 // what makes each station count as passed, in the words of the screens
 export const STATION_RULE = {
   quote: 'ผ่านเมื่อใบเสนอราคาที่ผูกกับโครงการถูกส่งให้ลูกค้าแล้ว หรือบันทึกผลการเสนองานของโครงการเป็น “ได้รับงาน”',
-  won: 'ผ่านเมื่อใบเสนอราคามีสถานะ “ได้รับงาน” ผลการเสนองานของโครงการเป็น “ได้รับงาน” หรือโครงการมีสถานะ “กำลังดำเนินการ”',
+  won: 'ผ่านเมื่อใบเสนอราคาเป็น “ได้รับงาน” หรือเลือกขั้น “ได้รับงาน”',
   order: 'ผ่านเมื่อมีใบสั่งซื้อของโครงการที่ออกเอกสารแล้วอย่างน้อย 1 ใบ',
   receive: 'ผ่านเมื่อใบสั่งซื้อที่ออกแล้วทุกใบมีสถานะ “รับของครบแล้ว”',
   deliver: MILESTONES_ON
@@ -22,7 +22,7 @@ export const STATION_RULE = {
     ? 'ผ่านเมื่อออกใบแจ้งหนี้แล้ว และงวดงานทุกงวดถูกวางบิล'
     : 'ผ่านเมื่อออกใบแจ้งหนี้แล้ว',
   paid: 'ผ่านเมื่อใบแจ้งหนี้ที่ออกแล้วทุกใบชำระครบ',
-  closed: 'ผ่านเมื่อเปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”',
+  closed: 'ผ่านเมื่อเลือกขั้น “ปิดงาน”',
 };
 
 // the same for a purchase order (poStations)
@@ -81,7 +81,11 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
   // a job that is on hold or cancelled is not "here now": it stopped here; a job that was not won ended here
   const ended = ENDED[result.hold] ? result.hold : '';
   const hereWord = ended ? 'จบที่นี่' : result.hold ? 'หยุดที่นี่' : STATE_WORD.current;
-  const word = (state) => (state === 'current' ? hereWord : ended && state === 'next' ? 'ไม่ได้ไปต่อ' : STATE_WORD[state]);
+  const word = (s) => {
+    const state = s && typeof s === 'object' ? s.state : s;
+    if (s && s.byManual && state === 'done') return 'ตั้งเอง';
+    return state === 'current' ? hereWord : ended && state === 'next' ? 'ไม่ได้ไปต่อ' : STATE_WORD[state];
+  };
   const reachedTo = result.current < 0 ? (result.hold ? -1 : total - 1) : result.current;
   let open = null;
   const close = () => { if (!open) return; open.pop.hidden = true; open.btn.setAttribute('aria-expanded', 'false'); open = null; document.removeEventListener('click', away, true); };
@@ -90,7 +94,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
   const items = result.stations.map((s, i) => {
     const isCurrent = s.state === 'current';
     const pop = h('div', { class: 'pst-pop' + (i >= total / 2 ? ' end' : ''), id: `pst-pop-${s.key}-${Math.random().toString(36).slice(2, 7)}`, hidden: true },
-      h('div', { class: 'pst-pop-head' }, h('b', null, `${s.n}. ${s.name}`), h('span', { class: 'pst-pop-state ' + s.state }, word(s.state))),
+      h('div', { class: 'pst-pop-head' }, h('b', null, `${s.n}. ${s.name}`), h('span', { class: 'pst-pop-state ' + s.state }, word(s))),
       s.docs.length ? h('ul', { class: 'pst-docs' }, s.docs.map((d) => docLine(d, href))) : h('p', { class: 'pst-pop-none' }, empty),
       rules?.[s.key] ? h('p', { class: 'pst-pop-rule' }, rules[s.key]) : null);
     const btn = h('button', { type: 'button', class: 'pst-btn', 'aria-expanded': 'false', 'aria-controls': pop.id,
@@ -100,7 +104,7 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, s.state === 'done' ? icon('check') : ended && isCurrent ? icon('close') : null),
       h('span', { class: 'pst-name' }, s.name, s.note ? h('small', { class: 'pst-note' }, s.note) : null),
       isCurrent && result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null,
-      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.note ? ` · ${s.note}` : ''}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
+      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s)}${s.note ? ` · ${s.note}` : ''}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
     const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}`, style: toneStyle(result.stations, i), 'aria-current': isCurrent ? 'step' : null }, btn, pop);
     li.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
     return li;
@@ -135,7 +139,7 @@ export function miniStrip(result) {
       result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null));
 }
 
-const JOB_CHIPS = [['finished', 'ปิดงานแล้ว', 'ok'], ['on_hold', 'พักไว้', 'warn'], ['cancelled', 'ยกเลิก', 'bad']];
+const JOB_CHIPS = [['finished', 'ปิดงาน', 'ok'], ['on_hold', 'พักไว้', 'warn'], ['cancelled', 'ยกเลิก', 'bad']];
 /** The chips of the job line; the two for jobs that were not won are added only when the list has such jobs. */
 export function jobChips(counts = {}) {
   return [...JOB_CHIPS, ...(counts.lost ? [['lost', 'ไม่ได้งาน', 'bad']] : []), ...(counts.not_joined ? [['not_joined', 'ไม่ได้เข้าร่วม', 'off']] : [])];
