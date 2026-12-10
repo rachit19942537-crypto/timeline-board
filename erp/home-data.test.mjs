@@ -3,7 +3,7 @@ import { makePeriod, cashStory } from './exec-data.js';
 import {
   quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
   workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf,
 } from './home-data.js';
 import { poBaht } from './report-values.js';
 
@@ -188,6 +188,46 @@ eq('importOrders card: empty waiting state still reports drafts',
 eq('quotation chart keeps zero, excludes future months and highlights tied peaks',
   quoteChartMonths({values:[0,80,80,40,0],future:[false,false,false,false,true],counts:[0,1,2,1,0],labels:[1,2,3,4,5]}).map(r=>[r.net,r.change,r.peak]),
   [[0,null,false],[80,null,true],[80,0,true],[40,-50,false],[null,null,false]]);
+
+// ---------- "กราฟสรุป": projects by fiscal year and stage (fictional rows)
+const PJ = (status, bid, sheet, year, value, more = {}) => ({ status, bid_result: bid, sheet_stage: sheet, fiscal_year: year, contract_value: value, ...more });
+const pjRows = [
+  PJ('done', 'won', 'paid', 69, 1500000), PJ('done', 'won', 'paid', 69, '2500000.50'), PJ('active', 'won', 'delivered', 69, 400000), PJ('active', 'won', 'awaiting_delivery', 69, 100000.25),
+  PJ('planning', null, 'not_submitted', 69, 300000), PJ('planning', null, 'awaiting_result', 70, 1200000), PJ('planning', null, 'not_submitted', 70, 0),
+  PJ('done', 'won', 'paid', 68, 90000), PJ('cancelled', 'lost', null, 69, 999999), PJ('planning', 'won', null, null, 50000), PJ('done', null, null, null, 70000),
+];
+const ps = projectSummary(pjRows, { focusYear: 69 });
+eq('project summary: totals leave out stopped jobs', [ps.empty, ps.count, ps.baht, ps.stopped, ps.unvalued], [false, 10, 6210000.75, 1, 1]);
+eq('project summary: years', ps.years.map((y) => [y.label, y.count, y.baht, Object.entries(y.groups).map(([k, g]) => `${k}:${g.count}:${g.baht}`).join(',')]), [
+  ['ปีงบ 68', 1, 90000, 'paid:1:90000'], ['ปีงบ 69', 5, 4800000.75, 'paid:2:4000000.5,won:2:500000.25,pipeline:1:300000'],
+  ['ปีงบ 70', 2, 1200000, 'pipeline:2:1200000'], ['ไม่ระบุปีงบ', 2, 120000, 'won:1:50000,closed:1:70000']]);
+eq('project summary: columns', ps.columns.map((c) => [c.key, c.label, c.sub, c.net, c.peak, c.route]), [
+  ['68-paid', 'รับเงินแล้ว', 'ปีงบ 68 · 1 งาน', 90000, false, 'projects/list/filter/year=68/group=paid'],
+  ['69-pipeline', 'ยังไม่ได้งาน', 'ปีงบ 69 · 1 งาน', 300000, false, 'projects/list/filter/year=69/group=pipeline'],
+  ['69-won', 'รอส่ง/รอเก็บเงิน', 'ปีงบ 69 · 2 งาน', 500000.25, false, 'projects/list/filter/year=69/group=won'],
+  ['69-paid', 'รับเงินแล้ว', 'ปีงบ 69 · 2 งาน', 4000000.5, true, 'projects/list/filter/year=69/group=paid'],
+  ['70-pipeline', 'ยังไม่ได้งาน', 'ปีงบ 70 · 2 งาน', 1200000, false, 'projects/list/filter/year=70/group=pipeline'],
+  ['none-won', 'รอส่ง/รอเก็บเงิน', 'ไม่ระบุปีงบ · 1 งาน', 50000, false, 'projects/list/filter/year=none/group=won'],
+  ['none-closed', 'ปิดงานแล้ว', 'ไม่ระบุปีงบ · 1 งาน', 70000, false, 'projects/list/filter/year=none/group=closed']]);
+eq('project summary: a column says what it is', ps.columns[3].description, 'ปีงบ 69 · รับเงินแล้ว (รับเงินแล้วตามชีตงานงบ) · 2 โครงการ · 4,000,000.50 บาท');
+eq('project summary: sentence of the chosen year', [ps.say, ps.more], [
+  'ปีงบ 69 มี 5 โครงการ มูลค่า 4.8 ล้านบาท · รับเงินแล้ว 4 ล้านบาท (2 โครงการ) · ได้งานแล้วรอส่งหรือรอเก็บเงิน 500,000 บาท (2 โครงการ) · ยังไม่ได้งาน 300,000 บาท (1 โครงการ)',
+  'รวมทุกปีงบ 10 โครงการ 6.2 ล้านบาท · ไม่นับงานที่ไม่ได้หรือยกเลิก 1 โครงการ · มี 1 โครงการที่ยังไม่ระบุมูลค่า']);
+eq('project summary: a year without paid jobs', projectSummary(pjRows, { focusYear: 70 }).say, 'ปีงบ 70 มี 2 โครงการ มูลค่า 1.2 ล้านบาท · ยังไม่มีงานที่รับเงินแล้ว · ยังไม่ได้งาน 1.2 ล้านบาท (2 โครงการ)');
+eq('project summary: a year nobody has → the year with most projects', [projectSummary(pjRows, { focusYear: 71 }).focus.year, projectSummary(pjRows).focus.year], [69, 69]);
+eq('project summary: nothing is "paid" unless the sheet says so', projectSummary([PJ('done', 'won', null, 69, 100), PJ('done', null, null, 69, 50)]).years[0].groups, { closed: { count: 2, baht: 150 } });
+eq('project summary: the 23 old bidding rows (planning + won, no stage)', (() => { const s = projectSummary(Array.from({ length: 23 }, (_, i) => PJ('planning', 'won', undefined, i % 2 ? 69 : 70, 1000000))); return [s.count, s.say, s.columns.map((c) => c.key)]; })(),
+  [23, 'ปีงบ 70 มี 12 โครงการ มูลค่า 12 ล้านบาท · ยังไม่มีงานที่รับเงินแล้ว · ได้งานแล้วรอส่งหรือรอเก็บเงิน 12 ล้านบาท (12 โครงการ)', ['69-won', '70-won']]);
+eq('project summary: no year at all', projectSummary([PJ('active', null, null, null, 2000000)]).say, 'โครงการที่ไม่ระบุปีงบมี 1 โครงการ มูลค่า 2 ล้านบาท · ยังไม่มีงานที่รับเงินแล้ว · ได้งานแล้วรอส่งหรือรอเก็บเงิน 2 ล้านบาท (1 โครงการ)');
+eq('project summary: empty', [projectSummary([]).empty, projectSummary([]).say, projectSummary(null).columns, projectSummary([PJ('cancelled', 'lost', null, 69, 5)]).empty], [true, 'ยังไม่มีโครงการ', [], true]);
+eq('fiscal year of a day', [fiscalYearOf('2026-12-10'), fiscalYearOf('2026-09-30'), fiscalYearOf('2026-10-01'), fiscalYearOf('2025-12-31'), fiscalYearOf('')], [70, 69, 70, 69, null]);
+const pso = projectStageOverview(pjRows);
+eq('stage donut: stages that have projects, in working order', pso.pills.map((p) => [p.key, p.count, p.baht, p.route]), [
+  ['not_submitted', 2, 300000, 'projects/list/filter/stage=not_submitted'], ['awaiting_result', 1, 1200000, 'projects/list/filter/stage=awaiting_result'],
+  ['awaiting_delivery', 1, 100000.25, 'projects/list/filter/stage=awaiting_delivery'], ['delivered', 1, 400000, 'projects/list/filter/stage=delivered'],
+  ['in_progress', 1, 50000, 'projects/list/filter/stage=in_progress'], ['paid', 3, 4090000.5, 'projects/list/filter/stage=paid'],
+  ['closed', 1, 70000, 'projects/list/filter/stage=closed'], ['stopped', 1, 999999, 'projects/list/filter/stage=stopped']]);
+eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, projectStageOverview([]).empty], ['รับเงินแล้วมากที่สุด 3 จาก 10 โครงการ · ยังไม่ยื่น 2 · รอประกาศผล 1 · รอส่งของ 1 · ส่งของแล้ว 1 · ได้งานแล้ว 1 · ปิดงานแล้ว 1', false, 'ยังไม่มีโครงการ', true]);
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

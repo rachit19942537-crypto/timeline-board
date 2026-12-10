@@ -4,7 +4,9 @@
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
 import { amount, dateKey, documentDate, poBaht } from './report-values.js';
-import { poStations } from './project-stations.js';
+import { poStations, projectStage, projectYear, stageRoute, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
+
+const money2 = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const be = (y) => y + 543;
 const dayBefore = (ymd) => new Date(Date.parse(ymd) - 86400000).toISOString().slice(0, 10);
@@ -327,4 +329,84 @@ export function quoteChartMonths(story) {
     return {label:story.labels[i],net:value,count:story.counts[i],peak:value>0 && value===peak,
       change:value==null || prior==null || prior===0?null:(value-prior)/Math.abs(prior)*100};
   });
+}
+
+/* ---------------------------------------------------------------- "กราฟสรุป": projects by fiscal year and stage */
+const STAGE_COLUMN = { pipeline: 'ยังไม่ได้งาน', won: 'รอส่ง/รอเก็บเงิน', paid: 'รับเงินแล้ว', closed: 'ปิดงานแล้ว' };
+const yearWord = (year) => (year == null ? 'ไม่ระบุปีงบ' : `ปีงบ ${year}`);
+
+/** The two-digit fiscal year a calendar day falls in (Thai fiscal year: October to September). '2026-12-10' → 70. */
+export function fiscalYearOf(ymd) {
+  const [y, m] = String(ymd || '').split('-').map(Number);
+  return y && m ? (y + 543 + (m >= 10 ? 1 : 0)) % 100 : null;
+}
+
+/**
+ * The project chart of the overview. rows: erp_projects { status, bid_result, sheet_stage, fiscal_year,
+ * fiscal_year_label, contract_value }. The amount is contract_value as stored: for a job of the "งานงบ" sheet that is
+ * the winning price, else the budget total (the import's rule), so it is called "มูลค่าสัญญา/งบประมาณ".
+ * Jobs that were lost, not joined or cancelled are left out of every sum and only counted (stopped).
+ * focusYear: the fiscal year the sentence is about (the period chosen on the page); when no project has that year,
+ * the year with the most projects is used instead.
+ * → { empty, count, baht, stopped, unvalued, years: [{ year, label, count, baht, groups: { pipeline: { count, baht }, … } }],
+ *     columns: [{ key, year, group, label, sub, net, count, peak, description, route }], focus, say }
+ *   route: where the project list shows the same projects (stageRoute()).
+ */
+export function projectSummary(rows, { focusYear = null } = {}) {
+  const byYear = new Map();
+  let stopped = 0, unvalued = 0, total = 0, sum = 0;
+  for (const r of rows || []) {
+    const at = projectStage(r);
+    if (at.group === 'stopped') { stopped += 1; continue; }
+    const year = projectYear(r), baht = amount(r?.contract_value) ?? 0;
+    if (!baht) unvalued += 1;
+    const y = byYear.get(year) || byYear.set(year, { year, label: yearWord(year), count: 0, satang: 0, groups: {} }).get(year);
+    const g = y.groups[at.group] || (y.groups[at.group] = { count: 0, satang: 0 });
+    y.count += 1; g.count += 1; total += 1;
+    y.satang += satang(baht); g.satang += satang(baht); sum += satang(baht);
+  }
+  const years = [...byYear.values()].sort((a, b) => (a.year == null) - (b.year == null) || a.year - b.year)
+    .map((y) => ({ year: y.year, label: y.label, count: y.count, baht: y.satang / 100,
+      groups: Object.fromEntries(Object.entries(y.groups).map(([k, g]) => [k, { count: g.count, baht: g.satang / 100 }])) }));
+  const columns = years.flatMap((y) => STAGE_GROUPS.filter((g) => y.groups[g.key]).map((g) => {
+    const cell = y.groups[g.key];
+    return { key: `${y.year ?? 'none'}-${g.key}`, year: y.year, group: g.key, label: STAGE_COLUMN[g.key], sub: `${y.label} · ${count(cell.count)} งาน`,
+      net: cell.baht, count: cell.count, peak: false,
+      description: `${y.label} · ${g.label} (${g.hint}) · ${count(cell.count)} โครงการ · ${money2(cell.baht)} บาท`,
+      route: stageRoute({ year: y.year ?? 'none', group: g.key }) };
+  }));
+  const top = Math.max(0, ...columns.map((c) => c.net));
+  for (const c of columns) c.peak = top > 0 && c.net === top;
+  const focus = years.find((y) => y.year != null && y.year === focusYear)
+    || [...years].sort((a, b) => b.count - a.count || (b.year ?? 0) - (a.year ?? 0))[0] || null;
+  const part = (key, word) => (focus?.groups[key] ? `${word} ${plainMoney(focus.groups[key].baht)} (${count(focus.groups[key].count)} โครงการ)` : '');
+  const say = !focus ? 'ยังไม่มีโครงการ'
+    : [`${focus.label} มี ${count(focus.count)} โครงการ มูลค่า ${plainMoney(focus.baht)}`.replace(/^ไม่ระบุปีงบ มี/, "โครงการที่ไม่ระบุปีงบมี"),
+      part('paid', 'รับเงินแล้ว') || 'ยังไม่มีงานที่รับเงินแล้ว', part('won', 'ได้งานแล้วรอส่งหรือรอเก็บเงิน'), part('pipeline', 'ยังไม่ได้งาน'),
+      part('closed', 'ปิดงานแล้ว')].filter(Boolean).join(' · ');
+  const more = [years.length > 1 ? `รวมทุกปีงบ ${count(total)} โครงการ ${plainMoney(sum / 100)}` : '',
+    stopped ? `ไม่นับงานที่ไม่ได้หรือยกเลิก ${count(stopped)} โครงการ` : '',
+    unvalued ? `มี ${count(unvalued)} โครงการที่ยังไม่ระบุมูลค่า` : ''].filter(Boolean).join(' · ');
+  return { empty: !total, count: total, baht: sum / 100, stopped, unvalued, years, columns, focus, say, more };
+}
+
+/**
+ * The stage donut beside it: projects per stage of PROJECT_STAGES (all years, as of today), in the order of the work.
+ * → { pills: [{ key, label, count, baht, group, route }], say, empty }   pills hold only stages that have projects.
+ */
+export function projectStageOverview(rows) {
+  const tally = new Map();
+  for (const r of rows || []) {
+    const at = projectStage(r);
+    const t = tally.get(at.key) || tally.set(at.key, { count: 0, satang: 0 }).get(at.key);
+    t.count += 1; t.satang += satang(amount(r?.contract_value) ?? 0);
+  }
+  const pills = PROJECT_STAGES.filter((s) => tally.has(s.key)).map((s) => ({ key: s.key, label: s.label, group: s.group,
+    count: tally.get(s.key).count, baht: tally.get(s.key).satang / 100, route: stageRoute({ stage: s.key }) }));
+  const live = pills.filter((p) => p.group !== 'stopped');
+  const most = [...live].sort((a, b) => b.count - a.count)[0];
+  const n = live.reduce((s, p) => s + p.count, 0);
+  const say = !most ? 'ยังไม่มีโครงการ'
+    : `${most.label}มากที่สุด ${count(most.count)} จาก ${count(n)} โครงการ` + (live.length > 1 ? ' · ' + live.filter((p) => p !== most).map((p) => `${p.label} ${count(p.count)}`).join(' · ') : '');
+  return { pills, say, empty: !pills.length };
 }

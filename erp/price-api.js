@@ -92,7 +92,7 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
 
     async editRowText({ items, patch }) {
       const first = items[0];
-      const { _catalogCode, ...versions } = await rpc('spec' in patch ? 'erp_price_edit_row_details' : 'erp_price_edit_row_text', {
+      const { _catalogCode, ...versions } = await rpc(('spec' in patch || 'brand' in patch || 'model' in patch) ? 'erp_price_edit_row_details' : 'erp_price_edit_row_text', {
         p_code: first.catalog_code || '', p_old_name: first.name, p_patch: patch,
         p_expected: Object.fromEntries(items.map(it => [it.id, { name: it.name, spec: it.spec || '' }])),
       });
@@ -106,6 +106,7 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
         p_items: Array.isArray(items) ? items.map((item) => toDb('Items', item)) : null,
         p_expected: (contract?.id && (contract._priceVersion?.id === contract.id ? contract._priceVersion.at : seen.get(contract.id))) || null,
       };
+      if (contract?.id && !args.p_expected) throw new Error('ไม่พบรุ่นของงาน กรุณาโหลดหน้าใหม่ก่อนบันทึก');
       if (renames.length) {
         args.p_renames = renames.map(change => ({
           code:change.code, old_name:change.oldName, ...change.patch,

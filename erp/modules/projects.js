@@ -16,9 +16,9 @@ import {
   round2,
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
-import { projectStations, stationCounts } from '../project-stations.js';
+import { projectStations, stationCounts, stageFilter, projectStage, sheetBadge, budgetOnly, amountLabel, openFirst, stageOptions, listTotals } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-stations-view.js';
-import { RESULTS, tidy, norm, splitYear, yearLabel, yearOptions, deptOptions } from '../bids-data.js';
+import { RESULTS, tidy, norm, splitYear, yearLabel, deptOptions, fyOf, fyOptions, budgetType, typeOptions, NO_TYPE } from '../bids-data.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { JOB_HINT, jobKey, jobProblem } from '../job-link.js';
@@ -42,7 +42,11 @@ const NOT_WON = { lost: BID_RESULT.lost, not_joined: BID_RESULT.not_joined };
 const PROJECT_STATE = { ...PROJECT_STATUS, ...NOT_WON };
 /** What the status badge and the status filter go by: the status, or lost / not_joined for a job that was not won. */
 const projectState = (p) => (NOT_WON[p?.bid_result] ? p.bid_result : p?.status || 'planning');
-const projectBadge = (p) => statusBadge(projectState(p), PROJECT_STATE);
+// A job of the "งานงบ" sheet shows the state the sheet gives it ("รอประกาศผล"), not the ERP status the import had to pick.
+const projectBadge = (p) => {
+  const sheet = sheetBadge(p);
+  return sheet ? h('span', { class: 'badge ' + sheet[1], title: 'สถานะตามชีตงานงบ' }, sheet[0]) : statusBadge(projectState(p), PROJECT_STATE);
+};
 const hasBidFacts = (p) => Boolean(p.fiscal_year_label || p.dept_code || p.dept_name || p.product || p.quantity != null || p.unit_price != null
   || p.bid_result || p.winner || p.runner_up || p.bid_date || p.source_ref);
 const MAX_UNIT_PRICE = 99999999999999.99; // numeric(16,2)
@@ -164,6 +168,7 @@ function diffDays(fromYmd, toYmd) {
 
 function formatPeriod(start, end) {
   if (!start && !end) return '—';
+  if (!start) return `ครบกำหนด ${fmt.date(end)}`; // a job with only the end of its contract (the sheet gives no start)
   const s = start ? fmt.date(start) : 'ไม่ระบุ';
   const e = end ? fmt.date(end) : 'ไม่ระบุ';
   return `${s} – ${e}`;
@@ -547,7 +552,8 @@ function mountProjectsList(el, ctx) {
   const custMap = makeMap(customers);
   const userMap = makeMap(users);
 
-  const enriched = projects.map((p) => ({
+  // open work first (not won yet, waiting to deliver, delivered), finished jobs after; newest first inside each group
+  const enriched = openFirst(projects).map((p) => ({
     ...p,
     _customerName: p.customer_id ? custMap.get(p.customer_id) || '—' : '—',
     _managerName: p.manager_id ? userMap.get(p.manager_id) || '—' : '—',
@@ -583,9 +589,14 @@ function mountProjectsList(el, ctx) {
 
   let statusFilter = '';    // a project status, or lost / not_joined (projectState)
   let companyFilter = '';
-  let yearFilter = null;    // fiscal year text; '' = the jobs without one; null = all
+  let yearFilter = null;    // the fiscal year (70; "70 / งบกองทุน" and "2570" are that year); 'none' = the jobs without one; null = all
+  let typeFilter = null;    // the kind of budget (งบกองทุน, Bidding, ใบสั่ง, งบเอกชน, ไม่ระบุ); null = all
   let deptFilter = null;
+  let stageState = null;    // where the job stands in the words of the sheet (projectStage key); null = all
   let stationFilter = '';   // a station key, or finished / on_hold / cancelled / lost / not_joined
+  // a filter that came with the address (#/projects/list/filter/year=69/group=paid, from the charts of the overview):
+  // fiscal year and stage of the job, counted exactly as the chart counted them
+  const preset = stageFilter(ctx.params);
   const summaryPill = h('span', { class: 'pj-summary-pill' });
   const hasNotWon = enriched.some((r) => NOT_WON[r.bid_result]);
 
@@ -619,11 +630,15 @@ function mountProjectsList(el, ctx) {
   const pickSelect = (label, all, options, set) => h('select', { class: 'input pj-filter', 'aria-label': label,
     onchange: (e) => { set(e.target.value === 'all' ? null : e.target.value.slice(2)); applyFilter(); } },
   h('option', { value: 'all' }, all), options.map((o) => h('option', { value: 'v:' + o.value }, `${o.label} (${o.count})`)));
-  const years = yearOptions(enriched), depts = deptOptions(enriched);
-  const yearSelect = years.some((y) => y.value) ? pickSelect('กรองตามปีงบประมาณ', 'ทุกปีงบ', years, (v) => { yearFilter = v; }) : null;
+  const years = fyOptions(enriched), types = typeOptions(enriched), depts = deptOptions(enriched);
+  const yearSelect = years.some((y) => y.value !== 'none') ? pickSelect('กรองตามปีงบประมาณ', 'ทุกปีงบ', years, (v) => { yearFilter = v == null || v === 'none' ? v : Number(v); }) : null;
+  const typeSelect = types.some((t) => t.value !== NO_TYPE) ? pickSelect('กรองตามประเภทงบ', 'ทุกประเภทงบ', types, (v) => { typeFilter = v; }) : null;
+  // the state of the sheet: only when some job came from the sheet
+  const stageSelect = enriched.some((r) => r.sheet_stage) ? pickSelect('กรองตามสถานะงาน', 'ทุกสถานะงาน', stageOptions(enriched), (v) => { stageState = v; }) : null;
   const deptSelect = depts.some((d) => d.value) ? pickSelect('กรองตามกรม', 'ทุกกรม', depts, (v) => { deptFilter = v; }) : null;
 
-  toolbarHost.append(statusSelect, companySelect, ...[yearSelect, deptSelect].filter(Boolean), summaryPill);
+  const presetChip = preset ? h('a', { class: 'btn small', href: '#/projects/list', title: 'ล้างตัวกรองนี้แล้วดูโครงการทั้งหมด' }, `ดูเฉพาะ: ${preset.label}`, icon('close', 'sm')) : null;
+  toolbarHost.append(...[presetChip].filter(Boolean), statusSelect, ...[stageSelect].filter(Boolean), companySelect, ...[yearSelect, typeSelect, deptSelect].filter(Boolean), summaryPill);
   root.append(headHost, stationHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -644,10 +659,11 @@ function mountProjectsList(el, ctx) {
         NOT_WON[row.bid_result] && row.winner ? h('small', { class: 'pj-winner' }, 'ผู้ได้งาน: ' + row.winner) : null),
     },
     {
+      // a sheet job that is not won yet has a budget, not a contract: the cell says so
       key: 'contract_value',
-      label: 'มูลค่าสัญญา',
+      label: enriched.some(budgetOnly) ? 'มูลค่าสัญญา / งบประมาณ' : 'มูลค่าสัญญา',
       align: 'right',
-      format: (v) => fmt.money(v),
+      format: (v, row) => (budgetOnly(row) ? h('span', { class: 'pj-amount' }, fmt.money(v), h('small', { class: 'muted', style: 'display:block' }, 'งบประมาณ')) : fmt.money(v)),
     },
     {
       key: 'start_date',
@@ -710,8 +726,9 @@ function mountProjectsList(el, ctx) {
 
   function applyFilter() {
     // the numbers on the station line follow the filters above the table; the station picked narrows the table
-    const scoped = enriched.filter((r) => (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
-      && (yearFilter == null || tidy(r.fiscal_year_label) === yearFilter) && (deptFilter == null || norm(r.dept_code) === deptFilter));
+    const scoped = enriched.filter((r) => (!preset || preset.test(r)) && (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
+      && (yearFilter == null || (yearFilter === 'none' ? fyOf(r) == null : fyOf(r) === yearFilter)) && (typeFilter == null || budgetType(r) === typeFilter)
+      && (deptFilter == null || norm(r.dept_code) === deptFilter) && (stageState == null || projectStage(r).key === stageState));
     const at = (r) => (r._station ? r._station.hold || r._station.currentKey : '');
     const filtered = stationFilter ? scoped.filter((r) => at(r) === stationFilter) : scoped;
     if (stations) {
@@ -727,7 +744,12 @@ function mountProjectsList(el, ctx) {
     const notWon = filtered.filter((r) => NOT_WON[r.bid_result]);
     const counted = notWon.length === filtered.length ? filtered : filtered.filter((r) => !NOT_WON[r.bid_result]);
     const totalValue = counted.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
-    summaryPill.textContent = notWon.length === filtered.length && notWon.length
+    // jobs of the sheet still waiting for a result carry a budget: it is summed apart from the value of the work we have
+    const sums = listTotals(filtered);
+    summaryPill.textContent = sums.waitingCount
+      ? `${filtered.length} โครงการ · ` + (sums.wonCount ? `มูลค่างานที่ได้ ${fmt.money(sums.won)} บาท (${sums.wonCount} งาน) · ` : '') + `งบงานที่ยังรอผล ${fmt.money(sums.waiting)} บาท (${sums.waitingCount} งาน)`
+        + (sums.stopped ? ` · ไม่นับงานที่ไม่ได้หรือยกเลิก ${sums.stopped} งาน` : '')
+      : notWon.length === filtered.length && notWon.length
       ? `${filtered.length} งานที่ไม่ได้ · มูลค่างานรวม ${fmt.money(totalValue)} บาท`
       : `${filtered.length} โครงการ · มูลค่าสัญญารวม ${fmt.money(totalValue)} บาท` + (notWon.length ? ` (ไม่นับงานที่ไม่ได้ ${notWon.length} งาน)` : '');
     dt.update(filtered);
@@ -1161,7 +1183,7 @@ function mountProjectDetail(el, ctx, projectId) {
       h('dd', null, project.customer_id ? custMap.get(project.customer_id) || '—' : '—'),
       h('dt', null, 'ผู้จัดการโครงการ'),
       h('dd', null, project.manager_id ? userMap.get(project.manager_id) || '—' : '—'),
-      h('dt', null, 'มูลค่าสัญญา'),
+      h('dt', null, amountLabel(project)),
       h('dd', null, `${fmt.money(project.contract_value)} บาท`),
       h('dt', null, 'ระยะเวลา'),
       h('dd', null, formatPeriod(project.start_date, project.end_date)),
@@ -1211,7 +1233,7 @@ function mountProjectDetail(el, ctx, projectId) {
     h(
       'div',
       { class: 'pj-stats' },
-      statBox('มูลค่าสัญญา', fmt.money(contractVal), 'ไม่รวม VAT (ตามสัญญา)'),
+      statBox(amountLabel(project), fmt.money(contractVal), budgetOnly(project) ? 'งบที่ตั้งไว้ · ยังไม่ได้งาน' : 'ไม่รวม VAT (ตามสัญญา)'),
       statBox('วางบิลแล้ว', fmt.money(invoiced), 'ใบแจ้งหนี้ที่ออกแล้ว'),
       statBox('รับเงินแล้ว', fmt.money(cashReceived), `ยอดตัดชำระ (รวมภาษีหัก ณ ที่จ่าย) ${fmt.money(settled)}`),
       statBox('ต้นทุนสั่งซื้อ', fmt.money(poCost), 'ยอดใบสั่งซื้อที่สั่งแล้ว'),
@@ -1516,13 +1538,15 @@ function mountProjectDetail(el, ctx, projectId) {
   // something of it is recorded: most ordinary projects have none.
   const ourCompany = companies.find((c) => c.id === project.company_id);
   const fact = (label, value) => (value == null || value === '' ? null : h('div', { class: 'pj-bid-fact' }, h('dt', null, label), h('dd', null, value)));
+  // a job of the "งานงบ" sheet is not always a tender (ใบสั่ง, งบเอกชน): its card is just "ข้อมูลงาน"
+  const bidTitle = String(project.source_ref || '').startsWith('budget-jobs:') ? 'ข้อมูลงาน' : 'ข้อมูลงานประมูล';
   const bidCard = hasBidFacts(project)
-    ? h('section', { class: 'card pj-bid', 'aria-label': 'ข้อมูลงานประมูล' },
+    ? h('section', { class: 'card pj-bid', 'aria-label': bidTitle },
       h('div', { class: 'pj-bid-head' },
         h('span', { class: 'pj-origin-ico', 'aria-hidden': 'true' }, icon('flag')),
-        h('h3', null, 'ข้อมูลงานประมูล'),
+        h('h3', null, bidTitle),
         project.bid_result ? statusBadge(project.bid_result, BID_RESULT) : h('span', { class: 'badge gray' }, 'ยังไม่ระบุผล'),
-        project.source_ref ? h('span', { class: 'pj-bid-source' }, 'นำเข้าจากชีตงานประมูลเดิม') : null),
+        project.source_ref ? h('span', { class: 'pj-bid-source' }, String(project.source_ref).startsWith('budget-jobs:') ? 'นำเข้าจากชีตงานงบ' : 'นำเข้าจากชีตงานประมูลเดิม') : null),
       h('dl', { class: 'pj-bid-facts' },
         fact('ปีงบประมาณ', project.budget_source && project.fiscal_year ? `ปีงบ ${project.fiscal_year}` : project.fiscal_year_label ? yearLabel(project.fiscal_year_label) : ''),
         fact('แหล่งงบ', project.budget_source),
@@ -1786,7 +1810,7 @@ export default {
       mount: (el, ctx) => {
         ensureStyles();
         const projectId = ctx.params?.[0];
-        if (projectId) return mountProjectDetail(el, ctx, projectId);
+        if (projectId && projectId !== 'filter') return mountProjectDetail(el, ctx, projectId);
         return mountProjectsList(el, ctx);
       },
     },
