@@ -9,6 +9,7 @@ import {
 } from '../core.js';
 import { canEditPo, editEntries, editLine } from '../po-edit.js';
 import { mountPurchaseSimulator } from './purchase-sim.js';
+import { mountImportTracking } from './import-tracking.js';
 import { poStations } from '../project-stations.js';
 import { stationStrip, PO_STATION_RULE } from './project-stations-view.js';
 
@@ -743,6 +744,7 @@ export default {
     { id: 'orders', title: 'ใบสั่งซื้อ', mount: mount(ordersPage) },
     { id: 'shipments', title: 'การขนส่งนำเข้า', mount: mount(shipmentsPage) },
     { id: 'simulate', title: 'จำลองค่าขนส่ง', mount: mountPurchaseSimulator },
+    { id: 'tracking', title: 'ติดตามสั่งของต่างประเทศ', mount: (el, ctx) => mountImportTracking(el, ctx, { orderStatus: ORDER_STATUS }) },
     { id: 'suppliers', title: 'ผู้ขาย', mount: mount(suppliersPage) },
   ],
 };

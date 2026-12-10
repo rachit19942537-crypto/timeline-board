@@ -65,6 +65,21 @@ test('purchase sidebar groups share saved grants, menu overrides and role rules'
   }
 });
 
+test('overseas order tracker opens the import menu and has its own tick in the purchase rights', () => {
+  const route='purchase/tracking';
+  const ticks=menuCatalog().filter(g=>g.items.some(i=>i.route===route));
+  assert.deepEqual(ticks.map(g=>g.key),['purchase']);
+  for (const role of ['admin','manager','staff','viewer']) {
+    const profile={...staff,role,menu_groups:['purchase']};
+    const group=buildMenu(profile).find(g=>g.key==='purchase-import');
+    assert.equal(group.items[0].route,route);
+    assert.equal(group.items[0].label,'ติดตามสั่งของต่างประเทศ');
+    assert.equal(routeAllowed(profile,'#/'+route+'/some-id'),true);
+    assert.equal(routeAllowed({...profile,menu_hidden:[route]},route),role==='admin');
+    assert.equal(routeAllowed({...profile,menu_groups:['settings']},route),role==='admin');
+  }
+});
+
 test('quotation landing prefers the list and the old dashboard honors both saved keys', () => {
   const list = 'quotation/quotes';
   const old = 'quotation/dashboard';
@@ -90,6 +105,7 @@ test('admin bypasses preferences and viewer ticks never confer a role permission
   const adminRoutes=new Set(buildMenu(admin).flatMap(g=>g.items.map(i=>i.route)));
   for(const route of everyRoute) assert.ok(routeAllowed(admin,route));
   assert.ok(adminRoutes.has('quotation-purchase/import-history-overview'));
+  assert.ok(adminRoutes.has('purchase/tracking'));
   assert.ok(!adminRoutes.has('quotation-purchase/receive')); // aggregate bookmark, one tick for both queues
   const viewer = { ...staff, role: 'viewer' };
   assert.equal(menuItemEnabled(viewer, 'quotation/create'), true);
