@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { mountIncomeRegister } from './income-register.js';
 import { mountGuarantees } from './guarantees.js';
 import { mountCompanyCosts } from './company-costs.js';
@@ -343,11 +344,16 @@ function field(label, input, { required = false, full = false, help = '' } = {})
     h('label', { for: id }, label, required ? h('span', { class: 'req' }, '*') : null), input,
     help ? h('div', { class: 'help' }, help) : null);
 }
-function statCard({ label, value, detail, tone, onClick, active }) {
+function statCard({ label, value, detail, tone, onClick, active, source = [], field }) {
   const kids = [h('div', { class: 'k' }, label), h('div', { class: 'v' + (tone ? ' fin-' + tone : '') }, value), h('div', { class: 'd' }, detail || ' ')];
-  return onClick
+  const card = onClick
     ? h('button', { class: 'card stat fin-stat' + (active ? ' active' : ''), type: 'button', onclick: onClick, 'aria-pressed': active ? 'true' : 'false' }, kids)
     : h('div', { class: 'card stat fin-stat' }, kids);
+  if (value === '…') return card;
+  return cardPeek(card,()=>({ title:label,value,detail,original:!!onClick,
+    rows:source.map(r=>[r.doc_no || r.description || r.name || r.code || (r.ym && monthLabel(r.ym)) || (r.doc_date ? fmt.date(r.doc_date) : 'รายการ'),
+      field && r[field] != null ? fmt.money(r[field])+' บาท' : r.doc_date ? fmt.date(r.doc_date) : ''])
+  }));
 }
 function tabBar(items, active, onPick) {
   return h('div', { class: 'tabs fin-tabs', role: 'tablist' }, items.map(([id, label]) =>
@@ -699,14 +705,14 @@ async function invoiceList(el, ctx, scope) {
   function drawStats() {
     if (range) {
       const shown = rows.filter(pick);
-      statsEl.replaceChildren(statCard({ label: 'ยอดวางบิลรวม VAT', value: fmt.money(sumBy(shown, r => r.total)), detail: shown.length + ' ใบ' }));
+      statsEl.replaceChildren(statCard({ source:shown, field:'total', label: 'ยอดวางบิลรวม VAT', value: fmt.money(sumBy(shown, r => r.total)), detail: shown.length + ' ใบ' }));
       return;
     }
     statsEl.replaceChildren(
-      statCard({ label: 'ค้างรับทั้งหมด', value: fmt.money(sumBy(open, (r) => r.outstanding)), detail: `${open.length} ใบ`, onClick: () => setFilter('open'), active: filter === 'open' }),
-      statCard({ label: 'เกินกำหนดชำระ', value: fmt.money(sumBy(overdue, (r) => r.outstanding)), detail: `${overdue.length} ใบ`, tone: overdue.length ? 'neg' : '', onClick: () => setFilter('overdue'), active: filter === 'overdue' }),
-      statCard({ label: 'ฉบับร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
-      statCard({ label: `ออกใบแจ้งหนี้ ${monthLabel(month)}`, value: fmt.money(sumBy(thisMonth, (r) => r.total)), detail: `${thisMonth.length} ใบ (รวม VAT)` }));
+      statCard({ source:open, field:'outstanding', label: 'ค้างรับทั้งหมด', value: fmt.money(sumBy(open, (r) => r.outstanding)), detail: `${open.length} ใบ`, onClick: () => setFilter('open'), active: filter === 'open' }),
+      statCard({ source:overdue, field:'outstanding', label: 'เกินกำหนดชำระ', value: fmt.money(sumBy(overdue, (r) => r.outstanding)), detail: `${overdue.length} ใบ`, tone: overdue.length ? 'neg' : '', onClick: () => setFilter('overdue'), active: filter === 'overdue' }),
+      statCard({ source:drafts, field:'total', label: 'ฉบับร่าง (ยังไม่ออก)', value: String(drafts.length), detail: drafts.length ? `รวม ${fmt.money(sumBy(drafts, (r) => r.total))} บาท` : 'ไม่มีร่างค้าง', onClick: () => setFilter('draft'), active: filter === 'draft' }),
+      statCard({ source:thisMonth, field:'total', label: `ออกใบแจ้งหนี้ ${monthLabel(month)}`, value: fmt.money(sumBy(thisMonth, (r) => r.total)), detail: `${thisMonth.length} ใบ (รวม VAT)` }));
   }
   filterSel.addEventListener('change', () => { filter = filterSel.value; drawStats(); table.update(rows.filter(pick)); });
   companySel.addEventListener('change', () => { companyFilter = companySel.value; drawStats(); table.update(rows.filter(pick)); });
@@ -1276,10 +1282,10 @@ async function receiptsPage(el, ctx, scope) {
     function drawStats() {
       const all = sumBy(openRows, (r) => r.outstanding);
       statsEl.replaceChildren(
-        statCard({ label: 'ค้างรับทั้งหมด', value: fmt.money(all), detail: `${openRows.length} ใบ`, onClick: () => setBucket('all'), active: bucket === 'all' }),
+        statCard({ source:openRows, field:'outstanding', label: 'ค้างรับทั้งหมด', value: fmt.money(all), detail: `${openRows.length} ใบ`, onClick: () => setBucket('all'), active: bucket === 'all' }),
         ...BUCKETS.map((b) => {
           const rs = openRows.filter((r) => r.bucket === b.id);
-          return statCard({ label: b.label, value: fmt.money(sumBy(rs, (r) => r.outstanding)), detail: `${rs.length} ใบ`, tone: rs.length && b.color === 'red' ? 'neg' : '', onClick: () => setBucket(b.id), active: bucket === b.id });
+          return statCard({ source:rs, field:'outstanding', label: b.label, value: fmt.money(sumBy(rs, (r) => r.outstanding)), detail: `${rs.length} ใบ`, tone: rs.length && b.color === 'red' ? 'neg' : '', onClick: () => setBucket(b.id), active: bucket === b.id });
         }));
     }
     function setBucket(b) { bucket = bucket === b ? 'all' : b; drawStats(); drawTable(); }
@@ -1378,8 +1384,8 @@ async function receiptsPage(el, ctx, scope) {
     function historyStats() {
       const inMonth = shown().filter(r => range || String(r.doc_date).startsWith(month));
       statsEl.replaceChildren(
-        statCard({ label: range ? 'เงินที่ได้รับในช่วงที่เลือก' : `รับเงิน ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.amount)), detail: `${inMonth.length} รายการ` }),
-        statCard({ label: range ? 'ภาษีหัก ณ ที่จ่ายในช่วงที่เลือก' : `ถูกหัก ณ ที่จ่าย ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.wht_amount)), detail: 'ตามใบรับชำระ' }));
+        statCard({ source:inMonth, field:'amount', label: range ? 'เงินที่ได้รับในช่วงที่เลือก' : `รับเงิน ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.amount)), detail: `${inMonth.length} รายการ` }),
+        statCard({ source:inMonth, field:'wht_amount', label: range ? 'ภาษีหัก ณ ที่จ่ายในช่วงที่เลือก' : `ถูกหัก ณ ที่จ่าย ${monthLabel(month)}`, value: fmt.money(sumBy(inMonth, (r) => r.wht_amount)), detail: 'ตามใบรับชำระ' }));
     }
     historyStats();
     const tableHost = h('div');
@@ -1473,9 +1479,9 @@ async function expensesPage(el, ctx, scope) {
     }
     const unpaid = list.filter((r) => !r.paid);
     sumEl.replaceChildren(
-      statCard({ label: range ? 'จ่ายเงินจริงรวม VAT' : month ? `ค่าใช้จ่าย ${monthLabel(month)}` : 'ค่าใช้จ่ายตามตัวกรอง', value: fmt.money(sumBy(list, r => range ? r.gross : r.amount)), detail: range ? list.length + ' รายการ' : `${list.length} รายการ (ก่อน VAT)` }),
-      statCard({ label: 'VAT ซื้อ', value: fmt.money(sumBy(list, (r) => r.vat_amount)), detail: `รวมจ่าย ${fmt.money(sumBy(list, (r) => r.gross))} บาท` }),
-      statCard({ label: 'ค้างจ่าย', value: fmt.money(sumBy(unpaid, (r) => r.gross)), detail: `${unpaid.length} รายการ`, tone: unpaid.length ? 'neg' : '' }));
+      statCard({ source:list, field:(range ? 'gross' : 'amount'), label: range ? 'จ่ายเงินจริงรวม VAT' : month ? `ค่าใช้จ่าย ${monthLabel(month)}` : 'ค่าใช้จ่ายตามตัวกรอง', value: fmt.money(sumBy(list, r => range ? r.gross : r.amount)), detail: range ? list.length + ' รายการ' : `${list.length} รายการ (ก่อน VAT)` }),
+      statCard({ source:list, field:'vat_amount', label: 'VAT ซื้อ', value: fmt.money(sumBy(list, (r) => r.vat_amount)), detail: `รวมจ่าย ${fmt.money(sumBy(list, (r) => r.gross))} บาท` }),
+      statCard({ source:unpaid, field:'gross', label: 'ค้างจ่าย', value: fmt.money(sumBy(unpaid, (r) => r.gross)), detail: `${unpaid.length} รายการ`, tone: unpaid.length ? 'neg' : '' }));
   }
   function apply() { const list = filtered(); drawSummary(list); table?.update(list); }
 
@@ -1717,10 +1723,10 @@ async function profitPage(el, ctx, scope) {
       const list = compute(), t = totalsOf(list);
       const narrow = mqNarrow.matches;
       statsEl.replaceChildren(
-        statCard({ label: basis === 'invoiced' ? 'รายได้ (วางบิลแล้ว ก่อน VAT)' : 'รายได้ (มูลค่าสัญญา)', value: fmt.money(t.revenue), detail: `${list.length} โครงการ` }),
-        statCard({ label: 'ต้นทุนรวม', value: fmt.money(t.cost), detail: `สั่งซื้อ ${fmt.money(t.po_cost)} · นำเข้า ${fmt.money(t.import_cost)} · อื่น ๆ ${fmt.money(t.expense_cost)}` }),
-        statCard({ label: 'กำไรขั้นต้น', value: fmt.money(t.profit), detail: 'อัตรากำไร ' + marginText(t.margin), tone: t.profit < 0 ? 'neg' : t.profit > 0 ? 'pos' : '' }),
-        statCard({ label: cashLabel, value: fmt.money(t.cashReceived), detail: 'เงินที่ได้รับจริงหลังหักภาษี ณ ที่จ่าย' }));
+        statCard({ source:list, field:'revenue', label: basis === 'invoiced' ? 'รายได้ (วางบิลแล้ว ก่อน VAT)' : 'รายได้ (มูลค่าสัญญา)', value: fmt.money(t.revenue), detail: `${list.length} โครงการ` }),
+        statCard({ source:list, field:'cost', label: 'ต้นทุนรวม', value: fmt.money(t.cost), detail: `สั่งซื้อ ${fmt.money(t.po_cost)} · นำเข้า ${fmt.money(t.import_cost)} · อื่น ๆ ${fmt.money(t.expense_cost)}` }),
+        statCard({ source:list, field:'profit', label: 'กำไรขั้นต้น', value: fmt.money(t.profit), detail: 'อัตรากำไร ' + marginText(t.margin), tone: t.profit < 0 ? 'neg' : t.profit > 0 ? 'pos' : '' }),
+        statCard({ source:list, field:'cashReceived', label: cashLabel, value: fmt.money(t.cashReceived), detail: 'เงินที่ได้รับจริงหลังหักภาษี ณ ที่จ่าย' }));
       const head = narrow
         ? ['โครงการ', 'รายได้ / ต้นทุน', 'กำไร']
         : ['โครงการ', 'สถานะ', 'มูลค่าสัญญา', 'วางบิลแล้ว (ก่อน VAT)', cashLabel, 'ต้นทุน', 'กำไร', '% กำไร'];
@@ -1810,10 +1816,10 @@ async function profitPage(el, ctx, scope) {
     const narrow = mqNarrow.matches;
     const peak = Math.max(1, ...months.map((m) => Math.max(m.invoiced, m.received, m.expenses)));
     statsEl.replaceChildren(
-      statCard({ label: `วางบิล ปี ${year + 543}`, value: fmt.money(t.invoiced), detail: 'ก่อน VAT ไม่รวมร่าง/ยกเลิก' + (missingSubtotal ? ` · ไม่นับ ${missingSubtotal} ใบที่ไม่มียอดก่อนภาษี` : '') }),
-      statCard({ label: 'เงินรับตามทะเบียน', value: fmt.money(t.received), detail: 'ตามวันที่รับเงินจริง' }),
-      statCard({ label: 'ค่าใช้จ่าย', value: fmt.money(t.expenses), detail: 'ก่อน VAT' }),
-      statCard({ label: 'เงินสดรับสุทธิหลังจ่าย', value: fmt.money(t.net), detail: `รับเงินจริง ${fmt.money(t.cashIn)} − จ่ายจริง ${fmt.money(t.cashOut)} บาท`, tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
+      statCard({ source:months, field:'invoiced', label: `วางบิล ปี ${year + 543}`, value: fmt.money(t.invoiced), detail: 'ก่อน VAT ไม่รวมร่าง/ยกเลิก' + (missingSubtotal ? ` · ไม่นับ ${missingSubtotal} ใบที่ไม่มียอดก่อนภาษี` : '') }),
+      statCard({ source:months, field:'received', label: 'เงินรับตามทะเบียน', value: fmt.money(t.received), detail: 'ตามวันที่รับเงินจริง' }),
+      statCard({ source:months, field:'expenses', label: 'ค่าใช้จ่าย', value: fmt.money(t.expenses), detail: 'ก่อน VAT' }),
+      statCard({ source:months, field:'net', label: 'เงินสดรับสุทธิหลังจ่าย', value: fmt.money(t.net), detail: `รับเงินจริง ${fmt.money(t.cashIn)} − จ่ายจริง ${fmt.money(t.cashOut)} บาท`, tone: t.net < 0 ? 'neg' : t.net > 0 ? 'pos' : '' }));
     const bar = (v, cls) => h('div', { class: 'fin-mini ' + cls, style: `width:${Math.round(v / peak * 100)}%${v > 0 ? '' : ';visibility:hidden'}`, title: fmt.money(v) });
     const head = narrow ? ['เดือน', 'ตามเอกสาร', 'เงินสด'] :
       ['เดือน', 'วางบิลก่อน VAT', 'เงินรับตามทะเบียน', 'ค่าใช้จ่ายก่อน VAT', 'เงินรับหักค่าใช้จ่ายก่อน VAT', 'รับเงินจริง', 'จ่ายจริงรวม VAT', 'เงินสดสุทธิ', ''];

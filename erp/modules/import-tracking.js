@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 // Overseas order tracker ("ติดตามสั่งของต่างประเทศ", route purchase/tracking, tables of migration 0041).
 // The rules (steps, filters, cost) live in ../import-tracking.js and are tested there; this file only draws.
@@ -151,6 +152,9 @@ function drawList(root, jobs, ctx, load) {
       type: 'button', class: 'chip it-chip' + (count === 0 ? ' zero' : '') + extra, title: title || null,
       onclick: () => { view.chip = view.chip === key ? '' : key; draw(); },
     }, label, countEl);
+    cardPeek(button, () => ({title:label,value:countEl.textContent+' งาน',detail:title || label,original:true,
+      rows:filterJobs(jobs,{chip:key,q:'',showClosed:key ? true : view.showClosed}).map(j=>[j.product,j.ref_no || j.job_no || jobStatus(j).label])
+    }));
     chips.push([key, button]);
     chipBar.append(button);
   };

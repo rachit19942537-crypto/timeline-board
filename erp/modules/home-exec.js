@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { homeTopics } from './home-topics.js';
 import { homePeriod, reportYears } from '../home-topic-data.js';
 import { reliefRing } from '../chart-depth.js';
@@ -298,6 +299,7 @@ export function mountExec({ today, visible }) {
     const badgeText = isToday ? 'ณ วันนี้' : period.short;
     const initTone = kind === 'in' ? 'ok' : kind === 'out' || kind === 'owe' ? 'warn' : 'info';
     const modal = openModal({ title: `${label} · ${rangeText}`, size: `ov-modal tone-${initTone}` });
+    modal.backdrop.addEventListener('click', e => { if (e.target === modal.backdrop) modal.close(); });
     const headTitle = modal.box.querySelector('.modal-head h3');
     if (headTitle) {
       headTitle.replaceChildren(h('span', { class: 'ov-modal-head-main' },
@@ -1029,6 +1031,7 @@ export function mountExec({ today, visible }) {
     const card = h(drill?'button':'a', { class: 'ov-card', dataset: { answer: name }, ...action },
       h('span', { class: 'ov-card-label' }, h('span', { class: 'ov-card-ico', 'aria-hidden': 'true' }, icon(ico)), h('span', null, label)),
       value, say, cmp, h('span', { class: 'ov-card-go' }, 'ดูรายการ', icon('arrow', 'sm')));
+    if (!drill) cardPeek(card, () => ({title:label, value:value.title || value.textContent, detail:say.textContent, facts:[[period.short,cmp.textContent]]}));
     load(period).then((res) => {
       if (!alive || !card.isConnected) return;
       if (res.count != null) {
@@ -1070,6 +1073,10 @@ export function mountExec({ today, visible }) {
     const box = current || h('section', { class: 'card exec-card ov-chart', dataset: { area, chart: area } },
       h('p', { class: 'ov-chart-topic' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), topic),
       title, sub, body, h('div', { class: 'exec-foot' }, links(list)));
+    if (!current) cardPeek(box, () => ({
+      title:topic, value:title.textContent, detail:sub.textContent || caption, href:box.querySelector('.exec-foot a')?.getAttribute('href'),
+      rows:[...body.querySelectorAll('.hbar')].map(row=>[row.querySelector('.hbar-name').textContent,row.querySelector('.hbar-val').textContent])
+    }), true);
     const revision = box.homeRevision = (box.homeRevision || 0) + 1;
     body.setAttribute('aria-busy','true');
     load(period).then((res) => {
