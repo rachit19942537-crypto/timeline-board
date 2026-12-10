@@ -1,3 +1,4 @@
+import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewPeriod, periodChip } from '../overview-period.js';
 import { documentDate } from '../chart-data.js';
 import {documentYear,documentSummary} from '../document-year.js';
@@ -295,7 +296,8 @@ async function transition(ctx, q, status) {
   );
   toast(q.doc_no + ' · ' + (status === 'sent_line' ? 'ส่งลูกค้าแล้ว · จบงาน' : 'เสร็จเรียบร้อย'));
   documentListsChanged('quotation');
-  ctx.refresh();
+  await ctx.refresh();
+  flashStatus(q.id);
 }
 async function trash(ctx, docs, remove) {
   if (
@@ -325,22 +327,26 @@ async function trash(ctx, docs, remove) {
   if (completed) documentListsChanged('quotation');
   ctx.refresh();
 }
+function quoteStatus(ctx, q) {
+  if (!can('write') || q.deleted_at || !['draft','ready'].includes(q.status)) return null;
+  const next = q.status === 'draft' ? 'ready' : 'sent_line';
+  const send = next === 'sent_line' && typeof printing.sendQuotationToLine === 'function';
+  return statusMenu({ current: q.status, currentLabel: STATUS[q.status],
+    choices: [{ key: next, label: STATUS[next], hint: send ? 'ส่งเข้ากลุ่ม LINE' : undefined }],
+    onPick: async key => {
+      if (!send) return transition(ctx, q, key);
+      if (!await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?', { okText: 'ส่งเข้ากลุ่ม LINE' })) return;
+      await printing.sendQuotationToLine({ quotationId: q.id, expectedUpdatedAt: q.updated_at });
+      documentListsChanged('quotation');
+      await ctx.refresh();
+      flashStatus(q.id);
+    } });
+}
 function actions(ctx, q) {
   return strip(
     btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
-    can('write') && q.status === 'draft' ? btn('ทำเสร็จแล้ว', () => transition(ctx, q, 'ready'), 'primary') : null,
-    can('write') && q.status === 'ready'
-      ? typeof printing.sendQuotationToLine === 'function'
-        ? btn('ส่งเข้ากลุ่ม LINE', async () => {
-            if (await confirmBox('ส่ง ' + q.doc_no + ' เข้ากลุ่ม LINE หรือไม่?', { okText: 'ส่งเข้ากลุ่ม LINE' })) {
-              await printing.sendQuotationToLine({ quotationId: q.id, expectedUpdatedAt: q.updated_at });
-              documentListsChanged('quotation');
-              ctx.refresh();
-            }
-          })
-        : btn('ส่งแล้ว · ปิดงาน', () => transition(ctx, q, 'sent_line'))
-      : null,
+    quoteStatus(ctx, q),
     can('delete') ? btn('ลบ', () => trash(ctx, [q], true), 'danger') : null,
   );
 }
@@ -369,6 +375,7 @@ function quoteList(ctx, rows, mode) {
             can('write')
               ? link('แก้ไขร่าง', 'create', 'primary', 'edit', q.id)
               : btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
+            ...gs.map(doc => can('write') ? h('span', { 'data-status-row': doc.id }, gs.length > 1 ? doc.doc_no + ' ' : null, quoteStatus(ctx, doc)) : null),
             can('delete') ? btn('ลบ', () => trash(ctx, gs, true), 'danger') : null,
           ),
         ];
@@ -389,7 +396,7 @@ function quoteList(ctx, rows, mode) {
         job(q),
         q.date_label || fmt.date(q.doc_date),
         money(q.total),
-        badge(q.status),
+        h('span', { 'data-status-row': q.id }, badge(q.status)),
         actions(ctx, q),
       ], q => [issuer(ctx, q.company_id)]);
     }

@@ -1,3 +1,4 @@
+import { statusMenu, flashStatus } from '../status-menu.js';
 import {overviewPeriod,periodChip} from '../overview-period.js';
 import {h,sb,can,fmt,openForm,confirmBox,toast,dbError,loadingBox} from '../core.js';
 import {companyChip,companySelect} from '../company-colour.js';
@@ -35,6 +36,19 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
     const {data,error}=await q.select('id').maybeSingle();
     if(error) throw Error(dbError(error));
     if(!data) throw Error('รายการเปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่ก่อนบันทึก');
+  }
+  function changeStatus(row) {
+    const automatic = paymentStatus(cents(row.total), cents(row.received));
+    const current = row.status === automatic ? 'ตามยอดเงิน' : row.status;
+    return statusMenu({ current, currentLabel: row.status,
+      choices: ['ตามยอดเงิน', ...incomeStatuses].map(key => ({ key, label: key })),
+      onPick: async key => {
+        const status = key === 'ตามยอดเงิน' ? automatic : key;
+        if (status === row.status) return;
+        await save(row, { status });
+        await load();
+        flashStatus(row.id, root);
+      } });
   }
   async function edit(row,payment=false){
     const statusField=field('choice','สถานะ',{type:'select',options:options(['ตามยอดเงิน',...incomeStatuses]),required:true});
@@ -144,12 +158,12 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
         h('tbody',{},group.map(r=>{
           const cell=(label,...content)=>h('td',{'data-label':label},...content);
           const detail=(label,text)=>text?h('small',{},label+text):null;
-          return h('tr',{},cell('งาน / JOB',h('b',{},r.item||'—'),r.project_id?h('a',{class:'job-tag',href:'#/projects/list/'+r.project_id,title:'เปิดโครงการของงานนี้'},'JOB '+(r.job_no||'· เปิดโครงการ')):detail('JOB ',r.job_no),detail('',r.note),jobLink(r.id,'ประวัติรับเงิน')),
+          return h('tr',{'data-status-row':r.id},cell('งาน / JOB',h('b',{},r.item||'—'),r.project_id?h('a',{class:'job-tag',href:'#/projects/list/'+r.project_id,title:'เปิดโครงการของงานนี้'},'JOB '+(r.job_no||'· เปิดโครงการ')):detail('JOB ',r.job_no),detail('',r.note),jobLink(r.id,'ประวัติรับเงิน')),
             cell('บริษัท / ปีงบ',companyChip(companies.find(c=>c.id===r.company_id)),detail('',r.fiscal_label)),
             cell('ลูกค้า',r.agency||'—',detail('',r.division)),cell('มูลค่า',money(cents(r.total))),
             cell('รับแล้ว',money(cents(r.received))),cell('คงค้าง',money(balance(r))),
             cell('สถานะ',r.status,detail('วันที่รับ ',r.received_date_text),detail('ใบกำกับ ',r.tax_invoice_text)),
-            can('write')?cell('จัดการ',button('บันทึกรับเงิน',()=>edit(r,true)),button('แก้ไข',()=>edit(r)),can('delete')?button('ซ่อนรายการ',()=>remove(r)):null):null);
+            can('write')?cell('จัดการ',button('บันทึกรับเงิน',()=>edit(r,true)),button('แก้ไข',()=>edit(r)),changeStatus(r),can('delete')?button('ซ่อนรายการ',()=>remove(r)):null):null);
         })))
       ):null);
     body.replaceChildren(h('div',{class:'income-kpis'},card('มูลค่างาน (บาท)',money(total)),card('รับแล้ว (บาท)',money(paid)),card('คงค้าง (บาท)',money(due))),

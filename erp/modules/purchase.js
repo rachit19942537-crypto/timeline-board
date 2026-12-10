@@ -1,3 +1,4 @@
+import { activeMenu, statusMenu, flashStatus } from '../status-menu.js';
 import { quoteLink } from '../po-quote-attachment.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectShipmentList } from '../document-lists.js';
@@ -21,7 +22,7 @@ const TABLE = {
 };
 const ORDER_IDENTITY = 'id,purchase_type,doc_no,issuer:erp_company(code)';
 const ORDER_SELECT = '*, issuer:erp_company(code), supplier:erp_suppliers(*), project:erp_projects(id,code,name)';
-const ORDER_LIST_SELECT = ORDER_IDENTITY + ',quote_file_url,quote_file_name,doc_date,status,currency,exchange_rate,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
+const ORDER_LIST_SELECT = ORDER_IDENTITY + ',quote_file_url,quote_file_name,doc_date,status,updated_at,currency,exchange_rate,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
 const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders!po_id(' + ORDER_IDENTITY + ',deleted_at,status)';
 const ORDER_STATUS = {
   draft: ['ฉบับร่าง', 'gray'],
@@ -307,8 +308,8 @@ async function insertRow(table, id, payload) {
   throw error;
 }
 
-function statusActions(row, table, flow, statuses, refresh) {
-  if (!can('write') || row.deleted_at || row.status === 'cancelled' || (table === TABLE.orders && row.status === 'received')) return [];
+function statusAction(row, table, flow, statuses, refresh, badge) {
+  if (!can('write') || row.deleted_at || row.status === 'cancelled' || (table === TABLE.orders && row.status === 'received')) return badge ?? null;
   const steps = flow[row.status] || [];
   const change = async (status, label, danger = false) => {
     const accepted = await confirmBox(`เปลี่ยนสถานะเป็น “${statuses[status][0]}” ใช่ไหม?`, {
@@ -323,11 +324,12 @@ function statusActions(row, table, flow, statuses, refresh) {
     documentListsChanged('purchase');
     toast('บันทึกสถานะแล้ว');
     await refresh();
+    flashStatus(row.id);
   };
-  return [
-    ...steps.map(([status, label], index) => action(label, () => change(status, label), index ? '' : 'primary')),
-    action('ยกเลิกรายการ', () => change('cancelled', 'ยืนยันยกเลิก', true), 'danger'),
-  ];
+  const choices = [...steps.map(([key, hint]) => ({ key, label: statuses[key][0], hint })),
+    { key: 'cancelled', label: statuses.cancelled[0], hint: 'ยกเลิกรายการ' }];
+  return statusMenu({ current: row.status, currentLabel: statuses[row.status]?.[0] || row.status, choices, badge,
+    onPick: key => change(key, key === 'cancelled' ? 'ยืนยันยกเลิก' : steps.find(([to]) => to === key)[1], key === 'cancelled') });
 }
 
 function supplierState(active) {
@@ -372,6 +374,15 @@ async function deleteSupplier(row, ctx) {
 }
 
 async function suppliersPage(root, ctx, refresh) {
+  function supplierStatus(row, badge) {
+    if (!can('write') || row.deleted_at) return badge;
+    return activeMenu(row, ['เปิดใช้งาน', 'ปิดใช้งาน'], async active => {
+      await updateRow(TABLE.suppliers, row, { active });
+      lookup.clear('suppliers');
+      await refresh();
+      flashStatus(row.id, root);
+    }, badge);
+  }
   const id = ctx.params[0];
   if (id) {
     const row = await byId(TABLE.suppliers, id);
@@ -386,12 +397,12 @@ async function suppliersPage(root, ctx, refresh) {
     card.append(details([
       ...SUPPLIER_FIELDS.filter(({ key }) => key !== 'name' && key !== 'active')
         .map(({ key, label }) => [label, row[key]]),
-      ['สถานะ', supplierState(row.active)],
+      ['สถานะ', supplierStatus(row, supplierState(row.active))],
     ]));
     return;
   }
   const rows = await readPages(() => sb.from(TABLE.suppliers)
-    .select('id,code,name,country,currency,contact_name,phone,email,active').is('deleted_at', null)
+    .select('id,code,name,country,currency,contact_name,phone,email,active,updated_at').is('deleted_at', null)
     .order('created_at', { ascending: false }).order('id'));
   if (!root.isConnected) return;
   root.replaceChildren();
@@ -410,7 +421,8 @@ async function suppliersPage(root, ctx, refresh) {
       { key: 'currency', label: 'สกุลเงิน' },
       { key: 'contact_name', label: 'ผู้ติดต่อ', format: display },
       { key: 'phone', label: 'โทรศัพท์', format: display },
-      { key: 'active', label: 'สถานะ', format: supplierState },
+      { key: 'active', label: 'สถานะ', format: (v,row) => h('span', { 'data-status-row': row.id }, supplierState(v)) },
+      ...(can('write') ? [{ label: 'จัดการ', sortable: false, format: (_,row) => supplierStatus(row) }] : []),
     ],
     rows, typeOf:row=>supplierType(row.country), origin:true, search: ['name', 'code', 'country', 'contact_name', 'phone', 'email'],
     empty: 'ยังไม่มีผู้ขาย', onRow: row => ctx.navigate(`purchase/suppliers/${row.id}`),
@@ -474,7 +486,7 @@ function overdue(row) {
     && ['booked', 'in_transit', 'customs'].includes(row.status);
 }
 
-function shipmentColumns(includePO = true) {
+function shipmentColumns(includePO, refresh) {
   return [
     { key: 'ref_no', label: 'เลขที่รายการขนส่ง' },
     ...(includePO ? [{ key: 'poNo', label: 'ใบสั่งซื้อ', format: (v,r)=>h('span',{},display(v),' ',r.purchase_order?typeBadge(r.purchase_order.purchase_type):null) }] : []),
@@ -483,7 +495,8 @@ function shipmentColumns(includePO = true) {
     { key: 'eta', label: 'กำหนดถึง', format: (value, row) => overdue(row)
       ? h('div', { class: 'purchase-overdue' }, fmt.date(value), statusBadge('late', { late: ['เกินกำหนด', 'red'] }))
       : value ? fmt.date(value) : '—' },
-    { key: 'status', label: 'สถานะ', format: value => statusBadge(value, SHIPMENT_STATUS) },
+    { key: 'status', label: 'สถานะ', format: (v,row) => h('span', { 'data-status-row':row.id },statusBadge(v, SHIPMENT_STATUS)) },
+    ...(can('write') ? [{ label:'จัดการ', sortable:false, format:(_,row) => statusAction(row,TABLE.shipments,SHIPMENT_FLOW,SHIPMENT_STATUS,refresh) }] : []),
   ];
 }
 
@@ -501,7 +514,7 @@ async function orderDetail(root, ctx, id, refresh) {
     canEditPo(row, can('write')) &&
       action('แก้ไขใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/create/' + row.id)),
     !row.deleted_at && action('พิมพ์ใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/list/' + row.id)),
-    ...statusActions(row, TABLE.orders, ORDER_FLOW, ORDER_STATUS, refresh),
+    statusAction(row, TABLE.orders, ORDER_FLOW, ORDER_STATUS, refresh),
   ]);
   // where the order is: worked out from its status and its shipments, read-only (erp/project-stations.js)
   if (!row.deleted_at) root.append(stationStrip(poStations({ order: row, shipments, today: fmt.today() }), {
@@ -511,7 +524,7 @@ async function orderDetail(root, ctx, id, refresh) {
   const overview = h('div', { class: 'purchase-overview' });
   root.append(overview);
   section(overview, 'รายละเอียดใบสั่งซื้อ').append(details([
-    ['สถานะ', row.deleted_at ? 'อยู่ในถังขยะ · ' + ORDER_STATUS[row.status][0] : statusBadge(row.status, ORDER_STATUS)],
+    ['สถานะ', row.deleted_at ? 'อยู่ในถังขยะ · ' + ORDER_STATUS[row.status][0] : statusAction(row, TABLE.orders, ORDER_FLOW, ORDER_STATUS, refresh, statusBadge(row.status, ORDER_STATUS))],
     ['ประเภทการซื้อ',typeBadge(row.purchase_type)],
     ['วันที่เอกสาร', fmt.date(row.doc_date)],
     ['ผู้ขาย', row.supplier && !row.supplier.deleted_at ? link('suppliers/' + row.supplier_id, vendorName(row)) : vendorName(row)],
@@ -562,7 +575,7 @@ async function orderDetail(root, ctx, id, refresh) {
       action('เพิ่มรายการขนส่ง', () => shipmentForm(null, row, saved => ctx.navigate(`purchase/shipments/${saved.id}`)), 'primary'),
     ));
   }
-  const shipmentFields = shipmentColumns(false);
+  const shipmentFields = shipmentColumns(false, refresh);
   dataTable(tableContainer(related, shipmentFields), {
     columns: shipmentFields,
     rows: shipments,
@@ -600,7 +613,8 @@ async function ordersPage(root, ctx, refresh) {
       { key: 'supplierName', label: 'ผู้ขาย', format: display },
       { key: 'projectName', label: 'โครงการ', format: display },
       { key: 'total', label: 'ยอดรวม', align: 'right', format: (value, row) => money(value, row.currency) },
-      { key: 'status', label: 'สถานะ', format: value => statusBadge(value, ORDER_STATUS) },
+      { key: 'status', label: 'สถานะ', format: (v,row) => h('span', { 'data-status-row':row.id },statusBadge(v, ORDER_STATUS)) },
+      ...(can('write') ? [{ label:'จัดการ', sortable:false, format:(_,row) => statusAction(row,TABLE.orders,ORDER_FLOW,ORDER_STATUS,refresh) }] : []),
     ],
     rows, filter: ORDER_STATUS,typeOf:r=>r.purchase_type,sum:poBaht,total:year.total, search: ['poNo', 'supplierName', 'projectName', 'currency'],
     empty: 'ยังไม่มีใบสั่งซื้อ',
@@ -686,12 +700,12 @@ async function shipmentDetail(root, ctx, id, refresh) {
   pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'การขนส่งนำเข้า' });
   toolsBar(root, 'shipments', [
     can('write') && row.status !== 'cancelled' && action('แก้ไขรายการขนส่ง', () => shipmentForm(row, null, refresh)),
-    ...statusActions(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh),
+    statusAction(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh),
   ]);
   const overview = h('div', { class: 'purchase-overview' });
   root.append(overview);
   section(overview, 'รายละเอียดการขนส่ง').append(details([
-    ['สถานะ', statusBadge(row.status, SHIPMENT_STATUS)],
+    ['สถานะ', statusAction(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh, statusBadge(row.status, SHIPMENT_STATUS))],
     ['ใบสั่งซื้อ', row.purchase_order ? link(`orders/${row.po_id}`, orderNumber(row.purchase_order) + (row.purchase_order.deleted_at ? ' (อยู่ในถังขยะ)' : '')) : '—'],
     ...(row.purchase_order?[['ประเภทการซื้อ',typeBadge(row.purchase_order.purchase_type)]]:[]),
     ['ผู้ให้บริการขนส่ง', row.forwarder],
@@ -730,7 +744,7 @@ async function shipmentsPage(root, ctx, refresh) {
   });
   const rows = raw.map(row => ({ ...row, poNo: row.purchase_order ? orderNumber(row.purchase_order) + (row.purchase_order.deleted_at ? ' (อยู่ในถังขยะ)' : '') : '' }));
   listing(root, {
-    columns: shipmentColumns(),
+    columns: shipmentColumns(true, refresh),
     rows, filter: SHIPMENT_STATUS, search: ['ref_no', 'poNo', 'forwarder', 'tracking_no'],
     empty: 'ยังไม่มีรายการขนส่ง',
     onRow: row => ctx.navigate(`purchase/shipments/${row.id}`),
