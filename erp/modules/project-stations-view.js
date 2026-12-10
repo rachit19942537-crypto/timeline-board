@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 // Station strips: draws what erp/project-stations.js worked out. Read-only: nothing here changes a status.
 import { h, icon, fmt, fxOn } from '../core.js';
 import { MILESTONES_ON } from '../features.js';
@@ -138,6 +139,10 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       h('span', { class: 'pst-name' }, s.name, s.note ? h('small', { class: 'pst-note' }, s.note) : null),
       isCurrent && result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null,
       h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s)}${s.note ? ` · ${s.note}` : ''}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
+    cardPeek(btn,()=>({title:s.name,value:word(s),detail:rules?.[s.key] || s.note || title,
+      facts:[['ขั้นตอน',s.n+' / '+total],[docWord,s.docs.length+' รายการ']],
+      rows:s.docs.map(d=>[d.no || d.label || d.title || docWord,[d.title,d.date].filter(Boolean).join(' · ')]), original:true,actionLabel:'ดูรายละเอียดขั้นนี้'
+    }));
     const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}${i === landI ? ' pst-land' : ''}`, style: toneStyle(result.stations, i), 'aria-current': isCurrent ? 'step' : null }, btn, pop);
     li.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
     return li;
@@ -213,10 +218,14 @@ function countUp(el, n) {
 }
 
 export function stationCountLine(counts, { selected = '', onPick, total = 0, stations = STATIONS, title = 'งานอยู่ที่สถานีไหน',
-  hint = 'แตะสถานีเพื่อดูเฉพาะงานที่อยู่ที่นั่น', label = 'จำนวนงานในแต่ละสถานี', unit = 'งาน', chips = JOB_CHIPS, fit = false } = {}) {
+  hint = 'แตะสถานีเพื่อดูเฉพาะงานที่อยู่ที่นั่น', label = 'จำนวนงานในแต่ละสถานี', unit = 'งาน', chips = JOB_CHIPS, fit = false, rowsFor = () => [] } = {}) {
   ensureStyles();
   const pick = (key) => onPick?.(selected === key ? '' : key);
-  const chip = (key, text, tone = '') => h('button', { type: 'button', class: `pst-chip${tone ? ' ' + tone : ''}`, 'aria-pressed': String(selected === key), onclick: () => pick(key) }, text, h('b', null, String(key ? counts[key] || 0 : total)));
+  const chip = (key, text, tone = '') => {
+    const n = key ? counts[key] || 0 : total;
+    return cardPeek(h('button',{type:'button',class:'pst-chip'+(tone?' '+tone:''),'aria-pressed':String(selected===key)},
+      text,h('b',null,String(n))),()=>({title:text,value:n+' '+unit,detail:label,rows:rowsFor(key),onAll:()=>pick(key)}));
+  };
   const busiest = Math.max(0, ...stations.map((s) => counts[s.key] || 0));
   return h('section', { class: 'pst pst-count' + (fit ? ' pst-fit' : ''), 'aria-label': label },
     h('div', { class: 'pst-head' }, h('h3', { class: 'pst-title' }, title), h('span', { class: 'pst-where' }, hint)),
@@ -226,8 +235,8 @@ export function stationCountLine(counts, { selected = '', onPick, total = 0, sta
       const dot = h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, String(n));
       countUp(dot, n);
       return h('li', { class: `pst-st ${n ? 'has' : 'none'}${i > 0 ? ' reached' : ''}${hot ? ' heat' : ''}`, style: toneStyle(stations, i) + `;--heat:${busiest ? (n / busiest).toFixed(2) : 0}` },
-        h('button', { type: 'button', class: 'pst-btn', 'aria-pressed': String(selected === s.key), onclick: () => pick(s.key) },
-          dot, h('span', { class: 'pst-name' }, s.name), h('span', { class: 'sr-only' }, ` ${n} ${unit}`)));
+        cardPeek(h('button', { type: 'button', class: 'pst-btn', 'aria-pressed': String(selected === s.key) },
+          dot, h('span', { class: 'pst-name' }, s.name), h('span', { class: 'sr-only' }, ` ${n} ${unit}`)),()=>({title:s.name,value:n+' '+unit,detail:label,rows:rowsFor(s.key),onAll:()=>pick(s.key)})));
     }))),
     h('div', { class: 'pst-chips' }, chip('', 'ทั้งหมด'), chips.map(([key, text, kind]) => chip(key, text, kind))));
 }

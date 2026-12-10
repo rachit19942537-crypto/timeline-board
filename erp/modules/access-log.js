@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 // ตั้งค่า → ประวัติการเข้าใช้งาน (administrators only). Reads erp_access_log, which only the erp-auth function writes
 // (migration 0029). Read only: there is nothing to edit or delete here.
 import { sb, can, h, fmt, toast, dbError, pageHeader, statusBadge } from '../core.js';
@@ -78,14 +79,17 @@ export function mountAccessLog(el) {
     if (!alive) return;
     if (today.error || failed.error) { stats.replaceChildren(); return; }
     const s = logSummary(today.data || [], failed.count || 0);
-    const box = (label, value, unit, sub, tone) => h('div', { class: 'card stat' }, h('div', { class: 'k' }, label),
-      h('div', { class: 'v' + (tone ? ' ' + tone : '') }, fmt.num(value), h('small', null, unit)), h('div', { class: 'd' }, sub));
+    const people = new Map();
+    for (const row of today.data || []) if (row.user_id) people.set(row.user_id,(people.get(row.user_id) || 0)+1);
+    const failures = () => {
+      event.value = 'failed'; from.value = bangkokYmd(Date.now(), 6); to.value = ''; person.value = ''; page = 0; load();
+    };
+    const box = (label, value, unit, sub, tone, options) => cardPeek(h('div', { class: 'card stat' }, h('div', { class: 'k' }, label),
+      h('div', { class: 'v' + (tone ? ' ' + tone : '') }, fmt.num(value), h('small', null, unit)), h('div', { class: 'd' }, sub)),()=>({title:label,value:fmt.num(value)+' '+unit,detail:sub,...options}));
     stats.replaceChildren(
-      box('เข้าใช้วันนี้', s.peopleToday, 'คน', `เข้าสู่ระบบสำเร็จ ${fmt.num(s.loginsToday)} ครั้ง`),
-      box('เข้าไม่สำเร็จใน 7 วัน', s.failed7, 'ครั้ง', 'PIN ผิด ชื่อผู้ใช้ไม่มีในระบบ บัญชีถูกล็อกหรือถูกปิด', s.failed7 ? 'access-log-warn' : ''),
-      h('button', { class: 'card stat access-log-pick', type: 'button', onclick: () => {
-        event.value = 'failed'; from.value = bangkokYmd(Date.now(), 6); to.value = ''; person.value = ''; page = 0; load();
-      } }, h('div', { class: 'k' }, 'ดูรายการที่เข้าไม่สำเร็จ'), h('div', { class: 'd' }, 'กรองเฉพาะ 7 วันล่าสุด')));
+      box('เข้าใช้วันนี้', s.peopleToday, 'คน', `เข้าสู่ระบบสำเร็จ ${fmt.num(s.loginsToday)} ครั้ง`, '', {rows:[...people].map(([id,n])=>[users.has(id) ? staffName(users.get(id)) : 'ผู้ใช้',fmt.num(n)+' ครั้ง'])}),
+      box('เข้าไม่สำเร็จใน 7 วัน', s.failed7, 'ครั้ง', 'PIN ผิด ชื่อผู้ใช้ไม่มีในระบบ บัญชีถูกล็อกหรือถูกปิด', s.failed7 ? 'access-log-warn' : '', {onAll:failures}),
+      cardPeek(h('button', { class: 'card stat access-log-pick', type: 'button', onclick: failures }, h('div', { class: 'k' }, 'ดูรายการที่เข้าไม่สำเร็จ'), h('div', { class: 'd' }, 'กรองเฉพาะ 7 วันล่าสุด')),()=>({title:'เข้าใช้ไม่สำเร็จ',value:fmt.num(s.failed7)+' ครั้ง',detail:'เฉพาะ 7 วันล่าสุด',original:true})));
   }
 
   async function load() {

@@ -1,3 +1,4 @@
+import { peekTotals } from '../card-peek.js';
 import { activeMenu, statusMenu, flashStatus } from '../status-menu.js';
 import {documentYear,yearParams,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged } from '../document-lists.js';
@@ -641,6 +642,7 @@ function summaryRows(totals, vatRate) {
 }
 
 function paintTotals(summary, totals, vatRate) {
+  peekTotals(summary, 'ยอดใบเสนอราคา');
   summary.replaceChildren(...summaryRows(totals, vatRate).map(([label, value]) =>
     h('div', {}, h('dt', {}, label), h('dd', {}, value)),
   ));

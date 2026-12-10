@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { reliefRing } from '../chart-depth.js';
 import { prepareChartPrint, counted, chartColumns, svg } from './purchase-history-charts.js';
 import { coloursFor } from '../chart-palette.js';
@@ -50,6 +51,8 @@ function yearChart(years,q,open) {
   const peak=known.reduce((best,y)=>!best || y.net>best.net ? y : best,null);
   const heading=chartHeading('chart','ยอดซื้อรายปี',peak?'ปี '+peak.year+' มียอดซื้อสูงสุด '+shortBaht(peak.net)+' บาท':'ยังไม่มียอดซื้อเป็นบาท');
   const chart=h('details',{class:'ph-trend ph-annual',open},heading);
+  cardPeek(heading,()=>({title:'ยอดซื้อรายปี',value:heading.querySelector('small').textContent,
+    original:true,actionLabel:chart.open?'ย่อกราฟ':'เปิดกราฟ',rows:years.map(y=>['ปี '+y.year,amount(y.net)+' บาท'])}));
   if(!years.length)return chart;
   const rows=years.map(y=>{
     const next=new URLSearchParams(q);next.set('year',y.year);next.delete('page');
@@ -72,6 +75,8 @@ function supplierChart(summary,q,previous) {
   const note=h('p',{class:'ph-supplier-note'});
   const chart=h('details',{class:'ph-trend ph-suppliers',open:previous?.open ?? matchMedia('(min-width:681px)').matches},
     heading,group,h('div',{class:'ph-supplier-body'},wheel,list),note);
+  cardPeek(heading,()=>({title:'ยอดซื้อแยกตามผู้ขาย',value:heading.querySelector('small').textContent,
+    original:true,actionLabel:chart.open?'ย่อกราฟ':'เปิดกราฟ',rows:rankSuppliers(summary.suppliers,chart.dataset.mode).top.map(r=>[r.vendor,chart.dataset.mode==='count'?fmt.num(r.count)+' ใบ':amount(r.net)+' บาท'])}));
   function draw(mode) {
     chart.dataset.mode=mode;
     for(const button of group.children)button.setAttribute('aria-pressed',String(button.value===mode));
@@ -145,7 +150,12 @@ function supplierChart(summary,q,previous) {
 
 function summaryPanel(summary,q,chartOpen,previousSuppliers) {
   const {count,net,missing,vendors,latest,years}=summary;
-  const metric=(label,val,hint)=>h('div',{class:'ph-metric'},h('span',null,label),val,h('small',null,hint));
+  const metric=(label,val,hint)=>cardPeek(h('div',{class:'ph-metric'},h('span',null,label),val,h('small',null,hint)),()=>({
+    title:label,value:val.getAttribute('aria-label') || val.textContent,detail:hint,
+    facts:[['ใบสั่งซื้อ',fmt.num(count)+' ใบ'],['ผู้ขาย',fmt.num(vendors)+' ราย'],['ไม่มียอดบาท',fmt.num(missing)+' ใบ']],
+    rows:years.map(y=>['ปี '+y.year,amount(y.net)+' บาท · '+fmt.num(y.count)+' ใบ']),
+    href:val.getAttribute('href') || undefined
+  }));
   return h('section',{class:'ph-result-summary','aria-label':'สรุปผลการค้นหา'},
     h('div',{class:'ph-metrics'},
       metric('ยอดซื้อรวม (บาท)',counted(net,amount),missing?'ไม่รวม '+fmt.num(missing)+' ใบที่ไม่มียอดบาท':count?'รวมยอดจากทุกใบที่พบ':'ไม่มีใบที่ตรงกับตัวกรอง'),
