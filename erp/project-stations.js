@@ -398,3 +398,48 @@ export function stageFilter(params = []) {
     },
   };
 }
+
+// ---------------------------------------------------------------- the project list and page, for a job of the sheet
+const STAGE_TONE = { pipeline: 'amber', won: 'blue', paid: 'green' };
+/**
+ * The status badge of a job that came from the "งานงบ" sheet: the state of the sheet in the sheet's word
+ * (["รอประกาศผล", "amber"]), not the ERP status the import had to give it ("วางแผน"). null for any other project and
+ * for a job that was not won or was cancelled: those keep the badge of their status.
+ */
+export function sheetBadge(project) {
+  if (!SHEET_STAGE[project?.sheet_stage]) return null;
+  const at = projectStage(project);
+  return at.group === 'stopped' ? null : [at.label, STAGE_TONE[at.group] || 'gray'];
+}
+/** A sheet job that is not won yet: its amount is the budget of the buyer, not a contract. */
+export const budgetOnly = (project) => Boolean(SHEET_STAGE[project?.sheet_stage]) && projectStage(project).group === 'pipeline';
+export const amountLabel = (project) => (budgetOnly(project) ? 'งบประมาณ' : 'มูลค่าสัญญา');
+
+// open work first: not won yet, then waiting to deliver, then delivered (money still to collect), then finished
+const STAGE_RANK = { not_submitted: 0, to_submit: 0, awaiting_result: 0, pending: 0, awaiting_delivery: 1, in_progress: 1, delivered: 2, paid: 3, closed: 3, stopped: 4 };
+/** The default order of the project list: open work first; inside a group the order given (newest first) is kept. */
+export function openFirst(projects) {
+  return projects.map((p, i) => [STAGE_RANK[projectStage(p).key] ?? 4, i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+}
+/** The stages that occur in the rows, in the order of PROJECT_STAGES, with their number of jobs: [{ value, label, count }]. */
+export function stageOptions(projects) {
+  const count = new Map();
+  for (const p of projects) { const k = projectStage(p).key; count.set(k, (count.get(k) || 0) + 1); }
+  return PROJECT_STAGES.filter((s) => count.has(s.key)).map((s) => ({ value: s.key, label: s.label, count: count.get(s.key) }));
+}
+/**
+ * The two sums under the list: what we have (won, running, paid, closed) and the budgets of the jobs still waiting
+ * for a result. Jobs that were lost, not joined or cancelled are in neither: { won, wonCount, waiting, waitingCount, stopped }.
+ */
+export function listTotals(projects) {
+  const out = { won: 0, wonCount: 0, waiting: 0, waitingCount: 0, stopped: 0 };
+  let won = 0, waiting = 0; // satang, so the sums do not drift
+  for (const p of projects) {
+    const satang = Math.round((Number(p?.contract_value) || 0) * 100);
+    if (projectStage(p).group === 'stopped') out.stopped += 1;
+    else if (budgetOnly(p)) { waiting += satang; out.waitingCount += 1; }
+    else { won += satang; out.wonCount += 1; }
+  }
+  out.won = won / 100; out.waiting = waiting / 100;
+  return out;
+}
