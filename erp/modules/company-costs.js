@@ -1,3 +1,4 @@
+import { statusMenu, flashStatus } from '../status-menu.js';
 import { reliefRing } from '../chart-depth.js';
 // Company costs (การเงิน → ค่าใช้จ่ายบริษัท): the monthly cost register, read for a boss in a few seconds.
 // Route: finance/company-costs[/<tab>/<year>/<company|all>/<group|all>/<category|all>/<item>] (links of the chatbot).
@@ -783,6 +784,16 @@ export async function mountCompanyCosts(root, ctx) {
       });
       if (result) { toast('บันทึกแล้ว'); await refreshAccess(); }
     }
+    function visibilityMenu(row, table) {
+      if (!admin) return null;
+      return statusMenu({ current: row.hidden, currentLabel: row.hidden ? 'ซ่อน' : 'แสดง',
+        choices: [{ key: false, label: 'แสดง' }, { key: true, label: 'ซ่อน' }],
+        onPick: async hidden => {
+          await store(table, row, { hidden }, 'code');
+          await reload();
+          flashStatus(table + row.code, box);
+        } });
+    }
     const granted = access.filter((a) => a.allowed);
     const status = (row) => [row.hidden ? h('span', { class: 'badge gray' }, 'ซ่อน') : null,
       row.restricted ? h('span', { class: 'badge amber' }, icon('lock', 'sm'), 'จำกัดสิทธิ์') : null];
@@ -793,10 +804,10 @@ export async function mountCompanyCosts(root, ctx) {
         h('p', { class: 'cc-card-note pad' }, 'เรียงตาม “ลำดับ” (เลขน้อยอยู่ก่อน) · กลุ่มหรือหมวดที่ซ่อนจะไม่ให้เลือกตอนเพิ่มรายการ แต่ยอดเดิมยังนับ · รูปและสีกำหนดตามหมวดเริ่มต้น หมวดที่เพิ่มใหม่ใช้รูปป้ายกลาง'),
         h('div', { class: 'cc-tree' }, groups.map((g) => h('section', { class: 'cc-tree-group cc-tone-' + groupTone(g.code) + (g.hidden ? ' off' : '') },
           h('header', null, groupTile(g.code), h('b', null, g.name), h('span', { class: 'cc-order' }, 'ลำดับ ' + g.sort_order), status(g),
-            h('span', { class: 'cc-row-acts' }, button('เพิ่มหมวดในกลุ่มนี้', () => editType(true, null, { group_code: g.code }), { small: true, ghost: true, ico: 'plus' }), button('แก้ไขกลุ่ม', () => editType(false, g), { small: true, ico: 'edit' }))),
+            h('span', { class: 'cc-row-acts', 'data-status-row':'erp_cost_groups'+g.code }, visibilityMenu(g, 'erp_cost_groups'), button('เพิ่มหมวดในกลุ่มนี้', () => editType(true, null, { group_code: g.code }), { small: true, ghost: true, ico: 'plus' }), button('แก้ไขกลุ่ม', () => editType(false, g), { small: true, ico: 'edit' }))),
           h('ul', null, cats.filter((c) => c.group_code === g.code).map((c) => h('li', { class: c.hidden ? 'off' : null },
             categoryTile(c.code, 'sm'), h('span', { class: 'cc-tree-name' }, c.name), h('span', { class: 'cc-order' }, 'ลำดับ ' + c.sort_order), status(c),
-            h('span', { class: 'cc-row-acts' }, button('แก้ไข', () => editType(true, c), { small: true, ico: 'edit' })))),
+            h('span', { class: 'cc-row-acts', 'data-status-row':'erp_cost_categories'+c.code }, visibilityMenu(c, 'erp_cost_categories'), button('แก้ไข', () => editType(true, c), { small: true, ico: 'edit' })))),
           cats.some((c) => c.group_code === g.code) ? null : h('li', { class: 'cc-dim' }, 'ยังไม่มีหมวดในกลุ่มนี้')))),
         cats.some((c) => !groups.some((g) => g.code === c.group_code)) ? note('มีหมวดที่ไม่อยู่ในกลุ่มใด กรุณาแก้ไขกลุ่มของหมวดนั้น', 'pad') : null)),
       h('section', { class: 'card pad-0 cc-card' },

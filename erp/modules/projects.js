@@ -1,3 +1,4 @@
+import { statusMenu } from '../status-menu.js';
 // Projects & Milestones module (erp/modules/projects.js)
 import {
   icon, sb, user,
@@ -54,8 +55,6 @@ function saveError(error) {
     : dbError(error);
 }
 
-// The open status menu, if any. One at a time, so a second badge closes the first.
-let openStatusMenu = null;
 
 function choiceLabel(key) {
   return PROJECT_STATUS_CHOICES.find((c) => c.key === key)?.label || key;
@@ -91,115 +90,7 @@ function statusControl(project, reload, asAction = false) {
   const badge = asAction ? 'เปลี่ยนสถานะ' : flowBadge(project);
   if (!can('write')) return asAction ? null : badge;
   const current = flowAt(project);
-  const btn = h('button', {
-    type: 'button',
-    class: asAction ? 'btn small pj-status-action' : 'pj-status-btn',
-    'aria-haspopup': 'menu',
-    'aria-expanded': 'false',
-    'aria-label': `เปลี่ยนสถานะ ตอนนี้ ${choiceLabel(current)}`,
-    title: 'กดเพื่อเปลี่ยนสถานะ',
-  }, badge, icon('chevron-down', 'sm'));
-
-  const close = () => {
-    if (openStatusMenu?.btn !== btn) return;
-    openStatusMenu.menu.remove();
-    document.removeEventListener('keydown', openStatusMenu.onKey, true);
-    document.removeEventListener('pointerdown', openStatusMenu.onAway, true);
-    window.removeEventListener('resize', openStatusMenu.onReflow);
-    window.removeEventListener('scroll', openStatusMenu.onReflow, true);
-    btn.setAttribute('aria-expanded', 'false');
-    openStatusMenu = null;
-  };
-
-  const place = (menu) => {
-    const r = btn.getBoundingClientRect();
-    const width = Math.min(320, window.innerWidth - 16);
-    menu.style.width = `${width}px`;
-    const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - width - 8));
-    menu.style.left = `${left}px`;
-    const height = menu.offsetHeight;
-    const below = window.innerHeight - r.bottom;
-    const top = below < Math.min(height, 200) && r.top > below
-      ? Math.max(8, r.top - height - 6)
-      : Math.min(r.bottom + 6, Math.max(8, window.innerHeight - height - 8));
-    menu.style.top = `${top}px`;
-  };
-
-  const open = () => {
-    if (openStatusMenu?.btn === btn) { close(); return; }
-    if (openStatusMenu) {
-      openStatusMenu.menu.remove();
-      document.removeEventListener('keydown', openStatusMenu.onKey, true);
-      document.removeEventListener('pointerdown', openStatusMenu.onAway, true);
-      window.removeEventListener('resize', openStatusMenu.onReflow);
-      window.removeEventListener('scroll', openStatusMenu.onReflow, true);
-      openStatusMenu.btn.setAttribute('aria-expanded', 'false');
-      openStatusMenu = null;
-    }
-    const items = [];
-    const sheetLine = current === 'quote' && project._station?.sheetLabel
-      ? `รายละเอียดจากชีตงานงบ: ${project._station.sheetLabel}` : '';
-    const menu = h('div', { class: 'pj-status-menu', role: 'menu', 'aria-label': 'เปลี่ยนสถานะโครงการ' },
-      sheetLine ? h('p', { class: 'pj-status-note' }, sheetLine) : null,
-      h('p', { class: 'pj-status-note' }, 'ขั้นของงาน'),
-    );
-    const addItem = (choice) => {
-      const on = choice.key === current;
-      const landed = on && flowMove(project.id)?.toKey === choice.key;
-      const item = h('button', {
-        type: 'button',
-        class: 'pj-status-item' + (landed ? ' pj-status-land' : ''),
-        role: 'menuitemradio',
-        'aria-checked': on ? 'true' : 'false',
-        tabindex: '-1',
-      },
-      h('span', { 'aria-hidden': 'true' }, on ? icon('check', 'sm') : null),
-      h('b', null, choice.label),
-      h('small', null, project.bid_result === 'won' && choice.key === 'won' ? `${choice.hint} · บันทึกไว้แล้ว` : choice.hint));
-      item.addEventListener('click', (e) => { e.stopPropagation(); pick(choice.key); });
-      items.push(item);
-      menu.append(item);
-    };
-    for (const choice of PROJECT_STATUS_CHOICES) {
-      if (choice.kind === 'stop' && !menu.querySelector('[data-stops]')) {
-        menu.append(h('p', { class: 'pj-status-note', 'data-stops': '1' }, 'สถานะหยุด'));
-      }
-      addItem(choice);
-    }
-    document.body.append(menu);
-    place(menu);
-    btn.setAttribute('aria-expanded', 'true');
-    (items.find((el) => el.getAttribute('aria-checked') === 'true') || items[0])?.focus();
-
-    const onKey = (e) => {
-      if (!menu.isConnected) return;
-      const i = items.indexOf(document.activeElement);
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); return; }
-      if (e.key === 'Tab') { close(); return; }
-      if (i < 0) {
-        if (e.key === 'ArrowDown' || e.key === 'Home') { e.preventDefault(); items[0].focus(); }
-        else if (e.key === 'ArrowUp' || e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
-        return;
-      }
-      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
-      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
-    };
-    const onAway = (e) => {
-      if (e.type === 'pointerdown' && (menu.contains(e.target) || btn.contains(e.target))) return;
-      close();
-    };
-    const onReflow = () => { if (menu.isConnected) place(menu); };
-    document.addEventListener('keydown', onKey, true);
-    document.addEventListener('pointerdown', onAway, true);
-    window.addEventListener('resize', onReflow);
-    window.addEventListener('scroll', onReflow, true);
-    openStatusMenu = { btn, menu, onKey, onAway, onReflow };
-  };
-
   const pick = async (key) => {
-    close();
     const plan = settleProjectStatus(project, key, { paperKey: project._station?.paperKey });
     if (plan.error) { toast(plan.error, 'err'); return; }
     if (plan.unchanged) return;
@@ -207,7 +98,6 @@ function statusControl(project, reload, asAction = false) {
       const ok = await confirmBox(`${plan.confirm}\n\nเปลี่ยนสถานะหรือไม่`, { okText: 'เปลี่ยน', cancelText: 'ไม่เปลี่ยน', title: 'เปลี่ยนสถานะ' });
       if (!ok) return;
     }
-    btn.disabled = true;
     try {
       const { data, error } = await sb.from('erp_projects').update(plan.patch).eq('id', project.id).select('id').maybeSingle();
       if (error) throw error;
@@ -226,16 +116,19 @@ function statusControl(project, reload, asAction = false) {
       await reload();
     } catch (err) {
       toast(saveError(err), 'err');
-    } finally {
-      btn.disabled = false;
     }
   };
 
-  btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
-  btn.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' && openStatusMenu?.btn !== btn) { e.preventDefault(); e.stopPropagation(); open(); }
+  let previousKind;
+  const choices = PROJECT_STATUS_CHOICES.map(choice => {
+    const heading = choice.kind !== previousKind ? (choice.kind === 'stop' ? 'สถานะหยุด' : 'ขั้นของงาน') : '';
+    previousKind = choice.kind;
+    return { ...choice, heading, landed: flowMove(project.id)?.toKey === choice.key,
+      hint: project.bid_result === 'won' && choice.key === 'won' ? choice.hint + ' · บันทึกไว้แล้ว' : choice.hint };
   });
-  return btn;
+  return statusMenu({ current, choices, currentLabel: choiceLabel(current), badge: asAction ? null : badge,
+    note: current === 'quote' && project._station?.sheetLabel ? 'รายละเอียดจากชีตงานงบ: ' + project._station.sheetLabel : '',
+    onPick: pick });
 }
 const hasBidFacts = (p) => Boolean(p.fiscal_year_label || p.dept_code || p.dept_name || p.product || p.quantity != null || p.unit_price != null
   || p.bid_result || p.winner || p.runner_up || p.bid_date || p.source_ref);

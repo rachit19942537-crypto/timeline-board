@@ -1,3 +1,4 @@
+import { activeMenu, statusMenu, flashStatus } from '../status-menu.js';
 import {documentYear,yearParams,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged } from '../document-lists.js';
 import { labelResponsiveTables, manageLink } from './module-layout.js';
@@ -32,6 +33,7 @@ function issuerBadge(id) {
   return h('span', { class: 'badge gray', title: 'บริษัทผู้ออกเอกสาร' }, issuerCode(id));
 }
 const ACTIVE_STATUS = { active: ['ใช้งาน', 'green'], inactive: ['ปิดใช้งาน', 'gray'] };
+const ACTIVE_LABELS = [ACTIVE_STATUS.active[0], ACTIVE_STATUS.inactive[0]];
 const TRANSITIONS = {
   draft: ['sent', 'cancelled'],
   sent: ['won', 'lost', 'cancelled'],
@@ -352,12 +354,23 @@ async function deleteMaster(config, row, refresh, goBack) {
 
 async function renderMaster(root, ctx, config) {
   const id = ctx.params[0];
+  function masterStatus(row, refresh, badge) {
+    if (!can('write') || row.deleted_at) return badge;
+    return activeMenu(row, ACTIVE_LABELS, async active => {
+      const saved = await query(sb.from(config.table).update({ active }).eq('id', row.id)
+        .eq('updated_at', row.updated_at).is('deleted_at', null).select('id').maybeSingle());
+      if (!saved) throw new FormError('รายการเปลี่ยนไปแล้ว กรุณาเปิดข้อมูลล่าสุด');
+      lookup.clear(config.page);
+      await refresh();
+      flashStatus(row.id, root);
+    }, badge);
+  }
   const supplierPromise = config === PRODUCT ? lookup('suppliers') : Promise.resolve([]);
   if (id) {
     if (!UUID.test(id)) throw new FormError('ไม่พบข้อมูลที่เลือก');
     const fields = config === CUSTOMER
-      ? `${CUSTOMER_FIELDS},updated_at`
-      : 'id,sku,name,description,unit,cost,price,supplier_id,active,updated_at,supplier:erp_suppliers(id,code,name,active)';
+      ? `${CUSTOMER_FIELDS},updated_at,deleted_at`
+      : 'id,sku,name,description,unit,cost,price,supplier_id,active,updated_at,deleted_at,supplier:erp_suppliers(id,code,name,active)';
     const [record, suppliers] = await Promise.all([
       query(sb.from(config.table).select(fields).eq('id', id).single()),
       supplierPromise,
@@ -382,7 +395,7 @@ async function renderMaster(root, ctx, config) {
     const details = config.fields.map(({ key, label }) => {
       let value = display(record[key]);
       if (key === 'supplier_id') value = display(record.supplier?.name);
-      if (key === 'active') value = activeBadge(record.active);
+      if (key === 'active') value = masterStatus(record, refresh, activeBadge(record.active));
       if (key === 'cost' || key === 'price') value = fmt.money(record[key]);
       return h('div', {}, h('dt', {}, key === 'active' ? 'สถานะ' : label), h('dd', {}, value));
     });
@@ -392,7 +405,7 @@ async function renderMaster(root, ctx, config) {
 
   const fields = config === CUSTOMER ? CUSTOMER_FIELDS : 'id,sku,name,description,unit,cost,price,supplier_id,active,supplier:erp_suppliers(name)';
   const [records, suppliers] = await Promise.all([
-    query(sb.from(config.table).select(fields).is('deleted_at', null).order('created_at', { ascending: false }).limit(LIST_LIMIT)),
+    query(sb.from(config.table).select(fields + ',updated_at').is('deleted_at', null).order('created_at', { ascending: false }).limit(LIST_LIMIT)),
     supplierPromise,
   ]);
   if (!root.isConnected) return;
@@ -411,7 +424,8 @@ async function renderMaster(root, ctx, config) {
       { key: config.code, label: config.codeLabel, format: display },
       { key: 'name', label: 'ชื่อ', format: longText },
       ...config.columns,
-      { key: 'active', label: 'สถานะ', format: activeBadge },
+      { key: 'active', label: 'สถานะ', format: (v,row) => h('span', { 'data-status-row': row.id }, activeBadge(v)) },
+      ...(can('write') ? [{ label: 'จัดการ', sortable: false, format: (_,row) => masterStatus(row, refresh) }] : []),
     ],
     rows: records.map(record => ({ ...record, supplier_name: record.supplier?.name ?? '' })),
     search: config.search,
@@ -443,7 +457,7 @@ function selectInput(label, options, attrs = {}) {
 async function renderQuotationList(root, ctx) {
   const year=await documentYear('sales/quotations','quotation');
   const quotations = await documentPages(()=>year.apply(sb.from('erp_quotations')
-    .select('id,company_id,doc_no,doc_date,date_label,title,status,subtotal,vat_amount,total,customer:erp_customers(name)'))
+    .select('id,company_id,doc_no,doc_date,date_label,title,status,updated_at,batch_id,vat_mode,form_data,subtotal,vat_amount,total,customer:erp_customers(name)'))
     .is('deleted_at', null)
     .order('doc_date', { ascending: false }).order('doc_no', { ascending: false }).order('id'));
   if (!root.isConnected) return;
@@ -476,7 +490,11 @@ async function renderQuotationList(root, ctx) {
       { key: 'customer_name', label: 'ลูกค้า', format: longText },
       { key: 'title', label: 'เรื่อง', format: longText },
       { key: 'total', label: 'ยอดสุทธิ', align: 'right', format: fmt.money },
-      { key: 'status', label: 'สถานะ', format: value => statusBadge(value, QUOTE_STATUS) },
+      { key: 'status', label: 'สถานะ', format: (v,row) => h('span', { 'data-status-row': row.id }, statusBadge(v, QUOTE_STATUS)) },
+      ...(can('write') ? [{ label: 'จัดการ', sortable: false, format: (_,row) => quoteStatus(row, async () => {
+        await renderQuotationList(root, ctx);
+        flashStatus(row.id, root);
+      }) }] : []),
     ],
     rows,
     search: ['doc_no', 'company_code', 'customer_name', 'title'],
@@ -882,6 +900,13 @@ async function renderQuotationEditor(root, ctx, original, lines, duplicate = fal
   });
 }
 
+function quoteStatus(quote, refresh, badge) {
+  if (!can('write') || !editableQuote(quote)) return badge ?? null;
+  return statusMenu({ current: quote.status, currentLabel: QUOTE_STATUS[quote.status][0], badge,
+    choices: (TRANSITIONS[quote.status] || []).map(key => ({ key, label: QUOTE_STATUS[key][0] })),
+    onPick: key => changeStatus(quote, key, refresh) });
+}
+
 async function changeStatus(quote, status, reload) {
   if (!can('write') || !TRANSITIONS[quote.status]?.includes(status)) return;
   const label = TRANSITION_LABELS[status];
@@ -994,7 +1019,7 @@ async function renderQuotationDetail(root, ctx, quote, lines) {
       valuePair('ลูกค้า', display(quote.form_data?.customer || quote.customer?.name)),
       valuePair('วันที่เอกสาร', display(quote.doc_date ? fmt.date(quote.doc_date) : quote.date_label)),
       valuePair('ยืนราคาถึง', quote.valid_until ? fmt.date(quote.valid_until) : '—'),
-      valuePair('สถานะ', statusBadge(quote.status, QUOTE_STATUS)),
+      valuePair('สถานะ', quoteStatus(quote, refresh, statusBadge(quote.status, QUOTE_STATUS))),
       existingProject ? valuePair('โครงการ', h('a', { href: `#/projects/list/${existingProject.id}`, title: 'เปิดโครงการนี้' },
         `${existingProject.code} · ${existingProject.name}`)) : null,
     ),

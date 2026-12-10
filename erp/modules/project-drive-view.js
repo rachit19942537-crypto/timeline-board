@@ -1,3 +1,4 @@
+import { activeMenu, flashStatus } from '../status-menu.js';
 // Project Google Drive link, per-type document blocks, streaming download, and admin doc-types settings.
 // Level A: immediate folder URL field + "เปิดโฟลเดอร์เอกสาร" button (works without Google secrets).
 // Level B: data-driven document types, one-glance checklist, per-type multi-file upload, authorized streaming download, and admin/manager trash.
@@ -222,7 +223,7 @@ function renderDocTypesManager(host) {
       key: 'active',
       label: 'สถานะ',
       width: '130px',
-      format: (v) => statusBadge(v !== false ? 'on' : 'off', STATUS_MAP),
+      format: (v,row) => h('span', { 'data-status-row': row.id }, statusBadge(v !== false ? 'on' : 'off', STATUS_MAP)),
     },
   ];
 
@@ -241,11 +242,7 @@ function renderDocTypesManager(host) {
             { class: 'btn small', type: 'button', disabled: busy, onclick: () => openTypeDialog(row) },
             'แก้ไข',
           ),
-          h(
-            'button',
-            { class: 'btn small', type: 'button', disabled: busy, onclick: () => toggleActive(row) },
-            row.active !== false ? 'ซ่อน' : 'แสดง',
-          ),
+          row.updated_at ? activeMenu(row, [STATUS_MAP.on[0], STATUS_MAP.off[0]], () => toggleActive(row)) : null,
         ),
     });
   }
@@ -394,6 +391,7 @@ function renderDocTypesManager(host) {
       'ok',
     );
     await load();
+    flashStatus(row.id);
   }
 
   async function swapOrder(index, delta) {

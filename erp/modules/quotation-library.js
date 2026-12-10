@@ -1,3 +1,4 @@
+import { activeMenu, flashStatus } from '../status-menu.js';
 import {documentYear,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged, selectLegacyQuotations, selectQuotationArchives } from '../document-lists.js';
 import { heading, manageLink, loadFailed, savingNote } from './module-layout.js';
@@ -1042,12 +1043,24 @@ function mountLibrary(root, ctx) {
     });
     return form;
   }
+  function activeBadge(row) {
+    return h('span', { class: 'badge ' + (row.active ? 'green' : 'gray'), 'data-status-row': row.id },
+      row.active ? 'ใช้งาน' : 'ปิดใช้งาน');
+  }
   function actions(table, row, trashed) {
     if (!write()) return '—';
     if (trashed) return h('div', { class: 'ql-actions' }, button('กู้คืน', () => restore(table, row), 'btn small'), manage() ? button('ลบถาวร', () => purge(table, row), 'btn ghost small danger') : null);
     return h('div', { class: 'ql-actions' },
       table === 'erp_customers' && row.active ? button('ใช้ทำใบเสนอราคา', () => { ctx.navigate('quotation/create/customer/' + encodeURIComponent(row.id)); }, 'btn primary small') : null,
       button('แก้ไข', () => draw(lastRows, row), 'btn ghost small'),
+      activeMenu(row, ['ใช้งาน', 'ปิดใช้งาน'], async active => {
+        const saved = await query(sb.from(table).update({ active }).eq('id', row.id).eq('updated_at', row.updated_at)
+          .is('deleted_at', null).select('id'));
+        if (!saved.length) throw Error('รายการเปลี่ยนไปแล้ว กรุณาเปิดข้อมูลล่าสุด');
+        lookup.clear(table === 'erp_customers' ? 'customers' : 'products');
+        await load();
+        flashStatus(row.id);
+      }),
       button('ลบ', () => soft(table, row), 'btn ghost small danger'));
   }
   function draw(rows, editing = null) {
@@ -1061,13 +1074,13 @@ function mountLibrary(root, ctx) {
         h('summary', null, editing && tab === 'customers' ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า'),
         editor('customers', tab === 'customers' ? editing : null)) : null,
       h('section', { class: 'card' }, h('h2', null, 'รายชื่อลูกค้า'), h('p', { class: 'ql-note' }, 'รายการที่ลบไปอยู่ด้านล่าง กู้คืนได้'),
-        table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'โทรศัพท์', 'จัดการ'], customers.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, row.phone || '—'), h('td', null, actions('erp_customers', row, false)))), 'ยังไม่มีข้อมูลลูกค้า')),
+        table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'โทรศัพท์', 'สถานะ', 'จัดการ'], customers.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, row.phone || '—'), h('td', null, activeBadge(row)), h('td', null, actions('erp_customers', row, false)))), 'ยังไม่มีข้อมูลลูกค้า')),
       h('section', { class: 'card' }, h('h2', null, 'ลูกค้าที่ลบ'), table(['ชื่อลูกค้า', 'ที่อยู่', 'เลขประจำตัวผู้เสียภาษี', 'วันที่ลบ', 'จัดการ'], customerTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.address || '—'), h('td', null, row.tax_id || '—'), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_customers', row, true)))), 'ไม่มีลูกค้าในถังขยะ')));
     const productPane = h('div', { class: 'ql-stack', hidden: tab !== 'products' },
       write() ? h('details', { class: 'card ql-register-form', open: Boolean(editing && tab === 'products') },
         h('summary', null, editing && tab === 'products' ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'),
         editor('products', tab === 'products' ? editing : null)) : null,
-      h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้าและบริการ', 'หน่วย', 'ราคาหลัก', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
+      h('section', { class: 'card' }, h('h2', null, 'รายการสินค้าและบริการ'), table(['สินค้าและบริการ', 'หน่วย', 'ราคาหลัก', 'สถานะ', 'จัดการ'], products.map((row) => h('tr', null, h('td', null, h('b', null, row.name)), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, activeBadge(row)), h('td', null, actions('erp_products', row, false)))), 'ยังไม่มีสินค้าและบริการ')),
       h('section', { class: 'card' }, h('h2', null, 'สินค้าที่ลบ'), table(['สินค้าและบริการ', 'หน่วย', 'ราคาหลัก', 'วันที่ลบ', 'จัดการ'], productTrash.map((row) => h('tr', null, h('td', null, row.name), h('td', null, row.unit || '—'), h('td', { class: 'ql-num' }, fmt.money(row.price)), h('td', null, fmt.dateTime(row.deleted_at)), h('td', null, actions('erp_products', row, true)))), 'ไม่มีสินค้าในถังขยะ')));
     const search = h('input', { type: 'search', class: 'input grow', placeholder: 'ค้นหาชื่อหรือข้อมูลในทะเบียน', 'aria-label': 'ค้นหาในทะเบียน' });
     const count = h('span', { class: 'count muted', role: 'status' });
