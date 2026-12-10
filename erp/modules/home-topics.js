@@ -28,13 +28,22 @@ function table(title, headers, rows) {
   return h('div',null,button,wrap);
 }
 
+function notice(message, route, link) {
+  return h('p',{class:'ht-notice'},message+' ',h('a',{href:'#/'+route},link+' →'));
+}
+
 function block(title, range, takeaway, graph, headers, data, route, link) {
+  if (!graph) {
+    const explanation = notice(takeaway+' · '+range,route,link);
+    return data.length ? h('div',null,explanation,table(title,headers,data)) : explanation;
+  }
   return h('section',{class:'card ht-block'},h('small',{class:'ht-range'},range),h('h4',null,title),
     h('p',{class:'ht-say'},takeaway),graph, data.length ? table(title,headers,data) : null,
     h('a',{class:'ht-link',href:'#/'+route},link+' →'));
 }
 
 function sales(data, period, today) {
+  if (!data.some(r=>r.status!=='draft')) return [notice('ยังไม่มีใบเสนอราคาที่ออกแล้ว เมื่อออกใบแรก ยอดเสนอราคาจะขึ้นที่นี่','quotation/quotes','ดูใบเสนอราคา')];
   const s = salesTopic(data,period,today), { months,values,counts } = s;
   const monthlyTitle = 'แต่ละเดือนเราเสนอราคาไปเท่าไร?';
   const has = counts.some(Boolean);
@@ -94,6 +103,7 @@ function purchase(data,today) {
 }
 
 function profit(data) {
+  if (!data.length) return [notice('ยังไม่มีรายงานต้นทุนงานนำเข้า เมื่อบันทึกรายงานแรก ตัวเลขจะขึ้นที่นี่','cost/history','ดูรายงานต้นทุนนำเข้า')];
   const {years,margins}=costTopic(data), shown=years.slice(0,2), latest=shown[0];
   const keys=[['sales','ยอดขาย'],['total_cost','ต้นทุน'],['net','กำไรสุทธิ']];
   const rows=shown.flatMap(r=>keys.map(([key,label])=>({name:r.year+' · '+label,value:r[key]===null?null:r[key]/100,
@@ -114,7 +124,10 @@ export function homeTopics({show,visible,source,reload,period,today}) {
     {id:'sales',label:'ขาย',allowed:show.quotation,load:async()=>sales(await source().quotes(),period(),today)},
     {id:'money',label:'เงิน',allowed:cashAllowed||agingAllowed,load:async()=>{
       const s=source(), inv=await s.invoices();
-      return [cashAllowed && cash(inv,...await Promise.all([s.receipts(),s.expenses()]),period()),agingAllowed && aging(inv,today)].filter(Boolean);
+      const [receipts,expenses] = cashAllowed ? await Promise.all([s.receipts(),s.expenses()]) : [[],[]];
+      if (!inv.length && !receipts.length && !expenses.length)
+        return [notice('ยังไม่มีข้อมูลใบแจ้งหนี้ในระบบ เมื่อเริ่มออกใบแจ้งหนี้ ตัวเลขจะขึ้นที่นี่','finance/invoices','ดูรายการใบแจ้งหนี้')];
+      return [cashAllowed && cash(inv,receipts,expenses,period()),agingAllowed && aging(inv,today)].filter(Boolean);
     }},
     {id:'purchase',label:'สั่งซื้อ',allowed:show.purchase,load:async()=>purchase(await source().orders(),today)},
     {id:'profit',label:'กำไรงานนำเข้า',allowed:show.cost,load:async()=>profit(await source().jobs())},

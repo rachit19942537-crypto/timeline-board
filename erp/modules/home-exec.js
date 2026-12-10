@@ -224,18 +224,28 @@ export function mountExec({ today, visible }) {
   };
   renderYears();
   async function fillYears() {
-    // Read only dates for the picker; the chart payload of each topic is loaded on its own tab.
-    const env = context({today});
+    // Printed years and SQL dates sort chronologically. Cost dates and fiscal labels are free text.
+    async function earliest(table, field, filter = q => q) {
+      const query = sb.from(table).select(field).not(field,'is',null);
+      const {data,error} = await filter(query).order(field).limit(1);
+      if (error) throw error;
+      return data;
+    }
+    const cash = show.invoices && show.receipts && show.expenses;
     const reads = [
-      show.quotation && env.rows('erp_quotations','doc_date,date_label',q=>q.is('deleted_at',null)),
-      show.invoices && ((show.receipts && show.expenses) || visible('finance/receipts')) && env.rows('erp_invoices','doc_date',q=>q.in('status',['issued','partial','paid'])),
-      show.receipts && show.invoices && show.expenses && env.rows('erp_income_cash','doc_date'),
-      show.receipts && show.invoices && show.expenses && env.rows('erp_expenses','paid_date',q=>q.eq('paid',true)),
-      show.cost && env.rows('erp_cost_reports','cost_date,fiscal_year'),
+      show.quotation && earliest('erp_quotations','printed_year',q=>q.is('deleted_at',null)),
+      show.purchase && earliest('erp_purchase_orders','printed_year',q=>q.is('deleted_at',null)),
+      show.invoices && (cash || visible('finance/receipts')) && earliest('erp_invoices','doc_date',q=>q.in('status',['issued','partial','paid'])),
+      cash && earliest('erp_income_cash','doc_date'),
+      cash && earliest('erp_expenses','paid_date',q=>q.eq('paid',true)),
+      show.cost && context({today}).rows('erp_cost_reports','cost_date,fiscal_year'),
       show.projects && src.projectRows(),
     ].filter(Boolean);
     for (const result of await Promise.allSettled(reads)) {
-      if (result.status === 'fulfilled') for (const year of reportYears(result.value,thisYear)) years.add(year);
+      if (result.status === 'fulfilled') {
+        for (const year of reportYears(result.value,thisYear)) years.add(year);
+      }
+      else console.warn('home: year picker source unavailable',result.reason);
     }
     if(alive)renderYears();
   }

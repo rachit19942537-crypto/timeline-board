@@ -41,9 +41,13 @@ test('annual totals preserve missing values; the margin list retains both ends w
   assert.deepEqual(result.margins.map(r=>r.margin),[5,4,3,0,-1,-2]);
 });
 
-test('year choices include printed dates and Thai fiscal years, without duplicates or future years',()=>{
-  assert.deepEqual(reportYears([{doc_date:'2022-03-02'},{fiscal_year:'๖๔'},{fiscal_year:'2564'},
-    {cost_date:'2020-10-01',fiscal_year:'2564'},{paid_date:'2030-01-01'}],2026),[2022,2021,2020]);
+test('year picker fills gaps back to printed years, Thai cost dates and fiscal labels',()=>{
+  const choices = rows => reportYears(rows,2026);
+  assert.deepEqual(choices([]),[2026,2025]);
+  for (const row of [{printed_year:2022},{cost_date:'๑๕/๓/๒๕๖๕'},{fiscal_year:'65'},
+    {fiscal_year_label:'๖๕ / งบ'},{paid_date:'2022-07-01'},{doc_date:'2022-01-01'}])
+    assert.deepEqual(choices([row,{fiscal_year:'2568'}]),[2026,2025,2024,2023,2022]);
+  assert.deepEqual(choices([{paid_date:'2030-01-01'},{fiscal_year:'ไม่ระบุ'}]),[2026,2025]);
 });
 
 test('a quotation without a price is counted without displaying its value as zero',()=>{
