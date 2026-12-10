@@ -542,3 +542,14 @@ export function projectCustomerSummary(rows, { focusYear = null, allYears = fals
     nobody ? `มี ${count(nobody.count)} โครงการที่ไม่ระบุลูกค้า อยู่แถบท้ายสุด` : ''].filter(Boolean).join(' · ');
   return { empty: !live.length, allYears: all, fellBack, year, yearLabel, customers: named.length, count: sum.count, baht: sum.satang / 100, say, note, more, bars };
 }
+
+// Keep each group's rows in the same order as the full (already sorted) list.
+export function dialogGroups(rows, keyOf) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return groups;
+}

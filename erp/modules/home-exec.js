@@ -16,7 +16,7 @@ import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationReq
 import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
 import {
-  periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
+  dialogGroups, periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, importJobRows, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
@@ -46,7 +46,7 @@ function sources(today, visible) {
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
     incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received,job_no,item,agency,division,company_id', (q) => q.is('deleted_at', null))),
-    receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency')).map((r) => ({ d: r.doc_date, v: num(r.amount), code: r.job_no || '', title: r.item || '', party: r.agency || '' }))),
+    receipts: once('receipts', async () => (await env.rows('erp_income_cash', 'doc_date,amount,job_no,item,agency,company_id')).map((r) => ({ d: r.doc_date, v: num(r.amount), code: r.job_no || '', title: r.item || '', party: r.agency || '', company_id: r.company_id }))),
     expenses: once('expenses', async () => X.paidExpenseRows(await env.rows('erp_expenses', 'paid,paid_date,amount,vat_amount,doc_no,category,description,supplier:erp_suppliers(name)', q => q.eq('paid', true).not('paid_date', 'is', null)), r => ({ code: r.doc_no || '', category: r.category || '', title: r.description || '', party: r.supplier?.name || '' }))),
     // recorded but not paid yet: the same rows as the "ค้างจ่าย" card of the expenses page.
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
@@ -365,6 +365,67 @@ export function mountExec({ today, visible }) {
       return [list, moreWrap];
     };
 
+    const hint = 'กดป้ายเพื่อดูเฉพาะกลุ่มนั้น';
+    function pickStrip(label, total, unit, options, scroll, onPick) {
+      const strip = h('div', { class: 'ov-co-strip', role: 'group', 'aria-label': label });
+      for (const option of [{ key: null, label: 'ทั้งหมด', count: total }, ...options]) {
+        if (!option.count) continue;
+        const content = [
+          option.company ? companyChip(option.company) : h('span', { class: 'ov-st-pill tone-' + (option.tone || 'gray') }, option.label),
+          h('strong', { class: 'ov-co-amt' }, option.text || X.count(option.count) + ' ' + unit),
+          option.note ? h('small', { class: 'ov-co-cnt' }, option.note) : null,
+        ];
+        if (option.countOnly) {
+          strip.append(h('span', { class: 'ov-co-pill' }, content));
+          continue;
+        }
+        const on = option.key === null;
+        const button = h('button', { class: 'ov-co-pill ov-pick' + (on ? ' is-on' : ''), type: 'button', 'aria-pressed': String(on),
+          onclick: () => {
+            for (const other of strip.querySelectorAll('button')) {
+              other.classList.toggle('is-on', other === button);
+              other.setAttribute('aria-pressed', String(other === button));
+            }
+            onPick(option.key);
+            scroll.scrollTop = 0;
+          },
+        }, content);
+        strip.append(button);
+      }
+      return strip.childElementCount ? strip : null;
+    }
+
+    function groupedList(scroll, rows, keyOf, describe, unit, drawRow, label, empty) {
+      const groups = dialogGroups(rows, keyOf);
+      const host = h('div');
+      const draw = key => {
+        const visible = key === null ? rows : groups.get(key) || [];
+        host.replaceChildren(...(visible.length ? pagedList(visible.length, unit, i => drawRow(visible[i]))
+          : [h('div', { class: 'ov-modal-pad-box' }, empty)]));
+      };
+      scroll.append(host);
+      draw(null);
+      const options = Array.from(groups, ([key, items]) => ({ key, count: items.length, ...describe(key, items) }));
+      return pickStrip(label, rows.length, unit, options, scroll, draw);
+    }
+
+    function cashRow(row) {
+      const mainText = row.title || row.code || 'ไม่ระบุรายการ';
+      const showCode = row.code && row.code !== mainText;
+      const tags = [
+        showCode ? h('span', { class: 'ov-tx-chip' }, row.code) : null,
+        row.direction ? h('span', { class: 'ov-tx-chip' }, row.direction) : null,
+        row.category ? h('span', { class: 'ov-tx-cat' }, row.category) : null,
+      ].filter(Boolean);
+      return h('li', { class: 'ov-tx-row' },
+        h('time', { class: 'ov-tx-date', datetime: row.d }, shortThaiDate(row.d)),
+        h('div', { class: 'ov-tx-main' },
+          tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
+          h('div', { class: 'ov-tx-title', title: mainText }, mainText),
+          row.party ? h('div', { class: 'ov-tx-sub' }, row.party) : null),
+        h('div', { class: 'ov-tx-amt' }, h('span', { class: 'ov-tx-num' }, fmt.money(row.v)), h('small', null, 'บาท')));
+    }
+
     async function load() {
       renderLoading();
       try {
@@ -375,11 +436,6 @@ export function mountExec({ today, visible }) {
           const coOf = companyMap(companies);
           const ov = projectStatusOverview(all, today);
           modal.box.className = 'modal ov-modal tone-' + (ov.count ? 'info' : 'ok');
-
-          const pillStrip = h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปจำนวนโครงการตามสถานะ' },
-            ov.pills.map((p) => h('span', { class: 'ov-co-pill', role: 'listitem' },
-              h('span', { class: 'ov-st-pill tone-' + p.tone }, p.label),
-              h('strong', { class: 'ov-co-amt' }, X.count(p.count)))));
 
           const drawProjectRow = (item) => {
             const r = item.row;
@@ -433,11 +489,20 @@ export function mountExec({ today, visible }) {
             }
           }
 
+          const allSections = [...scroll.children];
+          const listed = [...ov.runningRows, ...ov.onHoldRows];
+          const pillStrip = pickStrip('เลือกสถานะโครงการ', listed.length, 'โครงการ',
+            ov.pills.map(p => ({ ...p, countOnly: ['done', 'cancelled'].includes(p.key) })), scroll, key => {
+              if (key === null) { scroll.replaceChildren(...allSections); return; }
+              const rows = listed.filter(item => item.statusKey === key);
+              scroll.replaceChildren(...pagedList(rows.length, 'โครงการ', i => drawProjectRow(rows[i])));
+            });
+
           const contractText = ov.runningTotals.baht != null
             ? (ov.runningTotals.valued < ov.count ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + exact(ov.runningTotals.baht)
             : null;
           modal.body.replaceChildren(
-            summaryHead({ mainNum: ov.count, mainUnit: 'โครงการ', countText: contractText, extra: pillStrip }),
+            summaryHead({ mainNum: ov.count, mainUnit: 'โครงการ', countText: contractText, subText: listed.length ? hint : null, extra: pillStrip }),
             scroll);
           return;
         }
@@ -454,16 +519,8 @@ export function mountExec({ today, visible }) {
           const ov = todoQuotesOverview({ requests, drafts, showRequests: show.quoteRequests, showDrafts: show.quoteDrafts, today });
           modal.box.className = 'modal ov-modal tone-' + (ov.count ? 'info' : 'ok');
 
-          const summaryPills = h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปงานใบเสนอราคาที่ต้องทำ' },
-            show.quoteRequests ? h('span', { class: 'ov-co-pill', role: 'listitem' },
-              h('span', { class: 'ov-st-pill tone-blue' }, 'คำขอรอทำ'),
-              h('strong', { class: 'ov-co-amt' }, `${X.count(ov.requestRows.length)} รายการ`)) : null,
-            show.quoteDrafts ? h('span', { class: 'ov-co-pill', role: 'listitem' },
-              h('span', { class: 'ov-st-pill tone-gray' }, 'ใบเสนอราคาฉบับร่าง'),
-              h('strong', { class: 'ov-co-amt' }, `${X.count(ov.draftRows.length)} ใบ`),
-              ov.draftTotals.baht != null ? h('small', { class: 'ov-co-cnt' }, `รวม ${exact(ov.draftTotals.baht)}`) : null) : null);
-
           const scroll = h('div', { class: 'ov-modal-scroll' });
+          const sections = new Map();
           if (!ov.count) {
             scroll.append(h('div', { class: 'ov-modal-pad-box' },
               emptyState('เมื่อมีคำขอใบเสนอราคาใหม่หรือฉบับร่างที่ยังทำไม่เสร็จ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีใบเสนอราคาค้างทำ')));
@@ -506,6 +563,7 @@ export function mountExec({ today, visible }) {
               }
             }
 
+            sections.set('requests', [...scroll.children]);
             if (show.quoteDrafts) {
               scroll.append(h('div', { class: 'ov-sec-head' },
                 h('strong', null, `ฉบับร่าง · ${X.count(ov.draftRows.length)} ใบ`),
@@ -540,12 +598,19 @@ export function mountExec({ today, visible }) {
             }
           }
 
+          const allSections = [...scroll.children];
+          sections.set('drafts', allSections.slice(sections.get('requests')?.length || 0));
+          const summaryPills = pickStrip('เลือกงานใบเสนอราคา', ov.count, 'รายการ', [
+            { key: 'requests', label: 'คำขอรอทำ', tone: 'blue', count: ov.requestRows.length },
+            { key: 'drafts', label: 'ใบเสนอราคาฉบับร่าง', count: ov.draftRows.length,
+              note: ov.draftTotals.baht != null ? 'รวม ' + exact(ov.draftTotals.baht) : null },
+          ], scroll, key => scroll.replaceChildren(...(key === null ? allSections : sections.get(key))));
           const rightBadge = [
             show.quoteRequests ? `คำขอ ${X.count(ov.requestRows.length)}` : '',
             show.quoteDrafts ? `ร่าง ${X.count(ov.draftRows.length)}` : '',
           ].filter(Boolean).join(' · ');
           modal.body.replaceChildren(
-            summaryHead({ mainNum: ov.count, mainUnit: 'รายการ', countText: rightBadge, extra: summaryPills }),
+            summaryHead({ mainNum: ov.count, mainUnit: 'รายการ', countText: rightBadge, subText: ov.count ? hint : null, extra: summaryPills }),
             scroll);
           return;
         }
@@ -564,17 +629,7 @@ export function mountExec({ today, visible }) {
           const lateCount = ov.rows.filter((x) => x.late).length;
           modal.box.className = 'modal ov-modal tone-' + (!ov.count ? 'ok' : lateCount ? 'warn' : 'info');
 
-          const byStage = new Map();
-          for (const item of ov.rows) {
-            const cur = byStage.get(item.stageText) || { label: item.stageText, tone: item.stageTone, count: 0 };
-            cur.count++;
-            byStage.set(item.stageText, cur);
-          }
-          const stageStrip = byStage.size ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปตามขั้นตอนปัจจุบัน' },
-            [...byStage.values()].map((s) => h('span', { class: 'ov-co-pill', role: 'listitem' },
-              h('span', { class: 'ov-st-pill tone-' + s.tone }, s.label),
-              h('strong', { class: 'ov-co-amt' }, `${X.count(s.count)} ใบ`)))) : null;
-
+          let stageStrip;
           const scroll = h('div', { class: 'ov-modal-scroll' });
           let track = null, jobRows = [], showJobs = null;
           if (jobs) {
@@ -616,19 +671,15 @@ export function mountExec({ today, visible }) {
                 const rows = !pick ? jobRows : pick === 'late' ? jobRows.filter((x) => x.late) : jobRows.filter((x) => x.phase === pick);
                 jobHost.replaceChildren(...(rows.length ? pagedList(rows.length, 'งาน', (i) => drawJob(rows[i]))
                   : [h('div', { class: 'ov-modal-pad-box' }, emptyState('เลือกสถานะอื่นเพื่อดูรายการ', 'ไม่มีงานในสถานะนี้'))]));
-                scroll.scrollTop = 0;
               };
-              showJobs('');
+              showJobs(null);
               scroll.append(jobHost);
             }
           }
-          if (!ov.rows.length) {
-            if (!jobs) scroll.append(h('div', { class: 'ov-modal-pad-box' },
-              emptyState('เมื่อมีใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วและยังรับของไม่ครบ รายการจะแสดงที่นี่',
-                'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ')));
-          } else {
-            scroll.append(...pagedList(ov.rows.length, 'ใบ', (i) => {
-              const item = ov.rows[i], r = item.row;
+          if (!jobs) {
+            stageStrip = groupedList(scroll, ov.rows, item => item.stageText,
+              (label, items) => ({ label, tone: items[0].stageTone }), 'ใบ', item => {
+              const r = item.row;
               const co = coOf(r.company_id);
               const proj = r.project;
               const projChip = proj ? (proj.job_no ? 'JOB ' + proj.job_no : proj.code) : '';
@@ -664,7 +715,8 @@ export function mountExec({ today, visible }) {
                   ] : item.baht != null
                     ? h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(item.baht)), h('small', null, 'บาท'))
                     : h('span', { class: 'ov-tx-vat' }, 'ไม่ระบุยอด')));
-            }));
+            }, 'เลือกขั้นตอนใบสั่งซื้อ', emptyState('เมื่อมีใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วและยังรับของไม่ครบ รายการจะแสดงที่นี่',
+              'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ'));
           }
 
           if (ov.draftCount > 0) {
@@ -681,19 +733,10 @@ export function mountExec({ today, visible }) {
           if (track) {
             const c = track.counts;
             modal.box.className = 'modal ov-modal tone-' + (!track.count ? 'ok' : c.overdue ? 'warn' : 'info');
-            const phases = [['', 'ทั้งหมด', 'gray', track.count], ['asking', 'ขอราคา', 'gray', c.asking], ['ordered', 'สั่งซื้อแล้ว', 'blue', c.ordered],
+            const phases = [['asking', 'ขอราคา', 'gray', c.asking], ['ordered', 'สั่งซื้อแล้ว', 'blue', c.ordered],
               ['shipping', 'กำลังส่ง/ถึงไทย', 'green', c.shipping], ['unconfirmed', 'ยังไม่ยืนยันขั้น', 'amber', c.unconfirmed], ['late', 'เลยวันนัด', 'red', c.overdue]]
-              .filter((p, i) => !i || p[3]);
-            const phaseStrip = showJobs && phases.length > 1 ? h('div', { class: 'ov-co-strip', role: 'group', 'aria-label': 'เลือกสถานะที่ต้องการดู' },
-              phases.map(([key, label, tone, n]) => h('button', {
-                class: 'ov-co-pill ov-pick' + (key ? '' : ' is-on'), type: 'button', 'aria-pressed': key ? 'false' : 'true',
-                onclick: (e) => {
-                  for (const b of e.currentTarget.parentNode.children) { const on = b === e.currentTarget; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
-                  showJobs(key);
-                },
-              },
-                h('span', { class: 'ov-st-pill tone-' + tone }, label),
-                h('strong', { class: 'ov-co-amt' }, `${X.count(n)} งาน`)))) : null;
+              .map(([key, label, tone, count]) => ({ key, label, tone, count }));
+            const phaseStrip = pickStrip('เลือกสถานะที่ต้องการดู', track.count, 'งาน', phases, scroll, showJobs);
             modal.body.replaceChildren(
               summaryHead({
                 mainNum: track.count, mainUnit: 'งาน',
@@ -707,7 +750,7 @@ export function mountExec({ today, visible }) {
           modal.body.replaceChildren(
             summaryHead({
               mainNum: ov.count, mainUnit: 'ใบ', countText: totalBahtText,
-              subText: lateCount ? `เลยกำหนดคาดว่าของถึงแล้ว ${X.count(lateCount)} ใบ · เรียงตามวันที่สั่งเก่าสุดก่อน` : 'เรียงตามวันที่สั่งเก่าสุดก่อน',
+              subText: (lateCount ? `เลยกำหนดคาดว่าของถึงแล้ว ${X.count(lateCount)} ใบ · เรียงตามวันที่สั่งเก่าสุดก่อน` : 'เรียงตามวันที่สั่งเก่าสุดก่อน') + (stageStrip ? ' · ' + hint : ''),
               extra: stageStrip,
             }),
             scroll);
@@ -721,41 +764,24 @@ export function mountExec({ today, visible }) {
           const coOf = companyMap(companies);
           let out = 0, unpriced = 0;
           const rows = [];
-          const byCompany = new Map();
           for (const r of all) {
             if (r.total == null) { unpriced++; continue; }
             const totalSat = X.satang(r.total), paidSat = X.satang(r.received), leftSat = totalSat - paidSat;
             if (leftSat > 0) {
               out += leftSat;
               rows.push({ r, totalSat, paidSat, leftSat });
-              const cid = Number(r.company_id) || 0;
-              const prev = byCompany.get(cid) || { co: coOf(cid), satang: 0, count: 0 };
-              prev.satang += leftSat;
-              prev.count++;
-              byCompany.set(cid, prev);
             }
           }
           rows.sort((a, b) => b.leftSat - a.leftSat || b.totalSat - a.totalSat
             || String(a.r.job_no || '').localeCompare(String(b.r.job_no || ''), 'th', { numeric: true }));
           modal.box.className = 'modal ov-modal tone-' + (rows.length ? 'info' : 'ok');
 
-          const coGroups = [...byCompany.values()].sort((a, b) => b.satang - a.satang);
-          const coSummary = coGroups.length ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปยอดค้างตามบริษัท' },
-            coGroups.map((g) => h('span', {
-              class: 'ov-co-pill', role: 'listitem',
-              title: `${g.co?.code || 'ไม่ระบุ'} · ${X.count(g.count)} งาน · คงค้าง ${exact(g.satang / 100)}`,
-            },
-            g.co ? companyChip(g.co) : h('span', { class: 'ov-tx-cat' }, 'ไม่ระบุ'),
-            h('strong', { class: 'ov-co-amt' }, fmt.money(g.satang / 100)),
-            h('small', { class: 'ov-co-cnt' }, `${X.count(g.count)} งาน`)))) : null;
-
           const scroll = h('div', { class: 'ov-modal-scroll' });
-          if (!rows.length) {
-            scroll.append(h('div', { class: 'ov-modal-pad-box' },
-              emptyState('เมื่อมีงานในทะเบียนรับเงินตามงานที่ยังรับชำระไม่ครบ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีลูกค้าค้างจ่าย')));
-          } else {
-            scroll.append(...pagedList(rows.length, 'งาน', (i) => {
-              const { r, totalSat, paidSat, leftSat } = rows[i];
+          const coSummary = groupedList(scroll, rows, item => Number(item.r.company_id) || 0, (id, items) => ({
+            company: coOf(id), label: id ? 'บริษัท ' + id : 'ไม่ระบุบริษัท',
+            text: exact(items.reduce((sum, item) => sum + item.leftSat, 0) / 100),
+            note: X.count(items.length) + ' งาน',
+          }), 'งาน', ({ r, totalSat, paidSat, leftSat }) => {
               const code = String(r.job_no || '').trim();
               const mainText = String(r.item || '').trim() || code || 'ไม่ระบุชื่องาน';
               const showCode = code && code !== mainText;
@@ -787,15 +813,14 @@ export function mountExec({ today, visible }) {
                     class: 'ov-job-bar', role: 'progressbar',
                     'aria-label': 'สัดส่วนที่จ่ายแล้ว', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pctVal),
                   }, h('i', { style: `width:${barW.toFixed(2)}%` }))));
-            }));
-          }
+            }, 'เลือกบริษัทที่ค้างชำระ', emptyState('เมื่อมีงานในทะเบียนรับเงินตามงานที่ยังรับชำระไม่ครบ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีลูกค้าค้างจ่าย'));
           if (unpriced > 0) {
             scroll.append(h('div', { class: 'ov-modal-pad-box' },
               noteBox(`มีงานที่ยังไม่ระบุราคาทั้งหมด ${X.count(unpriced)} งาน`,
                 'ไม่รวมในยอดคงค้างนี้ สามารถตรวจสอบได้ในหน้าทะเบียนรับเงินตามงาน')));
           }
           modal.body.replaceChildren(
-            summaryHead({ baht: out / 100, countText: `${X.count(rows.length)} งาน`, extra: coSummary }),
+            summaryHead({ baht: out / 100, countText: `${X.count(rows.length)} งาน`, subText: coSummary ? hint : null, extra: coSummary }),
             scroll);
           return;
         }
@@ -824,12 +849,9 @@ export function mountExec({ today, visible }) {
           modal.box.className = 'modal ov-modal tone-' + (!sum.count ? 'ok' : lateCount ? 'danger' : 'warn');
 
           const scroll = h('div', { class: 'ov-modal-scroll' });
-          if (!rows.length) {
-            scroll.append(h('div', { class: 'ov-modal-pad-box' },
-              emptyState('เมื่อมีค่าใช้จ่ายที่บันทึกไว้แต่ยังไม่ได้ชำระ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีค่าใช้จ่ายค้างจ่าย')));
-          } else {
-            scroll.append(...pagedList(rows.length, 'รายการ', (i) => {
-              const { r, vatSat, grossSat, due, doc, late } = rows[i];
+          const pills = groupedList(scroll, rows, item => Number(item.r.company_id) || 0,
+            id => ({ company: coOf(id), label: id ? 'บริษัท ' + id : 'ไม่ระบุบริษัท' }), 'รายการ',
+            ({ r, vatSat, grossSat, due, doc, late }) => {
               const code = String(r.doc_no || '').trim();
               const mainText = String(r.description || '').trim() || code || 'ไม่ระบุรายการ';
               const showCode = code && code !== mainText;
@@ -853,13 +875,12 @@ export function mountExec({ today, visible }) {
                 h('div', { class: 'ov-tx-amt' },
                   h('div', null, h('span', { class: 'ov-tx-num' }, fmt.money(grossSat / 100)), h('small', null, 'บาท')),
                   vatSat > 0 ? h('div', { class: 'ov-tx-vat' }, `รวม VAT ${fmt.money(vatSat / 100)}`) : null));
-            }));
-          }
+            }, 'เลือกบริษัทที่ค้างจ่าย', emptyState('เมื่อมีค่าใช้จ่ายที่บันทึกไว้แต่ยังไม่ได้ชำระ รายการจะแสดงที่นี่', 'ตอนนี้ไม่มีค่าใช้จ่ายค้างจ่าย'));
           modal.body.replaceChildren(
             summaryHead({
               baht: sum.baht,
               countText: `${X.count(sum.count)} รายการ`,
-              subText: lateCount ? `เลยกำหนดชำระแล้ว ${X.count(lateCount)} รายการ` : null,
+              subText: [lateCount ? `เลยกำหนดชำระแล้ว ${X.count(lateCount)} รายการ` : '', pills ? hint : ''].filter(Boolean).join(' · '), extra: pills,
             }),
             scroll);
           return;
@@ -920,16 +941,21 @@ export function mountExec({ today, visible }) {
               ratioRow('is-out', 'เงินออก', outPct, outSum.baht));
           }
 
+          const scroll = h('div', { class: 'ov-modal-scroll ov-modal-padded' });
+          const cash = [
+            ...income.map(row => ({ ...row, direction: 'เงินเข้า' })),
+            ...expenses.map(row => ({ ...row, direction: 'เงินออก' })),
+          ].filter(row => row.d && row.d >= period.from && row.d < period.to).sort((a, b) => b.d.localeCompare(a.d));
+          const pills = cash.length ? groupedList(scroll, cash, row => row.direction,
+            label => ({ label, tone: label === 'เงินเข้า' ? 'green' : 'amber' }), 'รายการ',
+            cashRow, 'เลือกประเภทเงิน', emptyState('ไม่มีรายการในกลุ่มนี้')) : null;
+          scroll.append(eq, ratioBlock, noteBox('วิธีคำนวณยอดเหลือของช่วงเวลานี้', HOW.net[1]));
           modal.body.replaceChildren(
             summaryHead({
-              baht: net.baht,
+              baht: net.baht, extra: pills,
               countText: `รวม ${X.count(inSum.count + outSum.count)} รายการ`,
-              subText: `${net.say} · ${net.before}`,
-            }),
-            h('div', { class: 'ov-modal-scroll ov-modal-padded' },
-              eq,
-              ratioBlock,
-              noteBox('วิธีคำนวณยอดเหลือของช่วงเวลานี้', HOW.net[1])));
+              subText: `${net.say} · ${net.before}` + (pills ? ' · ' + hint : ''),
+            }), scroll);
           return;
         }
 
@@ -940,28 +966,13 @@ export function mountExec({ today, visible }) {
         const rows = all.filter((r) => r.d && r.d >= period.from && r.d < period.to).sort((a, b) => b.d.localeCompare(a.d));
         const scroll = h('div', { class: 'ov-modal-scroll' });
 
-        if (!rows.length) {
-          scroll.append(h('div', { class: 'ov-modal-pad-box' },
-            emptyState(kind === 'in' ? 'เมื่อมีการบันทึกรับเงินตามงานในช่วงเวลานี้ รายการจะแสดงที่นี่'
-              : 'เมื่อมีค่าใช้จ่ายที่ชำระแล้วในช่วงเวลานี้ รายการจะแสดงที่นี่')));
-        } else {
-          scroll.append(...pagedList(rows.length, 'รายการ', (i) => {
-            const row = rows[i];
-            const mainText = row.title || row.code || 'ไม่ระบุรายการ';
-            const showCode = row.code && row.code !== mainText;
-            const tags = [
-              showCode ? h('span', { class: 'ov-tx-chip' }, row.code) : null,
-              row.category ? h('span', { class: 'ov-tx-cat' }, row.category) : null,
-            ].filter(Boolean);
-            return h('li', { class: 'ov-tx-row' },
-              h('time', { class: 'ov-tx-date', datetime: row.d }, shortThaiDate(row.d)),
-              h('div', { class: 'ov-tx-main' },
-                tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
-                h('div', { class: 'ov-tx-title', title: mainText }, mainText),
-                row.party ? h('div', { class: 'ov-tx-sub' }, row.party) : null),
-              h('div', { class: 'ov-tx-amt' }, h('span', { class: 'ov-tx-num' }, fmt.money(row.v)), h('small', null, 'บาท')));
-          }));
-        }
+        const incoming = kind === 'in';
+        const pills = groupedList(scroll, rows,
+          row => incoming ? Number(row.company_id) || 0 : row.category || 'ไม่ระบุหมวด',
+          key => incoming ? { company: DEFAULT_COMPANIES[key], label: key ? 'บริษัท ' + key : 'ไม่ระบุบริษัท' } : { label: key },
+          'รายการ', cashRow, incoming ? 'เลือกบริษัทที่รับเงิน' : 'เลือกหมวดค่าใช้จ่าย',
+          emptyState(incoming ? 'เมื่อมีการบันทึกรับเงินตามงานในช่วงเวลานี้ รายการจะแสดงที่นี่'
+            : 'เมื่อมีค่าใช้จ่ายที่ชำระแล้วในช่วงเวลานี้ รายการจะแสดงที่นี่'));
 
         if (kind === 'in') {
           const undated = all.filter((r) => !r.d);
@@ -975,7 +986,7 @@ export function mountExec({ today, visible }) {
         }
 
         modal.body.replaceChildren(
-          summaryHead({ baht: sum.baht, countText: `${X.count(sum.count)} รายการ` }),
+          summaryHead({ baht: sum.baht, countText: `${X.count(sum.count)} รายการ`, extra: pills, subText: pills ? hint : null }),
           scroll);
       } catch (e) {
         if (!modal.box.isConnected) return;
