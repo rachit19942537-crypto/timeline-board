@@ -675,6 +675,25 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   }
   html, body { background:#fff !important; color:#111 !important; }
 }
+/* Embedded pages share the shell scrollbar. Keep viewport controls within the visible slice. */
+@media screen {
+  html.price-in-shell { overflow:clip; }
+  .price-in-shell body { display:flow-root; }
+  .price-in-shell table.sheet thead { position:relative; z-index:5; transform:translateY(var(--price-head-offset, 0px)); }
+  .price-in-shell .top { top:var(--price-scroll, 0px); }
+  .price-in-shell .ov { top:var(--price-scroll); bottom:auto; height:var(--price-viewport); overscroll-behavior:contain; }
+  .price-in-shell .md { max-height:90%; overscroll-behavior:contain; }
+  .price-in-shell .merge-dialog .mb { max-height:min(calc(var(--price-viewport) * .68), 640px); }
+  .price-in-shell .thumb.lg { max-height:calc(var(--price-viewport) * .7); }
+  .price-in-shell #pickList { max-height:calc(var(--price-viewport) * .4) !important; }
+  .price-in-shell :is(.bnav,.sticky-save,#toasts) { --price-inset:calc(100% - var(--price-scroll) - var(--price-viewport)); }
+  .price-in-shell .bnav { bottom:var(--price-inset); }
+  .price-in-shell .sticky-save { bottom:calc(var(--price-inset) + 58px + env(safe-area-inset-bottom)); }
+  .price-in-shell #toasts { bottom:calc(var(--price-inset) + 26px); }
+  .price-in-shell .splash { height:calc(var(--price-viewport) * .7); }
+  .price-in-shell .erp-msg { margin-top:calc(var(--price-viewport) * .12); }
+  .price-in-shell .login-wrap { min-height:calc(var(--price-viewport) - 60px); }
+}
 </style>
 <script>
 /* Same path as timeline.html: the shell stores erp-theme and paints --text, --panel, --bg-0. */
@@ -1023,7 +1042,8 @@ let LAST_VIEW = '';
 function render() {
   const app = $('#app');
   const viewKey = (location.hash.replace(/^#\/?/, '') || 'compare').split('/').slice(0, 2).join('/');
-  const keepY = viewKey === LAST_VIEW ? window.scrollY : 0;   // อยู่หน้าเดิม (เพิ่มแถว/แก้ค่า) → คงตำแหน่งเลื่อน ไม่เด้งขึ้นบน
+  const host = priceScrollHost();
+  const keepY = viewKey === LAST_VIEW ? (host?.scrollTop ?? window.scrollY) : 0;   // อยู่หน้าเดิม (เพิ่มแถว/แก้ค่า) → คงตำแหน่งเลื่อน ไม่เด้งขึ้นบน
   const keepX = viewKey === LAST_VIEW ? (document.querySelector('.tw')?.scrollLeft || 0) : 0;   // ตารางราคาเลื่อนไปดูปีอื่นอยู่ → วาดใหม่แล้วไม่เด้งกลับซ้ายสุด
   LAST_VIEW = viewKey;
   if (!S.user) { LAST_VIEW = ''; return; }   // the ERP has not signed in yet (see bootPrice)
@@ -1046,7 +1066,8 @@ function render() {
   });
   tellHost();
   bindView(route, arg); bindTips(); scheduleCache();
-  window.scrollTo(0, keepY); if (keepX) { const tw = document.querySelector('.tw'); if (tw) tw.scrollLeft = keepX; }
+  if (host) host.scrollTo(keepY); else window.scrollTo(0, keepY);
+  if (keepX) { const tw = document.querySelector('.tw'); if (tw) tw.scrollLeft = keepX; }
 }
 const ICON = {
   dashboard: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>',
@@ -1060,6 +1081,10 @@ const roleName = r => ({ admin: 'ผู้ดูแล', editor: 'แก้ไ�
 
 /* =========================================================== ERP host (the shell around this page) */
 // The address of the ERP follows the page that is open here, so a reload or a shared link opens the same job.
+function priceScrollHost() {
+  try { return window.parent !== window && window.parent.__erpPriceHost || null; }
+  catch { return null; }
+}
 function tellHost() { try { const host = window.parent !== window && window.parent.__erpPriceHost; if (host && host.route) host.route(location.hash); } catch (e) { } }
 // The shell asks before it leaves this page: the table saves what is still pending; an open job with edits answers 'unsaved'.
 window.priceLeave = async function () {
@@ -1965,12 +1990,14 @@ function fitSheet() {   // ย่อทั้งตารางให้พอ�
   if (!VIEW.fit || window.matchMedia('(max-width:700px)').matches) return;
   const w = t.scrollWidth, cw = wrap.clientWidth; let z = w > cw ? Math.max(0.5, (cw - 2) / w) : 1;
   if (z < 1) { t.style.transformOrigin = '0 0'; t.style.transform = `scale(${z.toFixed(4)})`; }
-  const top = t.getBoundingClientRect().top + window.scrollY, avail = window.innerHeight - top - 14, h = t.getBoundingClientRect().height;   // พอดีแนวตั้งด้วย ถ้าย่อเพิ่มไม่เกิน ~22%
+  const top = t.getBoundingClientRect().top + window.scrollY, avail = (priceScrollHost()?.viewportHeight ?? window.innerHeight) - top - 14, h = t.getBoundingClientRect().height;   // พอดีแนวตั้งด้วย ถ้าย่อเพิ่มไม่เกิน ~22%
   if (h > avail && avail > 200) { const z2 = z * avail / h; if (z2 >= 0.78) z = z2; }
   if (z < 1 && t.offsetWidth * z <= cw + 1) { t.style.transformOrigin = '0 0'; t.style.transform = `scale(${z.toFixed(4)})`; wrap.style.height = Math.ceil(t.offsetHeight * z) + 'px'; wrap.classList.add('fitted'); } else if (z < 1) { t.style.transform = ''; }   // ย่อถึง 50% แล้วยังไม่พอ → ปล่อยให้เลื่อนตามปกติ
   const lab = document.getElementById('fitInfo'); if (lab) lab.textContent = wrap.classList.contains('fitted') ? `ย่อ ${Math.round(z * 100)}%` : (z < 1 ? 'กว้างเกินจอ · เลื่อนซ้าย-ขวาดู' : '');
 }
-window.addEventListener('resize', () => { clearTimeout(fitSheet._t); fitSheet._t = setTimeout(fitSheet, 150); });
+function scheduleFitSheet() { clearTimeout(fitSheet._t); fitSheet._t = setTimeout(fitSheet, 150); }
+window.addEventListener('resize', scheduleFitSheet);
+window.addEventListener('price-viewport-resize', scheduleFitSheet);
 // Another job may fill a missing spec in an old row. All linked lines blank means blank.
 function displayedRowSpec(row, group) {
   return row.spec || group?.items.find(it => it.spec)?.spec || '';
