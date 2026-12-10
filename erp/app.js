@@ -1,6 +1,6 @@
 // ERP Survey — boot, login, app shell (sidebar, top bar, user menu), hash router.
 // The menu itself is defined in erp/nav.js; this file only draws it.
-import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
+import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt, fxOn, fxWanted, setFx } from './core.js';
 import { staffName, welcomeText } from './access-log.js';
 import { mountBackToTop } from './back-to-top.js';
 import { mountClock, markSessionStart, clearSessionStart } from './topbar-clock.js';
@@ -32,7 +32,11 @@ let shellEvents = null;
 
 /* ============================================================ theme (shared with timeline.html) */
 const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
-function applyTheme(theme, { save = true } = {}) {
+function applyTheme(theme, { save = true, fade = false } = {}) {
+  // the user's own switch cross-fades the two looks where the browser can; everything else changes at once
+  if (fade && fxOn() && typeof document.startViewTransition === 'function') {
+    try { document.startViewTransition(() => applyTheme(theme, { save })); return; } catch { /* fall through */ }
+  }
   document.documentElement.dataset.theme = theme;
   if (save) { try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ } }
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#121a2b');
@@ -362,10 +366,32 @@ function showGroup(el, open) {
 function toggleGroup(el, ev) {
   if (rail()) { toggleFly(el, { focus: ev?.detail === 0 }); return; }
   const open = !el.classList.contains('open');
+  el.classList.remove('closing');
+  if (!open && fxOn()) {   // the list fades out first, then gives its room back
+    el.classList.add('closing');
+    setTimeout(() => { el.classList.remove('closing'); syncNavInd(); }, 140);
+  }
   showGroup(el, open);
+  syncNavInd();
   const set = pinnedGroups();
   if (open) set.add(el.dataset.group); else set.delete(el.dataset.group);
   try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
+}
+let navWatch = null;
+// The marker that glides down the side menu to the open page (vivid.css .nav-ind; hidden with effects off).
+function syncNavInd() {
+  const ind = ui?.navInd;
+  if (!ind) return;
+  const active = ui.nav.querySelector('a.active');
+  const group = active?.closest('.nav-group');
+  // always on the top-level row, where the still mark sits with effects off; a sub link keeps its own thin mark
+  const target = group ? group.querySelector(':scope > .nav-title, :scope > .nav-title-split') : active;
+  if (!target || target.offsetParent === null) { ind.classList.remove('on'); return; }
+  const box = target.getBoundingClientRect();
+  const y = box.top - ui.nav.getBoundingClientRect().top + ui.nav.scrollTop + (box.height - 26) / 2;
+  ind.style.setProperty('--y', Math.round(y) + 'px');
+  ind.style.setProperty('--hue', getComputedStyle(target).getPropertyValue('--hue').trim() || 'var(--primary)');
+  if (!ind.classList.contains('on')) { ind.classList.add('on'); requestAnimationFrame(() => ind.classList.add('glide')); }
 }
 function hideNavTip() { if (ui?.navTip) ui.navTip.hidden = true; }
 function showNavTip(el) {
@@ -548,6 +574,14 @@ function buildNav() {
       title,
       h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label, null, g.key))));
   }));
+  ui.navInd = h('span', { class: 'nav-ind', 'aria-hidden': 'true' });
+  nav.append(ui.navInd);
+  // rows above the open page can grow or shrink later (a group folding, a count arriving): follow them
+  navWatch?.disconnect();
+  if (typeof ResizeObserver === 'function') {
+    navWatch = new ResizeObserver(() => syncNavInd());
+    for (const el of nav.children) if (el !== ui.navInd) navWatch.observe(el);
+  }
   refreshMenuCounts();
 }
 
@@ -581,13 +615,18 @@ function closeDrawer() {
 
 function openUserMenu() {
   if (!ui) return;
+  ui.userMenu.classList.remove('closing');
   ui.userMenu.hidden = false;
   ui.userBtn.setAttribute('aria-expanded', 'true');
   ui.userMenu.querySelector('.menu-item')?.focus();
 }
 function closeUserMenu({ focus = false } = {}) {
-  if (!ui || ui.userMenu.hidden) return;
-  ui.userMenu.hidden = true;
+  if (!ui || ui.userMenu.hidden || ui.userMenu.classList.contains('closing')) return;
+  const menu = ui.userMenu;
+  if (fxOn()) {   // leaves the way it came
+    menu.classList.add('closing');
+    setTimeout(() => { menu.classList.remove('closing'); menu.hidden = true; }, 120);
+  } else menu.hidden = true;
   ui.userBtn.setAttribute('aria-expanded', 'false');
   if (focus) ui.userBtn.focus();
 }
@@ -611,7 +650,7 @@ async function enterShell() {
   const whoRole = h('span', { class: 'r' });
   const menuName = h('div', { class: 'n' });
   const menuRole = h('div', { class: 'r' });
-  const themeBtn = h('button', { class: 'icon-btn', type: 'button', onclick: () => applyTheme(currentTheme() === 'light' ? 'dark' : 'light') });
+  const themeBtn = h('button', { class: 'icon-btn', type: 'button', onclick: () => applyTheme(currentTheme() === 'light' ? 'dark' : 'light', { fade: true }) });
   const menuBtn = h('button', {
     class: 'icon-btn menu-btn', type: 'button', title: 'เมนู', 'aria-label': 'เมนู', 'aria-expanded': 'false',
     onclick: () => (ui.shell.classList.contains('nav-open') ? closeDrawer() : openDrawer()),
@@ -620,11 +659,25 @@ async function enterShell() {
   const clock = h('div', { class: 'top-clock', role: 'group', 'aria-label': 'เวลาปัจจุบันและเวลาที่ใช้งาน' });
   const userBtn = h('button', {
     class: 'user-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
-    onclick: () => (ui.userMenu.hidden ? openUserMenu() : closeUserMenu()),
+    onclick: () => (ui.userMenu.hidden || ui.userMenu.classList.contains('closing') ? openUserMenu() : closeUserMenu()),
   }, avatar, h('span', { class: 'who' }, whoName, whoRole), icon('chevron-down', 'sm'));
+  // one switch for every effect of the screens, kept on this computer (core.js setFx)
+  const fxMark = h('span', { class: 'menu-check' }, fxWanted() ? null : icon('check', 'sm'));
+  const fxItem = h('button', {
+    class: 'menu-item', role: 'menuitemcheckbox', type: 'button', 'aria-checked': String(!fxWanted()),
+    title: 'ปิดการเคลื่อนไหวและลูกเล่นของหน้าจอบนเครื่องนี้',
+    onclick: () => {
+      const less = fxWanted();
+      setFx(!less);
+      fxItem.setAttribute('aria-checked', String(less));
+      fxMark.replaceChildren(...(less ? [icon('check', 'sm')] : []));
+      syncNavInd();
+    },
+  }, icon('sparkle'), h('span', { style: 'flex:1' }, 'ลดเอฟเฟกต์'), fxMark);
   const userMenu = h('div', { class: 'menu', role: 'menu', hidden: true, 'aria-label': 'บัญชีของฉัน' },
     h('div', { class: 'menu-head' }, menuName, menuRole),
     h('a', { class: 'menu-item', role: 'menuitem', href: `#/${PIN_ROUTE}`, onclick: () => closeUserMenu() }, icon('key'), 'เปลี่ยน PIN'),
+    fxItem,
     h('div', { class: 'menu-sep' }),
     h('button', { class: 'menu-item danger', role: 'menuitem', type: 'button', onclick: () => { closeUserMenu(); logout(); } }, icon('logout'), 'ออกจากระบบ'));
   userMenu.addEventListener('keydown', (ev) => {
@@ -662,6 +715,7 @@ async function enterShell() {
   nav.addEventListener('mouseout', (ev) => { if (!railItem(ev.relatedTarget)) hideNavTip(); }, listen);
   nav.addEventListener('focusin', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
   nav.addEventListener('focusout', () => hideNavTip(), listen);
+  window.addEventListener('resize', () => syncNavInd(), listen);
   nav.addEventListener('scroll', () => { const open = nav.querySelector('.nav-group.fly'); if (open) placeFly(open); }, { ...listen, passive: true });
   document.addEventListener('pointerdown', (ev) => {
     if (!ui?.nav.querySelector('.fly')) return;
@@ -733,6 +787,7 @@ function setActive(routeKey, title) {
     showGroup(g, g === activeGroup || pinned.has(g.dataset.group));
   }
   ui.nav.querySelector('a.active')?.scrollIntoView({ block: 'nearest' });
+  syncNavInd();
 
   ui.active = { routeKey, title };
   ui.shell.dataset.area = info.group || 'settings';
@@ -816,8 +871,10 @@ async function route() {
 
   ui.frameHost.hidden = true;
   ui.page.hidden = false;
-  const inner = h('div', { class: 'page-inner' });
+  // fx-page-in: the page rises into place; fx-fresh: the tables it draws first bring their rows in one by one
+  const inner = h('div', { class: 'page-inner fx-page-in fx-fresh' });
   ui.page.replaceChildren(inner);
+  const settle = () => setTimeout(() => inner.classList.remove('fx-fresh'), 900);
   ui.page.scrollTop = 0;
 
   if (denied) {
@@ -842,7 +899,7 @@ async function route() {
     if (token === navToken) {
       pageMessage(inner, { icon: 'alert', title: 'เปิดหน้านี้ไม่สำเร็จ', text: dbError(e), action: { label: 'ลองใหม่', onClick: () => route() } });
     }
-  }
+  } finally { settle(); }
 }
 
 // Unsaved input (see setLeaveGuard): Back or a typed address first puts the old address back, asks, and only then leaves.

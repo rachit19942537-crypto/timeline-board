@@ -448,3 +448,204 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .ov-card { transition: border-color .15s, box-shadow .18s, transform .18s; }
   a.ov-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 }
+
+/* ============================================================ Motion kit (shared by every screen after sign-in)
+   Rules of the kit:
+   - every effect sits in @media (prefers-reduced-motion: no-preference) and moves transform and opacity only;
+   - one switch turns all of it off: <html class="fx-off"> (user menu "ลดเอฟเฟกต์", localStorage erp-fx = off,
+     erp/core.js fxOn() / setFx()). The rule below also stops effects written elsewhere, so nothing needs its own switch;
+   - times: --fx-fast 140ms (press, hover), --fx-base 200ms (enter), --fx-slow 320ms (large surfaces).
+   Shared names: --fx-fast --fx-base --fx-slow --fx-ease --fx-ease-in --fx-spring --fx-shift --fx-step --fx-lift --fx-glow
+   keyframes fx-rise fx-fade fx-pop fx-drop fx-slide fx-leave fx-sheen fx-flash fx-draw fx-shimmer
+   classes .fx-rise .fx-fade .fx-pop .fx-drop .fx-slide .fx-stagger .fx-lift .fx-press .fx-sheen .fx-flash .fx-skel .fx-tick */
+:root {
+  --fx-fast:140ms; --fx-base:200ms; --fx-slow:320ms;
+  --fx-ease:cubic-bezier(.2,.7,.2,1); --fx-ease-in:cubic-bezier(.4,0,1,1); --fx-spring:cubic-bezier(.3,1.45,.5,1);
+  --fx-shift:8px; --fx-step:28ms; --fx-lift:-2px;
+  --fx-glow:color-mix(in srgb,var(--primary) 16%,transparent);
+}
+html.fx-off *:not(.spinner), html.fx-off *::before, html.fx-off *::after {animation:none !important;transition:none !important;}
+html.fx-off .survey-cover .cover-fx {display:none;}
+html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html.fx-off::view-transition-new(*) {animation:none !important;}
+.fx-skel, .fx-tick-ring {display:none;}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes fx-rise {from{opacity:0;transform:translateY(var(--fx-shift))}to{opacity:1;transform:none}}
+  @keyframes fx-fade {from{opacity:0}to{opacity:1}}
+  @keyframes fx-pop {from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+  @keyframes fx-drop {from{opacity:0;transform:translateY(calc(var(--fx-shift) * -1)) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes fx-slide {from{opacity:0;transform:translateX(calc(var(--fx-shift) * -1))}to{opacity:1;transform:none}}
+  @keyframes fx-leave {to{opacity:0;transform:translateY(calc(var(--fx-shift) * -.5)) scale(.97)}}
+  @keyframes fx-sheen {from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(330%) skewX(-18deg)}}
+  @keyframes fx-flash {0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+  @keyframes fx-draw {to{stroke-dashoffset:0}}
+  @keyframes fx-shimmer {from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+  /* enter: add the class to a new element */
+  html:not(.fx-off) .fx-rise {animation:fx-rise var(--fx-base) var(--fx-ease) backwards;}
+  html:not(.fx-off) .fx-fade {animation:fx-fade var(--fx-base) ease-out backwards;}
+  html:not(.fx-off) .fx-pop {animation:fx-pop var(--fx-base) var(--fx-spring) backwards;}
+  html:not(.fx-off) .fx-drop {animation:fx-drop var(--fx-base) var(--fx-ease) backwards;}
+  html:not(.fx-off) .fx-slide {animation:fx-slide var(--fx-base) var(--fx-ease) backwards;}
+  /* children arrive one after another; only the first twelve move, the rest are simply there */
+  html:not(.fx-off) .fx-stagger > * {animation:fx-rise var(--fx-base) var(--fx-ease) backwards;animation-delay:calc(var(--fx-i,0) * var(--fx-step));}
+  .fx-stagger > :nth-child(2) {--fx-i:1} .fx-stagger > :nth-child(3) {--fx-i:2} .fx-stagger > :nth-child(4) {--fx-i:3}
+  .fx-stagger > :nth-child(5) {--fx-i:4} .fx-stagger > :nth-child(6) {--fx-i:5} .fx-stagger > :nth-child(7) {--fx-i:6}
+  .fx-stagger > :nth-child(8) {--fx-i:7} .fx-stagger > :nth-child(9) {--fx-i:8} .fx-stagger > :nth-child(10) {--fx-i:9}
+  .fx-stagger > :nth-child(11) {--fx-i:10} .fx-stagger > :nth-child(12) {--fx-i:11}
+  html:not(.fx-off) .fx-stagger > :nth-child(n+13) {animation:none;}
+
+  /* touch: lift on hover, sink on press */
+  html:not(.fx-off) .fx-lift {transition:transform var(--fx-fast) var(--fx-ease),box-shadow var(--fx-fast) var(--fx-ease),border-color var(--fx-fast);}
+  html:not(.fx-off) :is(.fx-lift,.fx-press):active {transform:scale(.975);}
+  html:not(.fx-off) .fx-press {transition:transform var(--fx-fast) var(--fx-ease);}
+
+  /* a band of light across a surface while the pointer is on it */
+  html:not(.fx-off) .fx-sheen {position:relative;overflow:hidden;}
+  html:not(.fx-off) .fx-sheen::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent,#ffffff52,transparent);}
+
+  /* one blink for a row or card that was just saved (core.js flashRow) */
+  :where(html:not(.fx-off) .fx-flash, html:not(.fx-off) tr.fx-flash > td) {position:relative;}
+  html:not(.fx-off) :is(.fx-flash:not(tr),tr.fx-flash > td)::after {content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+    border-radius:inherit;background:color-mix(in srgb,var(--success) 26%,transparent);animation:fx-flash 900ms ease-out 1;}
+
+  /* loading: moving bars in place of the spinner line (core.js loadingBox) */
+  html:not(.fx-off) .fx-skel {display:grid;gap:10px;}
+  html:not(.fx-off) .fx-skel > i {display:block;position:relative;overflow:hidden;height:14px;border-radius:7px;background:var(--bg-2);}
+  html:not(.fx-off) .fx-skel > i:nth-child(1) {width:38%;height:18px;} .fx-skel > i:nth-child(3) {width:86%;} .fx-skel > i:nth-child(4) {width:64%;}
+  html:not(.fx-off) .fx-skel > i::after {content:"";position:absolute;inset:0;animation:fx-shimmer 1.3s linear infinite;
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--panel) 78%,transparent),transparent);}
+  html:not(.fx-off) .fx-skel > i:nth-child(2)::after {animation-delay:.08s;} html:not(.fx-off) .fx-skel > i:nth-child(3)::after {animation-delay:.16s;}
+  html:not(.fx-off) .fx-skel > i:nth-child(4)::after {animation-delay:.24s;}
+  html:not(.fx-off) .loading:has(> .fx-skel) {padding:22px 18px;text-align:left;}
+  html:not(.fx-off) .loading:has(> .fx-skel) > .loading-text {position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+
+  /* success: the tick draws itself inside a ring that pops (core.js successTick, ok toasts) */
+  html:not(.fx-off) .fx-tick {display:inline-grid;place-items:center;position:relative;}
+  html:not(.fx-off) .fx-tick .icon :is(path,polyline) {stroke-dasharray:32;stroke-dashoffset:32;animation:fx-draw var(--fx-slow) var(--fx-ease) 120ms forwards;}
+  html:not(.fx-off) .fx-tick-ring {display:block;position:absolute;inset:-5px;border-radius:50%;pointer-events:none;
+    background:color-mix(in srgb,currentColor 16%,transparent);animation:fx-pop var(--fx-slow) var(--fx-spring) backwards;}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  html:not(.fx-off) .fx-lift:hover {transform:translateY(var(--fx-lift));box-shadow:var(--shadow-md);}
+  html:not(.fx-off) .fx-sheen:hover::after {opacity:1;animation:fx-sheen 640ms ease-in-out 1;}
+}
+
+/* ============================================================ Motion of the shell and the shared parts
+   (pages, side menu, buttons, tables, dialogs, toasts). Built on the motion kit above; the same switch turns it off. */
+.head-fx, .nav-ind {display:none;}
+:is(.btn,.chip,.icon-btn,.seg > button):focus-visible {box-shadow:0 0 0 6px var(--fx-glow);}
+@media(hover:hover) {
+  table:is(.dt,.table) > tbody > tr:hover > td:first-child:not([colspan]) {box-shadow:inset 3px 0 0 var(--area,var(--primary));}
+}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes hero-sweep {0%,70%{transform:translateX(-160%) skewX(-18deg);opacity:0}73%,96%{opacity:1}100%{transform:translateX(1250%) skewX(-18deg);opacity:0}}
+  @keyframes toast-time {from{transform:scaleX(1)}to{transform:scaleX(0)}}
+
+  /* 1. a new page rises into place; the banner carries the drifting light and the reading sweep of the sign-in cover */
+  html:not(.fx-off) .page-inner.fx-page-in {animation:fx-rise 240ms var(--fx-ease);}
+  html:not(.fx-off) .shell .page .page-head > .head-fx {display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;}
+  html:not(.fx-off) .head-fx::before {content:"";position:absolute;inset:-70% -18%;will-change:transform;
+    background:radial-gradient(closest-side at 30% 34%,#7fb4e84d,transparent 62%),radial-gradient(closest-side at 74% 70%,#3f86d638,transparent 58%);
+    animation:cover-light 24s ease-in-out infinite alternate;}
+  html:not(.fx-off) .head-fx::after {content:"";position:absolute;inset:0 auto 0 0;width:8%;min-width:54px;
+    background:linear-gradient(100deg,transparent,#ffffff24,transparent);animation:hero-sweep 12s linear 1s infinite backwards;}
+  html:not(.fx-off) .shell .page-head .page-symbol {animation:fx-pop var(--fx-slow) var(--fx-spring) 80ms backwards;}
+  html:not(.fx-off) .crumbs > .here {animation:fx-slide var(--fx-base) var(--fx-ease);}
+
+  /* 2. side menu: a marker that glides to the open page, icons that answer the pointer, groups that unfold */
+  html:not(.fx-off) .nav {position:relative;}
+  html:not(.fx-off) .nav-ind {display:block;position:absolute;left:12px;top:0;width:3px;height:26px;border-radius:3px;pointer-events:none;
+    background:var(--hue,var(--primary));opacity:0;transform:translateY(var(--y,0px));}
+  html:not(.fx-off) .nav-ind.on {opacity:1;}
+  html:not(.fx-off) .nav:has(> .nav-ind.on) :is(.nav-group.current > .nav-title, .nav > a.active) {background-size:0 0;}   /* the gliding marker stands in for the still one */
+  @media(min-width:961px) { html:not(.fx-off) .shell.nav-collapsed .nav-ind {left:8px;} }
+  html:not(.fx-off) .nav-ind.glide {transition:transform var(--fx-slow) var(--fx-ease),opacity var(--fx-base),background-color var(--fx-base);}
+  html:not(.fx-off) .nav .ico .icon {transition:transform var(--fx-base) var(--fx-spring);}
+  html:not(.fx-off) :is(.nav a,.nav-title):active .ico .icon {transform:scale(.88);}
+  html:not(.fx-off) .nav .chev {transition:transform var(--fx-base) var(--fx-ease);}
+  html:not(.fx-off) .shell:not(.nav-collapsed) .nav-group.open > .nav-sub > a {animation:fx-slide var(--fx-base) var(--fx-ease) backwards;animation-delay:calc(var(--fx-i,0) * 22ms);}
+  .nav-sub > a:nth-child(2) {--fx-i:1} .nav-sub > a:nth-child(3) {--fx-i:2} .nav-sub > a:nth-child(4) {--fx-i:3} .nav-sub > a:nth-child(5) {--fx-i:4}
+  .nav-sub > a:nth-child(6) {--fx-i:5} .nav-sub > a:nth-child(7) {--fx-i:6} .nav-sub > a:nth-child(n+8) {--fx-i:7}
+  html:not(.fx-off) .shell:not(.nav-collapsed) .nav-group.closing > .nav-sub {display:flex;animation:fx-leave var(--fx-fast) var(--fx-ease-in) forwards;}
+  html:not(.fx-off) .shell.nav-collapsed .nav-group.fly > .nav-sub {animation:fx-slide var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) .nav-tip:not([hidden]) {animation:fx-fade var(--fx-fast) ease-out;}
+  html:not(.fx-off) .nav-count:not([hidden]) {animation:fx-pop var(--fx-base) var(--fx-spring);}
+
+  /* 3. buttons, chips, cards: sink on press, a band of light on the main button */
+  html:not(.fx-off) .btn {transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) .btn:active:not(:disabled) {transform:scale(.97);}
+  html:not(.fx-off) :is(.chip,.icon-btn,.seg > button,.user-btn,.menu-item) {transition:background-color .15s,color .15s,border-color .15s,transform var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) :is(.chip,.seg > button):active {transform:scale(.95);}
+  html:not(.fx-off) .icon-btn:active {transform:scale(.88);}
+  html:not(.fx-off) .topbar .icon-btn > .icon {animation:fx-pop var(--fx-slow) var(--fx-spring);}
+  html:not(.fx-off) :is(.shell,.modal) .btn.primary:not(:disabled) {position:relative;overflow:hidden;}
+  html:not(.fx-off) :is(.shell,.modal) .btn.primary:not(:disabled)::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent,#ffffff4d,transparent);}
+  html:not(.fx-off) .page :is(a.card,button.card,a.stat,.qw-metrics > a,.qpo-metrics > a) {transition:transform var(--fx-fast) var(--fx-ease),box-shadow var(--fx-fast) var(--fx-ease),border-color .15s;}
+  html:not(.fx-off) .page :is(a.card,button.card,a.stat,.qw-metrics > a,.qpo-metrics > a):active {transform:scale(.985);}
+  html:not(.fx-off) :is(button,a).badge {transition:transform var(--fx-fast) var(--fx-ease),box-shadow var(--fx-fast);}
+  html:not(.fx-off) :is(button,a).badge:active {transform:scale(.94);}
+  html:not(.fx-off) .card.empty .big, html:not(.fx-off) .card.empty .big-ico {animation:fx-pop var(--fx-slow) var(--fx-spring) 60ms backwards;}
+
+  /* 4. tables: the first rows of a fresh list arrive one after another */
+  html:not(.fx-off) .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(-n+12) {animation:fx-rise var(--fx-base) var(--fx-ease) backwards;animation-delay:calc(var(--fx-i,0) * var(--fx-step));}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(2) {--fx-i:1}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(3) {--fx-i:2}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(4) {--fx-i:3}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(5) {--fx-i:4}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(6) {--fx-i:5}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(7) {--fx-i:6}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(8) {--fx-i:7}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(9) {--fx-i:8}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(10) {--fx-i:9}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(11) {--fx-i:10}
+  .fx-fresh table:is(.dt,.table) > tbody > tr:nth-child(12) {--fx-i:11}
+
+  /* 5. dialogs, menus, toasts open with a small scale and leave the same way */
+  html:not(.fx-off) .modal-backdrop {transition:opacity var(--fx-base) ease-out;}
+  html:not(.fx-off) .modal-backdrop > .modal {transition:transform var(--fx-fast) var(--fx-ease-in),opacity var(--fx-fast) var(--fx-ease-in);}
+  html:not(.fx-off) .modal-backdrop:not(.show) > .modal {opacity:0;transform:translateY(10px) scale(.96);}
+  html:not(.fx-off) .modal-backdrop.show > .modal {transition:transform 240ms var(--fx-ease),opacity var(--fx-base) ease-out;}
+  html:not(.fx-off) dialog[open] {animation:fx-pop 220ms var(--fx-ease);}
+  html:not(.fx-off) dialog[open]::backdrop {animation:fx-fade var(--fx-base) ease-out;}
+  html:not(.fx-off) .chat-panel[open] {transform-origin:bottom right;}
+  html:not(.fx-off) .menu {transform-origin:top right;}
+  html:not(.fx-off) .menu:not([hidden]) {animation:fx-drop var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) .menu.closing {animation:fx-leave 120ms var(--fx-ease-in) forwards;}
+  html:not(.fx-off) .form-error:not(:empty) {animation:fx-rise var(--fx-base) var(--fx-ease);}
+  html:not(.fx-off) .toast {position:relative;overflow:hidden;transform:translateY(18px) scale(.95);
+    transition:opacity var(--fx-fast) var(--fx-ease-in),transform var(--fx-fast) var(--fx-ease-in);}
+  html:not(.fx-off) .toast.show {transform:none;transition:opacity var(--fx-base) ease-out,transform var(--fx-slow) var(--fx-spring);}
+  html:not(.fx-off) .toast::after {content:"";position:absolute;inset:auto 0 0 0;height:3px;transform-origin:left center;background:var(--success);opacity:.55;}
+  html:not(.fx-off) .toast.err::after {background:var(--danger);} html:not(.fx-off) .toast.info::after {background:var(--info);}
+  html:not(.fx-off) .toast.show::after {animation:toast-time var(--toast-ttl,3200ms) linear forwards;}
+  html:not(.fx-off) .toast .fx-tick-ring {inset:-4px;}
+
+  /* 6. light and dark cross-fade (app.js applyTheme, View Transitions where the browser has them) */
+  html:not(.fx-off)::view-transition-old(root), html:not(.fx-off)::view-transition-new(root) {animation-duration:260ms;}
+
+  /* 7. the round buttons at the corner arrive with a small bounce */
+  html:not(.fx-off) .back-to-top {transform:translateY(12px) scale(.7);transition:opacity var(--fx-fast),transform var(--fx-fast) var(--fx-ease-in),visibility 0s var(--fx-fast);}
+  html:not(.fx-off) .back-to-top.visible {transform:none;transition:opacity var(--fx-base),transform var(--fx-slow) var(--fx-spring);}
+  html:not(.fx-off) .back-to-top.visible:active, html:not(.fx-off) .chat-launch:active {transform:scale(.9);}
+  html:not(.fx-off) .chat-launch {transition:transform var(--fx-base) var(--fx-spring),box-shadow var(--fx-base);}
+  html:not(.fx-off) .chat-launch:not([hidden]) {animation:fx-pop var(--fx-slow) var(--fx-spring) 240ms backwards;}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  html:not(.fx-off) :is(.nav a,.nav-title):hover .ico .icon {transform:scale(1.14) rotate(-6deg);}
+  html:not(.fx-off) .btn:hover:not(:disabled) {transform:translateY(-1px);}
+  html:not(.fx-off) .btn:active:not(:disabled) {transform:scale(.97);}
+  html:not(.fx-off) :is(.shell,.modal) .btn.primary:hover:not(:disabled) {box-shadow:0 5px 14px color-mix(in srgb,var(--btn-primary-bg) 32%,transparent);}
+  html:not(.fx-off) :is(.shell,.modal) .btn.primary:hover:not(:disabled)::after {opacity:1;animation:fx-sheen 620ms ease-in-out 1;}
+  html:not(.fx-off) .chip:hover {transform:translateY(-1px);}
+  html:not(.fx-off) .chip:active {transform:scale(.95);}
+  html:not(.fx-off) .icon-btn:hover > .icon {transform:scale(1.1);}
+  html:not(.fx-off) .icon-btn > .icon {transition:transform var(--fx-base) var(--fx-spring);}
+  html:not(.fx-off) .page :is(a.card,button.card,a.stat,.qw-metrics > a,.qpo-metrics > a):hover {transform:translateY(var(--fx-lift));box-shadow:var(--shadow-md);}
+  html:not(.fx-off) :is(button,a).badge:hover {transform:translateY(-1px);box-shadow:var(--shadow-sm);}
+  html:not(.fx-off) .menu-item:hover > .icon {transform:translateX(2px);}
+  html:not(.fx-off) .menu-item > .icon {transition:transform var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) :is(.back-to-top.visible,.chat-launch):hover {transform:translateY(-3px);box-shadow:var(--shadow-lg);}
+  html:not(.fx-off) :is(.back-to-top.visible,.chat-launch):active {transform:scale(.9);}
+}
