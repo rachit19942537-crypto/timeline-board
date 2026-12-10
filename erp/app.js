@@ -84,8 +84,23 @@ function surveyMark(extraClass = '') {
   return h('span', { class: ('survey-mark ' + extraClass).trim(), 'aria-hidden': 'true' });
 }
 
+// Moving parts over the cover art (same 476x318 box as monitoring-login.svg, so they sit on its points): a slow
+// reading sweep, rings on the three measuring points and the station signal. Decoration only: shown and animated
+// by vivid.css when the visitor allows motion, hidden otherwise.
+const COVER_FX = '<svg viewBox="0 0 476 318" focusable="false">'
+  + '<defs><linearGradient id="cover-fx-sweep"><stop stop-color="#a2c8ef" stop-opacity="0"/>'
+  + '<stop offset=".82" stop-color="#a2c8ef" stop-opacity=".09"/><stop offset=".96" stop-color="#dcebfb" stop-opacity=".28"/>'
+  + '<stop offset="1" stop-color="#dcebfb" stop-opacity="0"/></linearGradient></defs>'
+  + '<rect class="fx-sweep" x="38" y="36" width="54" height="238" fill="url(#cover-fx-sweep)"/>'
+  + '<g fill="none" stroke="#dcebfb" stroke-width="1.6" stroke-linecap="round">'
+  + '<path class="fx-arc" d="M309 131a25 25 0 0 1 45-1"/><path class="fx-arc" d="M301 120a35 35 0 0 1 61 0"/><path class="fx-arc" d="M293 110a45 45 0 0 1 77 0"/>'
+  + '<circle class="fx-ring" cx="124" cy="163" r="5"/><circle class="fx-ring" cx="228" cy="182" r="5"/><circle class="fx-ring" cx="331" cy="138" r="5"/>'
+  + '</g></svg>';
+const motionOk = () => { try { return matchMedia('(prefers-reduced-motion: no-preference)').matches; } catch { return false; } };
+
 function loginBrand() {
   return h('div', { class: 'survey-cover' },
+    h('span', { class: 'cover-fx', 'aria-hidden': 'true', html: COVER_FX }),
     h('div', { class: 'login-brand' }, surveyMark(), h('div', null,
       h('h1', null, APP_NAME), h('div', { class: 'tag' }, 'Survey Engineer Intertech'))));
 }
@@ -113,14 +128,18 @@ function authForm({ sub, fields, submitText, note, notice, onSubmit }) {
     return h('div', { class: 'field' }, h('label', { for: 'lg-' + f.key }, f.label), input);
   });
   let busy = false;
-  const setError = (msg) => { errBox.textContent = msg || ''; errBox.hidden = !msg; };
+  const setError = (msg) => {
+    errBox.textContent = msg || ''; errBox.hidden = !msg;
+    form.classList.remove('is-wrong');
+    if (msg) { void form.offsetWidth; form.classList.add('is-wrong'); }   // restart the soft shake (vivid.css)
+  };
   const form = h('form', { novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
     if (busy) return;
     setError('');
     const vals = {};
     for (const f of fields) vals[f.key] = f.pin ? inputs[f.key].value : inputs[f.key].value.trim().replace(/\s+/g, ' ');
-    busy = true; btn.disabled = true;
+    busy = true; btn.disabled = true; btn.classList.add('is-busy');
     const label = btn.textContent;
     btn.replaceChildren(h('span', { class: 'spinner', style: 'width:14px;height:14px;border-top-color:#fff' }), ' กำลังตรวจสอบ…');
     let focusKey = null;
@@ -131,7 +150,7 @@ function authForm({ sub, fields, submitText, note, notice, onSubmit }) {
       setError(dbError(e));
     }
     if (!form.isConnected) return;       // logged in: the shell replaced this screen
-    busy = false; btn.disabled = false; btn.textContent = label;
+    busy = false; btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = label;
     const target = inputs[focusKey] || null;
     if (target) { target.focus(); target.select(); }
   } }, infoBox, errBox, rows, btn);
@@ -150,13 +169,25 @@ function welcome(u, lastAt) {
   return new Promise((resolve) => {
     const w = welcomeText(u, lastAt, fmt.dateTime);
     let timer = 0, done = false;
-    const go = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
+    // leaving: the two panels fade out before the app is drawn (skipped when motion is turned off)
+    const go = () => {
+      if (done) return; done = true; clearTimeout(timer);
+      const stage = card.closest('.survey-login');
+      if (!stage || !motionOk()) { resolve(); return; }
+      stage.classList.add('is-leaving');
+      setTimeout(resolve, 240);
+    };
     const btn = h('button', { class: 'btn primary', type: 'button', onclick: go }, 'เข้าสู่ระบบ');
-    app.replaceChildren(h('div', { class: 'login-wrap' },
-      h('div', { class: 'survey-login' }, loginBrand(), h('div', { class: 'login-card login-welcome', role: 'status' },
-        h('p', { class: 'login-welcome-hello' }, w.title), h('h2', null, w.name),
-        w.position ? h('p', { class: 'login-welcome-position' }, w.position) : null,
-        w.last ? h('p', { class: 'login-welcome-last' }, w.last) : null, btn))));
+    const card = h('div', { class: 'login-card login-welcome', role: 'status' },
+      h('span', { class: 'login-welcome-tick', 'aria-hidden': 'true' }, icon('check')),
+      h('p', { class: 'login-welcome-hello' }, w.title), h('h2', null, w.name),
+      w.position ? h('p', { class: 'login-welcome-position' }, w.position) : null,
+      w.last ? h('p', { class: 'login-welcome-last' }, w.last) : null, btn,
+      h('span', { class: 'login-welcome-wait', 'aria-hidden': 'true' }));
+    // swap only the card when the sign-in form is on screen, so the cover keeps moving instead of starting over
+    const old = app.querySelector('.survey-login > .login-card');
+    if (old) old.replaceWith(card);
+    else app.replaceChildren(h('div', { class: 'login-wrap' }, h('div', { class: 'survey-login' }, loginBrand(), card)));
     btn.focus();
     timer = setTimeout(go, 2200);
   });
