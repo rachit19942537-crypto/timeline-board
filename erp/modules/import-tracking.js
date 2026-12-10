@@ -1,3 +1,4 @@
+import { statusMenu, flashStatus } from '../status-menu.js';
 // Overseas order tracker ("ติดตามสั่งของต่างประเทศ", route purchase/tracking, tables of migration 0041).
 // The rules (steps, filters, cost) live in ../import-tracking.js and are tested there; this file only draws.
 import {
@@ -181,11 +182,12 @@ function drawList(root, jobs, ctx, load) {
       { label: 'สินค้า / ผู้ผลิต', sortable: false, format: (_, job) => h('div', { class: 'it-name' }, h('strong', null, job.product), h('small', null, show(job.maker))) },
       { label: 'เลขอ้างอิง / Job', sortable: false, format: (_, job) => (job.ref_no || job.job_no
         ? h('div', { class: 'it-name' }, h('span', null, show(job.ref_no)), job.job_no ? h('small', null, 'Job ' + job.job_no) : null) : dash()) },
-      { label: 'ความคืบหน้า', sortable: false, format: (_, job) => h('div', { class: 'it-progress' }, dotStrip(job), statusPill(job)) },
+      { label: 'ความคืบหน้า', sortable: false, format: (_, job) => h('div', { class: 'it-progress' }, dotStrip(job), h('span', { 'data-status-row': job.id },statusPill(job))) },
       { label: 'ถัดไปต้องทำ', sortable: false, format: (_, job) => h('span', { class: 'it-next' }, show(job.next_action)) },
       { label: 'ผู้รับผิดชอบ', sortable: false, format: (_, job) => show(job.owner_name) },
       { label: 'วันนัดถัดไป', sortable: false, format: (_, job) => nextDate(job, today) },
       { label: 'ค่าใช้จ่าย (บาท)', align: 'right', sortable: false, format: (_, job) => costCell(job) },
+      ...(write ? [{ label: 'จัดการ', sortable: false, format: (_,job) => stepMenu(job,load) }] : []),
       { label: 'อัปเดตล่าสุด', sortable: false, format: (_, job) => fmt.date(lastUpdate(job)) },
     ],
   });
@@ -229,7 +231,7 @@ function drawDetail(root, job, jobs, ctx, load, orderStatus) {
     ],
   });
 
-  const banner = h('div', { class: 'it-status' }, statusPill(job),
+  const banner = h('div', { class: 'it-status', 'data-status-row':job.id }, stepMenu(job,load,statusPill(job)),
     status.kind === 'cancelled'
       ? h('span', null, 'เหตุผล: ', status.detail || 'ไม่ได้ระบุ', status.step ? ` · ยกเลิกตอนอยู่ขั้น ${stepLabel(status.step)}` : '')
       : h('span', { class: 'muted' }, status.kind === 'unconfirmed' ? 'ยังไม่มีใครยืนยันว่างานนี้อยู่ขั้นไหน' : status.detail));
@@ -371,10 +373,18 @@ function datesForm(job, load) {
   }).then((saved) => { if (saved) { toast('บันทึกวันที่แล้ว'); load(); } });
 }
 
-function moveForm(job, load) {
+function stepMenu(job, load, badge) {
+  const status = jobStatus(job);
+  if (!can('write') || status.kind === 'cancelled') return badge;
+  return statusMenu({ current: String(status.step || 'unconfirmed'), currentLabel: status.label, badge,
+    choices: [...stepOptions().map(o => ({ key: o.value, label: o.label })), { key: 'unconfirmed', label: UNCONFIRMED }],
+    onPick: key => moveForm(job, load, key) });
+}
+
+function moveForm(job, load, selected) {
   const status = jobStatus(job);
   const today = fmt.today();
-  const target = String(status.step ? Math.min(status.step + 1, LAST_STEP) : 1);
+  const target = selected ?? String(status.step ? Math.min(status.step + 1, LAST_STEP) : 1);
   const dateOf = (to) => (to && to !== 'unconfirmed' ? job[stepDateKey(to)] || today : null);
   return openForm({
     title: status.kind === 'unconfirmed' ? 'ยืนยันขั้นตอนของงาน' : 'เลื่อนขั้น',
@@ -395,7 +405,9 @@ function moveForm(job, load) {
       p_id: job.id, p_to: values.to, p_date: values.to === 'unconfirmed' ? null : values.date || null, p_reason: '',
       p_expected_updated_at: job.updated_at,
     }))),
-  }).then((saved) => { if (saved) { toast('บันทึกขั้นตอนแล้ว'); load(); } });
+  }).then(async saved => {
+    if (saved) { toast('บันทึกขั้นตอนแล้ว'); await load(); flashStatus(job.id); }
+  });
 }
 
 function cancelForm(job, load) {
