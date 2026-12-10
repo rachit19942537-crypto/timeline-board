@@ -147,6 +147,7 @@ const ICONS = {
   chevron: '<path d="m9 6 6 6-6 6"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
   logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
+  sparkle: '<path d="M11 4.5 12.7 9.3l4.8 1.7-4.8 1.7L11 17.5l-1.7-4.8L4.5 11l4.8-1.7z"/><path d="M18.5 15.5v4M16.5 17.5h4"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M13.5 9.5l2 2"/>',
   alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2h.01"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/>',
@@ -344,10 +345,12 @@ export function toast(message, type = 'ok') {
   }
   const kind = ['ok', 'err', 'info'].includes(type) ? type : 'ok';
   const el = h('div', { class: 'toast ' + kind },
-    h('span', { class: 'toast-ico' }, icon(kind === 'err' ? 'alert' : kind === 'info' ? 'info' : 'check')), h('span', null, String(message ?? '')));
+    h('span', { class: kind === 'ok' ? 'toast-ico fx-tick' : 'toast-ico' }, kind === 'ok' ? h('span', { class: 'fx-tick-ring' }) : null,
+      icon(kind === 'err' ? 'alert' : kind === 'info' ? 'info' : 'check')), h('span', null, String(message ?? '')));
+  const ttl = kind === 'err' ? 6000 : 3200;
+  el.style.setProperty('--toast-ttl', ttl + 'ms');   // the time bar under the message (vivid.css)
   toastHost.append(el);
   requestAnimationFrame(() => el.classList.add('show'));
-  const ttl = kind === 'err' ? 6000 : 3200;
   const kill = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); };
   const timer = setTimeout(kill, ttl);
   el.addEventListener('click', () => { clearTimeout(timer); kill(); });
@@ -511,6 +514,7 @@ export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
       a.icon ? (typeof glyph(a.icon) === 'string' ? h('span', null, a.icon) : glyph(a.icon)) : null, a.label));
   const symbol = document.getElementById('page')?.dataset.symbol;
   const head = h('div', { class: 'page-head' },
+    h('span', { class: 'head-fx', 'aria-hidden': 'true' }),   // moving light of the banner, shown only with effects on
     symbol ? h('span', { class: 'page-symbol', 'aria-hidden': 'true' }, icon(symbol)) : null,
     h('div', { class: 'titles' }, h('h2', null, title || ''), subtitle ? h('div', { class: 'subtitle' }, subtitle) : null),
     acts.length ? h('div', { class: 'actions' }, acts) : null);
@@ -518,9 +522,15 @@ export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
   return head;
 }
 
+// With effects on, moving bars stand in for the spinner line; the text stays for screen readers and for effects off.
+function loadingNode(text) {
+  return h('div', { class: 'loading' }, h('span', { class: 'loading-text' }, h('span', { class: 'spinner' }), ' ', text),
+    h('span', { class: 'fx-skel', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')));
+}
+
 /** Loading placeholder. Returns the element (remove it or clear the parent when data arrives). */
 export function loadingBox(el, text = 'กำลังโหลด…') {
-  const box = h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' ', text);
+  const box = loadingNode(text);
   el.append(box);
   return box;
 }
@@ -541,12 +551,29 @@ export function statusBadge(status, map = {}) {
 }
 
 /* ============================================================ data table */
+const SEEN_ROWS = new WeakMap();   // host element -> id and save time of the rows it last showed
 /**
  * columns: [{ key, label, align, format(value, row), width, sortable }]   key may be a path like 'customer.name'
  * rows: array, or null to show a loading state. Returns { update(rows), el }.
  */
 export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยังไม่มีข้อมูล', search, pageSize = 25 } = {}) {
   let all = rows, q = '', page = 0, sortKey = null, sortDir = 1;
+  let arrive = true;        // the next draw shows a fresh list: its first rows come in one after another
+  let changed = null;       // ids of the rows that were added or saved since the last update: they blink once
+  const stampOf = (r) => (r && r.id != null ? String(r.updated_at ?? '') : null);
+  let seen = SEEN_ROWS.get(el) || null;   // kept per host element: most pages build a new table after a save
+  const remember = (list) => {
+    const next = new Map();
+    for (const r of list || []) { const st = stampOf(r); if (st != null) next.set(r.id, st); }
+    if (seen && seen.size && next.size) {
+      const diff = [...next].filter(([id, st]) => seen.get(id) !== st).map(([id]) => id);
+      // more than a few, or nothing left of the old list: a reload, a filter or another tab, not a save
+      changed = diff.length && diff.length <= 5 && diff.length < next.size ? new Set(diff) : null;
+    }
+    if (list) { seen = next; SEEN_ROWS.set(el, next); }
+  };
+  remember(rows);
+  if (changed) arrive = false;   // the saved row blinks; the list around it stays still
   const searchInput = search && search.length
     ? h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหา…', 'aria-label': 'ค้นหา', oninput: (e) => { q = e.target.value.trim().toLowerCase(); page = 0; draw(); } })
     : null;
@@ -572,7 +599,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
   function draw() {
     drawHead();
     if (all == null) {
-      tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 }, h('div', { class: 'loading' }, h('span', { class: 'spinner' }), ' กำลังโหลด…'))));
+      tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 }, loadingNode('กำลังโหลด…'))));
       countEl.textContent = ''; pager.replaceChildren();
       return;
     }
@@ -598,6 +625,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
       tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 },
         h('div', { class: 'empty' }, h('div', { class: q ? 'big' : 'big survey-empty' }, icon(q ? 'search' : 'inbox')), h('div', null, msg)))));
     } else {
+      tbody.classList.toggle('fx-stagger', arrive);
       tbody.replaceChildren(...slice.map((row) => {
         const tr = h('tr', onRow ? { class: 'click', tabindex: '0' } : null, columns.map((c) => {
           const v = c.key ? getPath(row, c.key) : undefined;
@@ -609,21 +637,23 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
           tr.addEventListener('click', (ev) => { if (!ev.target.closest('button, a, input, select, label')) onRow(row); });
           tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target === tr) onRow(row); });
         }
+        if (changed && changed.has(row.id)) flashRow(tr);
         return tr;
       }));
     }
+    arrive = false; changed = null;
     pager.replaceChildren();
     if (pages > 1) {
       pager.append(
-        h('button', { class: 'btn small', type: 'button', disabled: page === 0, onclick: () => { page--; draw(); } }, '‹ ก่อนหน้า'),
+        h('button', { class: 'btn small', type: 'button', disabled: page === 0, onclick: () => { page--; arrive = true; draw(); } }, '‹ ก่อนหน้า'),
         h('span', null, `หน้า ${page + 1} / ${pages}`),
-        h('button', { class: 'btn small', type: 'button', disabled: page >= pages - 1, onclick: () => { page++; draw(); } }, 'ถัดไป ›'));
+        h('button', { class: 'btn small', type: 'button', disabled: page >= pages - 1, onclick: () => { page++; arrive = true; draw(); } }, 'ถัดไป ›'));
     }
   }
 
   el.append(wrap);
   draw();
-  return { el: wrap, update(next) { all = next; draw(); } };
+  return { el: wrap, update(next) { remember(next); arrive = !changed && (all == null || !all.length); all = next; draw(); } };
 }
 
 /* ============================================================ form dialog */
