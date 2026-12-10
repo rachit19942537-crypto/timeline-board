@@ -306,6 +306,35 @@ export function dbError(error) {
   return 'เกิดข้อผิดพลาด: ' + (msg || code || 'ไม่ทราบสาเหตุ');
 }
 
+/* ============================================================ motion
+   One switch for every effect of the screens: <html class="fx-off"> (see "Motion kit" in vivid.css).
+   The choice is kept on this computer; the system setting "reduce motion" always wins. */
+const FX_KEY = 'erp-fx';
+try { if (localStorage.getItem(FX_KEY) === 'off') document.documentElement.classList.add('fx-off'); } catch { /* storage blocked */ }
+/** False when the user or the system asked for less motion: skip effects that are started from code. */
+export function fxOn() {
+  if (document.documentElement.classList.contains('fx-off')) return false;
+  try { return matchMedia('(prefers-reduced-motion: no-preference)').matches; } catch { return false; }
+}
+/** True while the user has not switched the effects off here (the system setting is not part of it). */
+export function fxWanted() { return !document.documentElement.classList.contains('fx-off'); }
+export function setFx(on) {
+  document.documentElement.classList.toggle('fx-off', !on);
+  try { if (on) localStorage.removeItem(FX_KEY); else localStorage.setItem(FX_KEY, 'off'); } catch { /* storage blocked */ }
+}
+/** One blink on a row or card that was just saved or changed. */
+export function flashRow(el) {
+  if (!el || !fxOn()) return;
+  el.classList.remove('fx-flash');
+  void el.offsetWidth;   // restart when the same row is saved twice in a row
+  el.classList.add('fx-flash');
+  setTimeout(() => el.classList.remove('fx-flash'), 1000);
+}
+/** A tick that draws itself: the mark of a saved or finished action. */
+export function successTick() {
+  return h('span', { class: 'fx-tick', 'aria-hidden': 'true' }, h('span', { class: 'fx-tick-ring' }), icon('check'));
+}
+
 /* ============================================================ toast */
 let toastHost = null;
 export function toast(message, type = 'ok') {

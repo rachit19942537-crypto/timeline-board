@@ -448,3 +448,85 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .ov-card { transition: border-color .15s, box-shadow .18s, transform .18s; }
   a.ov-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 }
+
+/* ============================================================ Motion kit (shared by every screen after sign-in)
+   Rules of the kit:
+   - every effect sits in @media (prefers-reduced-motion: no-preference) and moves transform and opacity only;
+   - one switch turns all of it off: <html class="fx-off"> (user menu "ลดเอฟเฟกต์", localStorage erp-fx = off,
+     erp/core.js fxOn() / setFx()). The rule below also stops effects written elsewhere, so nothing needs its own switch;
+   - times: --fx-fast 140ms (press, hover), --fx-base 200ms (enter), --fx-slow 320ms (large surfaces).
+   Shared names: --fx-fast --fx-base --fx-slow --fx-ease --fx-ease-in --fx-spring --fx-shift --fx-step --fx-lift --fx-glow
+   keyframes fx-rise fx-fade fx-pop fx-drop fx-slide fx-leave fx-sheen fx-flash fx-draw fx-shimmer
+   classes .fx-rise .fx-fade .fx-pop .fx-drop .fx-slide .fx-stagger .fx-lift .fx-press .fx-sheen .fx-flash .fx-skel .fx-tick */
+:root {
+  --fx-fast:140ms; --fx-base:200ms; --fx-slow:320ms;
+  --fx-ease:cubic-bezier(.2,.7,.2,1); --fx-ease-in:cubic-bezier(.4,0,1,1); --fx-spring:cubic-bezier(.3,1.45,.5,1);
+  --fx-shift:8px; --fx-step:28ms; --fx-lift:-2px;
+  --fx-glow:color-mix(in srgb,var(--primary) 16%,transparent);
+}
+html.fx-off *:not(.spinner), html.fx-off *::before, html.fx-off *::after {animation:none !important;transition:none !important;}
+html.fx-off .survey-cover .cover-fx {display:none;}
+html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html.fx-off::view-transition-new(*) {animation:none !important;}
+.fx-skel, .fx-tick-ring {display:none;}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes fx-rise {from{opacity:0;transform:translateY(var(--fx-shift))}to{opacity:1;transform:none}}
+  @keyframes fx-fade {from{opacity:0}to{opacity:1}}
+  @keyframes fx-pop {from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+  @keyframes fx-drop {from{opacity:0;transform:translateY(calc(var(--fx-shift) * -1)) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes fx-slide {from{opacity:0;transform:translateX(calc(var(--fx-shift) * -1))}to{opacity:1;transform:none}}
+  @keyframes fx-leave {to{opacity:0;transform:translateY(calc(var(--fx-shift) * -.5)) scale(.97)}}
+  @keyframes fx-sheen {from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(330%) skewX(-18deg)}}
+  @keyframes fx-flash {0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+  @keyframes fx-draw {to{stroke-dashoffset:0}}
+  @keyframes fx-shimmer {from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+  /* enter: add the class to a new element */
+  html:not(.fx-off) .fx-rise {animation:fx-rise var(--fx-base) var(--fx-ease) backwards;}
+  html:not(.fx-off) .fx-fade {animation:fx-fade var(--fx-base) ease-out backwards;}
+  html:not(.fx-off) .fx-pop {animation:fx-pop var(--fx-base) var(--fx-spring) backwards;}
+  html:not(.fx-off) .fx-drop {animation:fx-drop var(--fx-base) var(--fx-ease) backwards;}
+  html:not(.fx-off) .fx-slide {animation:fx-slide var(--fx-base) var(--fx-ease) backwards;}
+  /* children arrive one after another; only the first twelve move, the rest are simply there */
+  html:not(.fx-off) .fx-stagger > * {animation:fx-rise var(--fx-base) var(--fx-ease) backwards;animation-delay:calc(var(--fx-i,0) * var(--fx-step));}
+  .fx-stagger > :nth-child(2) {--fx-i:1} .fx-stagger > :nth-child(3) {--fx-i:2} .fx-stagger > :nth-child(4) {--fx-i:3}
+  .fx-stagger > :nth-child(5) {--fx-i:4} .fx-stagger > :nth-child(6) {--fx-i:5} .fx-stagger > :nth-child(7) {--fx-i:6}
+  .fx-stagger > :nth-child(8) {--fx-i:7} .fx-stagger > :nth-child(9) {--fx-i:8} .fx-stagger > :nth-child(10) {--fx-i:9}
+  .fx-stagger > :nth-child(11) {--fx-i:10} .fx-stagger > :nth-child(12) {--fx-i:11}
+  html:not(.fx-off) .fx-stagger > :nth-child(n+13) {animation:none;}
+
+  /* touch: lift on hover, sink on press */
+  html:not(.fx-off) .fx-lift {transition:transform var(--fx-fast) var(--fx-ease),box-shadow var(--fx-fast) var(--fx-ease),border-color var(--fx-fast);}
+  html:not(.fx-off) :is(.fx-lift,.fx-press):active {transform:scale(.975);}
+  html:not(.fx-off) .fx-press {transition:transform var(--fx-fast) var(--fx-ease);}
+
+  /* a band of light across a surface while the pointer is on it */
+  html:not(.fx-off) .fx-sheen {position:relative;overflow:hidden;}
+  html:not(.fx-off) .fx-sheen::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent,#ffffff52,transparent);}
+
+  /* one blink for a row or card that was just saved (core.js flashRow) */
+  :where(html:not(.fx-off) .fx-flash, html:not(.fx-off) tr.fx-flash > td) {position:relative;}
+  html:not(.fx-off) :is(.fx-flash:not(tr),tr.fx-flash > td)::after {content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+    border-radius:inherit;background:color-mix(in srgb,var(--success) 26%,transparent);animation:fx-flash 900ms ease-out 1;}
+
+  /* loading: moving bars in place of the spinner line (core.js loadingBox) */
+  html:not(.fx-off) .fx-skel {display:grid;gap:10px;}
+  html:not(.fx-off) .fx-skel > i {display:block;position:relative;overflow:hidden;height:14px;border-radius:7px;background:var(--bg-2);}
+  html:not(.fx-off) .fx-skel > i:nth-child(1) {width:38%;height:18px;} .fx-skel > i:nth-child(3) {width:86%;} .fx-skel > i:nth-child(4) {width:64%;}
+  html:not(.fx-off) .fx-skel > i::after {content:"";position:absolute;inset:0;animation:fx-shimmer 1.3s linear infinite;
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--panel) 78%,transparent),transparent);}
+  html:not(.fx-off) .fx-skel > i:nth-child(2)::after {animation-delay:.08s;} html:not(.fx-off) .fx-skel > i:nth-child(3)::after {animation-delay:.16s;}
+  html:not(.fx-off) .fx-skel > i:nth-child(4)::after {animation-delay:.24s;}
+  html:not(.fx-off) .loading:has(> .fx-skel) {padding:22px 18px;text-align:left;}
+  html:not(.fx-off) .loading:has(> .fx-skel) > .loading-text {position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+
+  /* success: the tick draws itself inside a ring that pops (core.js successTick, ok toasts) */
+  html:not(.fx-off) .fx-tick {display:inline-grid;place-items:center;position:relative;}
+  html:not(.fx-off) .fx-tick .icon :is(path,polyline) {stroke-dasharray:32;stroke-dashoffset:32;animation:fx-draw var(--fx-slow) var(--fx-ease) 120ms forwards;}
+  html:not(.fx-off) .fx-tick-ring {display:block;position:absolute;inset:-5px;border-radius:50%;pointer-events:none;
+    background:color-mix(in srgb,currentColor 16%,transparent);animation:fx-pop var(--fx-slow) var(--fx-spring) backwards;}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  html:not(.fx-off) .fx-lift:hover {transform:translateY(var(--fx-lift));box-shadow:var(--shadow-md);}
+  html:not(.fx-off) .fx-sheen:hover::after {opacity:1;animation:fx-sheen 640ms ease-in-out 1;}
+}
