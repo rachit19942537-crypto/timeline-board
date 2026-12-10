@@ -55,7 +55,9 @@ const MENU = {
     { route: 'quotation-purchase/create', label: 'สร้างใบสั่งซื้อ', need: 'write' },
     { route: 'quotation-purchase/domestic', label: 'ใบสั่งซื้อในประเทศ' },
     { route: 'quotation-purchase/domestic-receive', label: 'รอรับของ', right: 'quotation-purchase/receive' },
-    { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ', rightLabel: 'ประวัติการสั่งซื้อ (ภาพรวมและทะเบียน)' },
+    { route: 'quotation-purchase/history', label: 'ประวัติการสั่งซื้อ', rightLabel: 'ประวัติการสั่งซื้อ (ภาพรวมและทะเบียน)' },    // moved here from "ตั้งค่า" (the owner asked on 2026-12-10): same place as the quotation menu keeps its own two
+    { route: 'quotation-purchase/trash', label: 'ถังขยะ' },
+    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
   ],
   'purchase-import': [
     { route: 'quotation-purchase/import-history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history', also: ['quotation-purchase/history-overview'] },
@@ -87,8 +89,6 @@ const MENU = {
     { route: 'quotation/company', label: 'บริษัท' },
   ],
   settings: [
-    { route: 'quotation-purchase/trash', label: 'ถังขยะใบสั่งซื้อ', permissionGroup: 'purchase' },
-    { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
     { route: 'admin/users', label: 'ผู้ใช้ระบบ' },
     { route: 'admin/access-log', label: 'ประวัติการเข้าใช้งาน', need: 'admin' },
     { route: 'admin/doc-types', label: 'หมวดเอกสาร', need: 'admin' },
