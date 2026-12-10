@@ -1,6 +1,6 @@
 // Hand-worked cases for erp/project-stations.js. Run: node erp/project-stations.test.mjs
 // One letter per station: D done, C current, N still ahead, S skipped. Add a case whenever a rule changes.
-import { projectStations as PS, poStations as PO, stationCounts, thaiDate, STATIONS } from './project-stations.js';
+import { projectStations as PS, poStations as PO, stationCounts, thaiDate, STATIONS, projectStage, projectYear, stageRoute, stageFilter, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
 const TODAY = '2026-12-05';
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
@@ -171,6 +171,30 @@ eq('sheet: an unknown stage is ignored', [letters(sheetJob('whatever', 'planning
 eq('sheet: the word of the sheet for lists', [sheetJob('delivered', 'active', 'won').sheetLabel, sheetJob('delivered', 'cancelled', 'lost').sheetLabel, job().sheetLabel], ['ส่งของแล้ว', '', '']);
 eq('sheet: counts', stationCounts([sheetJob('not_submitted', 'planning', null), sheetJob('awaiting_result', 'planning', null), sheetJob('awaiting_delivery', 'active', 'won'), sheetJob('delivered', 'active', 'won'), sheetJob('paid', 'done', 'won')]),
   { quote: 1, won: 1, order: 1, receive: 0, deliver: 0, invoice: 1, paid: 0, closed: 0, finished: 1, on_hold: 0, cancelled: 0 });
+
+// ---------- one stage per project, for summaries and the filter of the project list
+const stageOf = (status, bid, sheet) => { const s = projectStage({ status, bid_result: bid, sheet_stage: sheet }); return s.key + '/' + s.group; };
+eq('stage: jobs of the sheet keep the state of the sheet', [stageOf('planning', null, 'not_submitted'), stageOf('planning', null, 'to_submit'), stageOf('planning', null, 'awaiting_result'), stageOf('active', 'won', 'awaiting_delivery'), stageOf('active', 'won', 'delivered'), stageOf('done', 'won', 'paid')],
+  ['not_submitted/pipeline', 'to_submit/pipeline', 'awaiting_result/pipeline', 'awaiting_delivery/won', 'delivered/won', 'paid/paid']);
+eq('stage: a project of the ERP gets the nearest one and is never "paid"', [stageOf('planning', null), stageOf('on_hold', null), stageOf('planning', 'won'), stageOf('active', null), stageOf('on_hold', 'won'), stageOf('done', 'won'), stageOf('done', null), stageOf(undefined, undefined)],
+  ['pending/pipeline', 'pending/pipeline', 'in_progress/won', 'in_progress/won', 'in_progress/won', 'closed/closed', 'closed/closed', 'pending/pipeline']);
+eq('stage: lost, not joined and cancelled are stopped, whatever the sheet said', [stageOf('cancelled', 'lost', 'paid'), stageOf('cancelled', 'not_joined'), stageOf('cancelled', null, 'delivered'), stageOf('cancelled', 'won')], ['stopped/stopped', 'stopped/stopped', 'stopped/stopped', 'stopped/stopped']);
+eq('stage: an unknown sheet stage falls back to the status', stageOf('active', 'won', 'whatever'), 'in_progress/won');
+eq('stage: every stage belongs to a group that is drawn, or is stopped', PROJECT_STAGES.every((s) => s.group === 'stopped' || STAGE_GROUPS.some((g) => g.key === s.group)), true);
+eq('project year', [projectYear({ fiscal_year: 69 }), projectYear({ fiscal_year: null, fiscal_year_label: '70 / งบกองทุน' }), projectYear({ fiscal_year_label: '' }), projectYear({}), projectYear({ fiscal_year: '68' }), projectYear({ fiscal_year: 2570 }), projectYear({ fiscal_year_label: '2569 / งบกองทุน' })], [69, 70, null, null, 68, 70, 69]);
+eq('stage route', [stageRoute(), stageRoute({ year: 69, group: 'paid' }), stageRoute({ year: 'none', group: 'won' }), stageRoute({ stage: 'delivered' }), stageRoute({ year: 70 })],
+  ['projects/list', 'projects/list/filter/year=69/group=paid', 'projects/list/filter/year=none/group=won', 'projects/list/filter/stage=delivered', 'projects/list/filter/year=70']);
+const flt = (params) => stageFilter(params);
+eq('stage filter: not a filter address', [flt([]), flt(['some-project-id']), flt(['filter']), flt(['filter', 'year=abc']), flt(['filter', 'group=nothing', 'stage=nothing'])], [null, null, null, null, null]);
+const sample = [{ id: 1, status: 'done', bid_result: 'won', sheet_stage: 'paid', fiscal_year: 69 }, { id: 2, status: 'active', bid_result: 'won', sheet_stage: 'delivered', fiscal_year: 69 },
+  { id: 3, status: 'planning', sheet_stage: 'not_submitted', fiscal_year: 70 }, { id: 4, status: 'planning', bid_result: 'won' }, { id: 5, status: 'cancelled', bid_result: 'lost', fiscal_year: 69 }];
+const pick = (params) => { const f = flt(params); return [f.label, sample.filter(f.test).map((r) => r.id)]; };
+eq('stage filter: year and group', pick(['filter', 'year=69', 'group=paid']), ['ปีงบ 69 · รับเงินแล้ว', [1]]);
+eq('stage filter: year only', pick(['filter', 'year=69']), ['ปีงบ 69', [1, 2, 5]]);
+eq('stage filter: no year', pick(['filter', 'year=none', 'group=won']), ['ไม่ระบุปีงบ · ได้งาน รอส่ง/รอเก็บเงิน', [4]]);
+eq('stage filter: one stage', pick(['filter', 'stage=delivered']), ['ส่งของแล้ว', [2]]);
+eq('stage filter: stopped', pick(['filter', 'stage=stopped']), ['ไม่ได้งาน/ยกเลิก', [5]]);
+eq('stage filter: what a route says is what the filter reads', pick(stageRoute({ year: 70, group: 'pipeline' }).split('/').slice(2)), ['ปีงบ 70 · ยังไม่ได้งาน', [3]]);
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

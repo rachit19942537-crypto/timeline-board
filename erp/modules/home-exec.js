@@ -16,7 +16,7 @@ import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js
 import * as X from '../exec-data.js';
 import {
   periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
@@ -26,6 +26,7 @@ import { donutParts } from '../purchase-history-data.js';
 const PERIOD_KEY = 'erp-home-period';
 const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
+const PROJECT_FIELDS = 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,dept_name,fiscal_year,fiscal_year_label,customer:erp_customers(name)';
 const DEFAULT_COMPANIES = { 1: { id: 1, code: 'SEI' }, 2: { id: 2, code: 'BDS' }, 3: { id: 3, code: 'SH' }, 4: { id: 4, code: 'SWE' } };
 
 /* ---------- rows: each table is read once per page view, on first use */
@@ -47,7 +48,9 @@ function sources(today, visible) {
     // context() keeps one answer per table, so this second question to erp_expenses needs a context of its own.
     unpaid: once('unpaid', () => context({ today }).rows('erp_expenses', 'amount,vat_amount,doc_date,doc_no,company_id,category,description,supplier:erp_suppliers(name)', (q) => q.eq('paid', false))),
     companies: once('companies', () => env.rows('erp_company', 'code,color').catch(() => [])),
-    projectRows: once('projectRows', () => env.rows('erp_projects', 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,dept_name,customer:erp_customers(name)')),
+    // sheet_stage exists from migration 0038 on: without it the stage is worked out from status and outcome
+    projectRows: once('projectRows', () => env.rows('erp_projects', PROJECT_FIELDS + ',sheet_stage')
+      .catch(() => context({ today }).rows('erp_projects', PROJECT_FIELDS))),
     waitingRequests: once('waitingRequests', () => documentPages(() => selectWaitingQuotationRequests(undefined,
       'id,sheet_row,customer,contact,product,spec,due,channel,budget,sheet_received_at').order('id'))),
     draftQuotes: once('draftQuotes', () => documentPages(() => selectQuotationList('drafts',
@@ -101,11 +104,21 @@ function quotationColumns(story) {
   return h('div',{class:'ov-columns'},chartColumns(rows,rows[story.hi]||rows.find(r=>r.peak)||rows[0]));
 }
 
+function projectColumns(summary) {
+  const rows=summary.columns.map(c=>({...c,href:'#/'+c.route}));
+  return h('div',{class:'ov-columns'},chartColumns(rows,rows.find(r=>r.peak)||rows[0]));
+}
+
 function projectDistribution(pills) {
   const parts=donutParts(pills.map(p=>p.count));
   const total=pills.reduce((n,p)=>n+p.count,0);
   const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนจำนวนโครงการตามสถานะ'});
-  const colours={active:sliceColours[0],planning:sliceColours[2],on_hold:sliceColours[3],done:sliceColours[1],cancelled:sliceColours[5]};
+  const colours={active:sliceColours[0],planning:sliceColours[2],on_hold:sliceColours[3],done:sliceColours[1],cancelled:sliceColours[5],
+    // stages of a job (projectStageOverview): light to deep along the work, as the old sheet dashboard did
+    not_submitted:sliceColours[2],to_submit:sliceColours[7],awaiting_result:sliceColours[4],pending:sliceColours[9],
+    awaiting_delivery:sliceColours[3],delivered:sliceColours[0],in_progress:sliceColours[8],paid:sliceColours[1],closed:sliceColours[6],stopped:sliceColours[5]};
+  // a stage that names a list (p.route) opens it: by pointer on the slice or the row, by keyboard on the row
+  const open=p=>p.route?{onclick:()=>{location.hash='#/'+p.route;}}:{};
   const ranked=pills.map((p,i)=>{
     const colour=chartColour(colours[p.key]);
     const percent=fmt.num(parts[i]?.size||0,1)+'%';
@@ -113,13 +126,15 @@ function projectDistribution(pills) {
     if(parts[i]?.size){
       const slice=svg('circle',{cx:60,cy:60,r:48,pathLength:100,fill:'none',stroke:colour,'stroke-width':14,
         role:'img','aria-label':description,tabindex:0,'stroke-dasharray':parts[i].size+' '+(100-parts[i].size),
-        transform:'rotate('+(-90+parts[i].start*3.6)+' 60 60)'});
+        transform:'rotate('+(-90+parts[i].start*3.6)+' 60 60)',...(p.route?{style:'cursor:pointer'}:{})});
+      if(p.route)slice.addEventListener('click',open(p).onclick);
       const title=svg('title',{});title.textContent=description;slice.append(title);ring.append(slice);
     }
     return {...p,percent,colour,description};
   }).sort((a,b)=>b.count-a.count);
   return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},ring,h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
-    h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{title:r.description,style:'--series:'+r.colour},
+    h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{title:r.description,style:'--series:'+r.colour+(r.route?';cursor:pointer':''),
+      ...(r.route?{role:'link',tabindex:0,...open(r),onkeydown:e=>{if(e.key==='Enter')open(r).onclick();}}:{})},
       h('span',{class:'ov-rank-no'},i+1),h('span',null,r.label),h('b',null,X.count(r.count)),
       h('span',{class:'ov-rank-track','aria-hidden':'true'},h('i',{style:{width:(ranked[0].count?r.count/ranked[0].count*100:0)+'%'}})),h('small',null,r.percent)))));
 }
@@ -191,7 +206,7 @@ export function mountExec({ today, visible }) {
     h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now);
   const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
   const chartGrid = h('div', { class: 'ov-chart-grid' });
-  const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'ยอดตามช่วงเวลาและสถานะงาน ณ วันนี้'));
+  const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'โครงการตามปีงบประมาณและสถานะงาน ณ วันนี้'));
   const top = h('div', { class: 'ov-top' },
     periodBar,
     h('div', { class: 'ov-answers' }, workGroup, todayGroup),
@@ -1086,7 +1101,7 @@ export function mountExec({ today, visible }) {
 
   function draw() {
     const period = X.makePeriod(kind, today, pickYear);
-    periodBar.hidden = !(show.receipts || show.expenses || show.quotation);
+    periodBar.hidden = !(show.receipts || show.expenses || show.quotation || show.projects);
     for (const b of segButtons) { const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     yearSel.value = kind === 'pick' ? String(period.year) : '';
     yearSel.classList.toggle('on', kind === 'pick');
@@ -1102,9 +1117,41 @@ export function mountExec({ today, visible }) {
     how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
     how.hidden = !shown.length;
 
-    /* the chart: sales offered per month */
+    /* the charts: projects by fiscal year and stage, and projects per stage (the owner asked on 2026-12-10 to show
+       projects here instead of quotations; the quotation chart moved into the detail cards, see drawDetail) */
     const list = [];
-    if (show.quotation) list.push(chart({
+    const fy = fiscalYearOf(period.kind === 'month' || period.kind === 'year' ? today : `${period.year}-12-31`);
+    if (show.projects) list.push(chart({
+      area: 'projects', symbol: 'folder', topic: 'โครงการตามปีงบประมาณ · มูลค่าสัญญา/งบประมาณ',
+      caption: 'แต่ละแท่งคือมูลค่ารวมของโครงการในปีงบและสถานะนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · แตะแท่งเพื่อเปิดรายการโครงการกลุ่มนั้น · สีเขียวคือแท่งที่มูลค่าสูงสุด',
+      list: [['เปิดรายการโครงการ', 'projects/list'], ['ภาพรวมโครงการ', 'projects/analysis']],
+      emptyText: 'ยังไม่มีโครงการ เมื่อเพิ่มหรือนำเข้าโครงการแล้ว กราฟจะแสดงที่นี่',
+      load: async () => {
+        const story = projectSummary(await src.projectRows(), { focusYear: fy });
+        return { story, chart: story.empty ? null : projectColumns(story) };
+      },
+    }, period));
+    if (show.projects) list.push(chart({
+      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะงาน',caption:'สัดส่วนจากจำนวนโครงการทุกปีงบ ณ วันนี้ · สถานะตามชีตงานงบ โครงการที่สร้างในระบบใช้สถานะที่ใกล้ที่สุด · แตะสถานะเพื่อเปิดรายการ · เปอร์เซ็นต์ปัดเศษ',
+      list:[['เปิดทะเบียนโครงการ','projects/list']],emptyText:'ยังไม่มีโครงการ',
+      load:async()=>{
+        const {pills,say,empty}=projectStageOverview(await src.projectRows());
+        return {story:{say,empty},chart:projectDistribution(pills)};
+      }
+    },period));
+    // the profit-per-job chart was removed from the overview (owner, 2026-12-06); it stays on the cost and profit pages
+    charts.hidden = !list.length;
+    chartGrid.replaceChildren(...list);
+    drawDetail(period);
+  }
+
+  /* --- behind "ดูรายละเอียด": billed against received and spent, how long customers owe, purchase orders still waiting */
+  const detailTopics = [show.quotation && 'ใบเสนอราคาแต่ละเดือน', show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.invoices && visible('finance/receipts') && 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
+  function drawDetail(period) {
+    if (!detailHost) return;
+    const cards = [];
+    // the quotation chart of the old summary, unchanged: quotations offered per month
+    if (show.quotation) cards.push(chart({
       area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
       caption: (period.kind==='month'?'กราฟย้อนหลัง 12 เดือน · เดือนนี้รวมใบที่ลงวันที่ตลอดทั้งเดือน':'ยอดเสนอราคารวมเป็นบาท')+' · สีเขียวคือเดือนที่มียอดสูงสุด',
       list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)],
@@ -1115,25 +1162,6 @@ export function mountExec({ today, visible }) {
         return { story, chart: quotationColumns(story) };
       },
     }, period));
-    if (show.projects) list.push(chart({
-      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะ',caption:'สัดส่วนจากจำนวนโครงการที่ระบุสถานะ ณ วันนี้ · เปอร์เซ็นต์ปัดเศษ',
-      list:[['เปิดทะเบียนโครงการ','projects/list']],emptyText:'ยังไม่มีโครงการที่ระบุสถานะ',
-      load:async()=>{
-        const {pills,say}=projectStatusOverview(await src.projectRows(),today);
-        return {story:{say,empty:pills.every(p=>!p.count)},chart:projectDistribution(pills)};
-      }
-    },period));
-    // the profit-per-job chart was removed from the overview (owner, 2026-12-06); it stays on the cost and profit pages
-    charts.hidden = !list.length;
-    chartGrid.replaceChildren(...list);
-    drawDetail(period);
-  }
-
-  /* --- behind "ดูรายละเอียด": billed against received and spent, how long customers owe, purchase orders still waiting */
-  const detailTopics = [show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.invoices && visible('finance/receipts') && 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
-  function drawDetail(period) {
-    if (!detailHost) return;
-    const cards = [];
     if (show.invoices && show.receipts && show.expenses) cards.push(card({
       area: 'finance', symbol: 'trend-up',
       q: 'วางบิลลูกค้าไปเท่าไร เก็บเงินได้เท่าไร จ่ายไปเท่าไร',

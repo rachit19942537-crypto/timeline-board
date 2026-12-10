@@ -328,3 +328,73 @@ export function guaranteeCounts(results) {
   for (const r of results) out[r.bucket] += 1;
   return out;
 }
+
+// ---------------------------------------------------------------- where a job stands, in the words of the "งานงบ" sheet
+// One stage per project, for summaries (the overview's project chart, the filter of the project list). A job imported
+// from the sheet keeps the state of the sheet (sheet_stage). A project made in the ERP has no such state: it gets the
+// nearest honest one from its status and outcome, and is never counted as "รับเงินแล้ว" (only the sheet says that).
+export const STAGE_GROUPS = [
+  { key: 'pipeline', label: 'ยังไม่ได้งาน', hint: 'ยังไม่ยื่น · รอยื่นงาน · รอประกาศผล' },
+  { key: 'won', label: 'ได้งาน รอส่ง/รอเก็บเงิน', hint: 'รอส่งของ · ส่งของแล้ว' },
+  { key: 'paid', label: 'รับเงินแล้ว', hint: 'รับเงินแล้วตามชีตงานงบ' },
+  { key: 'closed', label: 'ปิดงานแล้ว', hint: 'โครงการที่ปิดงานในระบบ ไม่มีสถานะจากชีต' },
+];
+export const PROJECT_STAGES = [
+  { key: 'not_submitted', label: 'ยังไม่ยื่น', group: 'pipeline' },
+  { key: 'to_submit', label: 'รอยื่นงาน', group: 'pipeline' },
+  { key: 'awaiting_result', label: 'รอประกาศผล', group: 'pipeline' },
+  { key: 'pending', label: 'รอผล', group: 'pipeline' },                 // ERP project, no outcome yet
+  { key: 'awaiting_delivery', label: 'รอส่งของ', group: 'won' },
+  { key: 'delivered', label: 'ส่งของแล้ว', group: 'won' },
+  { key: 'in_progress', label: 'ได้งานแล้ว', group: 'won' },            // ERP project that was won or is running
+  { key: 'paid', label: 'รับเงินแล้ว', group: 'paid' },
+  { key: 'closed', label: 'ปิดงานแล้ว', group: 'closed' },              // ERP project marked done
+  { key: 'stopped', label: 'ไม่ได้งาน/ยกเลิก', group: 'stopped' },       // lost, not joined or cancelled: outside every sum
+];
+const STAGE_BY_KEY = Object.fromEntries(PROJECT_STAGES.map((s) => [s.key, s]));
+/** project: { status, bid_result, sheet_stage } → one entry of PROJECT_STAGES. */
+export function projectStage(project) {
+  const status = project?.status || 'planning', bid = project?.bid_result || '';
+  if (NOT_WON[bid] || status === 'cancelled') return STAGE_BY_KEY.stopped;
+  if (SHEET_STAGE[project?.sheet_stage]) return STAGE_BY_KEY[project.sheet_stage];
+  if (status === 'done') return STAGE_BY_KEY.closed;
+  if (bid === 'won' || status === 'active') return STAGE_BY_KEY.in_progress;
+  return STAGE_BY_KEY.pending;
+}
+/**
+ * The two-digit fiscal year of a project (fiscal_year, else the first number of its label); null when it has none.
+ * A year typed in full is the same year: 2570 = 70.
+ */
+export function projectYear(project) {
+  const short = (n) => (n >= 2400 && n <= 2699 ? n % 100 : n);
+  const n = Number(project?.fiscal_year);
+  if (Number.isInteger(n) && n > 0) return short(n);
+  const m = String(project?.fiscal_year_label ?? '').match(/\d+/);
+  return m ? short(Number(m[0])) : null;
+}
+/**
+ * The address of the project list narrowed the way a summary counted: year (number, or 'none' for jobs without a
+ * year), group (STAGE_GROUPS key) or stage (PROJECT_STAGES key). → 'projects/list/filter/year=69/group=paid'
+ */
+export function stageRoute({ year = null, group = '', stage = '' } = {}) {
+  const parts = [year != null && year !== '' ? `year=${year}` : '', group ? `group=${group}` : '', stage ? `stage=${stage}` : ''].filter(Boolean);
+  return 'projects/list' + (parts.length ? '/filter/' + parts.join('/') : '');
+}
+/** ['filter', 'year=69', 'group=paid'] (route params) → { year, group, stage, test(project), label } or null. */
+export function stageFilter(params = []) {
+  if (params[0] !== 'filter') return null;
+  const got = Object.fromEntries(params.slice(1).map((p) => String(p).split('=')).filter((kv) => kv.length === 2));
+  const year = got.year === 'none' ? 'none' : /^\d{1,4}$/.test(got.year || '') ? Number(got.year) : null;
+  const group = STAGE_GROUPS.some((g) => g.key === got.group) || got.group === 'stopped' ? got.group : '';
+  const stage = STAGE_BY_KEY[got.stage] ? got.stage : '';
+  if (year == null && !group && !stage) return null;
+  const words = [year === 'none' ? 'ไม่ระบุปีงบ' : year != null ? `ปีงบ ${year}` : '',
+    stage ? STAGE_BY_KEY[stage].label : group ? (STAGE_GROUPS.find((g) => g.key === group)?.label || STAGE_BY_KEY.stopped.label) : ''].filter(Boolean);
+  return {
+    year, group, stage, label: words.join(' · '),
+    test: (project) => {
+      const at = projectStage(project), y = projectYear(project);
+      return (year == null || (year === 'none' ? y == null : y === year)) && (!group || at.group === group) && (!stage || at.key === stage);
+    },
+  };
+}
