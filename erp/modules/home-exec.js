@@ -211,11 +211,11 @@ export function mountExec({ today, visible }) {
   let alive = true;
   let src = sources(today, visible);
   const thisYear = Number(today.slice(0, 4));
-  let kind = 'month', pickYear = null;
+  let kind = 'year', pickYear = null;
   try {
     const saved = JSON.parse(localStorage.getItem(PERIOD_KEY) || 'null');
-    if (saved && ['month', 'year', 'lastyear', 'pick'].includes(saved.kind)) { kind = saved.kind; pickYear = Number.isInteger(saved.year) ? saved.year : null; }
-    if (kind === 'pick' && !(pickYear < thisYear - 1)) kind = 'month';
+    if (saved && ['year', 'lastyear', 'pick'].includes(saved.kind)) { kind = saved.kind; pickYear = Number.isInteger(saved.year) ? saved.year : null; }
+    if (kind === 'pick' && !(pickYear < thisYear - 1)) kind = 'year';
   } catch {}
 
   /* --- period switch: one choice for every number and chart that depends on a period */
@@ -269,7 +269,7 @@ export function mountExec({ today, visible }) {
   const cashStrip = h('div', { class: 'ov-cash-strip', role: 'region', 'aria-label': 'สรุปเงินเข้าและเงินออกตามช่วงเวลา' });
   const yearWrap = h('span',{class:'home-year-wrap'},yearSel);
   const periodBar = h('div', { class: 'exec-period ov-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
-    h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, monthButton), yearWrap, now);
+    h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), yearWrap, now);
   const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
   const chartGrid = h('div', { class: 'ov-chart-grid' });
   const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'โครงการตามปีงบประมาณและสถานะงาน ณ วันนี้'));
