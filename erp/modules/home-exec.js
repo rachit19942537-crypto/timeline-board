@@ -1,32 +1,25 @@
+import { homeTopics } from './home-topics.js';
+import { homePeriod, reportYears } from '../home-topic-data.js';
 import { reliefRing } from '../chart-depth.js';
 import { periodRoute } from '../overview-period.js';
-// The numbers of the overview page, in the order a reader needs them:
-//   top     one period switch (the period also written in words) and up to five big answers in plain Thai:
-//           current work and unpaid balances, followed by clickable cash totals for the selected period
-//   charts  at most two charts; the title of each chart is its conclusion, every bar carries its amount
-//   detail  the remaining question cards, drawn only when the reader opens "ดูรายละเอียด" (see home.js)
-// - Sums, comparisons and sentences come from erp/exec-data.js (unchanged) and erp/home-data.js (pure, tested);
-//   this file only reads rows and draws.
-// - Charts are plain HTML bars with the value written beside each bar: no legend, readable on a phone and on paper.
-// - A block is shown only when its menu is visible. Every block loads and fails on its own.
+// Current work, project charts and the shared reporting period on the home page.
 import { sb, h, icon, fmt, dbError, openModal } from '../core.js';
 import { companyChip } from '../company-colour.js';
 import { documentPages } from '../document-year.js';
 import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
-import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js';
+import { context, documentDate, costYear, amount, poBaht } from '../chart-data.js';
 import * as X from '../exec-data.js';
 import {
-  dialogGroups, periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
+  dialogGroups, periodWords, netAnswer, payables, splitSay, thaiDate,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, importJobRows, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
-import { chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
+import { chartColour, counted, svg } from './purchase-history-charts.js';
 import { chartShade, coloursFor, stageColour } from '../chart-palette.js';
 import { donutParts } from '../purchase-history-data.js';
 
 const PERIOD_KEY = 'erp-home-period';
-const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
 const PROJECT_FIELDS = 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,customer_id,dept_code,dept_name,fiscal_year,fiscal_year_label,customer:erp_customers(name)';
 // the project chart counts the fiscal year of the period buttons, or every year: kept while the page is redrawn
@@ -40,9 +33,10 @@ function sources(today, visible) {
   const once = (key, run) => () => { if (!memo.has(key)) memo.set(key, run()); return memo.get(key); };
   const num = (v) => amount(v) ?? 0;
   const out = {
-    // drafts, cancelled and deleted quotations are not "offered" money
-    quotes: once('quotes', async () => (await env.rows('erp_quotations', 'doc_date,date_label,total',
-      (q) => q.is('deleted_at', null).not('status', 'in', '(draft,cancelled)'))).map((r) => ({ d: documentDate(r), v: num(r.total) }))),
+    quotes: once('quotes', async () => (await env.rows('erp_quotations',
+      'doc_date,date_label,total,status,customer_id,customer:erp_customers(name),party:form_data->>customer', q => q.is('deleted_at', null)))
+      .map(r => ({ d:documentDate(r), v:amount(r.total), status:r.status, customer_id:r.customer_id,
+        name:r.customer?.name || r.party || 'ไม่ระบุลูกค้า' }))),
     invoices: once('invoices', () => env.rows('erp_invoices', 'doc_date,due_date,total,paid_amount,status', (q) => q.in('status', ['issued', 'partial', 'paid']))),
     // what customers still owe comes from the register of payments per job (the owner asked on 2026-12-06)
     incomeJobs: once('incomeJobs', () => env.rows('erp_income_jobs', 'total,received,job_no,item,agency,division,company_id', (q) => q.is('deleted_at', null))),
@@ -72,7 +66,9 @@ function sources(today, visible) {
       : Promise.resolve(null)),
     orders: once('orders', async () => (await env.rows('erp_purchase_orders', 'status,total,currency,exchange_rate,expected_date,purchase_type',
       (q) => q.is('deleted_at', null).in('status', PO_WAITING))).map((r) => ({ status: r.status, baht: poBaht(r), due: r.expected_date || null, type: r.purchase_type || '' }))),
-    jobs: once('jobs', async () => (await env.rows('erp_cost_reports', 'job_name,cost_date,net')).map((r) => ({ d: dateKey(r.cost_date), name: r.job_name, net: amount(r.net) }))),
+    jobs: once('jobs', async () => (await env.rows('erp_cost_reports','job_name,cost_date,fiscal_year,sales,total_cost,net'))
+      .map(r => ({ ...r, year:costYear(r) }))),
+
   };
   return out;
 }
@@ -103,13 +99,6 @@ function hbars(labels, values, { text, sub, hi = -1, tone = '', full, swatches }
     return full && v ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
   }));
   return full ? barTips(list) : list;
-}
-
-function quotationColumns(story) {
-  const rows=quoteChartMonths(story).map(row=>({...row,sub:row.net===null?'':X.count(row.count)+' ใบ',
-    description:row.label+' · '+(row.net===null?'ยังไม่ถึงเดือนนี้':exact(row.net)+' · '+X.count(row.count)+' ใบ · '+
-      (row.change===null?'ไม่มีฐานเทียบเดือนก่อน':(row.change>0?'+':'')+fmt.num(row.change,1)+'% จากเดือนก่อน'))}));
-  return h('div',{class:'ov-columns'},chartColumns(rows,rows[story.hi]||rows.find(r=>r.peak)||rows[0]));
 }
 
 /**
@@ -205,17 +194,10 @@ const executiveMenus = {
 export const hasExecMenu = (visible) => Object.values(executiveMenus).some(visible);
 
 /* ---------- the view */
-/**
- * Builds the numbers of the overview. opts: { today: 'YYYY-MM-DD', visible(route) }.
- * → { top, charts, detailTopics, showDetail(host), stop() }
- *   top / charts: elements to place on the page (null when no menu of theirs is visible);
- *   detailTopics: what the detail cards are about, in words (empty: no detail card for this account);
- *   showDetail(host): draws the remaining question cards into host (and keeps them on the chosen period);
- *   stop(): no late answer draws into a page that is gone.
- */
+/** Current balances, project charts and the permitted company figures. */
 export function mountExec({ today, visible }) {
   const show = Object.fromEntries(Object.entries(executiveMenus).map(([key, route]) => [key, visible(route)]));
-  if (!Object.values(show).some(Boolean)) return { top: null, charts: null, detailTopics: [], showDetail() {}, stop() {} };
+  if (!Object.values(show).some(Boolean)) return { top: null, charts: null, topics:null, stop() {} };
   let alive = true;
   let src = sources(today, visible);
   const thisYear = Number(today.slice(0, 4));
@@ -227,22 +209,35 @@ export function mountExec({ today, visible }) {
   } catch {}
 
   /* --- period switch: one choice for every number and chart that depends on a period */
-  const segButtons = KINDS.map(([k, label]) => h('button', { type: 'button', class: 'seg-btn', 'data-kind': k, onclick: () => choose(k, null) }, label));
-  const yearSel = h('select', { class: 'input seg-year', 'aria-label': 'เลือกปีอื่น', onchange: () => { if (yearSel.value) choose('pick', Number(yearSel.value)); } },
-    h('option', { value: '' }, 'เลือกปี…'));
-  yearSel.hidden = true;
-  // Older years are offered only when the data has them (this year and last year have their own buttons).
+  const monthButton = h('button', { type:'button', class:'seg-btn', onclick:()=>choose('month',null) }, 'เดือนนี้');
+  const yearSel = h('select', { class:'input seg-year', 'aria-label':'เลือกดูทั้งปี พ.ศ.', onchange:()=>{
+    const year = Number(yearSel.value);
+    choose(year === thisYear ? 'year' : year === thisYear - 1 ? 'lastyear' : 'pick', year);
+  }});
+  const years = new Set([thisYear, thisYear-1]);
+  if (kind === 'pick') years.add(pickYear);
+  const renderYears = () => {
+    // While the month is active, the current year must still be selectable in one click.
+    yearSel.replaceChildren(h('option',{hidden:true,disabled:true,value:''},'ปี '+(thisYear+543)),
+      ...[...years].sort((a,b)=>b-a).map(y=>h('option',{value:String(y)},'ปี '+(y+543))));
+    yearSel.value = kind === 'month' ? '' : String(homePeriod(kind,today,pickYear).year);
+  };
+  renderYears();
   async function fillYears() {
-    const lists = await Promise.allSettled([show.quotation && src.quotes(), show.invoices && src.invoices(), show.receipts && src.receipts(),
-      show.expenses && src.expenses(), show.cost && src.jobs()]);
-    if (!alive) return;
-    const years = new Set(kind === 'pick' && pickYear ? [pickYear] : []);
-    for (const r of lists) if (r.status === 'fulfilled' && Array.isArray(r.value))
-      for (const row of r.value) { const y = Number(String(row.d || row.doc_date || '').slice(0, 4)); if (y > 1990 && y < thisYear - 1) years.add(y); }
-    const list = [...years].sort((a, b) => b - a);
-    yearSel.replaceChildren(h('option', { value: '' }, 'เลือกปี…'), ...list.map((y) => h('option', { value: String(y) }, `ปี ${y + 543}`)));
-    yearSel.hidden = !list.length;
-    yearSel.value = kind === 'pick' ? String(pickYear) : '';
+    // Read only dates for the picker; the chart payload of each topic is loaded on its own tab.
+    const env = context({today});
+    const reads = [
+      show.quotation && env.rows('erp_quotations','doc_date,date_label',q=>q.is('deleted_at',null)),
+      show.invoices && ((show.receipts && show.expenses) || visible('finance/receipts')) && env.rows('erp_invoices','doc_date',q=>q.in('status',['issued','partial','paid'])),
+      show.receipts && show.invoices && show.expenses && env.rows('erp_income_cash','doc_date'),
+      show.receipts && show.invoices && show.expenses && env.rows('erp_expenses','paid_date',q=>q.eq('paid',true)),
+      show.cost && env.rows('erp_cost_reports','cost_date,fiscal_year'),
+      show.projects && src.projectRows(),
+    ].filter(Boolean);
+    for (const result of await Promise.allSettled(reads)) {
+      if (result.status === 'fulfilled') for (const year of reportYears(result.value,thisYear)) years.add(year);
+    }
+    if(alive)renderYears();
   }
   const now = h('p', { class: 'exec-period-now', role: 'status' });
   const workCards = h('div', { class: 'ov-cards' });
@@ -253,17 +248,18 @@ export function mountExec({ today, visible }) {
     h('h3', { class: 'ov-group-title' }, 'ยอดค้าง ณ วันนี้', h('span', { class: 'note' }, 'ไม่เปลี่ยนตามช่วงเวลาที่เลือก')), todayCards);
   const cashStrip = h('div', { class: 'ov-cash-strip', role: 'region', 'aria-label': 'สรุปเงินเข้าและเงินออกตามช่วงเวลา' });
   const periodBar = h('div', { class: 'exec-period ov-period', role: 'group', 'aria-label': 'ช่วงเวลาที่แสดง' },
-    h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, segButtons), yearSel, now);
+    h('span', { class: 'exec-period-label' }, 'ดูตัวเลขของ'), h('div', { class: 'seg' }, monthButton), yearSel, now);
   const how = h('details', { class: 'ov-how' }, h('summary', null, icon('info', 'sm'), 'ตัวเลขเหล่านี้นับอย่างไร'), h('ul'));
   const chartGrid = h('div', { class: 'ov-chart-grid' });
   const chartHead = h('div', { class: 'section-head' }, h('h3', null, 'กราฟสรุป'), h('span', { class: 'note' }, 'โครงการตามปีงบประมาณและสถานะงาน ณ วันนี้'));
   const top = h('div', { class: 'ov-top' },
-    periodBar,
     h('div', { class: 'ov-answers' }, workGroup, todayGroup),
     cashStrip,
     how);
   const charts = h('div', { class: 'ov-charts' }, chartHead, chartGrid);
-  let detailHost = null;
+  const topics = homeTopics({show,visible,source:()=>src,reload:()=>{src=sources(today,visible);},period:()=>homePeriod(kind,today,pickYear),today});
+  if (show.projects) charts.prepend(periodBar);
+  else if (topics) topics.section.insertBefore(periodBar,topics.section.children[1]);
 
   function choose(k, year) {
     kind = k; pickYear = year;
@@ -1043,11 +1039,6 @@ export function mountExec({ today, visible }) {
     });
     return card;
   }
-  const pair = (rows, period, mode) => {
-    const sum = X.sumRange(rows, period.from, period.to), prev = X.sumRange(rows, period.prevFrom, period.prevTo);
-    return { sum, cmp: X.compare(sum.baht, prev.baht, period.prevPhrase, mode) };
-  };
-  const invoicedRows = async () => (await src.invoices()).map((r) => ({ d: r.doc_date, v: amount(r.total) ?? 0 }));
   const links = (list) => list.filter((l) => l && visible(l[1])).map(([label, to], i) => h('a', { class: 'exec-link' + (i ? ' quiet' : ''), href: '#/' + to }, label, i ? null : icon('arrow')));
 
   /* --- a chart of the page: topic, the conclusion as its title, bars with their amounts, one line on how to read it */
@@ -1076,34 +1067,6 @@ export function mountExec({ today, visible }) {
       console.warn('home: ' + topic, e);
       body.setAttribute('aria-busy', 'false');
       title.textContent = topic;
-      body.replaceChildren(failed(e));
-    });
-    return box;
-  }
-
-  /* --- a detail card (behind "ดูรายละเอียด"): one question, one sentence, one chart */
-  function card({ q, how: howTo, list, emptyText, load, area, symbol }, period) {
-    const say = h('p', { class: 'exec-say' }, wait('70%', 18));
-    const body = h('div', { class: 'exec-body', 'aria-busy': 'true' });
-    const foot = h('div', { class: 'exec-foot' }, links(list),
-      h('details', { class: 'exec-how' }, h('summary', null, 'อ่านกราฟนี้อย่างไร'), h('p', null, howTo)));
-    const box = h('section', { class: 'card exec-card', dataset: { area } },
-      h('h3', { class: 'exec-q' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), q), say, body, foot);
-    load(period).then((res) => {
-      if (!alive || !box.isConnected) return;
-      body.setAttribute('aria-busy', 'false');
-      say.textContent = res.story.say;
-      say.className = 'exec-say' + (res.story.tone ? ' ' + res.story.tone : '');
-      if (res.story.empty) { body.replaceChildren(h('div', { class: 'exec-empty' }, icon('chart'), h('span', null, emptyText))); return; }
-      body.replaceChildren(...[
-        res.chart,
-        res.story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, res.story.note)) : null,
-      ].filter(Boolean));
-    }).catch((e) => {
-      if (!alive || !box.isConnected) return;
-      console.warn('home: ' + q, e);
-      body.setAttribute('aria-busy', 'false');
-      say.textContent = '';
       body.replaceChildren(failed(e));
     });
     return box;
@@ -1252,11 +1215,11 @@ export function mountExec({ today, visible }) {
   }
 
   function draw() {
-    const period = X.makePeriod(kind, today, pickYear);
-    periodBar.hidden = !(show.receipts || show.expenses || show.quotation || show.projects);
-    for (const b of segButtons) { const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-    yearSel.value = kind === 'pick' ? String(period.year) : '';
-    yearSel.classList.toggle('on', kind === 'pick');
+    const period = homePeriod(kind, today, pickYear);
+    monthButton.setAttribute('aria-pressed',String(kind==='month'));
+    monthButton.classList.toggle('on',kind==='month');
+    yearSel.value = kind==='month' ? '' : String(period.year);
+    yearSel.classList.toggle('on',kind!=='month');
     const words = periodWords(period, today);
     now.replaceChildren(h('b', null, period.short), ` ${words.range} · ${words.versus}`);
 
@@ -1269,11 +1232,9 @@ export function mountExec({ today, visible }) {
     how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
     how.hidden = !shown.length;
 
-    /* the charts: projects per customer (the owner asked on 2026-12-10 for customers instead of fiscal year × stage)
-       and projects per stage. Before that: projects by fiscal year and stage (the owner asked on 2026-12-10 to show
-       projects here instead of quotations; the quotation chart moved into the detail cards, see drawDetail) */
+    // The customer chart follows the selected fiscal year; the status chart spans every year.
     const list = [];
-    const fy = fiscalYearOf(period.kind === 'month' || period.kind === 'year' ? today : `${period.year}-12-31`);
+    const fy = period.kind === 'month' ? fiscalYearOf(today) : (period.year + 543) % 100;
     if (show.projects) list.push(chart({
       area: 'projects', symbol: 'folder', topic: 'โครงการตามลูกค้า · มูลค่าสัญญา/งบประมาณ',
       caption: 'แต่ละแถบคือมูลค่ารวมของโครงการของลูกค้ารายนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · ลูกค้าคือชื่อลูกค้าที่ผูกกับโครงการ ถ้าไม่ได้ผูกไว้ใช้กรม ถ้าไม่มีกรมใช้กอง/สำนัก · แสดง 10 รายแรกตามมูลค่า ที่เหลือรวมเป็น “อื่น ๆ” · แตะแถบเพื่อเปิดรายการโครงการของรายนั้น',
@@ -1294,69 +1255,11 @@ export function mountExec({ today, visible }) {
     // the profit-per-job chart was removed from the overview (owner, 2026-12-06); it stays on the cost and profit pages
     charts.hidden = !list.length;
     chartGrid.replaceChildren(...list);
-    drawDetail(period);
-  }
-
-  /* --- behind "ดูรายละเอียด": billed against received and spent, how long customers owe, purchase orders still waiting */
-  const detailTopics = [show.quotation && 'ใบเสนอราคาแต่ละเดือน', show.invoices && show.receipts && show.expenses && 'เงินเข้า–ออกเทียบกับยอดวางบิล', show.invoices && visible('finance/receipts') && 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)', show.purchase && 'ใบสั่งซื้อที่รอของ'].filter(Boolean);
-  function drawDetail(period) {
-    if (!detailHost) return;
-    const cards = [];
-    // the quotation chart of the old summary, unchanged: quotations offered per month
-    if (show.quotation) cards.push(chart({
-      area: 'quotation', symbol: 'quote', topic: 'ใบเสนอราคาแต่ละเดือน',
-      caption: (period.kind==='month'?'กราฟย้อนหลัง 12 เดือน · เดือนนี้รวมใบที่ลงวันที่ตลอดทั้งเดือน':'ยอดเสนอราคารวมเป็นบาท')+' · สีเขียวคือเดือนที่มียอดสูงสุด',
-      list: [['ดูรายการที่เสนอราคาในช่วงนี้', periodRoute('quotation/quotes', period)],
-        ['ดูใบเสนอราคาทั้งหมดของปีที่เลือก', `quotation/quotes/year/${period.year}`]],
-      emptyText: 'ยังไม่มีใบเสนอราคาในช่วง 12 เดือนนี้ เมื่อสร้างใบเสนอราคาแล้ว กราฟจะแสดงที่นี่',
-      load: async (p) => {
-        const story = X.quoteStory(await src.quotes(), p, today);
-        return { story, chart: quotationColumns(story) };
-      },
-    }, period));
-    if (show.invoices && show.receipts && show.expenses) cards.push(card({
-      area: 'finance', symbol: 'trend-up',
-      q: 'วางบิลลูกค้าไปเท่าไร เก็บเงินได้เท่าไร จ่ายไปเท่าไร',
-      how: 'แท่งยาวคือยอดมาก เทียบแท่ง “รับเงินแล้ว” กับ “จ่ายค่าใช้จ่าย” เพื่อดูว่าเงินเข้ามากกว่าเงินออกหรือไม่ ค่าใช้จ่ายนับเฉพาะที่จ่ายแล้วตามวันที่จ่าย รวม VAT ไม่รวมยอดใบสั่งซื้อ',
-      list: [['ดูรายการรับเงินในช่วงนี้', periodRoute('finance/income-register', period)], ['ดูรายการจ่ายในช่วงนี้', periodRoute('finance/expenses', period)], ['ดูใบแจ้งหนี้ในช่วงนี้', periodRoute('finance/invoices', period)]],
-      emptyText: 'ช่วงนี้ยังไม่มีใบแจ้งหนี้ การรับเงิน หรือค่าใช้จ่าย เมื่อบันทึกแล้ว กราฟจะแสดงที่นี่',
-      load: async (p) => {
-        const story = X.cashStory(await invoicedRows(), await src.receipts(), await src.expenses(), p);
-        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, sub: (i) => `${X.count(story.counts[i])} รายการ` }) };
-      },
-    }, period));
-    if (show.invoices && visible('finance/receipts')) cards.push(card({
-      area: 'finance', symbol: 'money',
-      q: 'ลูกค้าค้างจ่ายนานแค่ไหน (ตามใบแจ้งหนี้)',
-      how: 'แต่ละแท่งคือยอดที่ลูกค้ายังไม่จ่าย แยกตามจำนวนวันที่เลยกำหนดชำระ ใบที่ไม่กำหนดวันครบแสดงแยกออกมาและไม่นับว่าเกินกำหนด ตัวเลขนี้เป็นยอด ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: [['ดูรายการลูกหนี้ค้างชำระ', 'finance/invoices']],
-      emptyText: 'เมื่อออกใบแจ้งหนี้แล้วลูกค้ายังไม่จ่าย ยอดค้างจะแสดงที่นี่ แยกตามจำนวนวันที่เลยกำหนด',
-      load: async () => {
-        const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
-          .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
-        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', swatches: ['var(--info)', 'var(--warning)', 'var(--warning)', 'var(--danger)', 'var(--danger)', 'var(--dim)'], sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
-      },
-    }, period));
-    if (show.purchase) cards.push(card({
-      area: 'purchase', symbol: 'cart',
-      q: 'ใบสั่งซื้อที่ยังรอของ ค้างอยู่ขั้นตอนไหน',
-      how: 'แต่ละแท่งคือจำนวนใบสั่งซื้อที่ยังรับของไม่ครบ แยกตามขั้นตอนที่ค้างอยู่ ตัวเลขนี้เป็นสถานะ ณ วันนี้ ไม่ขึ้นกับช่วงเวลาที่เลือก',
-      list: [['รอรับของในประเทศ', 'quotation-purchase/domestic-receive/waiting/year/all'], ['รอรับของต่างประเทศ', 'quotation-purchase/import-receive/waiting/year/all']],
-      emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
-      load: async () => {
-        const story = X.poStory(await src.orders(), today);
-        return { story, chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, swatches: ['var(--chart-4)', 'var(--chart-2)', 'var(--warning)'], sub: (i) => story.subs[i] }) };
-      },
-    }, period));
-    detailHost.replaceChildren(...cards);
+    topics?.refresh();
   }
 
   drawToday();
   draw();
-  fillYears();
-  return {
-    top, charts, detailTopics,
-    showDetail(host) { detailHost = host; drawDetail(X.makePeriod(kind, today, pickYear)); },
-    stop() { alive = false; },
-  };
+  if(show.projects || topics) fillYears();
+  return { top, charts, topics: topics?.section, stop() { alive = false; } };
 }
