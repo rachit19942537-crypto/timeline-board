@@ -372,3 +372,15 @@
     transition: none;
   }
 }
+
+.qpo-attachment {
+  min-width: 0;
+  padding: .85rem;
+  border: 1px dashed var(--border);
+  border-radius: .65rem;
+  margin-bottom: .75rem;
+}
+.qpo-attachment strong { overflow-wrap: anywhere; }
+.qpo-attachment .qpo-group { flex-wrap: wrap; }
+.qpo-attachment .qpo-group:not(:empty) { margin-bottom: .45rem; }
+.qpo-attachment p:empty { display: none; }

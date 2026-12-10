@@ -287,10 +287,7 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .page .card-head h3::before {content:"";display:inline-block;width:4px;height:1em;border-radius:4px;background:var(--area);flex:none;}
 .erp-chart-grid {--primary:var(--royal);}
 .page .exec-say {min-height:0;padding:9px 12px;}
-/* billed, received, spent (the chart with exactly three rows): the same three blues here, in the monthly table and in the finance chart */
-.exec-card[data-area="finance"] .hbars:not(:has(> .hbar:nth-child(4))) .hbar:not(.warn):not(.danger):not(.neg):nth-child(1) .hbar-track i {background:var(--navy);}
-.exec-card[data-area="finance"] .hbars:not(:has(> .hbar:nth-child(4))) .hbar:not(.warn):not(.danger):not(.neg):nth-child(2) .hbar-track i {background:var(--sky);}
-.exec-card[data-area="finance"] .hbars:not(:has(> .hbar:nth-child(4))) .hbar:not(.warn):not(.danger):not(.neg):nth-child(3) .hbar-track i {background:var(--blue-grey);}
+/* Finance bars take their colour from the shared chart palette (inline on each row). */
 @media(min-width:1280px) {
   .exec-grid {grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);}
   .exec-grid > .exec-card:first-child,.exec-grid > .exec-card:last-child:nth-child(even) {grid-column:auto;}

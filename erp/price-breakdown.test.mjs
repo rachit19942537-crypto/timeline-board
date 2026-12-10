@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
   splitItemSpec, joinItemSpec, contractRowRenames, applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  skuFamily, nameLikeness, mergeClashYears, rankMergeTargets,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -540,6 +541,27 @@ test('one-job move checks both full groups, freezes the preview, and shares the 
   assert.deepEqual(sb.calls.map(c=>c.slice(1)),[['erp_price_merge_rows',args],['erp_price_undo_merge',{p_receipt:73}]]);
   assert.equal(args.p_job,'C0002');
   assert.equal(args.p_target_id,'IT00003');
+});
+
+test('merge list puts a similar SKU first and greys a job that already has both rows', () => {
+  assert.equal(skuFamily('GPS-200'), 'GPS');
+  assert.equal(skuFamily('gps200'), skuFamily('GPS-100'));
+  assert.ok(nameLikeness('เครื่องรับสัญญาณ', 'เครื่องรับสัญญาณภาคสนาม') > nameLikeness('เครื่องรับสัญญาณ', 'สายไฟ'));
+  const yearOf = id => ({ A: '2566', B: '2567', C: '2568' }[id]);
+  assert.deepEqual(mergeClashYears(
+    [{ contract_id: 'A' }, { contract_id: 'B' }], new Set(['B']), yearOf), ['2567']);
+  assert.deepEqual(mergeClashYears(
+    [{ contract_id: 'A' }, { contract_id: 'A' }], new Set(), yearOf), ['2566']);
+  assert.deepEqual(mergeClashYears(
+    [{ contract_id: 'C' }], new Set(['A']), yearOf), []);
+  const ranked = rankMergeTargets({ name: 'เครื่องรับสัญญาณ', sku: 'GPS100' }, [
+    { name: 'สายไฟ', sku: 'CAB9', blocked: false },
+    { name: 'เครื่องรับสัญญาณรุ่นซ้ำ', sku: 'GPS300', blocked: true },
+    { name: 'ปากกา', sku: 'PEN1', blocked: false },
+    { name: 'เครื่องรับสัญญาณภาคสนาม', sku: 'GPS200', blocked: false },
+  ]);
+  assert.deepEqual(ranked.map(row => row.name), [
+    'เครื่องรับสัญญาณภาคสนาม', 'ปากกา', 'สายไฟ', 'เครื่องรับสัญญาณรุ่นซ้ำ']);
 });
 
 test('shared rename returns the matching master and job stamps; a stale draft keeps its original stamp after refresh', async () => {

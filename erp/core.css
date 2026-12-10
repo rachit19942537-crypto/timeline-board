@@ -1,3 +1,4 @@
+@import url('./chart-depth.css');
 /* ERP Survey — design system and shared styles.
    Light is the default theme; dark is `:root[data-theme="dark"]` (the attribute is always set by index.html).
    Every variable and class name that existed before this file was redone is still here: modules rely on them.
@@ -347,6 +348,13 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); line-height: var(--lh-snug); color: var(--muted); white-space: nowrap; overflow: hidden; }
 .crumbs .grp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumbs .sep { color: var(--dim); flex: none; display: inline-flex; }
+.top-clock { flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; line-height: var(--lh-tight); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.top-clock .now { display: inline-flex; align-items: baseline; gap: 8px; }
+.top-clock .t { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+.top-clock .used { display: inline-flex; align-items: baseline; gap: 5px; }
+.top-clock .used .v { color: var(--text); font-weight: var(--fw-medium, 500); }
+@media (max-width: 760px) { .top-clock .d, .top-clock .used .k { display: none; } }
+@media (max-width: 420px) { .top-clock .used { display: none; } }
 .crumbs .here { color: var(--text); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; }
 .crumbs a { color: var(--muted); }
 .user-btn {

@@ -1,4 +1,6 @@
-import { prepareChartPrint, counted, chartColumns, sliceColours, svg } from './purchase-history-charts.js';
+import { reliefRing } from '../chart-depth.js';
+import { prepareChartPrint, counted, chartColumns, svg } from './purchase-history-charts.js';
+import { coloursFor } from '../chart-palette.js';
 import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from '../core.js';
 import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
@@ -70,7 +72,6 @@ function supplierChart(summary,q,previous) {
   const note=h('p',{class:'ph-supplier-note'});
   const chart=h('details',{class:'ph-trend ph-suppliers',open:previous?.open ?? matchMedia('(min-width:681px)').matches},
     heading,group,h('div',{class:'ph-supplier-body'},wheel,list),note);
-  const colours=new Map();
   function draw(mode) {
     chart.dataset.mode=mode;
     for(const button of group.children)button.setAttribute('aria-pressed',String(button.value===mode));
@@ -92,6 +93,7 @@ function supplierChart(summary,q,previous) {
     wheel.replaceChildren(graph,h('div',{class:'ph-wheel-center'},centerName,centerValue));
     list.replaceChildren();
     const slices=[],entries=[];
+    const rowInks=coloursFor(rows.map((g)=>g.vendor||g.label));
     function activate(i) {
       const row=rows[i];
       const label=row?row.label:(byCount?'จำนวนใบทั้งหมด':'ยอดซื้อรวม');
@@ -102,10 +104,8 @@ function supplierChart(summary,q,previous) {
       slices.forEach((node,k)=>node?.classList.toggle('active',k===i));
       graph.classList.toggle('highlight',Boolean(slices[i]));
     }
-    for(const key of colours.keys())if(!top.some(g=>g.vendor===key))colours.delete(key);
     rows.forEach((g,i)=>{
-      if(g.vendor && !colours.has(g.vendor))colours.set(g.vendor,sliceColours.find(c=>![...colours.values()].includes(c)));
-      const colour=g.vendor?colours.get(g.vendor):g===rows.at(-1)&&unnamed?'#8b7867':'#8392a8';
+      const colour=rowInks[i];
       const href=g.vendor?historyHref({...Object.fromEntries(q),vendor:'',vendor_is:g.vendor,page:''}):null;
       const share=!signed && total && metric(g)!==null?percent(metric(g)/total*100):'—';
       const description=g.label+' · '+amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ'+(signed?'':' · '+share+(byCount?' ของจำนวนใบ':' ของยอดซื้อรวม'));
@@ -129,6 +129,7 @@ function supplierChart(summary,q,previous) {
       if(href){const target=svg('a',{href,tabindex:0,'aria-label':'กรองผู้ขาย '+description});target.onfocus=()=>activate(i);target.onblur=()=>activate(-1);target.append(slice);graph.append(target);}else {slice.setAttribute('role','img');slice.setAttribute('aria-label',description);graph.append(slice);}
       slices[i]=slice;
     });
+    reliefRing(graph);
     const restore=()=>activate(entries.indexOf(document.activeElement));
     wheel.onpointerleave=list.onpointerleave=restore;
     list.onfocusout=e=>{if(!list.contains(e.relatedTarget))activate(-1);};
@@ -270,7 +271,8 @@ function list(root,rows,summary,facets,q,page,search) {
   const current=kind==='import'?['ใบสั่งซื้อต่างประเทศ','quotation-purchase/import']:['ใบสั่งซื้อในประเทศ','quotation-purchase/domestic'];
   // replaceChildren would print a missing part as the word "null": keep only real nodes
   const title=heading('ประวัติการสั่งซื้อ','ใบสั่งซื้อ'+kindWord(kind)+'จากรายงานเก่า · จัดตามปี พ.ศ. ที่ระบุในรายงาน',overviewLink(q),
-      routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null);
+      routeAllowed(user(),current[1]) ? link(current[0],'#/'+current[1]) : null,
+      routeAllowed(user(),current[1]) ? link('📎 ใบเสนอราคาของใบสั่งซื้อ ERP','#/'+current[1]+'/attached/year/all') : null);
   const panel=summaryPanel(summary,q,root.querySelector('.ph-trend')?.open ?? matchMedia('(min-width:681px)').matches,root.querySelector('.ph-suppliers'));
   const results=h('section',{class:'card ph-card'},facets.years.length?header:null,chips.length?h('div',{class:'ph-applied'},chips):null,rows.length?h('div',{class:'ph-table-wrap'},table):none,
       rows.length ? h('nav',{class:'ph-pages','aria-label':'หน้าประวัติ'},page>1 && pageLink('ก่อนหน้า',page-1),

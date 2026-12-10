@@ -2,6 +2,8 @@
 // Every card reads without a legend lesson: a sentence computed from the data on top, one stated unit,
 // and the value written on or beside the bars. One-series charts ('horizontal', 'donut') are plain HTML bars
 // (the .hbars styles of core.css); months and multi-series charts stay SVG with the total above each column.
+import { barSurface } from './chart-depth.js';
+import { chartShade, chartTheme, coloursFor, seriesColour } from './chart-palette.js';
 import { chartUnit, plainMoney, count, decimal, scaleNote } from './exec-data.js';
 const NS = 'http://www.w3.org/2000/svg';
 let patternSerial = 0;
@@ -194,6 +196,7 @@ export function barTips(wrap) {
 function plainBars(spec) {
   const { labels, unit = '' } = spec, values = spec.series[0].values, parts = spec.type === 'donut';
   const keep = labels.map((_, i) => i).filter((i) => numeric(values[i]) && (!parts || values[i] > 0));
+  const itemInks = spec.colors ? null : coloursFor(labels, chartTheme());
   const max = Math.max(...keep.map((i) => Math.abs(values[i])), 0) || 1, total = sum(keep.map((i) => values[i]));
   const scale = unit === 'บาท' ? chartUnit(max) : null;
   const text = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : worded(v, unit));
@@ -210,6 +213,11 @@ function plainBars(spec) {
     track.setAttribute('aria-hidden', 'true');
     fill.style.width = (v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0).toFixed(2) + '%';
     if (spec.colors?.[i]) fill.style.background = 'var(' + spec.colors[i] + ')';
+    else if (!(v < 0)) {
+      const ink = itemInks[i];
+      row.style.setProperty('--series', ink);
+      fill.style.background = 'linear-gradient(90deg,' + ink + ',' + chartShade(ink, '#ffffff', chartTheme() === 'dark' ? 0.18 : 0.28) + ')';
+    }
     track.append(fill);
     const val = element('span', text(v), 'hbar-val');
     if (parts && total > 0) val.append(element('small', count(Math.round((v / total) * 100)) + '%'));
@@ -295,10 +303,27 @@ function chartPicture(host, spec, width) {
   };
   const companyChart = series.some(s => s.companyColour);
   const companyEnds = new Map();
-  const color = (i) => series[i]?.companyColour?.colour || palette.series[i % palette.series.length];
+  const theme = chartTheme();
+  const statusPaint = Array.isArray(spec.colors);
+  const itemInks = !statusPaint && series.length === 1 && !series[0].companyColour && !['line', 'area', 'sparkline', 'donut'].includes(type)
+    ? coloursFor(labels, theme) : null;
+  const seriesInks = series.map((s, i) => s.companyColour?.colour || (statusPaint ? palette.series[i % palette.series.length] : seriesColour(s.name || String(i), theme)));
+  const color = (i) => itemInks ? itemInks[i] : statusPaint ? palette.series[i % palette.series.length] : seriesInks[Math.min(i, seriesInks.length - 1)];
+  const paintOf = (i, j) => itemInks ? itemInks[i] : seriesInks[j];
   // Local SVG paint servers need unique IDs when several cards are on the page.
+  function areaWash(ink) {
+    const defs = svg('defs', {});
+    const id = 'chart-wash-' + (++patternSerial);
+    const ramp = svg('linearGradient', {id, x2:'0%', y2:'100%'});
+    ramp.append(svg('stop', {offset:'0%', 'stop-color':ink, 'stop-opacity':.25}),
+      svg('stop', {offset:'100%', 'stop-color':ink, 'stop-opacity':.015}));
+    defs.append(ramp);
+    canvas.prepend(defs);
+    return 'url(#' + id + ')';
+  }
   const barFills = series.map((s, i) => {
-    if (s.pattern !== 'stripe') return color(i);
+    if (donut || ['line','area','sparkline'].includes(type)) return color(i);
+    if (s.pattern !== 'stripe') return barSurface(canvas,color(i),horizontal);
     const id = 'chart-stripe-' + (++patternSerial);
     const defs = svg('defs', {});
     const pattern = svg('pattern', {id, width: 6, height: 6, patternUnits: 'userSpaceOnUse'});
@@ -394,16 +419,17 @@ function chartPicture(host, spec, width) {
     }
     if (['line', 'area', 'sparkline'].includes(type)) {
       series.forEach((s, j) => {
+        const wash = areaWash(color(j));
         let points = [];
         const draw = () => {
           if (!points.length) return;
           const d = 'M ' + points.map(([x, y]) => x + ' ' + y).join(' L ');
-          if (type === 'area')
-            canvas.append(
+          canvas.append(
               svg('path', {
                 d: d + ' L ' + points.at(-1)[0] + ' ' + pos(0) + ' L ' + points[0][0] + ' ' + pos(0) + ' Z',
-                fill: color(j),
-                opacity: 0.14,
+                fill: type==='area' ? color(j) : 'none',
+                opacity: type==='area' ? .14 : 1,
+                class:'chart-wash',style:'--chart-wash:'+wash,'pointer-events':'none',
               }),
             );
           canvas.append(
@@ -412,7 +438,7 @@ function chartPicture(host, spec, width) {
               fill: 'none',
               stroke: color(j),
               'stroke-width': 2.5,
-              'stroke-linejoin': 'round',
+              class:'chart-lit-line', 'stroke-linejoin': 'round',
               'stroke-dasharray': DASHES[j % DASHES.length],
             }),
           );
@@ -470,7 +496,8 @@ function chartPicture(host, spec, width) {
           mark(
             svg('rect', {
               ...attrs,
-              fill: v === 0 ? 'transparent' : barFills[j],
+              fill: v === 0 ? 'transparent' : (series[j].pattern==='stripe' && !itemInks ? barFills[j] : barSurface(canvas, paintOf(i, j), horizontal)),
+              ...(v!==0 ? {class:'chart-solid','style':'--chart-paint:'+barSurface(canvas, paintOf(i, j), horizontal)} : {}),
               ...(v !== 0 && series[j].companyColour ? { stroke: palette.axis, 'stroke-width': .6 } : {}),
               rx: Math.min(2, thickness / 3),
             }),
@@ -501,8 +528,8 @@ function chartPicture(host, spec, width) {
         ? labels.map((s, i) =>
             series[0].values[i] > 0 ? s + ' · ' + format(series[0].values[i], unit) : null,
           )
-        : series.map((s) => s.name),
-      companyChart ? series.map((_, i) => color(i)) : palette.series,
+        : itemInks ? labels : series.map((s) => s.name),
+      itemInks ? itemInks : companyChart ? series.map((_, i) => color(i)) : statusPaint ? palette.series : seriesInks,
       donut ? [] : series,
       type === 'line' || type === 'area',
     );

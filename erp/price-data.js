@@ -208,6 +208,61 @@ export function mergeRowRequest(source, sourceItems, target, targetItems, job = 
   };
 }
 
+// Same letters at the start of a SKU (GPS100 and GPS200) are one family. Display order only.
+export function skuFamily(sku) {
+  const text = String(sku || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  const letters = text.match(/^[A-Z]+/);
+  return letters ? letters[0] : text;
+}
+
+export function nameFold(value) {
+  return String(value || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+// 1 when the names match, lower when they only share pieces. Used to list likely rows first.
+export function nameLikeness(a, b) {
+  a = nameFold(a).replace(/\s/g, '');
+  b = nameFold(b).replace(/\s/g, '');
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.85;
+  const grams = (s) => {
+    const out = new Set();
+    for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+    return out;
+  };
+  const left = grams(a), right = grams(b);
+  if (!left.size || !right.size) return 0;
+  let shared = 0;
+  for (const gram of left) if (right.has(gram)) shared++;
+  return (2 * shared) / (left.size + right.size);
+}
+
+// Years where the move would leave two lines on one job. Same rule as the merge dialog's later check.
+export function mergeClashYears(moved, targetJobIds, yearOf) {
+  const counts = new Map();
+  for (const it of moved) counts.set(it.contract_id, (counts.get(it.contract_id) || 0) + 1);
+  const years = [];
+  for (const [id, count] of counts) {
+    if (targetJobIds.has(id) || count > 1) years.push(String(yearOf(id) || id));
+  }
+  return [...new Set(years)].sort();
+}
+
+// Likely rows first (same SKU family, then a similar name). Rows that cannot merge stay last.
+export function rankMergeTargets(source, targets) {
+  const score = (target) => {
+    const family = source.sku && target.sku && skuFamily(source.sku) === skuFamily(target.sku) ? 2 : 0;
+    return family + nameLikeness(source.name, target.name);
+  };
+  return [...targets].sort((a, b) => {
+    if (!!a.blocked !== !!b.blocked) return a.blocked ? 1 : -1;
+    const diff = score(b) - score(a);
+    if (diff) return diff;
+    return String(a.name).localeCompare(String(b.name), 'th');
+  });
+}
+
 // Keep job-specific names visible wherever a shared SKU labels several sales.
 export function jobNames(row, cols) {
   return cols.filter(c => row.cells[c.id] && row.cells[c.id].name !== row.name)
