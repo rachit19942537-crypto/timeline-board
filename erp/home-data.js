@@ -4,7 +4,7 @@
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
 import { amount, dateKey, documentDate, poBaht } from './report-values.js';
-import { poStations, projectStage, projectYear, stageRoute, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
+import { poStations, projectStage, projectYear, stageRoute, customerOf, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
 
 const money2 = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -409,4 +409,68 @@ export function projectStageOverview(rows) {
   const say = !most ? 'ยังไม่มีโครงการ'
     : `${most.label}มากที่สุด ${count(most.count)} จาก ${count(n)} โครงการ` + (live.length > 1 ? ' · ' + live.filter((p) => p !== most).map((p) => `${p.label} ${count(p.count)}`).join(' · ') : '');
   return { pills, say, empty: !pills.length };
+}
+
+/**
+ * The project chart of the overview, per customer. rows: erp_projects { status, bid_result, sheet_stage, fiscal_year,
+ * fiscal_year_label, contract_value, customer_id, customer: { name }, dept_code, dept_name }. Who the customer is:
+ * customerOf() (linked customer, else department, else division, else "ไม่ระบุลูกค้า"). Amount and exclusions are those
+ * of projectSummary(): contract_value as stored; jobs lost, not joined or cancelled are in no sum.
+ * focusYear: the fiscal year counted (the period chosen on the page). allYears: count every year instead. When no
+ * project has the focus year, every year is counted and fellBack says so.
+ * → { empty, allYears, fellBack, year, yearLabel, customers, count, baht, say, note, more,
+ *     bars: [{ key, kind, label, baht, count, groups: { pipeline, won, done: { count, baht } }, sub, description, route }] }
+ *   bars: the `top` customers by value, then "อื่น ๆ (n ราย)" (kind 'others') and last the jobs without a customer.
+ *   route: the project list with the same projects (stageRoute()); "อื่น ๆ" opens the year only.
+ */
+export function projectCustomerSummary(rows, { focusYear = null, allYears = false, top = 10 } = {}) {
+  const live = (rows || []).filter((r) => projectStage(r).group !== 'stopped');
+  const stopped = (rows || []).length - live.length;
+  const ofYear = live.filter((r) => projectYear(r) === focusYear && focusYear != null);
+  const fellBack = !allYears && !ofYear.length && live.length > 0;
+  const all = allYears || fellBack;
+  const used = all ? live : ofYear;
+  const year = all ? null : focusYear, yearLabel = all ? 'ทุกปีงบ' : yearWord(focusYear);
+  const SPLIT = { pipeline: 'pipeline', won: 'won', paid: 'done', closed: 'done' };
+  const blank = () => ({ count: 0, satang: 0, groups: { pipeline: { count: 0, satang: 0 }, won: { count: 0, satang: 0 }, done: { count: 0, satang: 0 } } });
+  const add = (t, r) => {
+    const s = satang(amount(r?.contract_value) ?? 0), g = t.groups[SPLIT[projectStage(r).group] || 'won'];
+    t.count += 1; t.satang += s; g.count += 1; g.satang += s;
+  };
+  const by = new Map(), sum = blank();
+  for (const r of used) {
+    const who = customerOf(r), id = who.kind + ':' + who.key;
+    const t = by.get(id) || by.set(id, { who, ...blank() }).get(id);
+    if (who.kind === 'customer' && who.label !== 'ลูกค้า (ไม่มีชื่อ)') t.who = who; // keep a row that carries the name
+    add(t, r); add(sum, r);
+  }
+  const WORDS = [['pipeline', 'ยังไม่ได้งาน'], ['won', 'ได้งาน รอส่ง/รอเก็บเงิน'], ['done', 'รับเงินแล้ว/ปิดงาน']];
+  const SHORT = { pipeline: 'ยังไม่ได้', won: 'ได้งาน', done: 'รับเงิน/ปิด' };
+  const ONE = { pipeline: 'ยังไม่ได้งาน', won: 'ได้งานแล้ว', done: 'รับเงิน/ปิดงานแล้ว' };
+  const bar = (t, key, kind, label, route) => {
+    const groups = Object.fromEntries(Object.entries(t.groups).map(([k, g]) => [k, { count: g.count, baht: g.satang / 100 }]));
+    const parts = WORDS.filter(([k]) => groups[k].count);
+    return { key, kind, label, baht: t.satang / 100, count: t.count, groups, route,
+      sub: `${count(t.count)} งาน` + (parts.length > 1 ? ' · ' + parts.map(([k]) => `${SHORT[k]} ${count(groups[k].count)}`).join(' · ') : parts.length ? ' · ' + ONE[parts[0][0]] : ''),
+      description: `${label} · ${yearLabel} · ${count(t.count)} โครงการ · ${money2(t.satang / 100)} บาท · `
+        + parts.map(([k, word]) => `${word} ${money2(groups[k].baht)} บาท (${count(groups[k].count)})`).join(' · ') };
+  };
+  const ranked = [...by.values()].sort((a, b) => b.satang - a.satang || b.count - a.count || a.who.label.localeCompare(b.who.label, 'th'));
+  const named = ranked.filter((t) => t.who.kind !== 'none'), nobody = ranked.find((t) => t.who.kind === 'none');
+  const bars = named.slice(0, top).map((t) => bar(t, t.who.kind + ':' + t.who.key, t.who.kind, t.who.label, stageRoute({ year, who: t.who, live: true })));
+  const rest = named.slice(top);
+  if (rest.length) {
+    const t = blank();
+    for (const x of rest) { t.count += x.count; t.satang += x.satang; for (const k of Object.keys(t.groups)) { t.groups[k].count += x.groups[k].count; t.groups[k].satang += x.groups[k].satang; } }
+    bars.push(bar(t, 'others', 'others', `อื่น ๆ (${count(rest.length)} ราย)`, stageRoute({ year })));
+  }
+  if (nobody) bars.push(bar(nobody, 'none:', 'none', nobody.who.label, stageRoute({ year, who: nobody.who, live: true })));
+  const first = named[0];
+  const say = !used.length ? 'ยังไม่มีโครงการ'
+    : (first ? `${yearLabel} ลูกค้ามูลค่าสูงสุดคือ ${first.who.label} ${plainMoney(first.satang / 100)} (${count(first.count)} โครงการ)` : `${yearLabel} ยังไม่มีโครงการที่ระบุลูกค้า`)
+      + ` · รวม ${count(named.length)} ราย ${count(sum.count)} โครงการ ${plainMoney(sum.satang / 100)}`;
+  const note = fellBack ? `${yearWord(focusYear)} ยังไม่มีโครงการ จึงแสดงทุกปีงบ` : '';
+  const more = [stopped ? `ไม่นับงานที่ไม่ได้หรือยกเลิก ${count(stopped)} โครงการ (ทุกปีงบ)` : '',
+    nobody ? `มี ${count(nobody.count)} โครงการที่ไม่ระบุลูกค้า อยู่แถบท้ายสุด` : ''].filter(Boolean).join(' · ');
+  return { empty: !live.length, allYears: all, fellBack, year, yearLabel, customers: named.length, count: sum.count, baht: sum.satang / 100, say, note, more, bars };
 }

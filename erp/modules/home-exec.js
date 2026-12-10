@@ -16,7 +16,7 @@ import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js
 import * as X from '../exec-data.js';
 import {
   periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
@@ -26,7 +26,9 @@ import { donutParts } from '../purchase-history-data.js';
 const PERIOD_KEY = 'erp-home-period';
 const KINDS = [['month', 'เดือนนี้'], ['year', 'ปีนี้'], ['lastyear', 'ปีก่อน']];
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
-const PROJECT_FIELDS = 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,dept_name,fiscal_year,fiscal_year_label,customer:erp_customers(name)';
+const PROJECT_FIELDS = 'code,job_no,name,status,bid_result,contract_value,end_date,company_id,customer_id,dept_code,dept_name,fiscal_year,fiscal_year_label,customer:erp_customers(name)';
+// the project chart counts the fiscal year of the period buttons, or every year: kept while the page is redrawn
+let customerScope = 'year';
 const DEFAULT_COMPANIES = { 1: { id: 1, code: 'SEI' }, 2: { id: 2, code: 'BDS' }, 3: { id: 3, code: 'SH' }, 4: { id: 4, code: 'SWE' } };
 
 /* ---------- rows: each table is read once per page view, on first use */
@@ -104,9 +106,44 @@ function quotationColumns(story) {
   return h('div',{class:'ov-columns'},chartColumns(rows,rows[story.hi]||rows.find(r=>r.peak)||rows[0]));
 }
 
-function projectColumns(summary) {
-  const rows=summary.columns.map(c=>({...c,href:'#/'+c.route}));
-  return h('div',{class:'ov-columns'},chartColumns(rows,rows.find(r=>r.peak)||rows[0]));
+/**
+ * Projects per customer as horizontal bars (names are long), with the choice "ปีงบ NN | ทุกปีงบ" above them. A bar
+ * opens the project list with the same projects. The sentence of the card is rewritten when the choice changes.
+ */
+function customerBars(rows, fy) {
+  const host = h('div', { class: 'ov-customers' });
+  const draw = (first) => {
+    const story = projectCustomerSummary(rows, { focusYear: fy, allYears: customerScope === 'all' });
+    const pick = (scope, label) => h('button', { type: 'button', 'aria-pressed': String((story.allYears ? 'all' : 'year') === scope),
+      onclick: () => { if (customerScope !== scope) { customerScope = scope; draw(false); } } }, label);
+    const bars = hbars(story.bars.map((b) => b.label), story.bars.map((b) => b.baht), { text: X.plainMoney, hi: story.bars[0]?.kind === 'others' || story.bars[0]?.kind === 'none' ? -1 : 0, sub: (i) => story.bars[i].sub });
+    bars.querySelectorAll('.hbar').forEach((row, i) => {
+      const b = story.bars[i];
+      if (!b) return;
+      const open = () => { location.hash = '#/' + b.route; };
+      row.dataset.k = b.key;
+      row.title = b.description + ' · แตะเพื่อเปิดรายการโครงการ';
+      row.setAttribute('role', 'link');
+      row.setAttribute('aria-label', b.description + ' · เปิดรายการโครงการ');
+      row.tabIndex = 0;
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', open);
+      row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+    });
+    host.replaceChildren(...[
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'ปีงบที่นับ', style: 'margin-bottom:12px' }, pick('year', `ปีงบ ${fy}`), pick('all', 'ทุกปีงบ')),
+      bars,
+      story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, story.note)) : null,
+      story.more ? h('p', { class: 'exec-note' }, h('span', null, story.more)) : null,
+    ].filter(Boolean));
+    if (!first) {
+      const box = host.closest('.ov-chart'), [head, rest] = splitSay(story.say);
+      if (box) { box.querySelector('.ov-chart-title').textContent = head; box.querySelector('.ov-chart-sub').textContent = rest; }
+    }
+    return story;
+  };
+  const story = draw(true);
+  return { story: { say: story.say, empty: story.empty }, chart: host };
 }
 
 function projectDistribution(pills) {
@@ -1117,18 +1154,18 @@ export function mountExec({ today, visible }) {
     how.lastElementChild.replaceChildren(...shown.map((k) => h('li', null, h('b', null, HOW[k][0]), ' — ' + HOW[k][1])));
     how.hidden = !shown.length;
 
-    /* the charts: projects by fiscal year and stage, and projects per stage (the owner asked on 2026-12-10 to show
+    /* the charts: projects per customer (the owner asked on 2026-12-10 for customers instead of fiscal year × stage)
+       and projects per stage. Before that: projects by fiscal year and stage (the owner asked on 2026-12-10 to show
        projects here instead of quotations; the quotation chart moved into the detail cards, see drawDetail) */
     const list = [];
     const fy = fiscalYearOf(period.kind === 'month' || period.kind === 'year' ? today : `${period.year}-12-31`);
     if (show.projects) list.push(chart({
-      area: 'projects', symbol: 'folder', topic: 'โครงการตามปีงบประมาณ · มูลค่าสัญญา/งบประมาณ',
-      caption: 'แต่ละแท่งคือมูลค่ารวมของโครงการในปีงบและสถานะนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · แตะแท่งเพื่อเปิดรายการโครงการกลุ่มนั้น · สีเขียวคือแท่งที่มูลค่าสูงสุด',
+      area: 'projects', symbol: 'folder', topic: 'โครงการตามลูกค้า · มูลค่าสัญญา/งบประมาณ',
+      caption: 'แต่ละแถบคือมูลค่ารวมของโครงการของลูกค้ารายนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · ลูกค้าคือชื่อลูกค้าที่ผูกกับโครงการ ถ้าไม่ได้ผูกไว้ใช้กรม ถ้าไม่มีกรมใช้กอง/สำนัก · แสดง 10 รายแรกตามมูลค่า ที่เหลือรวมเป็น “อื่น ๆ” · แตะแถบเพื่อเปิดรายการโครงการของรายนั้น',
       list: [['เปิดรายการโครงการ', 'projects/list'], ['ภาพรวมโครงการ', 'projects/analysis']],
       emptyText: 'ยังไม่มีโครงการ เมื่อเพิ่มหรือนำเข้าโครงการแล้ว กราฟจะแสดงที่นี่',
       load: async () => {
-        const story = projectSummary(await src.projectRows(), { focusYear: fy });
-        return { story, chart: story.empty ? null : projectColumns(story) };
+        return customerBars(await src.projectRows(), fy);
       },
     }, period));
     if (show.projects) list.push(chart({
