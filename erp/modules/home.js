@@ -32,18 +32,10 @@ function mount(el, ctx) {
   /* --- 4. the charts */
   if (exec.charts) el.append(exec.charts);
 
-  /* Company figures and shortcuts */
-  const more = [
-    ['quotation/quotes', 'ใบเสนอราคาทั้งหมด'], ['quotation-purchase/domestic', 'ใบสั่งซื้อในประเทศ'], ['quotation-purchase/import', 'ใบสั่งซื้อต่างประเทศ'],
-    ['quotation-purchase/history-overview', 'ประวัติจัดซื้อในประเทศ'], ['quotation-purchase/import-history-overview', 'ประวัติจัดซื้อต่างประเทศ'],
-    ['finance/invoices', 'ใบแจ้งหนี้'], ['finance/profit', 'รายงานกำไร'], ['cost/history', 'ประวัติการคิดต้นทุน'],
-  ].filter(([to]) => visible(to));
   if (exec.topics) el.append(exec.topics);
-  if (more.length) el.append(h('div', { class: 'section-head' }, h('h3', null, 'เปิดหน้ารายการ')),
-    h('div', { class: 'exec-links' }, more.map(([to,label])=>h('a',{class:'btn subtle small',href:'#/'+to},label,icon('arrow','sm')))));
 
   // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
-  if (!workflow.shown && !follow.shown && !more.length && !exec.topics && !hasExecMenu(visible)) {
+  if (!workflow.shown && !follow.shown && !exec.topics && !hasExecMenu(visible)) {
     el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
       h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูหลักเพื่อเริ่มทำงาน')));
   }
