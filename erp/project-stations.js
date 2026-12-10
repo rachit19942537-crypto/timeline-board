@@ -6,6 +6,12 @@ import { MILESTONES_ON } from './features.js';
 /** What the deliver station says while it is the current step and milestones are switched off. */
 export const DELIVER_WAITING = 'งานรอส่งมอบ ขั้นถัดไปคือออกใบแจ้งหนี้';
 
+/** '2026-12-10' → 'ส่งมอบแล้ว 10 ธ.ค. 2569'. Empty or unreadable → ''. */
+export function deliverPhrase(value) {
+  const text = thaiDate(value);
+  return text ? `ส่งมอบแล้ว ${text}` : '';
+}
+
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
 /** '2026-12-03' or a timestamp → '3 ธ.ค. 2569'. Empty or unreadable → ''. */
@@ -75,8 +81,9 @@ const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m
  *   "งานงบ" sheet says about an imported job: its stations are done without documents (station.bySheet = true).
  * quotation: the linked quotation or null · orders: purchase orders of the job (not in the trash)
  * shipments: shipments of those orders · milestones · invoices · receipts (of those invoices) · today: 'YYYY-MM-DD'
- * milestonesOn: defaults to MILESTONES_ON. When false, milestone rows are ignored (the job has no milestones):
- *   deliver is not proved by them, and it is skipped once a later station is proved. While deliver is current,
+ * milestonesOn: defaults to MILESTONES_ON. When false, milestone rows are ignored (the job has no milestones).
+ *   project.delivered_on (a date, or empty) proves deliver and the station note is deliverPhrase. With no date,
+ *   deliver is skipped once a later station is proved (an issued invoice still counts). While deliver is current,
  *   the waiting line is DELIVER_WAITING. The invoice station then depends on invoices only.
  *
  * A station is "done" only when the rows prove it. A station with nothing recorded is "skipped" when the job has
@@ -94,6 +101,7 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const draftPos = pos.filter((o) => o.status === 'draft');
   const useMs = milestonesOn === true;
   const ms = (useMs ? milestones : []).slice().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+  const deliveredOn = useMs ? '' : ymd(project?.delivered_on);
   const pendingMs = ms.filter((m) => m.status === 'pending');
   const toBill = ms.filter((m) => m.status === 'delivered');
   const inv = invoices.filter((i) => i.status !== 'void').sort(byDate('doc_date'));
@@ -114,7 +122,14 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     order: { done: placed.length > 0, seen: pos.length > 0, docs: pos.map(poDoc) },
     receive: { done: placed.length > 0 && waitingPos.length === 0, seen: placed.length > 0,
       docs: [...placed.map(poDoc), ...ships.map(shipDoc)] },
-    deliver: { done: ms.length > 0 && pendingMs.length === 0, seen: ms.length > 0, docs: ms.map(msDoc) },
+    deliver: {
+      done: (ms.length > 0 && pendingMs.length === 0) || Boolean(deliveredOn),
+      seen: ms.length > 0 || Boolean(deliveredOn),
+      docs: [
+        ...(deliveredOn ? [{ kind: 'delivery', no: 'ส่งมอบแล้ว', date: deliveredOn, status: 'บันทึกวันส่งมอบบนโครงการ' }] : []),
+        ...ms.map(msDoc),
+      ],
+    },
     invoice: { done: invoiceDone, seen: inv.length > 0, docs: inv.map(invDoc) },
     paid: { done: invoiceDone && unpaid.length === 0, seen: issued.length > 0,
       docs: [...issued.map((i) => ({ ...invDoc(i), paid: i.paid_amount })), ...receipts.map((r) => ({ kind: 'receipt', id: r.id, no: r.doc_no, date: r.doc_date, amount: r.amount, currency: 'THB', status: 'รับชำระ' }))] },
@@ -135,6 +150,11 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: !f.done && f.seen,
       state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next', ...(sheetKeys.includes(s.key) ? { bySheet: true } : {}) };
   });
+  const phrase = deliverPhrase(deliveredOn);
+  if (phrase) {
+    const deliver = stations.find((s) => s.key === 'deliver');
+    if (deliver?.state === 'done') deliver.note = phrase;
+  }
   const current = stations.findIndex((s) => s.state === 'next');
   if (current >= 0) stations[current].state = 'current';
   const at = current >= 0 ? stations[current] : null;
