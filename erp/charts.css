@@ -130,15 +130,15 @@ erp-chart-graphic {
 /* Series colours: one blue family ordered so that neighbours differ in depth (dark, light, mid, ...).
    Series are also named on the chart or in its key, and lines differ by dash. */
 :root {
-  --chart-1: #102a66;
-  --chart-2: #3a7cdc;
-  --chart-3: #2257d1;
-  --chart-4: #9dbff5;
-  --chart-5: #6f86b3;
+  --chart-1: #3b82f6;
+  --chart-2: #7dd3fc;
+  --chart-3: #60a5fa;
+  --chart-4: #bfdbfe;
+  --chart-5: #a5b4fc;
   --chart-cyan: var(--chart-2);
-  --chart-item-1: #1d4ed8; --chart-item-2: #ea580c; --chart-item-3: #0f766e; --chart-item-4: #db2777;
-  --chart-item-5: #4f46e5; --chart-item-6: #ca8a04; --chart-item-7: #0369a1; --chart-item-8: #9a3412;
-  --chart-item-9: #7c3aed; --chart-item-10: #3f6212; --chart-item-11: #0e7490; --chart-item-12: #be185d;
+  --chart-item-1: #3b82f6; --chart-item-2: #fb923c; --chart-item-3: #2dd4bf; --chart-item-4: #f472b6;
+  --chart-item-5: #8b5cf6; --chart-item-6: #facc15; --chart-item-7: #38bdf8; --chart-item-8: #fb7185;
+  --chart-item-9: #c084fc; --chart-item-10: #a3e635; --chart-item-11: #22d3ee; --chart-item-12: #4ade80;
 }
 :root[data-theme='dark'] {
   --chart-1: #c3d3f7;

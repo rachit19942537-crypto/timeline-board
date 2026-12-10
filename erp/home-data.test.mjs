@@ -3,7 +3,7 @@ import { makePeriod, cashStory } from './exec-data.js';
 import {
   quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
   workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf, projectCustomerSummary,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, projectSummary, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from './home-data.js';
 import { poBaht } from './report-values.js';
 
@@ -186,6 +186,21 @@ eq('importOrders card: waiting count and poBaht match workflow, oldest order fir
 eq('importOrders card: empty waiting state still reports drafts',
   importOrdersOverview({ waiting: [], drafts: [], today: '2026-12-07' }).say,
   'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ');
+
+{
+  const ov = importJobsOverview({ today: '2026-12-10', jobs: [
+    { step: 1 }, { step: 2, next_date: '2026-12-01' }, { step: 3 },
+    { step: 4 }, { step: 8, next_date: '2026-12-20' },
+    { step: 10 },
+    { state: 'unconfirmed' },
+    { step: 11, next_date: '2026-01-01' },
+    { step: 5, state: 'cancelled', next_date: '2026-01-01' },
+  ] });
+  eq('importJobs card: open jobs by phase, arrived and cancelled left out, overdue only for open jobs',
+    [ov.count, ov.unit, ov.say, ov.note],
+    [7, 'งาน', 'ขอราคา 3 · สั่งซื้อแล้ว 2 · กำลังส่ง/ถึงไทย 1 · ยังไม่ยืนยันขั้น 1', 'เลยวันนัดถัดไป 1 งาน · ของถึงบริษัทแล้ว 1 งาน']);
+  eq('importJobs card: nothing open', importJobsOverview({ jobs: [{ step: 11 }], today: '2026-12-10' }).say, 'ตอนนี้ไม่มีงานสั่งของต่างประเทศที่ค้างอยู่');
+}
 
 eq('quotation chart keeps zero, excludes future months and highlights tied peaks',
   quoteChartMonths({values:[0,80,80,40,0],future:[false,false,false,false,true],counts:[0,1,2,1,0],labels:[1,2,3,4,5]}).map(r=>[r.net,r.change,r.peak]),

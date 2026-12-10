@@ -1,10 +1,11 @@
 // One palette for every category chart (customers, companies, suppliers, years, slices).
+// Bright tones (owner's request, 2026-12-10).
 // Status charts do not use this: overdue, warning, done and project stages keep their own colours.
 // The first 12 are also CSS variables --chart-item-1 … --chart-item-12 in charts.css.
 
 export const CHART_PALETTE = [
-  '#1d4ed8', '#ea580c', '#0f766e', '#db2777', '#4f46e5', '#ca8a04',
-  '#0369a1', '#9a3412', '#7c3aed', '#3f6212', '#0e7490', '#be185d',
+  '#3b82f6', '#fb923c', '#2dd4bf', '#f472b6', '#8b5cf6', '#facc15',
+  '#38bdf8', '#fb7185', '#c084fc', '#a3e635', '#22d3ee', '#4ade80',
 ];
 export const CHART_PALETTE_DARK = [
   '#93c5fd', '#fdba74', '#5eead4', '#f9a8d4', '#a5b4fc', '#fcd34d',
@@ -13,21 +14,21 @@ export const CHART_PALETTE_DARK = [
 
 // Stage and result colours. These stay put so a status is never painted as a random category.
 export const stageColours = {
-  planning: '#64748b',
-  not_submitted: '#64748b',
-  to_submit: '#0369a1',
-  awaiting_result: '#7c3aed',
-  pending: '#b45309',
-  active: '#1d4ed8',
-  in_progress: '#1d4ed8',
-  awaiting_delivery: '#c2410c',
-  delivered: '#0f766e',
-  on_hold: '#b45309',
-  paid: '#15803d',
-  done: '#15803d',
-  closed: '#15803d',
-  stopped: '#b91c1c',
-  cancelled: '#b91c1c',
+  planning: '#94a3b8',
+  not_submitted: '#94a3b8',
+  to_submit: '#38bdf8',
+  awaiting_result: '#a78bfa',
+  pending: '#fbbf24',
+  active: '#3b82f6',
+  in_progress: '#3b82f6',
+  awaiting_delivery: '#fb923c',
+  delivered: '#2dd4bf',
+  on_hold: '#fbbf24',
+  paid: '#4ade80',
+  done: '#4ade80',
+  closed: '#4ade80',
+  stopped: '#f87171',
+  cancelled: '#f87171',
 };
 
 const rgb = (hex) => hex.slice(1).match(/../g).map((part) => parseInt(part, 16));
@@ -54,12 +55,12 @@ function listed(index, theme) {
   return list[slot];
 }
 
-/** Colour number `index`. Past the first 12, a lighter or darker step of the same hue, so item 13 is not item 1. */
+/** Colour number `index`. Past the first 12, a lighter step of the same hue, so item 13 is not item 1. */
 export function chartColour(index, theme = chartTheme()) {
   const base = listed(index, theme);
   const step = Math.floor(Math.abs(index) / (theme === 'dark' ? CHART_PALETTE_DARK.length : CHART_PALETTE.length));
   if (!step) return base;
-  return chartShade(base, theme === 'dark' ? '#ffffff' : '#0b1220', Math.min(0.42, 0.16 * step));
+  return chartShade(base, '#ffffff', Math.min(0.48, 0.17 * step));   // lighter, never darker: the charts stay in bright tones
 }
 
 export function chartKeyIndex(key) {
@@ -102,8 +103,8 @@ export function stageColour(key, theme = chartTheme()) {
 }
 
 const MEANING_NAMES = {
-  'กำไรสุทธิ': ['#15803d', '#6ee7a8'],
-  'กำไรขั้นต้น': ['#15803d', '#6ee7a8'],
+  'กำไรสุทธิ': ['#22c55e', '#6ee7a8'],
+  'กำไรขั้นต้น': ['#22c55e', '#6ee7a8'],
 };
 
 /** A series that means profit stays green. Every other series is a category colour. */
