@@ -17,7 +17,7 @@ export const STATION_RULE = {
   receive: 'ผ่านเมื่อใบสั่งซื้อที่ออกแล้วทุกใบมีสถานะ “รับของครบแล้ว”',
   deliver: MILESTONES_ON
     ? 'ผ่านเมื่องวดงานทุกงวดถูกบันทึกว่าส่งมอบแล้ว'
-    : 'ขั้นนี้บอกว่างานรอส่งมอบ และขั้นถัดไปคือออกใบแจ้งหนี้ พอออกใบแจ้งหนี้แล้ว ขั้นนี้ถูกข้าม',
+    : 'ผ่านเมื่อกด “ส่งมอบแล้ว” และบันทึกวันส่งมอบ ถ้ายังไม่กด แต่ออกใบแจ้งหนี้แล้ว ขั้นนี้ถูกข้าม',
   invoice: MILESTONES_ON
     ? 'ผ่านเมื่อออกใบแจ้งหนี้แล้ว และงวดงานทุกงวดถูกวางบิล'
     : 'ผ่านเมื่อออกใบแจ้งหนี้แล้ว',
@@ -98,9 +98,9 @@ export function stationStrip(result, { title = 'สถานะงาน', href,
       onkeydown: (e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); btn.focus(); } } },
       isCurrent ? h('span', { class: 'pst-here', 'aria-hidden': 'true' }, hereWord) : null,
       h('span', { class: 'pst-dot', 'aria-hidden': 'true' }, s.state === 'done' ? icon('check') : ended && isCurrent ? icon('close') : null),
-      h('span', { class: 'pst-name' }, s.name),
+      h('span', { class: 'pst-name' }, s.name, s.note ? h('small', { class: 'pst-note' }, s.note) : null),
       isCurrent && result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null,
-      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
+      h('span', { class: 'sr-only' }, ` ขั้นที่ ${s.n} จาก ${total} · ${word(s.state)}${s.note ? ` · ${s.note}` : ''}${s.docs.length ? ` · ${docWord} ${s.docs.length} รายการ` : ''}`));
     const li = h('li', { class: `pst-st ${s.state}${s.started ? ' started' : ''}${i <= reachedTo && i > 0 ? ' reached' : ''}`, style: toneStyle(result.stations, i), 'aria-current': isCurrent ? 'step' : null }, btn, pop);
     li.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
     return li;

@@ -19,6 +19,13 @@
   color: var(--muted);
 }
 
+.pj-deliver {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .pj-code-link {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
