@@ -42,6 +42,18 @@ const MS_LABEL = { pending: 'รอส่งมอบ', delivered: 'ส่งม
 const INV_LABEL = { draft: 'ฉบับร่าง', issued: 'ออกใบแจ้งหนี้', partial: 'ชำระบางส่วน', paid: 'ชำระแล้ว', void: 'ยกเลิก' };
 const shipDoc = (s) => ({ kind: 'shipment', id: s.id, no: s.ref_no, date: s.arrived_date || s.eta || s.etd, status: SHIP_LABEL[s.status] || s.status });
 
+// Where a job imported from the "งานงบ" sheet stands according to that sheet (erp_projects.sheet_stage, migration
+// 0038). The work was done outside the ERP, so no document proves it: the stations listed here count as passed
+// "ตามชีตงานงบ", and a station in between that has nothing recorded is skipped. Documents of the ERP count on top.
+export const SHEET_STAGE = {
+  not_submitted: { label: 'ยังไม่ยื่น', done: [] },
+  to_submit: { label: 'รอยื่นงาน', done: [] },
+  awaiting_result: { label: 'รอประกาศผล', done: ['quote'] },
+  awaiting_delivery: { label: 'รอส่งของ', done: ['quote', 'won'] },
+  delivered: { label: 'ส่งของแล้ว', done: ['quote', 'won', 'deliver'] },
+  paid: { label: 'รับเงินแล้ว', done: ['quote', 'won', 'deliver', 'invoice', 'paid'] },
+};
+
 const PO_OPEN = ['issued', 'sent', 'ordered', 'partial'];        // ordered from the vendor, goods not all in
 const PO_PLACED = [...PO_OPEN, 'received'];
 const INV_ISSUED = ['issued', 'partial', 'paid'];
@@ -52,10 +64,11 @@ const msDoc = (m) => ({ kind: 'milestone', id: m.id, no: `งวดที่ ${m
 
 /**
  * The stations of one job.
- * project: { status, start_date, end_date, created_at, bid_result, winner }  — status is the backbone (done = closed,
+ * project: { status, start_date, end_date, created_at, bid_result, winner, sheet_stage }  — status is the backbone (done = closed,
  *   on_hold / cancelled = stopped). bid_result is the outcome of the offer or tender when it is recorded on the job:
  *   'won' proves the first two stations; 'lost' / 'not_joined' end the job at "เสนอราคา" with the state ไม่ได้งาน /
- *   ไม่ได้เข้าร่วม (hold = 'lost' | 'not_joined'), whatever else is recorded.
+ *   ไม่ได้เข้าร่วม (hold = 'lost' | 'not_joined'), whatever else is recorded. sheet_stage (SHEET_STAGE above) is what the
+ *   "งานงบ" sheet says about an imported job: its stations are done without documents (station.bySheet = true).
  * quotation: the linked quotation or null · orders: purchase orders of the job (not in the trash)
  * shipments: shipments of those orders · milestones · invoices · receipts (of those invoices) · today: 'YYYY-MM-DD'
  *
@@ -82,6 +95,7 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const tiedToMilestone = issued.some((i) => i.milestone_id);
   const q = quotation;
   const ships = shipments.filter((s) => s.status !== 'cancelled');
+  const sheet = SHEET_STAGE[project?.sheet_stage] || null;
 
   const quoteDocs = q ? [{ kind: 'quotation', id: q.id, no: q.doc_no, date: q.doc_date, amount: q.total, currency: 'THB', status: QUOTE_LABEL[q.status] || q.status }] : [];
   const invoiceDone = issued.length > 0 && (ms.length === 0 || !tiedToMilestone || ms.every((m) => m.status === 'invoiced' || m.status === 'paid'));
@@ -99,12 +113,19 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     closed: { done: status === 'done', seen: false, docs: [] },
   };
 
+  // what only the sheet proves: the station is done, and its box says where that comes from
+  const bySheet = (key) => Boolean(sheet) && !notWon && !facts[key].done && sheet.done.includes(key);
+  const sheetKeys = STATIONS.map((s) => s.key).filter(bySheet);
+  for (const key of sheetKeys) {
+    facts[key].done = true;
+    facts[key].docs = [...facts[key].docs, { kind: 'sheet', no: `ตามชีตงานงบ: ${sheet.label}`, status: 'นำเข้าจากชีต ไม่มีเอกสารของขั้นนี้ในระบบ' }];
+  }
   const lastDone = STATIONS.reduce((at, s, i) => (facts[s.key].done ? i : at), -1);
   const stations = STATIONS.map((s, i) => {
     const f = facts[s.key];
     if (notWon) return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: false, state: 'next' };
     return { key: s.key, name: s.name, n: i + 1, docs: f.docs, started: !f.done && f.seen,
-      state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next' };
+      state: f.done ? 'done' : !f.seen && i < lastDone ? 'skipped' : 'next', ...(sheetKeys.includes(s.key) ? { bySheet: true } : {}) };
   });
   const current = stations.findIndex((s) => s.state === 'next');
   if (current >= 0) stations[current].state = 'current';
@@ -155,6 +176,8 @@ export function projectStations({ project, quotation = null, orders = [], shipme
     waiting = 'รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”)' + since('รับเงินล่าสุดเมื่อ', last);
   }
   if (hold) late = null;
+  // an imported job: say what the sheet says first, then what the ERP is waiting for
+  if (sheet && !notWon) waiting = `ตามชีตงานงบ: ${sheet.label}` + (waiting ? ' · ' + waiting : '');
 
   const total = STATIONS.length;
   const where = at ? `ขั้นที่ ${at.n} จาก ${total}: ${at.name}` : 'ครบทุกขั้น: ปิดงานแล้ว';
@@ -162,11 +185,12 @@ export function projectStations({ project, quotation = null, orders = [], shipme
   const winner = String(project?.winner || '').trim();
   const stopped = notWon
     ? (notWon === 'lost' ? 'เสนอราคาแล้วแต่ไม่ได้งานนี้' : 'ไม่ได้เข้าร่วมเสนอราคางานนี้') + (winner ? ` · ผู้ได้งาน: ${winner}` : '') + ' · งานจบที่ขั้น “เสนอราคา”'
-    : hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` : '';
+    : hold ? `โครงการ${HOLD[hold]}${at ? ' · ค้างอยู่ที่ขั้น “' + at.name + '”' : ''}` + (sheet ? ` · ตามชีตงานงบ: ${sheet.label}` : '') : '';
   return {
     stations, current, currentKey: at?.key || 'finished', currentName: at ? at.name : 'ปิดงานแล้ว', total,
     waiting: hold ? stopped : waiting,
     late, hold, holdLabel,
+    sheetLabel: sheet && !notWon ? sheet.label : '', // the state of the "งานงบ" sheet, for a short tag in lists
     label: hold ? `${holdLabel} · ${at ? (notWon ? 'จบที่' : 'หยุดที่') + where : where}` : where,
   };
 }

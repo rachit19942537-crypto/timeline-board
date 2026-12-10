@@ -1522,7 +1522,7 @@ function mountProjectDetail(el, ctx, projectId) {
         h('span', { class: 'pj-origin-ico', 'aria-hidden': 'true' }, icon('flag')),
         h('h3', null, 'ข้อมูลงานประมูล'),
         project.bid_result ? statusBadge(project.bid_result, BID_RESULT) : h('span', { class: 'badge gray' }, 'ยังไม่ระบุผล'),
-        project.source_ref ? h('span', { class: 'pj-bid-source' }, 'นำเข้าจากชีตงานประมูลเดิม') : null),
+        project.source_ref ? h('span', { class: 'pj-bid-source' }, String(project.source_ref).startsWith('budget-jobs:') ? 'นำเข้าจากชีตงานงบ' : 'นำเข้าจากชีตงานประมูลเดิม') : null),
       h('dl', { class: 'pj-bid-facts' },
         fact('ปีงบประมาณ', project.budget_source && project.fiscal_year ? `ปีงบ ${project.fiscal_year}` : project.fiscal_year_label ? yearLabel(project.fiscal_year_label) : ''),
         fact('แหล่งงบ', project.budget_source),
