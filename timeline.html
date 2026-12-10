@@ -892,16 +892,25 @@ async function loadAll() {
   scrollToToday();
 }
 
+let orderRead=0, pendingOrderRefresh=false;
 async function refreshManualOrder() {
-  if (!supabase || savingBoard || ordering || document.hidden) return;
-  const {data,error} = await supabase.from('erp_timeline_order').select('task_id,position');
-  if (error || savingBoard || ordering || !STATE.startDate) return;
-  const changed = data.length !== STATE.positions.size || data.some(r => STATE.positions.get(r.task_id)!==r.position);
-  if (changed) {
-    const focus = preserveCellFocus();
-    STATE.positions = new Map(data.map(r => [r.task_id,r.position]));
-    render(); focus();
-  }
+  pendingOrderRefresh=true;
+  if (!supabase || savingBoard || ordering || document.hidden || !STATE.startDate) return;
+  pendingOrderRefresh=false;
+  const read=++orderRead;
+  const [positions,categories,tasks]=await Promise.all([
+    supabase.from('erp_timeline_order').select('task_id,position'),
+    supabase.from('categories').select('*').order('sort_order'),
+    supabase.from('tasks').select('*').order('start_date')
+  ]);
+  if (read!==orderRead) return;
+  if (savingBoard || ordering) {pendingOrderRefresh=true;return;}
+  const error=positions.error || categories.error || tasks.error;
+  if (error) {toast('โหลดลำดับล่าสุดไม่สำเร็จ · '+error.message,'error');return;}
+  const focus=preserveCellFocus();
+  STATE.positions=new Map(positions.data.map(r=>[r.task_id,r.position]));
+  STATE.categories=categories.data; STATE.tasks=tasks.data;
+  recomputeRange(); render(); focus();
 }
 document.addEventListener('visibilitychange',refreshManualOrder);
 
@@ -913,6 +922,8 @@ function setupRealtime() {
       clearTimeout(orderTimer); orderTimer=setTimeout(refreshManualOrder,180);
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, payload => {
+      if (savingBoard || ordering) {pendingOrderRefresh=true;return;}
+      ++orderRead; clearTimeout(orderTimer); orderTimer=setTimeout(refreshManualOrder,180);
       const { eventType, new: nw, old } = payload;
       if (eventType === 'INSERT') {
         if (!STATE.tasks.find(t => t.id === nw.id)) STATE.tasks.push(nw);
@@ -929,6 +940,8 @@ function setupRealtime() {
       if (oldStart) body.scrollLeft = offset + diffDays(STATE.startDate, oldStart) * STATE.dayWidth;
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, payload => {
+      if (savingBoard || ordering) {pendingOrderRefresh=true;return;}
+      ++orderRead; clearTimeout(orderTimer); orderTimer=setTimeout(refreshManualOrder,180);
       const { eventType, new: nw, old } = payload;
       if (eventType === 'INSERT') {
         if (!STATE.categories.find(c => c.id === nw.id)) STATE.categories.push(nw);
@@ -1692,6 +1705,7 @@ async function updateCellDate(row,field,input) {
   finally {
     const focus = preserveCellFocus();
     savingBoard=false; recomputeRange(); render(); focus();
+    if (pendingOrderRefresh) refreshManualOrder();
   }
 }
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1782,6 +1796,7 @@ function beginRowDrag(e,row) {
     }
     const destination=()=>findRow(row.dataset.kind,key,row.dataset.parent);
     if (dst) reorder(row.dataset,dst,after).then(()=>markLanding(destination()));
+    else if (pendingOrderRefresh) refreshManualOrder();
     if (ghost) {
       const dest=dst?destination():row;
       const end=dest?.getBoundingClientRect().top ?? rect.top;
@@ -1878,7 +1893,10 @@ async function reorder(src,dst,after=false) {
         STATE.tasks=STATE.tasks.map(t=>t.id===src.key?{...t,category_id:args.p_lane}:t);
       }
       render();
-      const {error}=await supabase.rpc('erp_timeline_reorder',args);
+      args.p_expected=Object.fromEntries(src.kind==='category'
+        ? before.categories.map(c=>[c.id,c.sort_order])
+        : before.tasks.filter(t=>t.category_id===args.p_lane).map(t=>[t.id,before.positions.get(t.id)??null]));
+      const {error}=await supabase.rpc('erp_timeline_reorder_checked',args);
       if(error)throw error;
       toast('บันทึกลำดับแล้ว','success');
     }
@@ -1899,7 +1917,7 @@ async function reorder(src,dst,after=false) {
       STATE.tasks=STATE.tasks.map(t=>t.id===key && t.updated_at===old?.updated_at ? old : t);
     }
     toast('บันทึกลำดับไม่สำเร็จ · '+e.message,'error');
-  } finally {savingBoard=false;render();}
+  } finally {savingBoard=false;render();await refreshManualOrder();}
 }
 
 function tasksInLane(tasks, cat) {
