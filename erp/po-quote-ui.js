@@ -2,7 +2,7 @@
 // Filling never saves the order. Text from the document is written with text nodes only.
 
 import { h, openModal } from './core.js';
-import { extractQuotation, quoteFileError } from './ai-extract.js';
+import { extractQuotation, quoteFileError, uploadQuotation } from './ai-extract.js';
 import { planQuoteFill, rowsHaveContent } from './po-quote-map.js';
 
 function askMode() {
@@ -25,6 +25,12 @@ function askMode() {
     );
     replace.focus();
   });
+}
+
+function httpsLink(info) {
+  if (!info || typeof info.url !== 'string' || !info.url.startsWith('https://')) return null;
+  const name = String(info.name || 'ใบเสนอราคา').slice(0, 240);
+  return h('p', null, 'ไฟล์ที่แนบไว้: ', h('a', { href: info.url, target: '_blank', rel: 'noopener noreferrer' }, name));
 }
 
 function renderSummary(host, plan, formTotal, money) {
@@ -110,8 +116,17 @@ export function poQuoteAssist(api) {
       api.apply(plan, mode);
       undo.hidden = false;
       confirm.hidden = false;
+      let attached = null;
+      try {
+        attached = await uploadQuotation(picked);
+        if (typeof api.rememberFile === 'function') api.rememberFile(attached);
+      } catch (error) {
+        if (typeof api.rememberFile === 'function') api.rememberFile(null);
+        attached = { failed: error?.message || 'แนบไฟล์ไม่สำเร็จ' };
+      }
       undo.onclick = () => {
         api.restore(snap);
+        if (typeof api.rememberFile === 'function') api.rememberFile(null);
         summary.replaceChildren();
         undo.hidden = true;
         confirm.hidden = true;
@@ -123,7 +138,10 @@ export function poQuoteAssist(api) {
         status.textContent = 'ตรวจแล้ว ช่องที่กรอกยังแก้ได้';
       };
       renderSummary(summary, plan, api.formTotal(), api.money);
-      status.textContent = 'กรอกจากเอกสารแล้ว โปรดตรวจก่อนบันทึก ระบบยังไม่บันทึกใบให้เอง';
+      if (attached?.url) summary.append(h('p', null, 'ไฟล์จะถูกเก็บเมื่อบันทึกใบ'));
+      status.textContent = attached?.failed
+        ? 'กรอกจากเอกสารแล้ว แต่แนบไฟล์ไม่สำเร็จ: ' + attached.failed
+        : 'กรอกจากเอกสารแล้ว โปรดตรวจก่อนบันทึก ระบบยังไม่บันทึกใบให้เอง';
       api.markDirty();
     } finally {
       working = false;
@@ -152,6 +170,7 @@ export function poQuoteAssist(api) {
       h('div', { class: 'qpo-ai-bar' }, button, cancel, undo, confirm, file),
       status,
       summary,
+      httpsLink(typeof api.existingFile === 'function' ? api.existingFile() : null),
       h('p', { class: 'qpo-hint' }, 'ลากไฟล์รูปหรือ PDF มาวางบนฟอร์มได้'),
     ),
   );

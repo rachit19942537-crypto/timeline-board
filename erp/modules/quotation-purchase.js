@@ -865,7 +865,8 @@ function editor(ctx, original, vendors, projects) {
     form = h('form', { class: 'qpo-form qpo-editor' }),
     error = h('p', { class: 'qpo-error', role: 'alert' });
   let dirty = false,
-    saving = false;
+    saving = false,
+    pendingQuote = null;
   const aiFields = new Set();
   let c = issuer(ctx, original?.company_id || 1),
     supplierId = original?.supplier_id || '',
@@ -1365,6 +1366,15 @@ function editor(ctx, original, vendors, projects) {
             items: p.items,
             expectedUpdatedAt: original?.updated_at || null,
           });
+          if (pendingQuote) {
+            const { error: fileError } = await sb.rpc('erp_po_set_quote_file', {
+              p_id: saved.id || id,
+              p_url: pendingQuote.url,
+              p_name: pendingQuote.name,
+            });
+            if (fileError) toast('บันทึกใบแล้ว แต่ยังเก็บลิงก์ใบเสนอราคาไม่ได้', 'err');
+            else pendingQuote = null;
+          }
           dirty = false;
           toast('บันทึก ' + saved.doc_no + ' แล้ว · ' + statusText[saved.status]);
           documentListsChanged('purchase');
@@ -1496,6 +1506,11 @@ function editor(ctx, original, vendors, projects) {
     formTotal: quoteTotal,
     money,
     markDirty: mark,
+    rememberFile(info) { pendingQuote = info && info.url ? info : null; },
+    existingFile() {
+      const url = original?.quote_file_url;
+      return typeof url === 'string' && url.startsWith('https://') ? { url, name: original.quote_file_name || 'ใบเสนอราคา' } : null;
+    },
     attachDrop(handler) {
       form.addEventListener('dragover', (event) => {
         event.preventDefault();
@@ -1512,6 +1527,7 @@ function editor(ctx, original, vendors, projects) {
       });
     },
   });
+  const priorEdits = editedNote(original);
   const fieldSet = (keys) =>
     h(
       'div',
@@ -1523,7 +1539,7 @@ function editor(ctx, original, vendors, projects) {
   form.append(
     heading(original ? 'แก้ไข ' + original.doc_no : pages.create, 'เลือกบริษัทและผู้ขาย กรอกรายการ แล้วตรวจยอดก่อนออกใบสั่งซื้อ'),
     ...(quoteAssist ? [quoteAssist] : []),
-    editedNote(original),
+    ...(priorEdits ? [priorEdits] : []),
     panel('ประเภทการซื้อ',null,pad(typeButtons,original?.shipmentLocked?hint('ใบสั่งซื้อนี้มีรายการขนส่ง จึงเปลี่ยนประเภทการซื้อไม่ได้'):null)),
     panel('บริษัทผู้ออกใบสั่งซื้อ', numberLabel, pad(coPick, original?.expenseLocked ? hint(COMPANY_LOCKED_BY_EXPENSES) : null, moveNote)),
     panel(
