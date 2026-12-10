@@ -522,6 +522,21 @@
     @keyframes pick-pulse {50% {transform:scale(1.16)}}
   }
   @media (prefers-reduced-motion:reduce) {.drop-before,.drop-after {translate:none}}
+  .inline-date span { font-size: var(--type-meta); }
+  .backdrop-select select { font-size: var(--type-control); }
+  @media (max-width:900px) {
+    .board-tools, .topbar { flex-wrap: wrap; }
+    .board-tools { row-gap: 8px; }
+    .range-label { margin-left: 0; }
+    .topbar { height: auto; }
+  }
+  @media (max-width:900px), (pointer:coarse) {
+    .inline-date { min-height: 40px; }
+    .sort-grip { min-width: 40px; min-height: 40px; }
+    .name-column-grip { width: 40px; }
+    .name-column-grip::before { height: 40px; }
+    .backdrop-select select { min-height: 40px; padding: 8px 10px; }
+  }
 </style>
 <style id="pdfStyles" media="not all">
   @page {size:A4 landscape;margin:10mm}

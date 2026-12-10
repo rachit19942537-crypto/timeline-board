@@ -581,7 +581,84 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   table.sheet.edit-details .det { width:auto!important; min-width:8rem!important; max-width:none; padding:6px!important; font-size:15px; }
   table.sheet.edit-details .det input { display:block; width:100%; min-width:0; box-sizing:border-box; }
 }
+/* Tablet bars wrap before 768 px. Phone rules above stay as they are. */
+@media (max-width:900px) and (min-width:761px) {
+  .top { height:auto; min-height:48px; flex-wrap:wrap; align-items:center; row-gap:6px; padding-top:6px; padding-bottom:6px; overflow:visible; }
+  .top nav { flex-wrap:wrap; max-width:100%; }
+}
+@media (max-width:900px) {
+  .hdr { min-width:0; max-width:100%; }
+  #cq, .filters input[type=search] { min-width:0; width:min(220px, 100%); max-width:100%; }
+}
+@media screen {
+  table.sheet td :is(input, textarea),
+  table.sheet td.plan input,
+  table.sheet td.edit input,
+  table.sheet th.hedit :is(input, select) { font-size: var(--price-cell); }
+}
+@media screen and (max-width:900px), screen and (pointer:coarse) {
+  :root { --price-control: 40px; }
+}
+.md :is(select, input:not([type=checkbox]):not([type=radio])) { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }
+@media (max-width:900px) { .md .mb { overflow-x:hidden; } }
+.pick-full { display:block; margin-top:6px; white-space:normal; overflow-wrap:anywhere; font-size:var(--price-cell, 15px); line-height:1.45; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0b111e; --panel:#121a2b; --line:#243049; --text:#e6ebf4; --muted:#a7b3c9;
+  --brand:#8eb4de; --brand-2:#b7d0ea; --brand-soft:#18283c;
+  --ok:#6dcea4; --ok-soft:#10281c; --warn:#e2b56a; --warn-soft:#2c2412; --bad:#f0a39c; --bad-soft:#2c1614;
+  --grid:#243049; --ink2:#a7b3c9;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"] body { background:var(--bg); color:var(--text); }
+:root[data-theme="dark"] :is(.card,.md,.menu,.chip,.quick .q,.pipe,.steps>span,.bnav,.sticky-save,.login,table.cards tbody tr,.sys-steps li,.md .mh) {
+  background:var(--panel); color:var(--text);
+}
+:root[data-theme="dark"] :is(.f input,.f select,.f textarea,.btn,table.sheet td input,table.sheet td textarea,table.sheet th.hedit input,table.sheet th.hedit select,table.sheet td.plan input,.fbar select) {
+  background:var(--panel); color:var(--text); border-color:var(--line);
+}
+:root[data-theme="dark"] :is(table.sheet th.nm,table.sheet td.nm,table.sheet tbody td:first-child,table.sheet thead tr:first-child th:first-child,table.cmp th:first-child,table.cmp td:first-child,table.sheet tbody tr:nth-child(even) td.nm,table.sheet tbody tr:nth-child(even) td:first-child) {
+  background:var(--panel);
+}
+:root[data-theme="dark"] .top { color:#fff; }
+:root[data-theme="dark"] .btn.p { background:var(--brand); color:#102033; border-color:var(--brand); }
+:root[data-theme="dark"] .top :is(a.btn, button.btn) { background:rgba(255,255,255,.14); color:#fff; }
+:root[data-theme="dark"] .quick .q:first-child { background:var(--brand); color:#102033; }
+@media print {
+  :root, :root[data-theme="dark"] {
+    color-scheme: light !important;
+    --bg:#fff !important; --panel:#fff !important; --text:#111 !important; --muted:#444 !important; --line:#ccc !important;
+    --brand:#0f5fa8 !important; --brand-2:#0b4a84 !important; --brand-soft:#e6f0fa !important;
+  }
+  html, body { background:#fff !important; color:#111 !important; }
+}
 </style>
+<script>
+/* Same path as timeline.html: the shell stores erp-theme and paints --text, --panel, --bg-0. */
+(function () {
+  var KEY = 'erp-theme';
+  function applyPriceTheme() {
+    var theme = 'light';
+    try { theme = localStorage.getItem(KEY) || 'light'; } catch (e) {}
+    var root = document.documentElement;
+    if (window.frameElement) {
+      try {
+        var parentRoot = parent.document.documentElement;
+        if (parentRoot.dataset.theme) theme = parentRoot.dataset.theme;
+        var shell = getComputedStyle(parentRoot);
+        var map = { '--text': '--text', '--muted': '--muted', '--panel': '--panel', '--bg': '--bg-0', '--line': '--border' };
+        Object.keys(map).forEach(function (local) {
+          var value = shell.getPropertyValue(map[local]).trim();
+          if (value) root.style.setProperty(local, value);
+        });
+      } catch (e) {}
+    }
+    root.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  }
+  applyPriceTheme();
+  window.addEventListener('storage', function (ev) { if (ev.key === KEY) applyPriceTheme(); });
+})();
+</script>
 </head>
 <body>
 <div id="app"></div>
@@ -2142,15 +2219,17 @@ async function chooseMergeTarget(targets) {
     id: item.id, label: [[catByKey(item.catalog_code)?.name, item.name].filter((v,i,a) => v && a.indexOf(v) === i).join(' / '), item.catalog_code ? 'SKU ' + skuOf(item.catalog_code) : 'ไม่มี SKU',
       [...new Set([...group.jobs].map(id => years.get(id)))].sort().join(', ')].join(' · ')
   }));
-  const id = await modal('เลือกรายการที่ถูกต้อง', '<label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><select aria-label="แถวปลายทาง" data-merge-list size="8" style="width:100%"></select>',
+  const id = await modal('เลือกรายการที่ถูกต้อง', '<label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><select class="name-pick" aria-label="แถวปลายทาง" data-merge-list size="8"></select><div class="pick-full" data-pick-full></div>',
     [{ label:'ยกเลิก', value:null }, { label:'ดูงานที่จะย้าย', primary:true, onClick:ov => ov.querySelector('select').value || false }], {
       setup(ov) {
-        const search = ov.querySelector('input'), list = ov.querySelector('select');
+        const search = ov.querySelector('input'), list = ov.querySelector('select'), full = ov.querySelector('[data-pick-full]');
+        const show = () => { const opt = list.selectedOptions[0]; if (full) full.textContent = opt ? opt.textContent : ''; };
         const filter = () => {
           list.replaceChildren(...choices.filter(c => nameKey(c.label).includes(nameKey(search.value))).map(c => new Option(c.label,c.id)));
           list.selectedIndex = list.length ? 0 : -1;
+          show();
         };
-        search.oninput = filter; filter(); search.focus();
+        search.oninput = filter; list.onchange = show; filter(); search.focus();
       }
     });
   return targets.find(t => t.item.id === id);
@@ -2372,10 +2451,10 @@ function bindRowText() {
     if (!group) return;
     const identity = PRICE.rowIdentity(group, catByKey(key)?.name, new Map(S.db.Contracts.map(c => [c.id,c])));
     const name = await modal('ใช้ชื่อเดียวกันทุกงาน',
-      `<label>ชื่อที่ใช้อยู่<select>${identity.names.map(n => `<option ${n === identity.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      `<label>ชื่อที่ใช้อยู่<select class="name-pick">${identity.names.map(n => `<option ${n === identity.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="pick-full" data-pick-full>${esc(identity.name)}</span></label>
        <label>ชื่อที่จะใช้ใน ${group.jobs.size} งาน<input value="${esc(identity.name)}"></label>`,
       [{label:'ยกเลิก',value:false},{label:'ใช้ชื่อนี้ทุกงาน',primary:true,onClick:ov => ov.querySelector('input').value.trim() || false}],
-      {width:520,setup:ov => { ov.querySelector('select').onchange = e => { ov.querySelector('input').value = e.target.value; }; }});
+      {width:520,setup:ov => { const sel = ov.querySelector('select'), full = ov.querySelector('[data-pick-full]'); sel.onchange = () => { ov.querySelector('input').value = sel.value; if (full) full.textContent = sel.value; }; }});
     if (name) { rowDrafts.set(group.items[0].id, {name}); await flushRowText(); }
   });
   document.querySelectorAll('[data-merge-key]').forEach(btn => btn.onclick = async () => {
@@ -2575,25 +2654,39 @@ function compareDoc() {
   const sums = cols.map(c => colItems(c).reduce((s, i) => s + N(i.price_total), 0));
   const first = cols[0] || {};
   const title = `ตารางเทียบราคา ${prodName(CMP.product)} ${cols.length ? '· ' + cols.map(c => c.fiscal_year).filter((v, i, a) => a.indexOf(v) === i).join(' / ') : ''}`;
-  const head = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}" colspan="${i > 0 ? 3 : 2}"><div>${esc(colTitle(c))}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div></th>`; }).join('');
-  const sub = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย</th><th class="${plan ? 'plan' : 'ref'}">ราคารวม</th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
+  const PAGE = 980, IDENT = 300, UNIT_W = 58, TOTAL_W = 66, PCT_W = 54;
+  const chunks = [];
+  let chunk = [], used = IDENT;
+  cols.forEach((c, i) => {
+    const w = UNIT_W + TOTAL_W + (i > 0 ? PCT_W : 0);
+    if (chunk.length && used + w > PAGE) { chunks.push(chunk); chunk = []; used = IDENT; }
+    chunk.push(i); used += w;
+  });
+  if (chunk.length || !cols.length) chunks.push(chunk);
   const specGroups = PRICE.priceRowGroups(S.db.Items);
-  const body = list.map((r, n) => { const [br, md] = splitSpec(displayedRowSpec(r,specGroups.get(r.k))); let line = `<tr><td class="c">${n + 1}</td><td>${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div>${esc(label)}</div>`).join('')}${r.k.startsWith('n:') ? '' : `<div style="font-size:10px;color:#666">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
-    const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0; line += `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td><td class="c">${esc(r.unit || 'ชุด')}</td>`;
-    cols.forEach((c, i) => { const it = r.cells[c.id], plan = PLAN_STATUS.includes(c.status); let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } }
-      line += `<td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_unit)) : ''}</td><td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_total)) + (N(it.qty) !== baseQ ? `<div style="font-size:10px;color:#666">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div>` : '') : ''}</td>${i > 0 ? `<td class="c s ${plan ? 'plan' : ''} ${it && typeof pct(val(it), pv) === 'number' ? (pct(val(it), pv) > 0.05 ? 'up' : pct(val(it), pv) < -0.05 ? 'dn' : '') : ''}">${it ? pctTxt(pct(val(it), pv)) : ''}</td>` : ''}`; });
-    return line + '</tr>'; }).join('');
-  const foot = `<tr class="tot"><td colspan="6" class="r">รวมทั้งสิ้น</td>${cols.map((c, i) => `<td class="n">${N(c.qty) ? fmt(sums[i] / N(c.qty)) + '<div style="font-size:9px;font-weight:400">เฉลี่ย/ชุด</div>' : ''}</td><td class="n">${fmt(sums[i])}</td>${i > 0 ? (() => { const a = PRICE.perSet(sums[i], c.qty), p = PRICE.perSet(sums[i - 1], cols[i - 1].qty); return `<td class="c s ${a > p ? 'up' : a < p ? 'dn' : ''}">${p ? pctTxt((a - p) / p * 100) + '<div style="font-size:9px;font-weight:400">เทียบเฉลี่ย/ชุด</div>' : ''}</td>`; })() : ''}`).join('')}</tr>
-    <tr class="tgt"><td colspan="6" class="r">เป้าหมาย / ราคาขายรวม</td>${cols.map((c, i) => `<td></td><td class="n">${N(c.sale_total) ? fmt(c.sale_total) : ''}</td>${i > 0 ? `<td class="c s">${N(c.sale_total) ? (Math.abs(sums[i] - N(c.sale_total)) < 1 ? 'ตรงเป้า' : (sums[i] > N(c.sale_total) ? 'เกิน ' : 'ขาด ') + fmt0(Math.abs(sums[i] - N(c.sale_total)))) : ''}</td>` : ''}`).join('')}</tr>`;
+  const jobHead = i => { const c = cols[i], plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}" colspan="${i > 0 ? 3 : 2}"><div>${esc(colTitle(c))}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div></th>`; };
+  const jobSub = i => { const plan = PLAN_STATUS.includes(cols[i].status); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย</th><th class="${plan ? 'plan' : 'ref'}">ราคารวม</th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; };
+  const tables = chunks.map(idxs => {
+    const body = list.map((r, n) => { const [br, md] = splitSpec(displayedRowSpec(r, specGroups.get(r.k))); let line = `<tr><td class="c">${n + 1}</td><td class="name">${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div>${esc(label)}</div>`).join('')}${r.k.startsWith('n:') ? '' : `<div class="sku">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
+      const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0; line += `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td><td class="c">${esc(r.unit || 'ชุด')}</td>`;
+      idxs.forEach(i => { const c = cols[i], it = r.cells[c.id], plan = PLAN_STATUS.includes(c.status); let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } }
+        line += `<td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_unit)) : ''}</td><td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_total)) + (N(it.qty) !== baseQ ? `<div class="qty">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div>` : '') : ''}</td>${i > 0 ? `<td class="c s ${plan ? 'plan' : ''} ${it && typeof pct(val(it), pv) === 'number' ? (pct(val(it), pv) > 0.05 ? 'up' : pct(val(it), pv) < -0.05 ? 'dn' : '') : ''}">${it ? pctTxt(pct(val(it), pv)) : ''}</td>` : ''}`; });
+      return line + '</tr>'; }).join('');
+    const foot = `<tr class="tot"><td colspan="6" class="r">รวมทั้งสิ้น</td>${idxs.map(i => { const c = cols[i]; return `<td class="n">${N(c.qty) ? fmt(sums[i] / N(c.qty)) + '<div class="qty">เฉลี่ย/ชุด</div>' : ''}</td><td class="n">${fmt(sums[i])}</td>${i > 0 ? (() => { const a = PRICE.perSet(sums[i], c.qty), p = PRICE.perSet(sums[i - 1], cols[i - 1].qty); return `<td class="c s ${a > p ? 'up' : a < p ? 'dn' : ''}">${p ? pctTxt((a - p) / p * 100) + '<div class="qty">เทียบเฉลี่ย/ชุด</div>' : ''}</td>`; })() : ''}`; }).join('')}</tr>
+    <tr class="tgt"><td colspan="6" class="r">เป้าหมาย / ราคาขายรวม</td>${idxs.map(i => { const c = cols[i]; return `<td></td><td class="n">${N(c.sale_total) ? fmt(c.sale_total) : ''}</td>${i > 0 ? `<td class="c s">${N(c.sale_total) ? (Math.abs(sums[i] - N(c.sale_total)) < 1 ? 'ตรงเป้า' : (sums[i] > N(c.sale_total) ? 'เกิน ' : 'ขาด ') + fmt0(Math.abs(sums[i] - N(c.sale_total)))) : ''}</td>` : ''}`; }).join('')}</tr>`;
+    return `<section class="sheet"><table><thead><tr><th rowspan="2">ลำดับ</th><th rowspan="2" class="name">รายการ / รายละเอียด</th><th rowspan="2">ยี่ห้อ</th><th rowspan="2">รุ่น</th><th rowspan="2">จำนวน</th><th rowspan="2">หน่วย</th>${idxs.map(jobHead).join('')}</tr><tr>${idxs.map(jobSub).join('')}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></section>`;
+  }).join('');
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-  body{font:12px/1.35 Sarabun,Arial,sans-serif;margin:16px;color:#111}h1{font-size:16px;margin:0 0 2px}.sub{color:#555;font-size:11px;margin-bottom:8px}
-  table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:4px 6px;vertical-align:middle}th{background:#dbe7f5;font-weight:600;text-align:center}th .s{font-weight:400;font-size:10px;color:#444}
-  th.plan,td.plan{background:#eaf2fd}th.ref{background:#e6ecf5}td.n{text-align:right;white-space:nowrap}td.c{text-align:center}td.r{text-align:right;font-weight:600}td.s,th.s{font-size:11px}
+  body{font:10px/1.3 Sarabun,Arial,sans-serif;margin:0;color:#111}h1{font-size:14px;margin:0 0 2px}.sub{color:#555;font-size:9px;margin-bottom:6px}
+  table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #888;padding:2px 3px;vertical-align:middle;overflow-wrap:anywhere}
+  th{background:#dbe7f5;font-weight:600;text-align:center}th .s,td .sku,td .qty{font-weight:400;font-size:8px;color:#444}th.name{width:22%}
+  th.plan,td.plan{background:#eaf2fd}th.ref{background:#e6ecf5}td.n{text-align:right}td.c{text-align:center}td.r{text-align:right;font-weight:600}td.s,th.s{font-size:9px}
   tr.tot td{background:#ffff66;font-weight:700}tr.tgt td{background:#f3f3f3}td.up{color:#0a7a3a}td.dn{color:#b00020}
-  @page{size:A4 landscape;margin:10mm}@media print{button{display:none}}}
+  section.sheet{break-after:page;page-break-after:always}section.sheet:last-child{break-after:auto;page-break-after:auto}
+  @page{size:A4 landscape;margin:10mm}@media print{button{display:none}}
 </style></head><body>
-  <h1>${esc(title)}</h1><div class="sub">แสดงเป็น${CMP.mode === 'unit' ? 'ราคาต่อหน่วย' : 'ราคารวม'} · % = เทียบกับคอลัมน์ทางซ้ายที่มีรายการนั้น · พิมพ์ ${new Date().toLocaleString('th-TH')} · ${esc(S.user ? S.user.name : '')}</div>
-  <table><thead><tr><th rowspan="2">ลำดับ</th><th rowspan="2" style="min-width:180px">รายการ / รายละเอียด</th><th rowspan="2">ยี่ห้อ</th><th rowspan="2">รุ่น</th><th rowspan="2">จำนวน</th><th rowspan="2">หน่วย</th>${head}</tr><tr>${sub}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>
+  <h1>${esc(title)}</h1><div class="sub">แสดงเป็น${CMP.mode === 'unit' ? 'ราคาต่อหน่วย' : 'ราคารวม'} · % = เทียบกับคอลัมน์ทางซ้ายที่มีรายการนั้น · พิมพ์ ${new Date().toLocaleString('th-TH')} · ${esc(S.user ? S.user.name : '')}${chunks.length > 1 ? ' · แบ่งคอลัมน์งานเป็น ' + chunks.length + ' ชุด เพราะไม่พอความกว้างหนึ่งหน้า' : ''}</div>
+  ${tables}
   <button onclick="print()" style="margin-top:12px">พิมพ์</button></body></html>`;
 }
 function printHtml(html) {   // เปิดหน้าต่างพิมพ์ · ถ้าเบราว์เซอร์บล็อกป๊อปอัป → พิมพ์จากหน้าเดิมด้วย iframe ซ่อน
