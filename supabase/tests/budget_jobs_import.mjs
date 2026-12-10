@@ -28,10 +28,10 @@ const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = async (sql, params = []) => (await rows(sql, params))[0];
 
 // the two fictional tabs; edit(text) changes one of them to play a newer sheet
-const fixture = Object.fromEntries(await Promise.all(TABS.map(async (t) => [t.tab, await readFile(join(repo, 'supabase/import/fixtures/budget-jobs', t.file), 'utf8')])));
+const fixture = Object.fromEntries(await Promise.all(TABS.filter((t) => !t.optional).map(async (t) => [t.tab, await readFile(join(repo, 'supabase/import/fixtures/budget-jobs', t.file), 'utf8')])));
 function sheet(edit = {}) {
   const jobs = [], listed = {};
-  for (const t of TABS) {
+  for (const t of TABS.filter((x) => !x.optional)) {
     const list = gridToRows(parseCSV((edit[t.tab] || ((x) => x))(fixture[t.tab])), { tab: t.tab });
     listed[t.tab] = list.length; jobs.push(...list);
   }
