@@ -24,8 +24,8 @@ const MS_STATUS = {
   pending: ['รอดำเนินการ', 'gray'], delivered: ['ส่งมอบแล้ว', 'blue'], invoiced: ['วางบิลแล้ว', 'amber'], paid: ['รับเงินแล้ว', 'green'],
 };
 const PROJECT_STATUS = {
-  planning: ['วางแผน', 'gray'], active: ['กำลังดำเนินการ', 'blue'], on_hold: ['พักไว้', 'amber'],
-  done: ['เสร็จสิ้น', 'green'], cancelled: ['ยกเลิก', 'red'],
+  planning: ['เสนอราคา', 'gray'], active: ['ได้รับงาน', 'blue'], on_hold: ['พักไว้', 'amber'],
+  done: ['ปิดงาน', 'green'], cancelled: ['ยกเลิก', 'red'],
 };
 const METHOD = { transfer: 'โอนเงิน', cheque: 'เช็ค', cash: 'เงินสด', other: 'อื่น ๆ' };
 const METHOD_OPTIONS = Object.entries(METHOD).map(([value, label]) => ({ value, label }));

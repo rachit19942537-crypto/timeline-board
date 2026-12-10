@@ -16,39 +16,42 @@ import {
   round2,
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
-import { projectStations, stationCounts, stageFilter, projectStage, sheetBadge, budgetOnly, amountLabel, openFirst, stageOptions, listTotals } from '../project-stations.js';
+import { projectStations, stationCounts, stageFilter, budgetOnly, amountLabel, openFirst, listTotals, STATIONS, SHEET_STAGE } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-stations-view.js';
 import { RESULTS, tidy, norm, splitYear, yearLabel, deptOptions, fyOf, fyOptions, budgetType, typeOptions, NO_TYPE } from '../bids-data.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { MILESTONES_ON } from '../features.js';
-import { PROJECT_STATUS_CHOICES, currentStatusChoice, settleProjectStatus } from '../project-status.js';
+import { PROJECT_STATUS_CHOICES, visibleFlowKey, settleProjectStatus } from '../project-status.js';
 import { JOB_HINT, jobKey, jobProblem } from '../job-link.js';
 import { projectJobSection } from './project-job.js';
 import { ensureDriveStyles, DRIVE_LINK_FIELD, driveFolderPatch, driveOpenButton, projectDocumentsSection } from './project-drive-view.js';
 
 const MAX_MONEY = 999999999999.99; // numeric(14,2)
 
-const PROJECT_STATUS = {
-  planning: ['วางแผน', 'gray'],
-  active: ['กำลังดำเนินการ', 'blue'],
-  on_hold: ['พักไว้', 'amber'],
-  done: ['เสร็จสิ้น', 'green'],
-  cancelled: ['ยกเลิก', 'red'],
-};
-
 // The outcome of the offer or tender recorded on the project (erp_projects.bid_result, migration 0017). A job that
 // was not won is kept as a stopped project (the database sets status cancelled); the screens say why it stopped.
 const BID_RESULT = Object.fromEntries(RESULTS.map((r) => [r.key, [r.label, r.tone]]));
 const NOT_WON = { lost: BID_RESULT.lost, not_joined: BID_RESULT.not_joined };
-const PROJECT_STATE = { ...PROJECT_STATUS, ...NOT_WON };
-/** What the status badge and the status filter go by: the status, or lost / not_joined for a job that was not won. */
-const projectState = (p) => (NOT_WON[p?.bid_result] ? p.bid_result : p?.status || 'planning');
-// A job of the "งานงบ" sheet shows the state the sheet gives it ("รอประกาศผล"), not the ERP status the import had to pick.
-const projectBadge = (p) => {
-  const sheet = sheetBadge(p);
-  return sheet ? h('span', { class: 'badge ' + sheet[1], title: 'สถานะตามชีตงานงบ' }, sheet[0]) : statusBadge(projectState(p), PROJECT_STATE);
-};
+// The badge, the menu and the filter all use the flow step (or a stop). The sheet word is a small line under เสนอราคา.
+const flowAt = (project) => visibleFlowKey(project, project?._station);
+function flowBadge(project) {
+  const key = flowAt(project);
+  const choice = PROJECT_STATUS_CHOICES.find((c) => c.key === key);
+  const label = key === 'closed' ? 'ปิดงาน' : (choice?.label || key);
+  const badge = h('span', { class: 'badge ' + (choice?.tone || 'gray') }, label);
+  const sheet = key === 'quote' ? project?._station?.sheetLabel : '';
+  return h('span', { class: 'pj-flow-badge' }, badge, sheet ? h('small', { class: 'pj-sheet-sub' }, sheet) : null);
+}
+function columnMissing(error) {
+  const text = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`;
+  return error?.code === '42703' || /manual_stage/.test(text);
+}
+function saveError(error) {
+  return columnMissing(error)
+    ? 'ยังบันทึกขั้นที่ตั้งเองไม่ได้ เพราะฐานข้อมูลยังไม่มีช่องนี้ รันไฟล์ 0043 ก่อน'
+    : dbError(error);
+}
 
 // The open status menu, if any. One at a time, so a second badge closes the first.
 let openStatusMenu = null;
@@ -84,16 +87,15 @@ function undoToast(message, onUndo) {
 /** Badge that opens the one status menu. A reader sees the plain badge. Saving writes only the columns that change. */
 function statusControl(project, reload, asAction = false) {
   // asAction: a plain "เปลี่ยนสถานะ" button for the row's action column, opening the same menu as the badge.
-  const badge = asAction ? 'เปลี่ยนสถานะ' : projectBadge(project);
+  const badge = asAction ? 'เปลี่ยนสถานะ' : flowBadge(project);
   if (!can('write')) return asAction ? null : badge;
-  const current = currentStatusChoice(project);
-  const sheet = sheetBadge(project);
+  const current = flowAt(project);
   const btn = h('button', {
     type: 'button',
     class: asAction ? 'btn small pj-status-action' : 'pj-status-btn',
     'aria-haspopup': 'menu',
     'aria-expanded': 'false',
-    'aria-label': `เปลี่ยนสถานะ ตอนนี้ ${sheet ? sheet[0] : choiceLabel(current)}`,
+    'aria-label': `เปลี่ยนสถานะ ตอนนี้ ${choiceLabel(current)}`,
     title: 'กดเพื่อเปลี่ยนสถานะ',
   }, badge, icon('chevron-down', 'sm'));
 
@@ -134,11 +136,13 @@ function statusControl(project, reload, asAction = false) {
       openStatusMenu = null;
     }
     const items = [];
+    const sheetLine = current === 'quote' && project._station?.sheetLabel
+      ? `รายละเอียดจากชีตงานงบ: ${project._station.sheetLabel}` : '';
     const menu = h('div', { class: 'pj-status-menu', role: 'menu', 'aria-label': 'เปลี่ยนสถานะโครงการ' },
-      sheet ? h('p', { class: 'pj-status-note' }, `ป้ายที่เห็น (${sheet[0]}) มาจากชีตงานงบ เมนูนี้เปลี่ยนสถานะในระบบ`) : null,
-      h('p', { class: 'pj-status-note' }, 'สถานะโครงการ'),
+      sheetLine ? h('p', { class: 'pj-status-note' }, sheetLine) : null,
+      h('p', { class: 'pj-status-note' }, 'ขั้นของงาน'),
     );
-    const addItem = (choice, beforeBid) => {
+    const addItem = (choice) => {
       const on = choice.key === current;
       const item = h('button', {
         type: 'button',
@@ -149,13 +153,17 @@ function statusControl(project, reload, asAction = false) {
       },
       h('span', { 'aria-hidden': 'true' }, on ? icon('check', 'sm') : null),
       h('b', null, choice.label),
-      h('small', null, beforeBid && choice.key === 'won' ? `${choice.hint} · บันทึกไว้แล้ว` : choice.hint));
+      h('small', null, project.bid_result === 'won' && choice.key === 'won' ? `${choice.hint} · บันทึกไว้แล้ว` : choice.hint));
       item.addEventListener('click', (e) => { e.stopPropagation(); pick(choice.key); });
       items.push(item);
       menu.append(item);
-      if (choice.key === 'cancelled') menu.append(h('p', { class: 'pj-status-note' }, 'ผลการเสนอ'));
     };
-    for (const choice of PROJECT_STATUS_CHOICES) addItem(choice, project.bid_result === 'won');
+    for (const choice of PROJECT_STATUS_CHOICES) {
+      if (choice.kind === 'stop' && !menu.querySelector('[data-stops]')) {
+        menu.append(h('p', { class: 'pj-status-note', 'data-stops': '1' }, 'สถานะหยุด'));
+      }
+      addItem(choice);
+    }
     document.body.append(menu);
     place(menu);
     btn.setAttribute('aria-expanded', 'true');
@@ -190,7 +198,7 @@ function statusControl(project, reload, asAction = false) {
 
   const pick = async (key) => {
     close();
-    const plan = settleProjectStatus(project, key);
+    const plan = settleProjectStatus(project, key, { paperKey: project._station?.paperKey });
     if (plan.error) { toast(plan.error, 'err'); return; }
     if (plan.unchanged) return;
     if (plan.confirm) {
@@ -213,7 +221,7 @@ function statusControl(project, reload, asAction = false) {
       });
       await reload();
     } catch (err) {
-      toast(dbError(err), 'err');
+      toast(saveError(err), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -423,7 +431,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
         placeholder: '— ไม่ระบุลูกค้า —',
         options: customerOpts,
       },
-      { key: 'status', label: 'สถานะ', type: 'select', required: true, options: statusOptions(PROJECT_STATUS) },
+      { key: 'status', label: 'สถานะ', type: 'select', required: true, options: PROJECT_STATUS_CHOICES.map((c) => ({ value: c.key, label: c.label })) },
       text('job_no', 'เลขจ๊อบ', { maxlength: 20, placeholder: 'เช่น JS69001', validate: (v) => jobProblem(v),
         help: 'ใส่เมื่อได้งาน · ' + JOB_HINT + ' · ใบสั่งซื้อ รายการรับเงิน และ LG ของงานนี้ใช้เลขนี้ร่วมกัน' }),
       { key: 'contract_value', label: 'มูลค่าสัญญา (บาท)', type: 'money', min: 0, max: MAX_MONEY, step: '0.01', help: 'ไม่รวมภาษีมูลค่าเพิ่ม · ถ้ายังเป็น 0 ระบบคิดจาก จำนวน × ราคาต่อหน่วย ให้ และแก้เองได้' },
@@ -471,7 +479,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
       runner_up: project?.runner_up || '',
       bid_date: project?.bid_date ? fmt.dateInput(project.bid_date) : '',
       customer_id: project?.customer_id || '',
-      status: project?.status || 'planning',
+      status: project ? visibleFlowKey(project, project._station) : 'quote',
       job_no: project?.job_no || preset?.job_no || '',
       contract_value: project?.contract_value ?? preset?.contract_value ?? 0,
       manager_id: project?.manager_id || '',
@@ -499,14 +507,14 @@ export async function openProjectForm(project, onSaved, preset = null) {
       const statusEl = api.field('status'), winnerEl = api.field('winner'), jobEl = api.field('job_no');
       // the number is stored in capitals without spaces: show it that way as soon as the box is left
       jobEl?.addEventListener('blur', () => { if (jobEl.value !== jobKey(jobEl.value)) api.setValue('job_no', jobKey(jobEl.value)); });
-      const stopNote = h('div', { class: 'help', hidden: true }, 'งานที่ไม่ได้ เก็บเป็นงานที่จบแล้ว จึงเลือกสถานะไม่ได้');
+      const stopNote = h('div', { class: 'help', hidden: true }, 'งานที่ไม่ได้ เก็บเป็นงานที่จบแล้ว จึงเลือกขั้นเองไม่ได้');
       statusEl?.after(stopNote);
-      let chosenStatus = isNotWon(project?.bid_result) ? 'planning' : statusEl?.value || 'planning';
+      let chosenStatus = isNotWon(project?.bid_result) ? 'quote' : statusEl?.value || 'quote';
       const follow = (result) => {
         const stopped = isNotWon(result);
         if (statusEl) {
-          if (stopped) { if (!statusEl.disabled) chosenStatus = statusEl.value || 'planning'; statusEl.value = 'cancelled'; }
-          else if (statusEl.disabled) statusEl.value = chosenStatus;
+          if (stopped) { if (!statusEl.disabled) chosenStatus = statusEl.value || 'quote'; statusEl.value = result; }
+          else if (statusEl.disabled) statusEl.value = isNotWon(chosenStatus) ? 'quote' : (chosenStatus || 'quote');
           statusEl.disabled = stopped;
         }
         if (winnerEl) winnerEl.disabled = !stopped;
@@ -529,9 +537,10 @@ export async function openProjectForm(project, onSaved, preset = null) {
       const companyId = Number(values.company_id);
       if (!companies.some((c) => c.id === companyId)) throw new Error('กรุณาเลือกบริษัท');
       const bidResult = RESULTS.some((r) => r.key === values.bid_result) ? values.bid_result : null;
+      const choice = bidResult === 'lost' || bidResult === 'not_joined' ? bidResult : values.status;
       const settled = settleProjectStatus(project || {}, {
-        status: values.status, bid_result: bidResult, winner: values.winner, job_no: jobKey(values.job_no),
-      });
+        status: choice, bid_result: bidResult, winner: values.winner, job_no: jobKey(values.job_no),
+      }, { paperKey: project?._station?.paperKey });
       if (settled.error) throw new Error(settled.error);
       const year = splitYear(values.fiscal_year_label);
       const bidDate = cleanVal(values.bid_date);
@@ -574,6 +583,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
         ...(jobNo || (project && 'job_no' in project) ? { job_no: jobNo } : {}),
         customer_id: cleanVal(values.customer_id),
         status: settled.status,
+        manual_stage: settled.manual_stage,
         contract_value: contractValue,
         bid_result: settled.bid_result,
         fiscal_year_label: year.label,
@@ -599,6 +609,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
         if (error?.code === '23503' && companyId !== Number(project.company_id)) {
           throw new Error('เปลี่ยนบริษัทไม่ได้: โครงการนี้มีเอกสารของบริษัทเดิมแล้ว (ใบเสนอราคา ใบสั่งซื้อ ใบแจ้งหนี้ หรือค่าใช้จ่าย)');
         }
+        if (columnMissing(error)) throw new Error(saveError(error));
         if (error) throw jobTaken(error);
         if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้ (อาจถูกลบไปแล้ว) หรือคุณไม่มีสิทธิ์แก้ไข');
         lookup.clear('projects');
@@ -607,7 +618,10 @@ export async function openProjectForm(project, onSaved, preset = null) {
       } else {
         // The PJ number is issued on the first real save and reused when the user has to press save again.
         if (!draftCode) draftCode = await nextDocNo('PJ');
-        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode }).catch((error) => { throw jobTaken(error); });
+        const saved = await insertOnce('erp_projects', { ...payload, id: draftId, code: draftCode }).catch((error) => {
+          if (columnMissing(error)) throw new Error(saveError(error));
+          throw jobTaken(error);
+        });
         lookup.clear('projects');
         toast(`สร้างโครงการ ${draftCode} แล้ว`, 'ok');
         await onSaved(saved.id);
@@ -773,18 +787,28 @@ function mountProjectsList(el, ctx) {
       : [],
   });
 
-  let statusFilter = '';    // a project status, or lost / not_joined (projectState)
+  let statusFilter = '';    // a flow step, a stop, finished-as-closed, or sheet:<stage>
   let companyFilter = '';
   let yearFilter = null;    // the fiscal year (70; "70 / งบกองทุน" and "2570" are that year); 'none' = the jobs without one; null = all
   let typeFilter = null;    // the kind of budget (งบกองทุน, Bidding, ใบสั่ง, งบเอกชน, ไม่ระบุ); null = all
   let deptFilter = null;
-  let stageState = null;    // where the job stands in the words of the sheet (projectStage key); null = all
   let stationFilter = '';   // a station key, or finished / on_hold / cancelled / lost / not_joined
   // a filter that came with the address (#/projects/list/filter/year=69/group=paid, from the charts of the overview):
   // fiscal year and stage of the job, counted exactly as the chart counted them
   const preset = stageFilter(ctx.params, { customerName: (id) => customers.find((c) => String(c.id) === id)?.name || '' });
   const summaryPill = h('span', { class: 'pj-summary-pill' });
-  const hasNotWon = enriched.some((r) => NOT_WON[r.bid_result]);
+  const SHEET_UNDER = {
+    not_submitted: 'เสนอราคา', to_submit: 'เสนอราคา', awaiting_result: 'เสนอราคา',
+    awaiting_delivery: 'ส่งมอบงาน', delivered: 'ส่งมอบงาน', paid: 'รับเงินครบ',
+  };
+  const flowOptions = [{ value: '', label: 'ทุกสถานะ' }, ...STATIONS.map((s) => ({ value: s.key, label: s.name }))];
+  for (const choice of PROJECT_STATUS_CHOICES) {
+    if (choice.kind === 'stop' && enriched.some((r) => flowAt(r) === choice.key)) flowOptions.push({ value: choice.key, label: choice.label });
+  }
+  for (const [key, stage] of Object.entries(SHEET_STAGE)) {
+    if (!enriched.some((r) => r.sheet_stage === key)) continue;
+    flowOptions.push({ value: 'sheet:' + key, label: `${SHEET_UNDER[key] || 'เสนอราคา'} · ${stage.label}` });
+  }
 
   const statusSelect = h(
     'select',
@@ -796,7 +820,7 @@ function mountProjectsList(el, ctx) {
         applyFilter();
       },
     },
-    statusOptions(hasNotWon ? PROJECT_STATE : PROJECT_STATUS, true).map((o) => h('option', { value: o.value }, o.label)),
+    flowOptions.map((o) => h('option', { value: o.value }, o.label)),
   );
 
   const companySelect = h(
@@ -820,11 +844,10 @@ function mountProjectsList(el, ctx) {
   const yearSelect = years.some((y) => y.value !== 'none') ? pickSelect('กรองตามปีงบประมาณ', 'ทุกปีงบ', years, (v) => { yearFilter = v == null || v === 'none' ? v : Number(v); }) : null;
   const typeSelect = types.some((t) => t.value !== NO_TYPE) ? pickSelect('กรองตามประเภทงบ', 'ทุกประเภทงบ', types, (v) => { typeFilter = v; }) : null;
   // the state of the sheet: only when some job came from the sheet
-  const stageSelect = enriched.some((r) => r.sheet_stage) ? pickSelect('กรองตามสถานะงาน', 'ทุกสถานะงาน', stageOptions(enriched), (v) => { stageState = v; }) : null;
   const deptSelect = depts.some((d) => d.value) ? pickSelect('กรองตามกรม', 'ทุกกรม', depts, (v) => { deptFilter = v; }) : null;
 
   const presetChip = preset ? h('a', { class: 'btn small', href: '#/projects/list', title: 'ล้างตัวกรองนี้แล้วดูโครงการทั้งหมด' }, `ดูเฉพาะ: ${preset.label}`, icon('close', 'sm')) : null;
-  toolbarHost.append(...[presetChip].filter(Boolean), statusSelect, ...[stageSelect].filter(Boolean), companySelect, ...[yearSelect, typeSelect, deptSelect].filter(Boolean), summaryPill);
+  toolbarHost.append(...[presetChip].filter(Boolean), statusSelect, companySelect, ...[yearSelect, typeSelect, deptSelect].filter(Boolean), summaryPill);
   root.append(headHost, stationHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -840,7 +863,7 @@ function mountProjectsList(el, ctx) {
     {
       // the status someone set (or the outcome, for a job that was not won), and under it the station of the job
       key: 'status',
-      label: stations ? 'สถานะ · สถานี' : 'สถานะ',
+      label: 'สถานะ',
       format: (_v, row) => h('div', { class: 'pj-status-cell' }, statusControl(row, load), row._station ? miniStrip(row._station) : null,
         NOT_WON[row.bid_result] && row.winner ? h('small', { class: 'pj-winner' }, 'ผู้ได้งาน: ' + row.winner) : null),
     },
@@ -913,9 +936,14 @@ function mountProjectsList(el, ctx) {
 
   function applyFilter() {
     // the numbers on the station line follow the filters above the table; the station picked narrows the table
-    const scoped = enriched.filter((r) => (!preset || preset.test(r)) && (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
+    const matchesFlow = (r) => {
+      if (!statusFilter) return true;
+      if (statusFilter.startsWith('sheet:')) return r.sheet_stage === statusFilter.slice(6);
+      return flowAt(r) === statusFilter;
+    };
+    const scoped = enriched.filter((r) => (!preset || preset.test(r)) && matchesFlow(r) && (!companyFilter || String(r.company_id) === companyFilter)
       && (yearFilter == null || (yearFilter === 'none' ? fyOf(r) == null : fyOf(r) === yearFilter)) && (typeFilter == null || budgetType(r) === typeFilter)
-      && (deptFilter == null || norm(r.dept_code) === deptFilter) && (stageState == null || projectStage(r).key === stageState));
+      && (deptFilter == null || norm(r.dept_code) === deptFilter));
     const at = (r) => (r._station ? r._station.hold || r._station.currentKey : '');
     const filtered = stationFilter ? scoped.filter((r) => at(r) === stationFilter) : scoped;
     if (stations) {
@@ -1404,6 +1432,10 @@ function mountProjectDetail(el, ctx, projectId) {
     actions,
   });
 
+  // Where the job is, computed once so the badge, the menu and the station card agree.
+  const stationResult = projectStations({ project, quotation, orders: purchaseOrders, shipments, milestones, invoices, receipts, today });
+  project._station = stationResult;
+
   // 1. Overview card
   let overviewDriveDd;
   const overviewCard = h(
@@ -1769,7 +1801,6 @@ function mountProjectDetail(el, ctx, projectId) {
   // 0. Where the job is: derived from the documents above (erp/project-stations.js).
   // The deliver button is the one write on this card: it stores delivered_on and then this page reloads.
   const docRoute = { quotation: 'sales/quotations/', po: 'purchase/orders/', shipment: 'purchase/shipments/', invoice: 'finance/invoices/' };
-  const stationResult = projectStations({ project, quotation, orders: purchaseOrders, shipments, milestones, invoices, receipts, today });
   const stationCard = stationStrip(stationResult, {
     title: 'สถานะงาน',
     href: (doc) => (docRoute[doc.kind] ? `#/${docRoute[doc.kind]}${doc.id}`
@@ -1778,7 +1809,7 @@ function mountProjectDetail(el, ctx, projectId) {
   });
   const deliverBar = deliverControls(project, stationResult, () => (alive ? load() : null));
   if (deliverBar) stationCard.append(deliverBar);
-  stationCard.querySelector('.pst-head')?.append(h('p', { class: 'pst-computed' }, 'ระบบคิดจากเอกสาร ไม่ต้องกดเปลี่ยน'));
+  stationCard.querySelector('.pst-head')?.append(h('p', { class: 'pst-computed' }, 'เอกสารเลื่อนขั้นไปข้างหน้าได้ เลือกขั้นเองได้ที่ป้ายสถานะ'));
 
   // The bidding side of the job (the fields of the old bidding sheet, now on the project itself). Shown only when
   // something of it is recorded: most ordinary projects have none.
