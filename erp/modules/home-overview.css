@@ -56,3 +56,58 @@
 .home-charts .chart-plain .hi .hbar-track i {background:linear-gradient(90deg,var(--series, var(--chart-item-3)),color-mix(in srgb,var(--series, var(--chart-item-3)) 72%,white))}
 .home-charts .chart-plain .neg .hbar-track i {background:var(--danger)}
 @media(prefers-reduced-motion:no-preference){.home-charts .chart-plain .hbar-track i {transform-origin:left;animation:ov-expand 320ms ease-out backwards}}
+
+.ht-section { margin: 1.25rem 0; }
+.ht-section h3 { margin: 0 0 .65rem; }
+.ht-tabs { display:flex; flex-wrap:wrap; gap:.35rem; margin:.7rem 0; }
+.ht-tabs button { font:inherit; font-weight:600; color:var(--muted); background:var(--panel); border:1px solid var(--border); border-radius:.55rem; padding:.45rem .95rem; min-height:40px; cursor:pointer; }
+.ht-tabs [aria-selected="true"] { color:var(--primary-text); border-color:var(--primary); background:color-mix(in srgb,var(--primary) 12%,var(--panel)); }
+.ht-section :focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.ht-panel { display:grid; gap:.85rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); align-items:start; }
+.ht-block { min-width:0; padding:clamp(.9rem,1.6vw,1.4rem); overflow-wrap:anywhere; }
+.ht-block h4 { font:inherit; font-size:1.12rem; font-weight:700; line-height:1.45; margin:.32rem 0; }
+.ht-range,.ht-bars small,.ht-month small { color:var(--muted); }
+.ht-say { margin:.35rem 0 1rem; color:var(--text); }
+.ht-link { display:inline-block; margin-top:.65rem; font-weight:600; }
+.ht-panel { --ht-blue:var(--primary); --ht-green:var(--success,#168457); --ht-red:var(--danger,#bf3445); }
+.ht-bars { list-style:none; padding:0; margin:.6rem 0 1rem; display:grid; gap:.55rem; }
+.ht-bars li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.15rem .6rem; align-items:baseline; }
+.ht-track { grid-column:1/-1; height:6px; background:var(--bg-2); border-radius:9px; }
+.ht-track i { display:block; height:100%; background:var(--ht-blue); border-radius:inherit; }
+.ht-bars .good i { background:var(--ht-green); }
+.ht-bars .warn i { background:var(--warning,#ae7717); }
+.ht-bars .late i { background:var(--ht-red); }
+.ht-bars .muted i { background:var(--muted); }
+.ht-bars small { grid-column:1/-1; }
+.ht-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.25rem; margin:.85rem 0 2.15rem; }
+.ht-month { min-width:0; height:7rem; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; border-bottom:1px solid var(--border); }
+.ht-month i { width:74%; border-radius:4px 4px 0 0; background:color-mix(in srgb,var(--primary) 62%,var(--panel)); }
+.ht-month.current i { background:var(--primary); }
+.ht-month small { position:absolute; top:100%; text-align:center; font-size:.71rem; line-height:1.2; padding-top:.2rem; }
+.ht-month.current small { font-weight:bold; color:var(--primary-text); }
+.ht-metrics { display:grid; gap:.5rem; margin:1rem 0; }
+.ht-metrics div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.35rem; padding:.45rem 0; border-bottom:1px solid var(--border); }
+.ht-metrics strong { font-size:1.35rem; font-variant-numeric:tabular-nums; }
+.ht-metrics .good strong { color:var(--ht-green); }
+.ht-table:not(.sr-only) { margin-top:.5rem; }
+.ht-table table { width:100%; border-collapse:collapse; font-size:.84rem; }
+.ht-table td,.ht-table th { padding:.25rem; text-align:start; border-bottom:1px solid var(--border); }
+@media (max-width:650px) {
+  .ht-tabs button { flex:1 0 auto; padding:.4rem .55rem; }
+  .ht-panel { grid-template-columns:minmax(0,1fr); }
+  .ht-months { gap:.13rem; }
+  .ht-table table { table-layout:fixed; }
+}
+
+.ht-month-chart { display:grid; grid-template-columns:auto 1fr; align-items:start; gap:0 .3rem; }
+.ht-month-chart > small { font-size:.7rem; color:var(--muted); }
+.ht-month-chart > small:last-child { grid-row:1; grid-column:1; align-self:start; margin-top:6.5rem; }
+.ht-month-chart > .ht-months { grid-row:1; grid-column:2; margin-top:0; }
+.ht-month-chart > small:first-child { grid-column:1; grid-row:1; }
+
+.ht-month-chart { container-type:inline-size; }
+.ht-month small { white-space:nowrap; }
+@container (max-width:360px) {
+  .ht-month:nth-child(even):not(:last-child) small,
+  .ht-month:nth-last-child(2) small { visibility:hidden; }
+}
