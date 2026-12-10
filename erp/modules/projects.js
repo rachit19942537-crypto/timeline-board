@@ -17,7 +17,7 @@ import {
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
 import { projectStations, stationCounts, stageFilter, budgetOnly, amountLabel, openFirst, listTotals, STATIONS, SHEET_STAGE } from '../project-stations.js';
-import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-stations-view.js';
+import { stationStrip, miniStrip, stationCountLine, jobChips, rememberFlowMove, flowMove } from './project-stations-view.js';
 import { RESULTS, tidy, norm, splitYear, yearLabel, deptOptions, fyOf, fyOptions, budgetType, typeOptions, NO_TYPE } from '../bids-data.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
@@ -41,7 +41,8 @@ function flowBadge(project) {
   const label = key === 'closed' ? 'ปิดงาน' : (choice?.label || key);
   const badge = h('span', { class: 'badge ' + (choice?.tone || 'gray') }, label);
   const sheet = key === 'quote' ? project?._station?.sheetLabel : '';
-  return h('span', { class: 'pj-flow-badge' }, badge, sheet ? h('small', { class: 'pj-sheet-sub' }, sheet) : null);
+  const moved = flowMove(project?.id);
+  return h('span', { class: 'pj-flow-badge' + (moved ? ' pj-flow-flip' : '') }, badge, sheet ? h('small', { class: 'pj-sheet-sub' }, sheet) : null);
 }
 function columnMissing(error) {
   const text = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`;
@@ -144,9 +145,10 @@ function statusControl(project, reload, asAction = false) {
     );
     const addItem = (choice) => {
       const on = choice.key === current;
+      const landed = on && flowMove(project.id)?.toKey === choice.key;
       const item = h('button', {
         type: 'button',
-        class: 'pj-status-item',
+        class: 'pj-status-item' + (landed ? ' pj-status-land' : ''),
         role: 'menuitemradio',
         'aria-checked': on ? 'true' : 'false',
         tabindex: '-1',
@@ -217,8 +219,10 @@ function statusControl(project, reload, asAction = false) {
           return;
         }
         toast('คืนสถานะเดิมแล้ว', 'ok');
+        rememberFlowMove(project.id, key, current);
         await reload();
       });
+      rememberFlowMove(project.id, current, key);
       await reload();
     } catch (err) {
       toast(saveError(err), 'err');
@@ -864,7 +868,7 @@ function mountProjectsList(el, ctx) {
       // the status someone set (or the outcome, for a job that was not won), and under it the station of the job
       key: 'status',
       label: 'สถานะ',
-      format: (_v, row) => h('div', { class: 'pj-status-cell' }, statusControl(row, load), row._station ? miniStrip(row._station) : null,
+      format: (_v, row) => h('div', { class: 'pj-status-cell' }, statusControl(row, load), row._station ? miniStrip(row._station, { just: flowMove(row.id) }) : null,
         NOT_WON[row.bid_result] && row.winner ? h('small', { class: 'pj-winner' }, 'ผู้ได้งาน: ' + row.winner) : null),
     },
     {
@@ -1803,6 +1807,7 @@ function mountProjectDetail(el, ctx, projectId) {
   const docRoute = { quotation: 'sales/quotations/', po: 'purchase/orders/', shipment: 'purchase/shipments/', invoice: 'finance/invoices/' };
   const stationCard = stationStrip(stationResult, {
     title: 'สถานะงาน',
+    just: flowMove(project.id),
     href: (doc) => (docRoute[doc.kind] ? `#/${docRoute[doc.kind]}${doc.id}`
       : doc.kind === 'receipt' ? '#/finance/receipts'
       : doc.kind === 'milestone' ? () => { msSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } : null),
