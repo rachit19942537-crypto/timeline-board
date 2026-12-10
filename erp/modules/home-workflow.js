@@ -75,7 +75,7 @@ function workflowStages(visible) {
       alt: 'เจ้าหน้าที่โครงการตรวจแบบสำรวจบนโต๊ะ',
       metrics: [
         {
-          route: 'projects/list', label: 'วางแผนหรือกำลังทำ', unit: 'โครงการ', title: 'โครงการ',
+          route: 'projects/list', label: 'งานที่ยังเดิน', unit: 'โครงการ', title: 'โครงการ',
           read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
             .in('status', ['planning', 'active']), (row) => row.contract_value),
         },

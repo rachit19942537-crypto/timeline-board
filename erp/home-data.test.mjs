@@ -111,7 +111,7 @@ eq('projects card: counts only planning + active, sorts closest end_date first (
   baht: projOverview.runningTotals.baht,
 }, {
   count: 3,
-  say: 'กำลังดำเนินการ 2 · วางแผน 1',
+  say: 'ได้รับงาน 3',
   note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1 · ไม่นับงานที่ยังไม่ได้ 2',
   order: [['PJ-2', 'เลยกำหนด 6 วัน', true], ['PJ-1', 'อีก 1 วัน', false], ['PJ-3', '', false]],
   hold: ['PJ-H'],
