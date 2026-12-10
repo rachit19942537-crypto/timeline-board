@@ -13,7 +13,7 @@ test('saved year modes cover whole calendar years, including December in the cur
 
 test('money uses baht below a million, one decimal above and preserves missing amounts', () => {
   assert.deepEqual([null,0,999999.75,1500000,-1000000].map(topicMoney),
-    ['ไม่ระบุยอด','0 บาท','999,999.75 บาท','1.5 ล้านบาท','-1.0 ล้านบาท']);
+    ['ไม่ระบุยอด','0 บาท','1,000,000 บาท','1.5 ล้านบาท','-1.0 ล้านบาท']);
 });
 
 test('quotation values exclude drafts and cancellations; outcomes include cancellations', () => {

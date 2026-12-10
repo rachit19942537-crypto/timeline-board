@@ -1,7 +1,7 @@
 import { makePeriod, monthKeys, monthSeries, satang } from './exec-data.js';
 import { amount, documentDate, digits } from './report-values.js';
 
-const baht = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 2 });
+const baht = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
 const million = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export function topicMoney(value) {
   if (value == null) return 'ไม่ระบุยอด';
