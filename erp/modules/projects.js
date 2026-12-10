@@ -16,7 +16,7 @@ import {
   round2,
 } from '../core.js';
 import { projectCashReceipts } from './finance.js';
-import { projectStations, stationCounts } from '../project-stations.js';
+import { projectStations, stationCounts, stageFilter } from '../project-stations.js';
 import { stationStrip, miniStrip, stationCountLine, jobChips } from './project-stations-view.js';
 import { RESULTS, tidy, norm, splitYear, yearLabel, yearOptions, deptOptions } from '../bids-data.js';
 import { companyChip } from '../company-colour.js';
@@ -586,6 +586,9 @@ function mountProjectsList(el, ctx) {
   let yearFilter = null;    // fiscal year text; '' = the jobs without one; null = all
   let deptFilter = null;
   let stationFilter = '';   // a station key, or finished / on_hold / cancelled / lost / not_joined
+  // a filter that came with the address (#/projects/list/filter/year=69/group=paid, from the charts of the overview):
+  // fiscal year and stage of the job, counted exactly as the chart counted them
+  const preset = stageFilter(ctx.params);
   const summaryPill = h('span', { class: 'pj-summary-pill' });
   const hasNotWon = enriched.some((r) => NOT_WON[r.bid_result]);
 
@@ -623,7 +626,8 @@ function mountProjectsList(el, ctx) {
   const yearSelect = years.some((y) => y.value) ? pickSelect('กรองตามปีงบประมาณ', 'ทุกปีงบ', years, (v) => { yearFilter = v; }) : null;
   const deptSelect = depts.some((d) => d.value) ? pickSelect('กรองตามกรม', 'ทุกกรม', depts, (v) => { deptFilter = v; }) : null;
 
-  toolbarHost.append(statusSelect, companySelect, ...[yearSelect, deptSelect].filter(Boolean), summaryPill);
+  const presetChip = preset ? h('a', { class: 'btn small', href: '#/projects/list', title: 'ล้างตัวกรองนี้แล้วดูโครงการทั้งหมด' }, `ดูเฉพาะ: ${preset.label}`, icon('close', 'sm')) : null;
+  toolbarHost.append(...[presetChip].filter(Boolean), statusSelect, companySelect, ...[yearSelect, deptSelect].filter(Boolean), summaryPill);
   root.append(headHost, stationHost, toolbarHost, tableHost);
   el.replaceChildren(root);
 
@@ -710,7 +714,7 @@ function mountProjectsList(el, ctx) {
 
   function applyFilter() {
     // the numbers on the station line follow the filters above the table; the station picked narrows the table
-    const scoped = enriched.filter((r) => (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
+    const scoped = enriched.filter((r) => (!preset || preset.test(r)) && (!statusFilter || projectState(r) === statusFilter) && (!companyFilter || String(r.company_id) === companyFilter)
       && (yearFilter == null || tidy(r.fiscal_year_label) === yearFilter) && (deptFilter == null || norm(r.dept_code) === deptFilter));
     const at = (r) => (r._station ? r._station.hold || r._station.currentKey : '');
     const filtered = stationFilter ? scoped.filter((r) => at(r) === stationFilter) : scoped;
@@ -1786,7 +1790,7 @@ export default {
       mount: (el, ctx) => {
         ensureStyles();
         const projectId = ctx.params?.[0];
-        if (projectId) return mountProjectDetail(el, ctx, projectId);
+        if (projectId && projectId !== 'filter') return mountProjectDetail(el, ctx, projectId);
         return mountProjectsList(el, ctx);
       },
     },
