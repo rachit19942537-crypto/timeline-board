@@ -174,8 +174,15 @@ export function barTips(wrap) {
     tip.hidden = false;
     const b = row.getBoundingClientRect(), p = wrap.getBoundingClientRect();
     const above = b.top - p.top - tip.offsetHeight - 4;
-    tip.style.left = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2)) + 'px';
-    tip.style.top = (above >= 0 ? above : b.bottom - p.top + 4) + 'px';
+    const x = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2));
+    const y = above >= 0 ? above : b.bottom - p.top + 4;
+    if (wrap.closest('.ht-section,.ov-charts,.bid-chart')) {
+      tip.style.left = tip.style.top = '0';
+      tip.style.transform = 'translate('+x+'px,'+y+'px)';
+    } else {
+      tip.style.left = x+'px';
+      tip.style.top = y+'px';
+    }
   };
   const at = (ev) => show(ev.target.closest?.('[data-exact]'));
   wrap.addEventListener('focusin', at);
@@ -581,6 +588,10 @@ export function chartCard(host, title, caption = '') {
   card.append(head, box);
   host.append(card);
   return (spec) => {
+    const project = host.classList.contains('bid-chart');
+    const previous = project ? new Map([...box.querySelectorAll('.hbar')].map(row=>[
+      row.querySelector('.hbar-name').textContent, parseFloat(row.querySelector('.hbar-track i').style.width)
+    ])) : null;
     box.replaceChildren();
     box.setAttribute('aria-busy', 'false');
     card.classList.remove('chart-card-empty');
@@ -596,7 +607,12 @@ export function chartCard(host, title, caption = '') {
     const say = summary(full);
     if (say && spec.type !== 'sparkline') box.append(element('p', say, 'chart-say'));
     if (single(spec)) {
-      box.append(plainBars(full));
+      const bars = plainBars(full);
+      if (previous) for (const row of bars.querySelectorAll('.hbar')) {
+        const fill=row.querySelector('.hbar-track i'), width=parseFloat(fill.style.width);
+        fill.style.setProperty('--bar-from',String(width ? (previous.get(row.querySelector('.hbar-name').textContent)||0)/width : 0));
+      }
+      box.append(bars);
       const note = scaleNote(spec.series[0].values.map((v) => (numeric(v) ? v : 0)), spec.labels.map((l) => `“${l}”`), 'รายการ');
       if (note && spec.unit !== '%') box.append(element('p', note, 'chart-note'));
       return;
