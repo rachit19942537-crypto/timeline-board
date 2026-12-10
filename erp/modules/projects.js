@@ -22,6 +22,7 @@ import { RESULTS, tidy, norm, splitYear, yearLabel, deptOptions, fyOf, fyOptions
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { MILESTONES_ON } from '../features.js';
+import { PROJECT_STATUS_CHOICES, currentStatusChoice, settleProjectStatus } from '../project-status.js';
 import { JOB_HINT, jobKey, jobProblem } from '../job-link.js';
 import { projectJobSection } from './project-job.js';
 import { ensureDriveStyles, DRIVE_LINK_FIELD, driveFolderPatch, driveOpenButton, projectDocumentsSection } from './project-drive-view.js';
@@ -48,6 +49,181 @@ const projectBadge = (p) => {
   const sheet = sheetBadge(p);
   return sheet ? h('span', { class: 'badge ' + sheet[1], title: 'สถานะตามชีตงานงบ' }, sheet[0]) : statusBadge(projectState(p), PROJECT_STATE);
 };
+
+// The open status menu, if any. One at a time, so a second badge closes the first.
+let openStatusMenu = null;
+
+function choiceLabel(key) {
+  return PROJECT_STATUS_CHOICES.find((c) => c.key === key)?.label || key;
+}
+
+function undoToast(message, onUndo) {
+  let host = document.querySelector('.toasts');
+  if (!host) {
+    host = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
+    document.body.append(host);
+  }
+  const btn = h('button', { type: 'button', class: 'btn small' }, 'เลิกทำ');
+  const el = h('div', { class: 'toast ok pj-status-toast' },
+    h('span', { class: 'toast-ico' }, icon('check')),
+    h('span', null, message),
+    btn);
+  host.append(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  const kill = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); };
+  const timer = setTimeout(kill, 8000);
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    clearTimeout(timer);
+    btn.disabled = true;
+    try { await onUndo(); } finally { kill(); }
+  });
+  el.addEventListener('click', (e) => { if (e.target === btn) return; clearTimeout(timer); kill(); });
+}
+
+/** Badge that opens the one status menu. A reader sees the plain badge. Saving writes only the columns that change. */
+function statusControl(project, reload) {
+  const badge = projectBadge(project);
+  if (!can('write')) return badge;
+  const current = currentStatusChoice(project);
+  const sheet = sheetBadge(project);
+  const btn = h('button', {
+    type: 'button',
+    class: 'pj-status-btn',
+    'aria-haspopup': 'menu',
+    'aria-expanded': 'false',
+    'aria-label': `เปลี่ยนสถานะ ตอนนี้ ${sheet ? sheet[0] : choiceLabel(current)}`,
+    title: 'กดเพื่อเปลี่ยนสถานะ',
+  }, badge, icon('chevron-down', 'sm'));
+
+  const close = () => {
+    if (openStatusMenu?.btn !== btn) return;
+    openStatusMenu.menu.remove();
+    document.removeEventListener('keydown', openStatusMenu.onKey, true);
+    document.removeEventListener('pointerdown', openStatusMenu.onAway, true);
+    window.removeEventListener('resize', openStatusMenu.onReflow);
+    window.removeEventListener('scroll', openStatusMenu.onReflow, true);
+    btn.setAttribute('aria-expanded', 'false');
+    openStatusMenu = null;
+  };
+
+  const place = (menu) => {
+    const r = btn.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 16);
+    menu.style.width = `${width}px`;
+    const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - width - 8));
+    menu.style.left = `${left}px`;
+    const height = menu.offsetHeight;
+    const below = window.innerHeight - r.bottom;
+    const top = below < Math.min(height, 200) && r.top > below
+      ? Math.max(8, r.top - height - 6)
+      : Math.min(r.bottom + 6, Math.max(8, window.innerHeight - height - 8));
+    menu.style.top = `${top}px`;
+  };
+
+  const open = () => {
+    if (openStatusMenu?.btn === btn) { close(); return; }
+    if (openStatusMenu) {
+      openStatusMenu.menu.remove();
+      document.removeEventListener('keydown', openStatusMenu.onKey, true);
+      document.removeEventListener('pointerdown', openStatusMenu.onAway, true);
+      window.removeEventListener('resize', openStatusMenu.onReflow);
+      window.removeEventListener('scroll', openStatusMenu.onReflow, true);
+      openStatusMenu.btn.setAttribute('aria-expanded', 'false');
+      openStatusMenu = null;
+    }
+    const items = [];
+    const menu = h('div', { class: 'pj-status-menu', role: 'menu', 'aria-label': 'เปลี่ยนสถานะโครงการ' },
+      sheet ? h('p', { class: 'pj-status-note' }, `ป้ายที่เห็น (${sheet[0]}) มาจากชีตงานงบ เมนูนี้เปลี่ยนสถานะในระบบ`) : null,
+      h('p', { class: 'pj-status-note' }, 'สถานะโครงการ'),
+    );
+    const addItem = (choice, beforeBid) => {
+      const on = choice.key === current;
+      const item = h('button', {
+        type: 'button',
+        class: 'pj-status-item',
+        role: 'menuitemradio',
+        'aria-checked': on ? 'true' : 'false',
+        tabindex: '-1',
+      },
+      h('span', { 'aria-hidden': 'true' }, on ? icon('check', 'sm') : null),
+      h('b', null, choice.label),
+      h('small', null, beforeBid && choice.key === 'won' ? `${choice.hint} · บันทึกไว้แล้ว` : choice.hint));
+      item.addEventListener('click', (e) => { e.stopPropagation(); pick(choice.key); });
+      items.push(item);
+      menu.append(item);
+      if (choice.key === 'cancelled') menu.append(h('p', { class: 'pj-status-note' }, 'ผลการเสนอ'));
+    };
+    for (const choice of PROJECT_STATUS_CHOICES) addItem(choice, project.bid_result === 'won');
+    document.body.append(menu);
+    place(menu);
+    btn.setAttribute('aria-expanded', 'true');
+    (items.find((el) => el.getAttribute('aria-checked') === 'true') || items[0])?.focus();
+
+    const onKey = (e) => {
+      if (!menu.isConnected) return;
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); return; }
+      if (e.key === 'Tab') { close(); return; }
+      if (i < 0) {
+        if (e.key === 'ArrowDown' || e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+        else if (e.key === 'ArrowUp' || e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+        return;
+      }
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    };
+    const onAway = (e) => {
+      if (e.type === 'pointerdown' && (menu.contains(e.target) || btn.contains(e.target))) return;
+      close();
+    };
+    const onReflow = () => { if (menu.isConnected) place(menu); };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onAway, true);
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
+    openStatusMenu = { btn, menu, onKey, onAway, onReflow };
+  };
+
+  const pick = async (key) => {
+    close();
+    const plan = settleProjectStatus(project, key);
+    if (plan.error) { toast(plan.error, 'err'); return; }
+    if (plan.unchanged) return;
+    if (plan.confirm) {
+      const ok = await confirmBox(`${plan.confirm}\n\nเปลี่ยนสถานะหรือไม่`, { okText: 'เปลี่ยน', cancelText: 'ไม่เปลี่ยน', title: 'เปลี่ยนสถานะ' });
+      if (!ok) return;
+    }
+    btn.disabled = true;
+    try {
+      const { data, error } = await sb.from('erp_projects').update(plan.patch).eq('id', project.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้ หรือคุณไม่มีสิทธิ์แก้ไข');
+      undoToast(`เปลี่ยนเป็น “${choiceLabel(key)}” แล้ว`, async () => {
+        const back = await sb.from('erp_projects').update(plan.before).eq('id', project.id).select('id').maybeSingle();
+        if (back.error || !back.data) {
+          toast(back.error ? dbError(back.error) : 'เลิกทำไม่ได้', 'err');
+          return;
+        }
+        toast('คืนสถานะเดิมแล้ว', 'ok');
+        await reload();
+      });
+      await reload();
+    } catch (err) {
+      toast(dbError(err), 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && openStatusMenu?.btn !== btn) { e.preventDefault(); e.stopPropagation(); open(); }
+  });
+  return btn;
+}
 const hasBidFacts = (p) => Boolean(p.fiscal_year_label || p.dept_code || p.dept_name || p.product || p.quantity != null || p.unit_price != null
   || p.bid_result || p.winner || p.runner_up || p.bid_date || p.source_ref);
 const MAX_UNIT_PRICE = 99999999999999.99; // numeric(16,2)
@@ -352,7 +528,10 @@ export async function openProjectForm(project, onSaved, preset = null) {
       const companyId = Number(values.company_id);
       if (!companies.some((c) => c.id === companyId)) throw new Error('กรุณาเลือกบริษัท');
       const bidResult = RESULTS.some((r) => r.key === values.bid_result) ? values.bid_result : null;
-      const stopped = isNotWon(bidResult);
+      const settled = settleProjectStatus(project || {}, {
+        status: values.status, bid_result: bidResult, winner: values.winner, job_no: jobKey(values.job_no),
+      });
+      if (settled.error) throw new Error(settled.error);
       const year = splitYear(values.fiscal_year_label);
       const bidDate = cleanVal(values.bid_date);
       assertValidDate(bidDate, 'วันที่เสนอราคา / ประมูล');
@@ -371,8 +550,8 @@ export async function openProjectForm(project, onSaved, preset = null) {
       }
 
       // The job number: one project per number. Asked before the save so the message can name the other project.
-      const jobNo = stopped ? '' : jobKey(values.job_no);
-      const jobIssue = jobProblem(jobNo, { bidResult });
+      const jobNo = settled.job_no;
+      const jobIssue = jobProblem(jobNo, { bidResult: settled.bid_result });
       if (jobIssue) throw new Error(jobIssue);
       if (jobNo && jobNo !== jobKey(project?.job_no)) {
         const same = await sb.from('erp_projects').select('id,code,name,job_no').eq('job_no', jobNo).neq('id', project?.id || draftId).limit(1);
@@ -382,15 +561,20 @@ export async function openProjectForm(project, onSaved, preset = null) {
       const jobTaken = (error) => (error?.code === '23505' && /job_no/.test(`${error.message} ${error.details}`)
         ? new Error(`เลขจ๊อบ ${jobNo} เพิ่งถูกใช้กับโครงการอื่น กรุณาตรวจเลขอีกครั้ง`) : error);
 
+      if (settled.confirm) {
+        const ok = await confirmBox(`${settled.confirm}\n\nบันทึกแบบนี้หรือไม่`, { okText: 'บันทึก', cancelText: 'ไม่เปลี่ยน', title: 'เปลี่ยนสถานะ' });
+        if (!ok) throw new Error('ยังไม่บันทึก');
+      }
+
       const payload = {
         name,
         company_id: companyId,
         // sent only when there is something to store, so the form also saves before migration 0028 is installed
         ...(jobNo || (project && 'job_no' in project) ? { job_no: jobNo } : {}),
         customer_id: cleanVal(values.customer_id),
-        status: stopped ? 'cancelled' : values.status || 'planning',
+        status: settled.status,
         contract_value: contractValue,
-        bid_result: bidResult,
+        bid_result: settled.bid_result,
         fiscal_year_label: year.label,
         budget_source: year.source,
         dept_code: norm(values.dept_code),
@@ -398,7 +582,7 @@ export async function openProjectForm(project, onSaved, preset = null) {
         product: tidy(values.product),
         quantity: values.quantity ?? null,
         unit_price: values.unit_price ?? null,
-        winner: stopped ? norm(values.winner) : '',
+        winner: settled.winner,
         runner_up: norm(values.runner_up),
         bid_date: bidDate,
         manager_id: cleanVal(values.manager_id),
@@ -656,7 +840,7 @@ function mountProjectsList(el, ctx) {
       // the status someone set (or the outcome, for a job that was not won), and under it the station of the job
       key: 'status',
       label: stations ? 'สถานะ · สถานี' : 'สถานะ',
-      format: (_v, row) => h('div', { class: 'pj-status-cell' }, projectBadge(row), row._station ? miniStrip(row._station) : null,
+      format: (_v, row) => h('div', { class: 'pj-status-cell' }, statusControl(row, load), row._station ? miniStrip(row._station) : null,
         NOT_WON[row.bid_result] && row.winner ? h('small', { class: 'pj-winner' }, 'ผู้ได้งาน: ' + row.winner) : null),
     },
     {
@@ -1236,7 +1420,7 @@ function mountProjectDetail(el, ctx, projectId) {
       h('dt', null, 'ชื่อโครงการ'),
       h('dd', null, project.name),
       h('dt', null, 'สถานะ'),
-      h('dd', null, projectBadge(project)),
+      h('dd', null, statusControl(project, () => { if (alive) load(); })),
       h('dt', null, 'ลูกค้า'),
       h('dd', null, project.customer_id ? custMap.get(project.customer_id) || '—' : '—'),
       h('dt', null, 'ผู้จัดการโครงการ'),
@@ -1592,6 +1776,7 @@ function mountProjectDetail(el, ctx, projectId) {
   });
   const deliverBar = deliverControls(project, stationResult, () => (alive ? load() : null));
   if (deliverBar) stationCard.append(deliverBar);
+  stationCard.querySelector('.pst-head')?.append(h('p', { class: 'pst-computed' }, 'ระบบคิดจากเอกสาร ไม่ต้องกดเปลี่ยน'));
 
   // The bidding side of the job (the fields of the old bidding sheet, now on the project itself). Shown only when
   // something of it is recorded: most ordinary projects have none.
