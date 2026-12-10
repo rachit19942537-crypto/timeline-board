@@ -6,6 +6,7 @@ import { workflowReceivables, workflowTotals, importIncomingCount } from '../hom
 import { purchaseHref } from '../purchase-scope.js';
 import { poBaht } from '../report-values.js';
 import { animateWorkers } from './workflow-motion.js';
+import { MILESTONES_ON } from '../features.js';
 
 const styles = new URL('./home-workflow.css', import.meta.url);
 document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
@@ -100,10 +101,12 @@ function workflowStages(visible) {
           label, unit: 'ใบ', title: stationNames.receive,
           read: readTotals(() => selectPurchaseOrderList(kind+'-receive', poFields), poBaht),
         })).map((metric) => (metric.label === 'รอรับต่างประเทศ' && visible(TRACKING_ROUTE) ? importIncoming(metric) : metric)),
-        {
+        // The only true count was pending milestones. With the feature off there is nothing honest to count here,
+        // so the tile is left out. The strip still shows goods waiting to be received, and the invoice tiles stay.
+        ...(MILESTONES_ON ? [{
           route: 'projects/milestones', label: 'งวดรอส่งมอบ', unit: 'งวด', title: stationNames.deliver,
           read: readTotals(() => sb.from('erp_milestones').select('id,amount').eq('status', 'pending'), (row) => row.amount),
-        },
+        }] : []),
       ],
     },
     {
