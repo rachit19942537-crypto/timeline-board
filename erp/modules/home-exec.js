@@ -1164,7 +1164,9 @@ export function mountExec({ today, visible }) {
         return { baht: out / 100, say: n ? `งานที่ลูกค้ายังจ่ายไม่ครบ ${X.count(n)} งาน` : 'ตอนนี้ไม่มีลูกค้าค้างจ่าย', note: asOf };
       },
     }));
-    if (show.expenses) cards.push(answer({
+    // the owner asked to take the "we still owe" card off the home page (2026-12-10); the code stays for an easy return
+    const OWE_CARD = false;
+    if (OWE_CARD && show.expenses) cards.push(answer({
       kind: 'owe', label: 'เรายังต้องจ่าย', ico: 'clock', to: 'finance/expenses/unpaid',
       load: async () => {
         const sum = payables(await src.unpaid());
@@ -1174,6 +1176,8 @@ export function mountExec({ today, visible }) {
     todayCards.replaceChildren(...cards);
     todayCards.style.setProperty('--n', String(cards.length || 1));
     todayGroup.hidden = !cards.length;
+    // side by side on a wide screen: each group gets room for its own number of cards, so all cards are one width (up to four cards; more keep the stylesheet's layout)
+    if (work.length && cards.length && work.length + cards.length <= 4) todayGroup.parentElement?.style.setProperty('--ov-cols', `minmax(0, ${work.length}fr) minmax(0, ${cards.length}fr)`);
     return work.length + cards.length;
   }
 
