@@ -400,7 +400,7 @@ function quoteList(ctx, rows, mode) {
       draw();
     } }).select,
     !drafts
-      ? picker('กรองสถานะ', [['', ctx.overview ? 'ทุกสถานะที่เสนอราคาแล้ว' : 'ทุกสถานะ'], ...Object.entries(STATUS).filter(([key]) => !ctx.overview || !['draft', 'cancelled'].includes(key))], (e) => {
+      ? picker('กรองสถานะ', [['', ctx.outcomes ? 'ทุกผลของใบเสนอราคา' : ctx.overview ? 'ทุกสถานะที่เสนอราคาแล้ว' : 'ทุกสถานะ'], ...Object.entries(STATUS).filter(([key]) => !ctx.overview || (key !== 'draft' && (ctx.outcomes || key !== 'cancelled')))], (e) => {
           status = e.target.value;
           draw();
         })
@@ -664,6 +664,7 @@ async function mountPage(root, route, page) {
     try {
       ctx.companies = await run(sb.from('erp_company').select('*').order('id'));
       ctx.overview = page === 'quotes' ? overviewPeriod(ctx.params) : null;
+      ctx.outcomes = ctx.overview && ctx.params[0] === 'outcomes';
       if (!ctx.overview && ['quotes','trash','drafts'].includes(page))ctx.year=await documentYear('quotation/'+page,'quotation',{scope:page==='trash'?'trash':page==='drafts'?'draft':'live'});
       let body, newCount=0;
       if (page === 'create') body = await editor(ctx);
@@ -684,13 +685,13 @@ async function mountPage(root, route, page) {
         if (ctx.overview) {
           const { from, to } = ctx.overview;
           // Old imports can have a printed date label that differs from doc_date.
-          const eligible = { apply: q => q.not('status', 'in', '(draft,cancelled)')
+          const eligible = { apply: q => (ctx.outcomes ? q.neq('status','draft') : q.not('status', 'in', '(draft,cancelled)'))
             .or(`and(doc_date.gte.${from},doc_date.lt.${to}),date_label.not.is.null`) };
           list = (await allQuotes(page, eligible)).filter(row => {
             const date = documentDate(row);
             return date && date >= from && date < to;
           });
-          ctx.year = { total: list.length, control: periodChip(ctx.overview, 'quotation/quotes', 'เฉพาะที่เสนอราคาแล้ว') };
+          ctx.year = { total: list.length, control: periodChip(ctx.overview, 'quotation/quotes', ctx.outcomes ? 'ไม่นับฉบับร่าง' : 'เฉพาะที่เสนอราคาแล้ว') };
         } else list = await allQuotes(page, ctx.year);
         body = quoteList(ctx, list, page);
       }
