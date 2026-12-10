@@ -146,7 +146,16 @@ function metricLink(metric, signal) {
     icon('arrow', 'sm'));
   metric.read(signal).then((summary) => {
     if (signal.aborted) return;
-    count.replaceChildren(countValue(summary.count,v=>fmt.num(Math.round(v))+' '+metric.unit));
+    count.replaceChildren(countValue(summary.count,v=>fmt.num(Math.round(v))+' '+metric.unit,0,signal));
+    const station = link.closest('.workflow-step');
+    if (station && summary.count > 0) {
+      const current = station.parentElement.querySelector('.home-busiest');
+      if (!current || summary.count > Number(current.dataset.peak)) {
+        current?.classList.remove('home-busiest');
+        station.dataset.peak = summary.count;
+        station.classList.add('home-busiest');
+      }
+    }
     if (summary.note) { value.textContent = summary.note; value.hidden = false; return; }
     if (summary.baht == null) return;
     const label = summary.valued < summary.count ? 'รวมที่ทราบ' : metric.amountLabel || 'รวม';
@@ -166,9 +175,9 @@ export function mountWorkflow(host, visible) {
 
   const controller = new AbortController();
   const steps = h('ol', { class: 'workflow-steps' },
-    stages.map((stage) => {
+    stages.map((stage,index) => {
       const title = stage.metrics.length === 1 ? stage.metrics[0].title || stage.title : stage.title;
-      return h('li', { class: 'workflow-step', dataset: { stage: stage.key } },
+      return h('li', { class: 'workflow-step', style:'--home-step:'+index, dataset: { stage: stage.key } },
         h('div', { class: 'workflow-worker-frame' },
           h('img', { class: 'workflow-worker', src: asset(stage.key), width: 352, height: 352,
             alt: stage.alt, loading: 'lazy', decoding: 'async', draggable: 'false' })),
@@ -196,7 +205,7 @@ export function mountWorkflow(host, visible) {
   resize.observe(viewport);
   let workers;
   function syncMotion() {
-    if (document.documentElement.classList.contains('fx-off')) {
+    if (document.documentElement.matches('.fx-off,.fx-paused')) {
       workers?.abort();
       workers = null;
     } else if (!workers) {

@@ -1,8 +1,8 @@
-﻿// The formatted final value reserves its space while the visible digits change.
+// The formatted final value reserves its space while the visible digits change.
 const motion = () => matchMedia('screen and (prefers-reduced-motion: no-preference)').matches &&
-  !document.documentElement.classList.contains('fx-off');
+  !document.documentElement.classList.contains('fx-off') && !document.documentElement.classList.contains('fx-paused');
 
-export function countValue(value, format, from = 0) {
+export function countValue(value, format, from = 0, visibleSignal) {
   const node = document.createElement('strong');
   const final = format(value);
   node.className = 'home-count';
@@ -21,7 +21,15 @@ export function countValue(value, format, from = 0) {
     digits.textContent = t === 1 ? final : format(from + (value-from)*(1-(1-t)**3));
     if (t < 1) requestAnimationFrame(tick);
   }
-  requestAnimationFrame(tick);
+  if (visibleSignal && !visibleSignal.aborted) {
+    const entry = new IntersectionObserver(entries => {
+      if (!entries.some(item => item.isIntersecting)) return;
+      entry.disconnect();
+      requestAnimationFrame(tick);
+    });
+    entry.observe(node);
+    visibleSignal.addEventListener('abort', () => entry.disconnect(), {once:true});
+  } else requestAnimationFrame(tick);
   return node;
 }
 
@@ -46,4 +54,65 @@ export function emptyArt() {
     svg.append(path);
   }
   return svg;
+}
+/** Animate each new chart when it first enters the scrollable home page. */
+export function homeInteractions(root) {
+  const effects = new AbortController();
+  const chart = '.ht-months,.ht-bars,.ov-ring,.ov-customers .hbars,.workflow-steps,.ov-follow-list';
+  const seen = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.remove('home-await-view');
+      seen.unobserve(entry.target);
+    }
+  });
+  function observe(node) {
+    if (node.nodeType !== 1) return;
+    const charts = node.matches(chart) ? [node] : node.querySelectorAll(chart);
+    for (const item of charts) {
+      if (item.matches('.ht-months,.ht-bars,.hbars'))
+        Array.from(item.children).forEach((row,i) => row.style.setProperty('--home-step',Math.min(i,11)));
+      item.classList.add('home-await-view');
+      seen.observe(item);
+    }
+  }
+  observe(root);
+  const added = new MutationObserver(records => {
+    for (const change of records) {
+      change.addedNodes.forEach(observe);
+      change.removedNodes.forEach(node => {
+        if (node.nodeType !== 1 || node.isConnected) return;
+        if (node.matches(chart)) seen.unobserve(node);
+        node.querySelectorAll(chart).forEach(item => seen.unobserve(item));
+      });
+    }
+  });
+  added.observe(root, {childList:true, subtree:true});
+
+  let frame = 0, card, x, y;
+  const pointer = matchMedia('(hover:hover) and (pointer:fine)');
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    card?.style.removeProperty('--home-rx');
+    card?.style.removeProperty('--home-ry');
+    card = null;
+  }
+  root.addEventListener('pointermove', event => {
+    if (!pointer.matches || !motion() || event.pointerType === 'touch') return;
+    const next = event.target.closest('.ov-card');
+    if (card !== next) reset();
+    if (!next) return;
+    card = next;
+    x = event.clientX;
+    y = event.clientY;
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--home-rx', (2 - 4 * (y-r.top)/r.height)+'deg');
+      card.style.setProperty('--home-ry', (5 * (x-r.left)/r.width - 2.5)+'deg');
+    });
+  }, {signal:effects.signal, passive:true});
+  root.addEventListener('pointerleave', reset, {signal:effects.signal});
+  return () => { reset(); effects.abort(); seen.disconnect(); added.disconnect(); };
 }
