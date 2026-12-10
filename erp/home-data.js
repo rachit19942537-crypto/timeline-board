@@ -5,7 +5,8 @@
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
 import { amount, dateKey, documentDate, poBaht } from './report-values.js';
 import { jobStatus, isOverdue } from './import-tracking.js';
-import { poStations, projectStage, projectYear, stageRoute, customerOf, STAGE_GROUPS, PROJECT_STAGES } from './project-stations.js';
+import { poStations, projectStage, projectYear, stageRoute, customerOf, STAGE_GROUPS, PROJECT_STAGES, STATIONS } from './project-stations.js';
+import { visibleFlowKey, flowChoiceLabel } from './project-status.js';
 
 const money2 = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -146,14 +147,14 @@ export function formatForeignMoney(value, currency) {
   return `${exactMoney(n)} ${cur}`;
 }
 
-const PROJECT_STATUS_META = {
-  active: ['กำลังดำเนินการ', 'blue'],
-  planning: ['วางแผน', 'gray'],
-  on_hold: ['พักไว้', 'amber'],
-  done: ['เสร็จสิ้น', 'green'],
-  cancelled: ['ยกเลิก', 'red'],
+const FLOW_TONE = {
+  quote: 'gray', won: 'green', closed: 'green', on_hold: 'amber', cancelled: 'red', lost: 'red', not_joined: 'gray',
 };
 const PROJECT_RANK = { active: 0, planning: 1, on_hold: 2 };
+const flowFace = (row) => {
+  const key = visibleFlowKey(row);
+  return { key, label: key === 'closed' ? 'ปิดงาน' : (flowChoiceLabel(key) || key), tone: FLOW_TONE[key] || 'blue' };
+};
 
 /**
  * Card 1 ("สถานะโครงการ"): main count = running projects (planning + active) that are already won, sorted closest end_date first.
@@ -175,7 +176,7 @@ export function projectStatusOverview(rows, today) {
   }
   const decorate = (r) => {
     const st = r?.status;
-    const [statusLabel, statusTone] = PROJECT_STATUS_META[st] || [st, 'gray'];
+    const face = flowFace(r);
     const end = dateKey(r?.end_date) || '';
     let dueText = '', late = false, soon = false;
     if (end) {
@@ -186,30 +187,34 @@ export function projectStatusOverview(rows, today) {
     }
     return {
       row: r, end, dueText, late, soon,
-      statusKey: st, statusLabel, statusTone,
+      statusKey: st === 'on_hold' ? 'on_hold' : face.key, statusLabel: face.label, statusTone: face.tone, sortStatus: st,
       baht: amount(r?.contract_value),
     };
   };
   const byDue = (a, b) => {
     if (Boolean(a.end) !== Boolean(b.end)) return a.end ? -1 : 1;
     if (a.end !== b.end) return a.end.localeCompare(b.end);
-    const ra = PROJECT_RANK[a.statusKey] ?? 9, rb = PROJECT_RANK[b.statusKey] ?? 9;
+    const ra = PROJECT_RANK[a.sortStatus] ?? 9, rb = PROJECT_RANK[b.sortStatus] ?? 9;
     if (ra !== rb) return ra - rb;
     return String(a.row?.job_no || a.row?.code || '').localeCompare(String(b.row?.job_no || b.row?.code || ''), 'th', { numeric: true });
   };
   const runningRows = running.map(decorate).sort(byDue);
   const onHoldRows = onHold.map(decorate).sort(byDue);
   const runningTotals = workflowTotals(running, (r) => r?.contract_value);
+  const flowOrder = STATIONS.map((s) => s.key);
+  const runTally = new Map();
+  for (const r of running) runTally.set(flowFace(r).key, (runTally.get(flowFace(r).key) || 0) + 1);
   const pills = [
-    { key: 'active', label: 'กำลังดำเนินการ', count: counts.active, tone: 'blue' },
-    { key: 'planning', label: 'วางแผน', count: counts.planning, tone: 'gray' },
+    ...flowOrder.filter((k) => runTally.get(k)).map((k) => ({
+      key: k, label: k === 'closed' ? 'ปิดงาน' : flowChoiceLabel(k), count: runTally.get(k), tone: FLOW_TONE[k] || 'blue',
+    })),
     ...(counts.onHold ? [{ key: 'on_hold', label: 'พักไว้', count: counts.onHold, tone: 'amber' }] : []),
-    ...(counts.done ? [{ key: 'done', label: 'เสร็จสิ้น', count: counts.done, tone: 'green' }] : []),
+    ...(counts.done ? [{ key: 'done', label: 'ปิดงาน', count: counts.done, tone: 'green' }] : []),
     ...(counts.cancelled ? [{ key: 'cancelled', label: 'ยกเลิก', count: counts.cancelled, tone: 'red' }] : []),
   ];
   const say = !runningRows.length
     ? (counts.onHold ? `ไม่มีโครงการกำลังเดิน · พักไว้ ${count(counts.onHold)} โครงการ` : 'ตอนนี้ไม่มีโครงการที่กำลังเดิน')
-    : [counts.active && `กำลังดำเนินการ ${count(counts.active)}`, counts.planning && `วางแผน ${count(counts.planning)}`].filter(Boolean).join(' · ');
+    : flowOrder.filter((k) => runTally.get(k)).map((k) => `${k === 'closed' ? 'ปิดงาน' : flowChoiceLabel(k)} ${count(runTally.get(k))}`).join(' · ');
   const note = [
     runningTotals.baht != null ? (runningTotals.valued < runningRows.length ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + plainMoney(runningTotals.baht) : '',
     counts.onHold ? `พักไว้ ${count(counts.onHold)}` : '',
