@@ -8,6 +8,26 @@
   // Inside the ERP shell (iframe) the shell already shows the page name, the theme switch and the user.
   try { if (window.parent !== window) document.documentElement.classList.add('embedded'); } catch (e) {}
 </script>
+<script>
+  // Effects follow the ERP switch "ลดเอฟเฟกต์" (localStorage erp-fx = off). A frame has its own document,
+  // so the page reads the switch itself and follows a change at once.
+  (function () {
+    var root = document.documentElement, shell = null;
+    try { if (window.parent !== window) shell = window.parent.document.documentElement; } catch (e) {}
+    function sync() {
+      var off = false;
+      try { off = localStorage.getItem('erp-fx') === 'off'; } catch (e) {}
+      try { if (shell) off = shell.classList.contains('fx-off'); } catch (e) {}
+      root.classList.toggle('fx-off', off);
+      root.classList.toggle('fx-on', !off);
+    }
+    function pause() { root.classList.toggle('fx-paused', document.hidden); }
+    sync(); pause();
+    window.addEventListener('storage', function (e) { if (!e.key || e.key === 'erp-fx') sync(); });
+    try { if (shell) new MutationObserver(sync).observe(shell, {attributes:true, attributeFilter:['class']}); } catch (e) {}
+    document.addEventListener('visibilitychange', pause);
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
@@ -537,6 +557,133 @@
     .name-column-grip::before { height: 40px; }
     .backdrop-select select { min-height: 40px; padding: 8px 10px; }
   }
+  /* ============== EFFECTS AND GRAPHICS ==============
+     Same language as the ERP motion kit (erp/vivid.css). This page runs in its own frame document, so the few values it
+     needs are copied here and the page still works when vivid.css is absent.
+     - The head script puts "fx-on" or "fx-off" on <html>, following the ERP switch "ลดเอฟเฟกต์" (localStorage erp-fx).
+       "fx-off" removes every animation and transition. "fx-paused" stops the loops while the tab is hidden.
+     - Motion sits under prefers-reduced-motion:no-preference and moves transform (also translate/scale), opacity and
+       box-shadow. The one exception is the short stroke of the finished check mark.
+     - Endless loops: the today line and overdue bars, plus the loader sheen while data loads. */
+  :root {
+    --fx-fast:140ms; --fx-base:200ms; --fx-slow:320ms; --fx-step:28ms;
+    --fx-ease:cubic-bezier(.2,.7,.2,1); --fx-ease-in:cubic-bezier(.4,0,1,1); --fx-spring:cubic-bezier(.3,1.45,.5,1);
+    --accent:var(--blue);
+    --glow:color-mix(in srgb,var(--accent) 36%,transparent);
+    --shade:rgb(20 46 77 / .18);
+  }
+  :root[data-theme=dark] {--shade:rgb(0 0 0 / .5);--glow:color-mix(in srgb,var(--accent) 48%,transparent)}
+  html.fx-off *,html.fx-off *::before,html.fx-off *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  html.fx-paused *,html.fx-paused *::before,html.fx-paused *::after {animation-play-state:paused!important}
+
+  /* Graphics: shown with or without motion. */
+  .topbar {background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 8%,var(--panel)),var(--panel))}
+  .board-icon {background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 80%,#fff),color-mix(in srgb,var(--accent) 76%,#102b49));color:#fff;box-shadow:0 6px 14px -6px var(--glow),inset 0 1px rgb(255 255 255 / .28)}
+  .btn,.zoom-row button {border-radius:10px}
+  .zoom-row {border-radius:13px}
+  .zoom-row .active,.btn.primary,:root[data-theme=dark] :is(.zoom-row .active,.btn.primary) {background-image:linear-gradient(180deg,rgb(255 255 255 / .13),transparent);box-shadow:0 5px 12px -6px var(--glow),inset 0 1px rgb(255 255 255 / .2)}
+  .board-summary button {border-radius:10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+  .board-summary button[aria-pressed=true] {box-shadow:0 0 0 4px var(--glow)}
+  .timeline-header {box-shadow:0 8px 14px -12px var(--shade)}
+  .head-name,.month-band {background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 16%,var(--panel)),color-mix(in srgb,var(--accent) 7%,var(--panel)))}
+  .day-header.today {filter:drop-shadow(0 3px 6px var(--glow))}
+  .today-line {width:2px;background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 45%,transparent))}
+  .today-line::after {content:'';position:absolute;inset:0 -3px;border-radius:4px;background:var(--accent);box-shadow:0 0 12px 2px var(--accent);opacity:.14;pointer-events:none}
+  .lane-head {background:color-mix(in srgb,var(--cat,var(--blue)) 8%,transparent)}
+  .lane-caption {background:color-mix(in srgb,var(--cat,var(--blue)) 11%,var(--panel));box-shadow:inset 4px 0 var(--cat,var(--blue))}
+  .cat-indicator {box-shadow:0 0 0 3px color-mix(in srgb,var(--cat,var(--blue)) 24%,transparent)}
+  .task-bar,.subtask-bar {border-radius:8px;background-image:linear-gradient(180deg,rgb(255 255 255 / .2),transparent 62%);box-shadow:inset 3px 0 var(--chosen,transparent),0 1px 2px var(--shade)}
+  .subtask-bar {border-radius:6px}
+  .progress-fill {border-radius:0 3px 0 0;transform-origin:left center}
+  .done-mark {display:inline-flex;align-items:center}
+  .done-mark path {stroke-dasharray:1;stroke-dashoffset:0}
+  .task-bar.late::after {content:'';position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 38%,transparent),0 0 12px 1px color-mix(in srgb,var(--rose) 55%,transparent);opacity:0;pointer-events:none}
+  .task-bar.dragging,.subtask-bar.dragging {outline-color:var(--accent);box-shadow:inset 3px 0 var(--chosen,transparent),0 14px 24px -8px rgb(0 0 0 / .45),0 0 0 6px var(--glow)}
+  /* Where the bar was when the drag began. */
+  .bar-origin {position:absolute;top:50%;transform:translateY(-50%);border:1.5px dashed color-mix(in srgb,var(--cat,var(--blue)) 70%,var(--muted));border-radius:8px;background:color-mix(in srgb,var(--cat,var(--blue)) 9%,transparent);pointer-events:none}
+  .lane-track[data-label-above] .bar-origin {top:auto;bottom:3px;transform:none}
+  .track-label {border-radius:7px;box-shadow:0 1px 2px var(--shade)}
+  .sidebar {border-radius:14px;box-shadow:0 18px 40px -12px rgb(20 46 77 / .34)}
+  .filter-item {border-radius:8px}
+  .filter-item.active {box-shadow:inset 3px 0 var(--accent)}
+  .agenda-task {border-radius:12px;box-shadow:0 1px 2px var(--shade)}
+  .modal {border-top:3px solid var(--accent);box-shadow:0 24px 60px -12px rgb(0 0 0 / .4)}
+  .field > :is(input,textarea,select):focus,.date-range:focus-within,.subtask-input:focus {border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+  .field.invalid > :is(input,textarea,select,.date-range) {border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 26%,transparent)}
+  .floating-row {box-shadow:0 16px 34px -10px rgb(0 0 0 / .45)}
+  .board-row.drop-before::before,.board-row.drop-after::after {background:var(--accent);box-shadow:0 0 0 2px var(--panel),0 0 12px 2px var(--glow)}
+  .loader {gap:14px}
+  .skeleton {position:relative;overflow:hidden;display:grid;gap:11px;width:min(440px,82%);padding:4px 0}
+  .skeleton i {display:block;height:16px;width:var(--w);margin-left:var(--x);border-radius:8px;background:color-mix(in srgb,var(--accent) 15%,var(--panel))}
+  .skeleton i:nth-child(odd) {background:color-mix(in srgb,var(--accent) 27%,var(--panel))}
+  .skeleton::after {content:'';position:absolute;inset:0;display:none;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--panel) 78%,transparent) 50%,transparent 70%)}
+  .empty-art {color:var(--accent);margin-bottom:6px}
+
+  @media (prefers-reduced-motion:no-preference) {
+    /* Entry: the rows on screen rise one after another and their bars draw from the left.
+       --i is the row's place in the queue; --skip keeps a re-render from starting the entry again. */
+    .fx-on [data-fx] .fx-in > .name-cell {animation:fx-rise var(--fx-slow) var(--fx-ease) backwards;animation-delay:calc(var(--i,0)*var(--fx-step) - var(--skip,0ms))}
+    .fx-on [data-fx] .fx-in :is(.task-bar,.subtask-bar) {transform-origin:left center;animation:fx-draw 520ms var(--fx-ease) backwards;animation-delay:calc(var(--i,0)*var(--fx-step) + 90ms - var(--skip,0ms))}
+    .fx-on [data-fx] .fx-in :is(.bar-name,.bar-days,.percent,.done-mark,.track-label,.track-hint) {animation:fx-fade 260ms ease-out backwards;animation-delay:calc(var(--i,0)*var(--fx-step) + 380ms - var(--skip,0ms))}
+    .fx-on [data-fx] .fx-in .progress-fill {animation:fx-fill 520ms var(--fx-ease) backwards;animation-delay:calc(var(--i,0)*var(--fx-step) + 420ms - var(--skip,0ms))}
+    .fx-on [data-fx] .fx-in .done-mark path {animation:fx-check 420ms var(--fx-ease) backwards;animation-delay:calc(var(--i,0)*var(--fx-step) + 520ms - var(--skip,0ms))}
+    .fx-on [data-fx] .today-line {transform-origin:top center;animation:fx-line 700ms var(--fx-ease) backwards;animation-delay:calc(120ms - var(--skip,0ms))}
+    .fx-on [data-fx] .timeline-header-inner {animation:fx-fade var(--fx-slow) ease-out backwards;animation-delay:calc(0ms - var(--skip,0ms))}
+    .fx-on .agenda[data-fx] .agenda-head {animation:fx-fade var(--fx-slow) ease-out backwards}
+    .fx-on .agenda[data-fx] .agenda-task {animation:fx-rise var(--fx-slow) var(--fx-ease) backwards;animation-delay:calc(var(--i,0)*var(--fx-step))}
+    @keyframes fx-rise {from {opacity:0;transform:translateY(8px)}}
+    @keyframes fx-fade {from {opacity:0}}
+    @keyframes fx-pop {from {opacity:0;transform:scale(.96)}}
+    @keyframes fx-draw {from {scale:0 1;opacity:.3}}
+    @keyframes fx-fill {from {transform:scaleX(0)}}
+    @keyframes fx-line {from {scale:1 0;opacity:0}}
+    @keyframes fx-check {from {stroke-dashoffset:1}}
+
+    /* The only endless loops. */
+    .fx-on .today-line::after {animation:fx-today 2.4s ease-in-out infinite alternate}
+    .fx-on .task-bar.late::after {animation:fx-late 1.6s ease-in-out infinite alternate}
+    .fx-on .loader .skeleton::after {display:block;animation:fx-sheen 1.5s linear infinite}
+    @keyframes fx-today {from {opacity:.08} to {opacity:.38}}
+    @keyframes fx-late {from {opacity:0} to {opacity:.85}}
+    @keyframes fx-sheen {from {transform:translateX(-100%)} to {transform:translateX(100%)}}
+
+    /* Controls */
+    .fx-on :is(.btn,.zoom-row button,.board-summary button,.btn-mini,.cat-btn,.lane-add,.track-label,.agenda-task,.filter-item,.sort-grip) {transition:translate var(--fx-fast) var(--fx-ease),scale var(--fx-fast) var(--fx-ease),box-shadow var(--fx-base) var(--fx-ease),background-color var(--fx-base) ease,border-color var(--fx-base) ease,color var(--fx-base) ease}
+    .fx-on :is(.task-bar,.subtask-bar) {transition:translate var(--fx-fast) var(--fx-ease),box-shadow var(--fx-base) var(--fx-ease)}
+    @media (hover:hover) {
+      .fx-on :is(.btn,.board-summary button):hover:not(:disabled) {translate:0 -1px;box-shadow:inset 0 0 0 1px var(--blue),0 7px 14px -8px var(--glow)}
+      .fx-on .btn.primary:hover:not(:disabled) {box-shadow:0 9px 18px -6px var(--glow),inset 0 1px rgb(255 255 255 / .2)}
+      .fx-on :is(.track-label,.agenda-task):hover {translate:0 -1px;box-shadow:0 7px 14px -8px var(--glow)}
+      /* A bar lifts and glows in the colour of its category. */
+      .fx-on :is(.task-bar,.subtask-bar):hover {translate:0 -2px;box-shadow:inset 3px 0 var(--chosen,transparent),0 8px 16px -6px color-mix(in srgb,var(--cat,var(--blue)) 70%,transparent),0 0 0 3px color-mix(in srgb,var(--cat,var(--blue)) 30%,transparent)}
+    }
+    .fx-on :is(.task-bar,.subtask-bar).dragging {translate:0 -3px;box-shadow:inset 3px 0 var(--chosen,transparent),0 14px 24px -8px rgb(0 0 0 / .45),0 0 0 6px var(--glow)}
+    .fx-on :is(.btn,.zoom-row button,.board-summary button,.btn-mini,.cat-btn,.lane-add,.agenda-task):active:not(:disabled) {scale:.96;translate:0 0}
+    .fx-on .field > :is(input:not([type=range]),textarea,select):focus,.fx-on .date-range:focus-within,.fx-on .subtask-input:focus {animation:fx-focus 480ms var(--fx-ease)}
+    .fx-on .modal .field.invalid > :is(input,textarea,select,.date-range) {animation:fx-invalid 400ms ease-in-out 3}
+    @keyframes fx-focus {from {box-shadow:0 0 0 0 var(--glow)} 55% {box-shadow:0 0 0 6px var(--glow)}}
+    @keyframes fx-invalid {50% {box-shadow:0 0 0 6px color-mix(in srgb,var(--rose) 46%,transparent)}}
+    .fx-on .sidebar {transform-origin:top left;animation:fx-pop var(--fx-base) var(--fx-spring) backwards}
+    .fx-on .modal {animation:fx-pop var(--fx-slow) var(--fx-spring) backwards}
+    .fx-on .empty > * {animation:fx-rise var(--fx-slow) var(--fx-ease) backwards}
+    .fx-on .empty > :nth-child(2) {animation-delay:60ms}
+    .fx-on .empty > :nth-child(3) {animation-delay:120ms}
+
+    /* After a save: the bar that changed flashes once, a new bar pops in, a deleted row fades out. */
+    .fx-on .board-canvas .board-row :is(.task-bar,.subtask-bar).fx-landed {animation:fx-landed 720ms var(--fx-ease);animation-delay:calc(0ms - var(--skip,0ms))}
+    .fx-on .board-canvas .board-row .task-bar.fx-born {transform-origin:left center;animation:fx-born 520ms var(--fx-spring) backwards,fx-landed 900ms var(--fx-ease) 160ms;animation-delay:calc(0ms - var(--skip,0ms)),calc(160ms - var(--skip,0ms))}
+    .fx-on .fx-row-flash > .name-cell {animation:fx-row 720ms ease-out;animation-delay:calc(0ms - var(--skip,0ms))}
+    .fx-on .landed > .name-cell {animation:fx-row 650ms ease-out}
+    .fx-on .board-row.fx-leave {animation:fx-leave 220ms var(--fx-ease-in) forwards;pointer-events:none}
+    @keyframes fx-landed {
+      0% {box-shadow:inset 3px 0 var(--chosen,transparent),0 0 0 0 var(--glow)}
+      30% {box-shadow:inset 3px 0 var(--chosen,transparent),0 0 0 7px var(--glow)}
+      100% {box-shadow:inset 3px 0 var(--chosen,transparent),0 0 0 14px transparent}
+    }
+    @keyframes fx-born {from {scale:.4 1;opacity:0}}
+    @keyframes fx-row {from {box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 24%,transparent)}}
+    @keyframes fx-leave {to {opacity:0;translate:14px 0}}
+  }
 </style>
 <style id="pdfStyles" media="not all">
   @page {size:A4 landscape;margin:10mm}
@@ -673,8 +820,12 @@
       </div>
       <div id="agendaView" class="agenda" hidden></div>
 
-      <div class="loader" id="loader"><div class="spinner"></div><div>กำลังโหลด…</div></div>
+      <div class="loader" id="loader" role="status">
+        <div class="skeleton" aria-hidden="true"><i style="--w:38%;--x:4%"></i><i style="--w:52%;--x:22%"></i><i style="--w:30%;--x:46%"></i><i style="--w:44%;--x:12%"></i><i style="--w:36%;--x:58%"></i></div>
+        <div>กำลังโหลด…</div>
+      </div>
       <div class="empty" id="empty" style="display:none;">
+        <svg class="empty-art" aria-hidden="true" width="132" height="92" viewBox="0 0 132 92" fill="none"><rect x="1" y="1" width="130" height="90" rx="12" fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".3"/><path d="M1 22h130" stroke="currentColor" stroke-opacity=".3"/><rect x="14" y="33" width="46" height="11" rx="5.5" fill="currentColor" fill-opacity=".85"/><rect x="42" y="51" width="58" height="11" rx="5.5" fill="currentColor" fill-opacity=".5"/><rect x="72" y="69" width="40" height="11" rx="5.5" fill="currentColor" fill-opacity=".28"/><path d="M66 12v76" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4"/><circle cx="66" cy="12" r="4" fill="currentColor"/></svg>
         <div class="big">ยังไม่มีงาน</div>
         <div>กด <b>+ เพิ่มงาน</b> มุมขวาบนเพื่อเริ่ม</div>
       </div>
@@ -1348,19 +1499,25 @@ function renderAgenda(tasks) {
     }
     list.append(section);
   }
+  fxAgenda(list);
 }
 
-function scrollToToday() {
+function scrollToToday(glide = false) {
   const body = $('#timelineBody');
   if (!STATE.startDate || !body.clientWidth) return;
   const visibleDates = body.clientWidth - $('.head-name').offsetWidth;
-  body.scrollLeft = Math.max(0, dayX(startOfDay(new Date())) + STATE.dayWidth / 2 - visibleDates * .37);
+  const left = Math.max(0, dayX(startOfDay(new Date())) + STATE.dayWidth / 2 - visibleDates * .37);
+  if (glide && fxOn()) body.scrollTo({left, behavior:'smooth'});
+  else body.scrollLeft = left;
 }
 
 function scrollToBar(bar, moveFocus = false) {
   const body = $('#timelineBody'), width = gridWidth();
   const start = parseFloat(bar.style.left), span = parseFloat(bar.style.width);
-  body.scrollLeft = start - (width - Math.min(span,width)) / 2;
+  const left = start - (width - Math.min(span,width)) / 2;
+  // A press on a hint glides to the bar; the automatic jumps stay instant.
+  if (moveFocus && fxOn()) body.scrollTo({left, behavior:'smooth'});
+  else body.scrollLeft = left;
   if (moveFocus) bar.focus({ preventScroll:true });
   queueTrackHints();
 }
@@ -1570,6 +1727,7 @@ function renderTimeline() {
     if (!rows.length && STATE.filter.scope) continue;
     const group = node('div','lane-head board-row');
     group.dataset.category = cat.id;
+    group.style.setProperty('--cat', safeColor(cat.color));
     group.dataset.kind = 'category'; group.dataset.key = cat.id;
     const name = node('div','name-cell lane-caption');
     const dot = node('i','cat-indicator'); dot.style.backgroundColor = safeColor(cat.color);
@@ -1595,6 +1753,7 @@ function renderTimeline() {
     for (const t of rows) {
       const row = node('div','board-row task-row');
       row.dataset.category = cat.id;
+      row.style.setProperty('--cat', safeColor(cat.color));
       const label = taskButton(t, 'name-cell row-name');
       label.replaceChildren(node('span','task-name', t.title));
       const meta = node('span','row-meta');
@@ -1609,6 +1768,7 @@ function renderTimeline() {
         const sub = normalizeSubtask(raw,t.start_date,t.end_date);
         const r = node('div','board-row sub-row');
         r.dataset.category = cat.id;
+        r.style.setProperty('--cat', safeColor(cat.color));
         const n = taskButton(t,'name-cell sub-name');
         n.title = sub.title;
         const info = node('span','');
@@ -1627,6 +1787,7 @@ function renderTimeline() {
   backdrop.append(line);
   body.scrollLeft = left;
   body.scrollTop = top;
+  paintFx(canvas, grid, body);
   queueTrackHints();
 }
 
@@ -1716,6 +1877,7 @@ async function updateCellDate(row,field,input) {
   try {
     const saved = await saveTask(patch,false,task.updated_at);
     if (saved) STATE.tasks = STATE.tasks.map(t=>t.id===task.id?saved:t);
+    if (saved) fxMark(task.id, kind==='sub' && item.id ? {sub:item.id} : null);
   } catch { toast('บันทึกวันที่ไม่สำเร็จ กรุณาลองอีกครั้ง','error'); }
   finally {
     const focus = preserveCellFocus();
@@ -1724,6 +1886,86 @@ async function updateCellDate(row,field,input) {
   }
 }
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Effects. They only add classes after a render; the data flow stays as it was.
+   The head script keeps <html class="fx-off"> in step with the ERP switch. */
+const fxOn = () => !document.documentElement.classList.contains('fx-off') && !reducedMotion();
+let fxIntro = true, fxIntroAt = -1e9, fxIntroLen = 0, fxIntroTimer = 0, fxFlash = null;
+// Remember which bar changed, so that the next render can flash it.
+function fxMark(id, extra) { fxFlash = fxOn() ? {id, at:0, ...extra} : null; }
+function paintFx(canvas, grid, body) {
+  const now = performance.now();
+  const stop = () => { delete canvas.dataset.fx; canvas.style.removeProperty('--skip'); };
+  clearTimeout(fxIntroTimer);
+  if (!fxOn()) { fxIntro = false; fxFlash = null; fxIntroAt = -1e9; stop(); return; }
+  if (fxIntro) {
+    fxIntro = false; fxIntroAt = now; fxIntroLen = 0;
+    for (const row of grid.querySelectorAll('.fx-in')) row.classList.remove('fx-in');
+  }
+  const gone = now - fxIntroAt;
+  if (!fxIntroLen || gone < fxIntroLen) {
+    // Only the rows on screen join the entry, so a long board costs the same as a short one.
+    const top = body.scrollTop, bottom = top + body.clientHeight;
+    let i = 0;
+    for (const row of grid.querySelectorAll('.board-row')) {
+      const y = row.offsetTop;
+      if (y + row.offsetHeight < top) continue;
+      if (y > bottom || i >= 60) break;
+      row.classList.add('fx-in');
+      row.style.setProperty('--i', i++);
+    }
+    if (!fxIntroLen) fxIntroLen = i * 28 + 1100;
+    canvas.dataset.fx = 'enter';
+    canvas.style.setProperty('--skip', Math.round(gone) + 'ms');
+    fxIntroTimer = setTimeout(stop, fxIntroLen - gone);
+  } else stop();
+  if (!fxFlash) return;
+  if (!fxFlash.at) fxFlash.at = now;
+  const age = now - fxFlash.at;
+  if (age > 900) { fxFlash = null; return; }
+  const bar = fxFlash.sub
+    ? grid.querySelector('.subtask-bar[data-sub-id="' + CSS.escape(String(fxFlash.sub)) + '"]')
+    : grid.querySelector('.task-bar[data-id="' + CSS.escape(String(fxFlash.id)) + '"]');
+  const row = bar?.closest('.board-row');
+  if (!row) return;
+  row.style.setProperty('--skip', Math.round(age) + 'ms');
+  row.classList.add('fx-row-flash');
+  bar.classList.add(fxFlash.born ? 'fx-born' : 'fx-landed');
+}
+function fxAgenda(list) {
+  if (!fxIntro) return;
+  fxIntro = false;
+  if (!fxOn()) return;
+  [...list.querySelectorAll('.agenda-task')].slice(0,16).forEach((card,i) => card.style.setProperty('--i', i));
+  list.dataset.fx = 'enter';
+  setTimeout(() => delete list.dataset.fx, 16 * 28 + 400);
+}
+// A deleted task fades out before the board is drawn again.
+function fxLeave(id) {
+  if (!fxOn()) return Promise.resolve();
+  const rows = [...$('#timelineGrid').querySelectorAll('.board-row')]
+    .filter(row => (row.dataset.kind === 'task' && row.dataset.key === String(id)) || row.dataset.parent === String(id));
+  if (!rows.length) return Promise.resolve();
+  rows.forEach(row => row.classList.add('fx-leave'));
+  return new Promise(done => setTimeout(done, 230));
+}
+// Point at the field that stops the save: a red ring that blinks three times.
+function fxInvalid(input) {
+  const field = input.closest('.field');
+  if (!field) return;
+  field.classList.remove('invalid');
+  void field.offsetWidth;
+  field.classList.add('invalid');
+}
+// A dashed outline stays where the bar was while it is dragged.
+function fxOrigin(bar) {
+  fxOriginEnd(bar);
+  const mark = node('div','bar-origin');
+  Object.assign(mark.style,{left:bar.style.left,width:bar.style.width,height:bar.offsetHeight + 'px'});
+  bar.before(mark);
+  bar.fxOrigin = mark;
+}
+function fxOriginEnd(bar) { bar.fxOrigin?.remove(); bar.fxOrigin = null; }
 
 function markLanding(row) {
   if (!row) return;
@@ -2160,7 +2402,8 @@ function barName(title) {
 }
 
 function appendDoneMark(bar) {
-  const mark = node('span','done-mark','✓');
+  const mark = node('span','done-mark');
+  mark.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M3 8.6l3.3 3.2L13 4.8"/></svg>';
   mark.setAttribute('aria-hidden','true');
   bar.append(mark);
 }
@@ -2253,6 +2496,7 @@ function attachDragSub(bar, parent, sub) {
     origStart = toDate(sub.start_date);
     origEnd   = toDate(sub.end_date);
     bar.classList.add('dragging');
+    fxOrigin(bar);
     tip.show(e);
     bar.setPointerCapture(e.pointerId);
   };
@@ -2269,6 +2513,7 @@ function attachDragSub(bar, parent, sub) {
     const wasMode = mode; mode = null;
     tip.remove();
     bar.classList.remove('dragging');
+    fxOriginEnd(bar);
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
     if (wasMode === 'move' && Math.abs(dx) < Math.min(5,STATE.dayWidth / 2)) {
@@ -2291,6 +2536,7 @@ function attachDragSub(bar, parent, sub) {
     if (rng) { patch.start_date = rng.start_date; patch.end_date = rng.end_date; }
     const saved = await saveTask(patch, false);
     if (saved) STATE.tasks[pIdx] = saved;
+    if (saved) fxMark(parent.id, {sub:sub.id});
     render();
   };
 
@@ -2330,6 +2576,7 @@ function attachDrag(bar, task) {
     origStart = toDate(task.start_date);
     origEnd = toDate(task.end_date);
     bar.classList.add('dragging');
+    fxOrigin(bar);
     tip.show(e);
     bar.setPointerCapture(e.pointerId);
   };
@@ -2346,6 +2593,7 @@ function attachDrag(bar, task) {
     const wasMode = mode; mode = null;
     tip.remove();
     bar.classList.remove('dragging');
+    fxOriginEnd(bar);
     const dx = e.clientX - startX;
     const days = Math.round(dx / STATE.dayWidth);
     // A movement shorter than a single day must still open the form on click.
@@ -2356,6 +2604,7 @@ function attachDrag(bar, task) {
     if (days === 0) return;
     const [start_date,end_date] = draggedDates(wasMode,origStart,origEnd,days);
     const saved = await saveTask({ id: task.id, start_date, end_date }, false);
+    if (saved) fxMark(task.id);
     if (saved) {
       const i = STATE.tasks.findIndex(x => x.id === task.id);
       if (i >= 0) STATE.tasks[i] = saved;
@@ -2393,6 +2642,7 @@ function fmtDateShort(iso) {
 function openModal(task=null, defaultCategoryId=null, initialDate=null) {
   if (!editable && !task) return;
   STATE.editingId = task?.id || null;
+  for (const field of $$('#modal .field.invalid')) field.classList.remove('invalid');
   const rawSubs = Array.isArray(task?.subtasks) ? task.subtasks : [];
   STATE.editingSubtasks = rawSubs.map(s => normalizeSubtask(s, task?.start_date, task?.end_date));
   $('#modalTitle').textContent = !editable ? 'รายละเอียดงาน' : task ? 'แก้ไขงาน' : 'เพิ่มงานใหม่';
@@ -2548,13 +2798,13 @@ function closeModal() { $('#modal').classList.remove('active'); }
 async function handleSave() {
   if (!editable) return;
   const title = $('#fTitle').value.trim();
-  if (!title) { toast('กรอกชื่องาน', 'error'); return; }
+  if (!title) { fxInvalid($('#fTitle')); toast('กรอกชื่องาน', 'error'); return; }
   const startD = $('#fStart').value, endD = $('#fEnd').value;
-  if (!startD || !endD) { toast('กรอกวันที่ให้ครบ', 'error'); return; }
-  if (endD < startD) { toast('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม', 'error'); return; }
+  if (!startD || !endD) { fxInvalid($('#fStart')); toast('กรอกวันที่ให้ครบ', 'error'); return; }
+  if (endD < startD) { fxInvalid($('#fEnd')); toast('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม', 'error'); return; }
 
   const catVal = $('#fCategory').value;
-  if (!catVal) { toast('เลือกหมวดงานก่อนบันทึก', 'error'); return; }
+  if (!catVal) { fxInvalid($('#fCategory')); toast('เลือกหมวดงานก่อนบันทึก', 'error'); return; }
   // ถ้ามีงานย่อย → ให้ช่วงเวลางานหลักครอบคลุมงานย่อยทั้งหมด
   const rng = subRange(STATE.editingSubtasks, startD, endD);
   const finalStart = rng ? rng.start_date : startD;
@@ -2581,6 +2831,7 @@ async function handleSave() {
     const i = STATE.tasks.findIndex(t => t.id === saved.id);
     if (i >= 0) STATE.tasks[i] = saved;
   }
+  fxMark(saved.id, {born:isNew});
   recomputeRange();
   render();
   closeModal();
@@ -2590,10 +2841,12 @@ async function handleDelete() {
   if (!editable) return;
   if (!STATE.editingId) return;
   if (!confirm('ลบงานนี้?')) return;
-  if (!await deleteTask(STATE.editingId)) return;
-  STATE.tasks = STATE.tasks.filter(t => t.id !== STATE.editingId);
-  render();
+  const id = STATE.editingId;
+  if (!await deleteTask(id)) return;
   closeModal();
+  await fxLeave(id);
+  STATE.tasks = STATE.tasks.filter(t => t.id !== id);
+  render();
 }
 
 /* =========================================================
@@ -2611,6 +2864,8 @@ $('#btnCancel').onclick = closeModal;
 $('#btnSave').onclick = handleSave;
 $('#btnDelete').onclick = handleDelete;
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+// The red ring leaves a field as soon as it is filled in.
+for (const type of ['input','change']) $('#modal').addEventListener(type, e => e.target.closest?.('.field')?.classList.remove('invalid'));
 
 $('#fProgress').oninput = e => $('#progressLabel').textContent = e.target.value;
 
@@ -2637,6 +2892,7 @@ $('#zoomRow').addEventListener('click', e => {
   if (!btn) return;
   $$('#zoomRow button').forEach(b => b.classList.toggle('active', b === btn));
   STATE.zoom = btn.dataset.zoom;
+  fxIntro = true;
   recomputeRange();
   render();
   positionTimeline();
@@ -2776,6 +3032,13 @@ const timelineResize = new ResizeObserver(() => {
   });
 });
 timelineResize.observe(timelineBody);
+// The ERP shell keeps this frame and only hides it. Coming back to the page plays the entry again.
+let boardHidden = false;
+new ResizeObserver(() => {
+  const hidden = !timelineBody.clientWidth;
+  if (boardHidden && !hidden && STATE.startDate) { fxIntro = true; paintFx($('#boardCanvas'), $('#timelineGrid'), timelineBody); }
+  boardHidden = hidden;
+}).observe(timelineBody);
 timelineResize.observe(nameColumn);
 
 /* category filter + inline management */
@@ -2806,6 +3069,7 @@ $('#filterCategory').addEventListener('click', e => {
   // plain click: filter
   $$('#filterCategory .filter-item').forEach(x => x.classList.toggle('active', x === item));
   STATE.filter.catId = catId;
+  fxIntro = true;
   showPanel(false);
   render();
   if (STATE.filter.scope === 'done') scrollToLatestFinished();
@@ -2848,7 +3112,7 @@ $('#btnAddCat').onclick = createCategory;
 $('#btnToday').onclick = () => {
   if (phoneWidth.matches && STATE.phoneList) {
     $('#agendaView').scrollTop = 0;
-  } else scrollToToday();
+  } else scrollToToday(true);
 };
 
 /* theme toggle */
@@ -2904,10 +3168,11 @@ $('.board-summary').onclick = e => {
   if (!btn) return;
   const scope = btn.dataset.scope;
   STATE.filter.scope = scope === 'all' || STATE.filter.scope === scope ? null : scope;
+  fxIntro = true;
   render();
   if (STATE.filter.scope === 'done') scrollToLatestFinished();
 };
-$('#agendaToggle').onclick = () => { STATE.phoneList = !STATE.phoneList; render(); positionTimeline(); };
+$('#agendaToggle').onclick = () => { STATE.phoneList = !STATE.phoneList; fxIntro = true; render(); positionTimeline(); };
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); showPanel(false); }
