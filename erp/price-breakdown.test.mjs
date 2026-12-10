@@ -5,7 +5,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   PRICE_ROUTE, IMAGE_FUNCTION, IMAGE_PLACEHOLDER, isDriveId, num, pctChange, pctState, referencePrice, itemsTotal, perSet, contractCheck,
-  contractRowRenames, applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
+  splitItemSpec, joinItemSpec, contractRowRenames, applyRowText, rowIdentity, jobNames, catalogAliases, mergeRowRequest, priceRowGroups, editItemText, roundPrice, stamp, stampToIso, fromDb, toDb, cleanNumber, pageRole, TABLES,
 } from './price-data.js';
 import { createPriceApi } from './price-api.js';
 import { buildMenu, menuCatalog, routeAllowed } from './nav.js';
@@ -519,7 +519,7 @@ test('shared headers group all jobs by exact key and edit all lines in one RPC',
   assert.deepEqual([...groups.keys()], ['K', 'n:Alias']);
   assert.equal(groups.get('K').jobs.size, 2);
   assert.equal(groups.get('n:Alias').items.length, 2);
-  const sb = fakeSupabase({ rpc: { erp_price_edit_row_text: () => ({ C0001: 'v1', C0002: 'v2' }) } });
+  const sb = fakeSupabase({ rpc: { erp_price_edit_row_details: () => ({ C0001: 'v1', C0002: 'v2' }) } });
   await createPriceApi(sb).call('editRowText', { items: groups.get('K').items, patch: { spec: '' } });
   assert.equal(sb.calls.length, 1);
   assert.deepEqual(sb.calls[0][2], { p_code: 'K', p_old_name: 'Original', p_patch: { spec: '' },
@@ -626,4 +626,26 @@ test('saving a job renames matching lines in one transaction, including duplicat
   }}));
   const saved = await api.call('saveContract',{contract:{id:'A',_priceVersion:{id:'A',at:'v1'}},items:draft,renames});
   assert.equal(saved.renames[0].versions.B,'v2');
+});
+
+test('brand and model round trip plain text, empty parts and delimiters inside the model', () => {
+  for (const [input,brand,model] of [
+    ['Plain text','Plain text',''],[' A | B/2 ','A','B/2'],['/ Model','','Model'],['','','']
+  ]) {
+    assert.deepEqual(splitItemSpec(input),[brand,model]);
+    assert.deepEqual(splitItemSpec(joinItemSpec(brand,model)),[brand,model]);
+  }
+  assert.throws(()=>joinItemSpec('A/B','C'));
+});
+
+test('contract spec changes update every matching item and just the catalog brand', () => {
+  const items = ['','A / B','plain'].map((spec,i)=>({id:'i'+i, contract_id:'c'+i,name:'Item',catalog_code:'SKU',spec,qty:2,price_total:30,note:'keep'}));
+  const jobs=items.map(it=>({id:it.contract_id})).concat({id:'missing'});
+  const db={Contracts:jobs, Catalog:[{code:'SKU',brand:'A',name:'Item'}]};
+  const [op]=contractRowRenames('c1',[{...items[1],spec:'/ Model'}],items);
+  assert.deepEqual(op.patch,{spec:'/ Model'});
+  applyRowText(db,{},op.items,op.patch,{catalogCode:'SKU',versions:{c0:'v2',c1:'v2',c2:'v2'}});
+  assert.equal(db.Catalog[0].brand,'');
+  assert.ok(items.every(it=>it.spec==='/ Model'&&it.qty===2&&it.price_total===30&&it.note==='keep'));
+  assert.equal(jobs[3]._priceVersion,undefined);
 });
