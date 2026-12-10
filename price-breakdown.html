@@ -1457,11 +1457,12 @@ function systemSteps() {
   ];
   return steps;
 }
+const PIPE_ST = ['แผนราคา', 'เสนอราคา', 'ได้งาน', 'ส่งมอบแล้ว', 'ยกเลิก'];
 function systemStatusCard() {
   const steps = systemSteps();
   const done = steps.filter(x => x.ok === true).length, todo = steps.filter(x => x.ok === false);
   const icon = ok => ok === true ? '<span class="st ok">✓</span>' : ok === false ? '<span class="st no">!</span>' : '<span class="st na">·</span>';
-  const ST = ['แผนราคา', 'เสนอราคา', 'ได้งาน', 'ส่งมอบแล้ว', 'ยกเลิก'];
+  const ST = PIPE_ST;
   const pipe = ST.map(st => { const cs = S.db.Contracts.filter(c => c.status === st); const sum = cs.reduce((t, c) => t + N(c.sale_total), 0); return `<a href="javascript:void 0" class="pipe ${cs.length ? '' : 'dim'}" onclick="F.st='${st}';go('#/contracts')" title="ดูงานสถานะ ${st}"><b>${cs.length}</b><span>${st}</span><small>${sum ? fmt0(sum) + ' บ.' : '—'}</small></a>`; }).join('<i class="arr">›</i>')
     + (() => { const odd = S.db.Contracts.filter(c => !ST.includes(c.status)); return odd.length ? `<i class="arr">›</i><a href="javascript:void 0" class="pipe" style="border-color:#f2c9c4;background:#fff6f5" onclick="F.st='__blank__';go('#/contracts')" title="งานที่สถานะว่าง/ไม่ตรงรายการ"><b style="color:#b3261e">${odd.length}</b><span>ไม่ระบุสถานะ</span><small>${esc(odd.map(c => c.contract_no || c.agency || c.id).slice(0, 3).join(', '))}</small></a>` : ''; })();   // งานที่สถานะว่าง (เช่นงานว่างเปล่า) ต้องเห็น ไม่ให้หายไปเฉย ๆ
   return `<div class="card sys"><div class="ct"><h2>ระบบตอนนี้</h2><span class="sp"></span><span class="small muted">${done}/${steps.length} ขั้นเรียบร้อย${todo.length ? ` · <b style="color:#b3261e">ค้าง ${todo.length}</b>` : ' · พร้อมใช้งานเต็มระบบ'}</span></div>
@@ -1497,16 +1498,18 @@ function viewDashboard() {
   const recent = cs.slice().sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || String(b.id).localeCompare(String(a.id))).slice(0, 5);
   const trend = prev && yv(prev) ? (yv(fy) >= yv(prev) ? `<span class="down">▲ เพิ่มขึ้น ${fmt((yv(fy) - yv(prev)) / yv(prev) * 100, 0)}%</span> จากปี ${esc(prev)}` : `<span class="up">▼ ลดลง ${fmt((yv(prev) - yv(fy)) / yv(prev) * 100, 0)}%</span> จากปี ${esc(prev)}`) : `${sold.filter(c => String(c.fiscal_year) === fy).length} งาน`;
   const bad = alerts.filter(a => a.g === 'bad').length, none = alerts.filter(a => a.g === 'none').length, ser = alerts.filter(a => a.g === 'serial').length, inc = alerts.filter(a => a.g === 'incomplete').length;
+  const quoteValue = quotes.reduce((s, c) => s + (N(c.sale_total) || itemsOf(c.id).reduce((u, i) => u + N(i.price_total), 0)), 0);
+  PK.dash = { fy, sale: yv(fy), jobs: sold.filter(c => String(c.fiscal_year) === fy).length, bad, none, ser, inc, quotes: quotes.length, quoteValue, alerts };   // for the card summaries
   const hr = new Date().getHours(), greet = hr < 12 ? 'สวัสดีตอนเช้า' : hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
   return `<div class="hero"><span class="date">${new Date().toLocaleDateString('th-TH', { dateStyle: 'long' })}</span><h1>${greet}, ${esc(S.user.name)}</h1><p>วันนี้จะทำอะไร? เลือกได้เลยจาก 3 ปุ่มด้านล่าง</p></div>
   <div class="card quick">${canWrite() ? `<a class="q" href="javascript:void 0" onclick="newJobModal()"><div class="ic">📝</div><b>เพิ่มงานใหม่</b><span>ขายอะไร → ราคาเท่าไร → แบ่งเป็นค่าอะไรบ้าง</span></a>` : ''}<a class="q" href="#/contracts"><div class="ic">📂</div><b>ดูงานเก่า</b><span>งานที่เคยทำ แตกราคาไว้ยังไง</span></a><a class="q" href="#/compare"><div class="ic">📋</div><b>ตารางราคา</b><span>พิมพ์ราคาลงตาราง บันทึกให้เอง</span></a><a class="q" href="#/report"><div class="ic">📊</div><b>ดูยอดขาย</b><span>ปีนี้ขายได้เท่าไร มีกราฟ</span></a>${canWrite() ? '' : `<a class="q" href="#/compare"><div class="ic">⇄</div><b>เทียบราคา</b><span>รุ่นเดิม ต่างปี วางข้างกัน</span></a>`}</div>
   ${tip('home', 'หน้านี้มี 3 ปุ่มใหญ่ = 3 เรื่องที่ทำได้ · ด้านล่างคือสรุปสั้นๆ กับงานที่ระบบเช็คแล้วว่ายังไม่เรียบร้อย · ปุ่ม ❓ วิธีใช้ อยู่มุมขวาบนเสมอ')}
   ${systemStatusCard()}
   ${insightsCard()}
-  <div class="card"><h2 style="margin-bottom:6px">สรุปสั้นๆ</h2><ul class="plain" style="margin:0;padding-left:22px">
+  <div class="card brief"><h2 style="margin-bottom:6px">สรุปสั้นๆ</h2><ul class="plain" style="margin:0;padding-left:22px">
     <li>ปีงบ ${esc(fy)} ขายไปแล้ว <b>${fmt0(yv(fy))} บาท</b> จาก ${sold.filter(c => String(c.fiscal_year) === fy).length} งาน ${prev && yv(prev) ? `— ${trend}` : ''}</li>
     <li>${bad ? `<span class="up">มี <b>${bad} งาน</b> ที่ตัวเลขแตกราคายังไม่เท่าราคาขาย</span> — ต้องแก้` : '<span class="down">ตัวเลขแตกราคาถูกต้องทุกงาน ✓</span>'}${none ? ` · <b>${none} งาน</b> ยังไม่ได้แตกราคา` : ''}${ser ? ` · ${ser} งานยังใส่ Serial ไม่ครบ (ไม่เร่ง)` : ''}${inc ? ` · <b>${inc} งาน</b> ข้อมูลไม่ครบ` : ''}</li>
-    <li>งานเสนอราคาที่รอผล <b>${quotes.length} งาน</b> มูลค่า ${fmt0(quotes.reduce((s, c) => s + (N(c.sale_total) || itemsOf(c.id).reduce((u, i) => u + N(i.price_total), 0)), 0))} บาท <span class="small muted">(งานที่ยังไม่ใส่ราคาขายรวม ใช้ยอดแตกราคาแทน)</span></li>
+    <li>งานเสนอราคาที่รอผล <b>${quotes.length} งาน</b> มูลค่า ${fmt0(quoteValue)} บาท <span class="small muted">(งานที่ยังไม่ใส่ราคาขายรวม ใช้ยอดแตกราคาแทน)</span></li>
   </ul></div>
   ${(() => { const G = [['bad', 'ยอดแตกราคาไม่ตรงราคาขาย', 'ต้องแก้ก่อน — เปิดงานแล้วกด "ปรับให้ตรงอัตโนมัติ"'], ['none', 'ยังไม่ได้แตกราคา', 'เปิดงานแล้วกด "ก๊อปจากงานเก่า"'], ['serial', 'Serial ยังไม่ครบ', 'ใส่ทีหลังได้ ไม่เร่ง'], ['incomplete', 'ข้อมูลงานไม่ครบ', 'เปิดงานแล้วกด "แก้ไขข้อมูลงาน" เติมช่องที่ขาด']];
     const grp = k => alerts.filter(a => a.g === k);
@@ -3274,6 +3277,7 @@ function viewReport() {
   const byProdR = {}; cs.forEach(c => { const k = prodFull(c) || '(ไม่ระบุ)'; byProdR[k] = byProdR[k] || { n: 0, v: 0, u: 0 }; byProdR[k].n++; byProdR[k].v += N(c.sale_total); byProdR[k].u += N(c.qty); });
   const byCoR = lists('company').map(l => l.value).map(co => ({ co, n: cs.filter(c => c.company === co).length, v: sum(cs.filter(c => c.company === co), c => c.sale_total) })).filter(x => x.n);
   const charts = dashCharts(cs, yrs, byYearR, byProdR, byCoR);
+  PK.rep = { n: cs.length, total, units, yrs, byYearR, budB, saleB, nBud: withBud.length, hasCost, cost, saleC, nCost: withCost.length };   // for the card summaries
   return `<div class="hdr"><h1>ยอดขาย</h1><span class="sp"></span><button class="btn" id="csvRep">⇩ Excel/CSV</button><button class="btn" onclick="print()">🖨 พิมพ์</button></div>
   <div class="card noprint"><div class="filters">
     <div class="f"><label>ตั้งแต่ปี</label><select data-r="from">${opt(years.map(y => [y, y]), RP.from, 'ปีแรก')}</select></div>
@@ -3283,7 +3287,7 @@ function viewReport() {
     <div class="f"><label>นับงาน</label><select data-r="status"><option value="sold" ${RP.status === 'sold' ? 'selected' : ''}>เฉพาะที่ได้งาน/ส่งมอบแล้ว</option><option value="all" ${RP.status === 'all' ? 'selected' : ''}>รวมงานเสนอราคา</option></select></div>
   </div></div>
   ${tip('report', 'อ่านกล่องสีฟ้าบรรทัดเดียวก็รู้เรื่อง · กราฟเอาเมาส์ชี้จะเห็นตัวเลข กดปุ่ม "ตาราง" ถ้าอยากดูเป็นตัวเลขแทน · ตัวกรองด้านบนเลือกช่วงปี/ยี่ห้อ/บริษัท · ปุ่ม 🖨 พิมพ์ ได้ทั้งหน้า')}
-  <div class="card rep"><div class="lead">${lead}</div></div>
+  <div class="card rep rep-lead"><div class="lead">${lead}</div></div>
   ${charts}
   <div class="card rep">
     ${cs.length ? groupTable('ตามปีงบประมาณ', c => String(c.fiscal_year)) + pivot + groupTable('ตามบริษัทที่ขาย', c => c.company, k => `<b>${esc(k)}</b> <span class="small muted">${esc(label('company', k))}</span>`) + groupTable('ตามหน่วยงาน/ลูกค้า', c => c.agency || '(ไม่ระบุ)') : ''}
@@ -3427,6 +3431,83 @@ function showHelp() {
     </ul>
     <p class="small muted" style="margin-bottom:0">ทุกหน้ามีกล่องเหลือง 💡 บอกว่าหน้านั้นใช้ยังไง ปิดแล้วเปิดใหม่ได้ที่ ตั้งค่า</p></div>`, [{ label: 'เข้าใจแล้ว', primary: true }], { width: 620 });
 }
+/* =========================================================== card summaries */
+// A click on a card opens a read-only summary (erp/frame-peek.js). A reader takes what the view worked out for the
+// screen (PK), the text on the card and the same rows, so the dialog and the card cannot disagree. Nothing here saves.
+const PK = {};
+const pkText = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+const pkMoney = v => N(v) ? fmt0(v) + ' บาท' : '—';
+const pkJob = c => [contractPlain(c), N(c.sale_total) ? fmt0(c.sale_total) + ' บาท' : c.status || '—'];
+const pkCount = (rows, key) => { const m = {}; rows.forEach(r => { const k = key(r) || 'ไม่ระบุ'; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+const pkLoaded = () => S.loadedAt ? new Date(S.loadedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const pkIndex = card => [...card.parentElement.children].indexOf(card);
+window.PEEK_CARDS = [
+  { sel: '.sysgrid > div', read: card => {
+    const base = { title: pkText(card.querySelector('.lbl')), value: pkText(card.querySelector('.val')) };
+    return [
+      { ...base, detail: 'ข้อมูลแตกราคาเก็บในฐานข้อมูลเดียวกับ ERP', facts: [['การเชื่อมต่อ', S.conn.state === 'ok' ? 'ปกติ' : S.conn.state === 'busy' ? 'กำลังติดต่อ' : 'ติดต่อไม่ได้'], ['ดึงข้อมูลล่าสุด', pkLoaded()]] },
+      { ...base, detail: 'สิทธิ์ตั้งที่เมนู ตั้งค่า → ผู้ใช้ระบบ ของ ERP', facts: [['ผู้ใช้', S.user.name], ['เพิ่มและแก้ไขข้อมูล', canWrite() ? 'ทำได้' : 'ดูอย่างเดียว'], ['ต้นทุนและกำไร', showCost() ? 'เห็น' : 'ไม่เห็น']] },
+      { ...base, detail: 'นับจากข้อมูลที่โหลดมาอยู่ในหน้านี้', facts: [['งาน', S.db.Contracts.length + ' งาน'], ['รายการแตกราคา', S.db.Items.length + ' รายการ'], ['SKU', S.db.Catalog.length + ' ชิ้น'], ['Serial', S.db.Serials.length + ' เครื่อง'], ['ดึงข้อมูลล่าสุด', pkLoaded()]] },
+    ][pkIndex(card)] || base;
+  } },
+  { sel: '.pipeline > .pipe', read: card => {
+    const st = pkText(card.querySelector('span')), odd = !PIPE_ST.includes(st);
+    const cs = S.db.Contracts.filter(c => odd ? !PIPE_ST.includes(c.status) : c.status === st);
+    const sum = cs.reduce((t, c) => t + N(c.sale_total), 0);
+    return { title: 'งานสถานะ ' + st, value: cs.length + ' งาน', detail: odd ? 'นับงานที่สถานะว่างหรือไม่ตรงกับรายการสถานะ' : 'นับจากงานทั้งหมดที่สถานะเป็น "' + st + '"',
+      facts: [['ราคาขายรวม', pkMoney(sum)], ...pkCount(cs, c => c.fiscal_year && 'ปีงบ ' + c.fiscal_year).slice(0, 5).map(([k, n]) => [k, n + ' งาน'])],
+      rows: cs.map(pkJob), original: true, actionLabel: 'ดูรายการงานสถานะนี้' };
+  } },
+  { sel: '.card.brief', name: () => 'สรุปสั้นๆ', read: () => {
+    const d = PK.dash;
+    return d && { title: 'สรุปสั้นๆ', value: fmt0(d.sale) + ' บาท', detail: `ยอดขายปีงบ ${d.fy} จาก ${d.jobs} งาน · นับเฉพาะงานที่ได้งานหรือส่งมอบแล้ว`,
+      facts: [['ยอดแตกราคาไม่ตรงราคาขาย', d.bad + ' งาน'], ['ยังไม่ได้แตกราคา', d.none + ' งาน'], ['Serial ยังไม่ครบ', d.ser + ' งาน'], ['ข้อมูลงานไม่ครบ', d.inc + ' งาน'], ['งานเสนอราคาที่รอผล', d.quotes + ' งาน'], ['มูลค่างานเสนอราคา', fmt0(d.quoteValue) + ' บาท']],
+      rows: d.alerts.map(a => [contractPlain(a.c), a.t]) };
+  } },
+  { sel: '.agrp > .ct[data-ag]', read: card => {
+    const rows = (PK.dash?.alerts || []).filter(a => a.g === card.dataset.ag);
+    const hidden = $('[data-agt=' + card.dataset.ag + ']')?.classList.contains('hidden');
+    return { title: pkText(card.querySelector('b')), value: rows.length + ' งาน', detail: 'ระบบตรวจทุกงานให้อัตโนมัติ ' + pkText(card.querySelector('.small.muted')),
+      rows: rows.map(a => [contractPlain(a.c), a.t]), original: true, actionLabel: hidden ? 'แสดงรายการในหน้า' : 'ซ่อนรายการในหน้า' };
+  } },
+  { sel: '.card.rep-lead', name: () => 'สรุปยอดขาย', read: () => {
+    const r = PK.rep;
+    return r && r.n ? { title: 'สรุปยอดขาย', value: fmt0(r.total) + ' บาท',
+      detail: 'ราคาขายรวมของงานตามตัวกรองด้านบน · ' + (RP.status === 'all' ? 'รวมงานเสนอราคา' : 'เฉพาะงานที่ได้งานหรือส่งมอบแล้ว'),
+      facts: [['จำนวนงาน', r.n + ' งาน'], ['จำนวนเครื่อง', fmt0(r.units) + ' เครื่อง'],
+        r.budB ? ['งบประมาณ (' + r.nBud + ' งานที่มีข้อมูลงบ)', fmt0(r.budB) + ' บาท'] : null, r.budB ? ['ขายได้เทียบงบ', fmt0(r.saleB) + ' บาท'] : null,
+        r.hasCost ? ['ต้นทุน (' + r.nCost + ' งานที่กรอกต้นทุน)', fmt0(r.cost) + ' บาท'] : null, r.hasCost ? ['กำไรขั้นต้น', fmt0(r.saleC - r.cost) + ' บาท'] : null].filter(Boolean),
+      rows: r.byYearR.map(b => ['ปีงบ ' + b.y, fmt0(b.v) + ' บาท · ' + b.n + ' งาน']) } : null;
+  } },
+  { sel: '#vz-year,#vz-prod,#vz-avg,#vz-co', skip: '.viz', handle: '.vhead h2', name: card => pkText(card.querySelector('h2')), read: card => {   // the rows are the card's own table
+    const head = [...card.querySelectorAll('.vtable thead th')].map(pkText), last = head.length - 1;
+    const body = [...card.querySelectorAll('.vtable tbody tr')].map(tr => [...tr.cells].map(pkText));
+    const avg = card.id === 'vz-avg', r = PK.rep;
+    return { title: pkText(card.querySelector('h2')), value: body.length + ({ 'vz-year': ' ปีงบ', 'vz-co': ' บริษัท' }[card.id] || ' สินค้า'),
+      detail: pkText(card.querySelector('.sub')) + ' · ตามตัวกรองด้านบน',
+      facts: card.id === 'vz-year' && r ? [['ยอดขายรวม', fmt0(r.total) + ' บาท'], ['จำนวนงาน', r.n + ' งาน']] : avg ? [['ตัวเลขในรายการ', 'ปีงบ ' + head[last]]] : [],
+      rows: body.map(c => [c[0], c[last] === '—' ? '—' : c[last] + (avg ? ' บาท/ชุด' : ' บาท')]) };
+  } },
+  { sel: '.facts > .fa', read: card => {
+    const c = ED?.c;
+    if (!c) return null;
+    const items = ED.items || [], serials = ED.serials || [], ck = contractCheck(c), qty = (fmt0(c.qty) || '0') + ' ชุด';
+    const lines = items.map(it => [it.name || 'ไม่มีชื่อรายการ', pkMoney(it.price_total)]);
+    const gap = N(c.budget_total) && N(c.sale_total) ? [N(c.budget_total) >= N(c.sale_total) ? 'ขายต่ำกว่างบ' : 'ขายสูงกว่างบ', fmt0(Math.abs(N(c.budget_total) - N(c.sale_total))) + ' บาท'] : null;
+    return { title: pkText(card.querySelector('.l')), value: pkText(card.querySelector('.v')) || '—', ...[
+      { detail: 'สินค้าหลักของงานนี้', facts: [['ยี่ห้อ', label('brand', c.brand) || '—'], ['รุ่น', prodName(c.product) || '—'], ['ความยาวสาย', c.cable_length || '—'], ['รายการแตกราคา', items.length + ' รายการ']], rows: lines },
+      { detail: 'จำนวนชุดที่ขายในงานนี้', facts: [['Serial ที่ใส่แล้ว', serials.length + ' เครื่อง'], ['ราคาขาย/ชุด', pkMoney(c.sale_unit)]] },
+      { detail: 'บริษัทของเราที่เป็นผู้ขาย และหน่วยงานลูกค้า', facts: [['บริษัทที่ขาย', label('company', c.company) || '—'], ['ลูกค้า', c.agency || '—']],
+        rows: S.db.Contracts.filter(x => c.agency && x.agency === c.agency && x.id !== c.id).map(pkJob) },
+      { detail: 'ข้อมูลอ้างอิงสัญญาของงานนี้', facts: [['ปีงบประมาณ', String(c.fiscal_year || '—')], ['เลขที่สัญญา', c.contract_no || 'ยังไม่มีเลขสัญญา'], ['วันที่สัญญา', c.contract_date || '—'], ['รหัสงาน', c.id || '—']] },
+      { value: fmt0(c.sale_total) + ' บาท', detail: 'ราคาขายรวมของงานที่บันทึกไว้', facts: [['ราคาขาย/ชุด', pkMoney(c.sale_unit)], ['จำนวน', qty], ['ผลตรวจยอดแตกราคา', ck.t || '—']], rows: lines },
+      { detail: 'ราคาขายต่อชุดที่บันทึกไว้ในงานนี้', facts: [['ราคาขายรวม', pkMoney(c.sale_total)], ['จำนวน', qty]] },
+      { detail: 'งบประมาณของลูกค้าสำหรับงานนี้', facts: [['งบประมาณรวม', pkMoney(c.budget_total)], ['งบประมาณ/ชุด', pkMoney(c.budget_unit)], ['ราคาขายรวม', pkMoney(c.sale_total)], gap].filter(Boolean) },
+      { detail: 'สถานะปัจจุบันของงาน', facts: [['ผลตรวจยอดแตกราคา', ck.t || '—'], ['Serial ที่ใส่แล้ว', serials.length + ' เครื่อง'], ['รายการแตกราคา', items.length + ' รายการ']] },
+    ][pkIndex(card)] };
+  } },
+];
+
 /* =========================================================== utils */
 function downloadCsv(name, header, rows) {
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -3473,6 +3554,12 @@ window.bootPrice = async function (erp) {
   render(); maybeFirstHelp();
 };
 </script>
+<script type="module">
+// Cards open a read-only summary; the readers are window.PEEK_CARDS in the script above.
+import { framePeek } from './erp/frame-peek.js';
+framePeek(document, window.PEEK_CARDS);
+</script>
+
 <script type="module">
 // Sign-in, role and menu right come from the ERP; the data from Supabase (erp/price-api.js). No other server is called.
 import { sb, session, dbError } from './erp/core.js';
