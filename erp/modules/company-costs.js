@@ -1,3 +1,4 @@
+import { cardPeek, peekKpis } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { reliefRing } from '../chart-depth.js';
 // Company costs (การเงิน → ค่าใช้จ่ายบริษัท): the monthly cost register, read for a boss in a few seconds.
@@ -398,7 +399,7 @@ export async function mountCompanyCosts(root, ctx) {
     const top = parts[0];
 
     const [,bigUnit] = split(words(total));
-    const answers = h('div', { class: 'kpi-grid cc-answers' },
+    const answers = peekKpis(h('div', { class: 'kpi-grid cc-answers' },
       h('div', { class: 'kpi cc-answer-main' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('money')), `ปี ${state.year} จ่ายไปแล้ว` + (what ? ` · ${what}` : '')),
         h('div', { class: 'kpi-value' }, counted(total,v=>fmt.num(v/(bigUnit==='ล้านบาท'?1e8:100),bigUnit==='ล้านบาท'?1:0).replace(/\.0$/,'')), h('small', null, bigUnit)),
@@ -417,7 +418,12 @@ export async function mountCompanyCosts(root, ctx) {
         stat.peakIndex < 0
           ? h('div', { class: 'kpi-value cc-answer-text' }, 'ไม่มียอดรายเดือน')
           : h('div', { class: 'kpi-value' }, months[stat.peakIndex], h('small', null, words(stat.peak))),
-        h('div', { class: 'kpi-hint' }, stat.filled ? `เฉลี่ยเดือนละ ${words(stat.average)} จาก ${stat.filled} เดือนที่มีข้อมูล` : 'ยอดบริจาคเป็นยอดรายปี ไม่แยกเดือน')));
+        h('div', { class: 'kpi-hint' }, stat.filled ? `เฉลี่ยเดือนละ ${words(stat.average)} จาก ${stat.filled} เดือนที่มีข้อมูล` : 'ยอดบริจาคเป็นยอดรายปี ไม่แยกเดือน'))), index=>({
+        facts:[['ปี',state.year],['บริษัท',who],['ขอบเขต',what || 'ทุกหมวด']],
+        rows:index===3 ? months.map((name,i)=>[name,monthsOf[i] == null ? 'ไม่มีข้อมูล' : words(monthsOf[i])]) :
+          (index===2 ? parts.slice(0,1) : parts).map(p=>[p.name,words(p.amount)]),
+        onAll:index===2 && top ? ()=>pick(top) : ()=>go({view:'entries'})
+      }));
 
     // --- chart 1: who takes the money
     const say1 = !top ? 'ยังไม่มียอดให้แบ่งสัดส่วน'
@@ -429,6 +435,11 @@ export async function mountCompanyCosts(root, ctx) {
         h('summary',{'data-k':'chart-'+key},tile(symbol,'sky'),h('span',null,h('strong',null,title),h('small',null,summary)),
           h('span',{class:'cc-chevron','aria-hidden':'true'},'⌄')),
         h('div',{class:'cc-chart-body'},body));
+      cardPeek(el.querySelector('summary'), () => ({
+        title, value:summary, detail:'ปี '+state.year, original:true, actionLabel:el.open ? 'ย่อกราฟ' : 'เปิดกราฟ',
+        rows:key==='monthly' ? months.map((name,i)=>[name,monthsOf[i]==null ? 'ไม่มีข้อมูล' : words(monthsOf[i])]) :
+          (key==='companies' ? companies : parts).map(p=>[p.name,words(p.amount)])
+      }));
       el.ontoggle=()=>{if(el.isConnected){if(el.open)folded.delete(key);else folded.add(key);}};
       return el;
     }
@@ -496,6 +507,8 @@ export async function mountCompanyCosts(root, ctx) {
           h('b', { class: 'cc-num' }, baht(amount) + ' บาท'))))
         : note('ยังไม่มีรายการรายเดือนในส่วนที่เลือก'));
 
+    cardPeek(list,()=>({title:'รายการที่จ่ายมากที่สุด 5 อันดับ',value:biggest.length ? biggest[0][0]+' '+words(biggest[0][1]) : 'ยังไม่มีรายการ',
+      detail:'ปี '+state.year, rows:biggest.map(([name,amount])=>[name,words(amount)]),href:list.querySelector('.exec-link').getAttribute('href')}));
     return [focusLine(), answers, h('div', { class: 'cc-charts' }, chart2, chart1,companyChart,list),
       h('div', { class: 'cc-links' },
         link({ view: 'detail' }, { class: 'btn' }, icon('folder', 'sm'), 'ดูตารางแยกตามหมวดและบริษัท'),
@@ -710,7 +723,7 @@ export async function mountCompanyCosts(root, ctx) {
       button('ส่งออก CSV', () => download('บริจาค-' + state.year, headers, values), { ico: 'download' }),
       button('พิมพ์', () => window.print(), { ico: 'print' }));
     return [
-      h('div', { class: 'kpi-grid cc-answers' },
+      peekKpis(h('div', { class: 'kpi-grid cc-answers' },
         h('div', { class: 'kpi cc-answer-main' },
           h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico cc-tone-pink' }, costIcon('heart')), `ปี ${state.year} บริจาคไปแล้ว`),
           h('div', { class: 'kpi-value' }, uN, h('small', null, uUnit)),
@@ -722,7 +735,10 @@ export async function mountCompanyCosts(root, ctx) {
         h('div', { class: 'kpi' + (t.left !== null && t.left < 0 ? ' danger' : '') },
           h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(t.left !== null && t.left < 0 ? 'alert' : 'check')), t.left !== null && t.left < 0 ? 'เกินประมาณการ' : 'ยังเหลือตามประมาณการ'),
           t.left === null ? h('div', { class: 'kpi-value cc-answer-text' }, 'คิดไม่ได้') : h('div', { class: 'kpi-value' }, split(words(Math.abs(t.left)))[0], h('small', null, split(words(Math.abs(t.left)))[1])),
-          h('div', { class: 'kpi-hint' }, t.left === null ? 'ยังไม่มีประมาณการ' : 'ประมาณการ − บริจาคทั่วไป − การศึกษาและกีฬา'))),
+          h('div', { class: 'kpi-hint' }, t.left === null ? 'ยังไม่มีประมาณการ' : 'ประมาณการ − บริจาคทั่วไป − การศึกษาและกีฬา'))),index=>({
+        detail:'ปี '+state.year+' · '+(state.company || 'ทุกบริษัท'),
+        rows:values.map(v=>[v[0],cell(v[[4,1,5][index]]) || 'ไม่มีประมาณการ'])
+      })),
       h('section', { class: 'card pad-0 cc-card' },
         h('div', { class: 'cc-card-head' }, h('h3', null, categoryLabel('donations'), ` ประจำปี ${state.year} แยกบริษัท`), actions),
         s.donated.length

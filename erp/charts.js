@@ -1,3 +1,4 @@
+import { cardPeek } from './card-peek.js';
 // Lightweight charts. Specs use categories and series in the same order.
 // Every card reads without a legend lesson: a sentence computed from the data on top, one stated unit,
 // and the value written on or beside the bars. One-series charts ('horizontal', 'donut') are plain HTML bars
@@ -586,8 +587,15 @@ export function chartCard(host, title, caption = '') {
   if (caption) head.append(element('p', caption, 'chart-caption'));
   box.append(element('p', 'กำลังโหลดข้อมูล…', 'chart-state'));
   card.append(head, box);
+  let current;
+  cardPeek(card, () => ({
+    title, value:current?.labels?.length ? summary(current) || title : 'ยังไม่มีข้อมูลสำหรับกราฟนี้',
+    detail:caption, rows:(current?.labels || []).map((label,i) => [label,current.series.map(series =>
+      series.name+' '+format(series.values[i],current.unit)).join(' · ')])
+  }), true);
   host.append(card);
   return (spec) => {
+    current = undefined;
     const project = host.classList.contains('bid-chart');
     const previous = project ? new Map([...box.querySelectorAll('.hbar')].map(row=>[
       row.querySelector('.hbar-name').textContent, parseFloat(row.querySelector('.hbar-track i').style.width)
@@ -604,6 +612,7 @@ export function chartCard(host, title, caption = '') {
       return;
     }
     const full = { ...spec, title };
+    current = full;
     const say = summary(full);
     if (say && spec.type !== 'sparkline') box.append(element('p', say, 'chart-say'));
     if (single(spec)) {

@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { statusMenu } from '../status-menu.js';
 // Projects & Milestones module (erp/modules/projects.js)
 import {
@@ -694,6 +695,9 @@ function mountProjectsList(el, ctx) {
   // fiscal year and stage of the job, counted exactly as the chart counted them
   const preset = stageFilter(ctx.params, { customerName: (id) => customers.find((c) => String(c.id) === id)?.name || '' });
   const summaryPill = h('span', { class: 'pj-summary-pill' });
+  let summaryRows = [];
+  cardPeek(summaryPill, () => ({title:'รายการโครงการ', value:summaryPill.textContent,
+    detail:'เฉพาะรายการตามตัวกรองปัจจุบัน', rows:summaryRows.map(r=>[r.name,r.code])}));
   const SHEET_UNDER = {
     not_submitted: 'เสนอราคา', to_submit: 'เสนอราคา', awaiting_result: 'เสนอราคา',
     awaiting_delivery: 'ส่งมอบงาน', delivered: 'ส่งมอบงาน', paid: 'รับเงินครบ',
@@ -847,6 +851,7 @@ function mountProjectsList(el, ctx) {
       const keepFocus = stationHost.contains(document.activeElement);
       const counts = stationCounts(scoped.map((r) => r._station).filter(Boolean));
       stationHost.replaceChildren(stationCountLine(counts, {
+        rowsFor:key=>scoped.filter(r=>!key || at(r)===key).map(r=>[r.name,r.code]),
         selected: stationFilter, total: scoped.length, chips: jobChips(counts),
         onPick: (key) => { stationFilter = key; applyFilter(); },
       }));
@@ -858,6 +863,7 @@ function mountProjectsList(el, ctx) {
     const totalValue = counted.reduce((sum, r) => sum + Number(r.contract_value || 0), 0);
     // jobs of the sheet still waiting for a result carry a budget: it is summed apart from the value of the work we have
     const sums = listTotals(filtered);
+    summaryRows = filtered;
     summaryPill.textContent = sums.waitingCount
       ? `${filtered.length} โครงการ · ` + (sums.wonCount ? `มูลค่างานที่ได้ ${fmt.money(sums.won)} บาท (${sums.wonCount} งาน) · ` : '') + `งบงานที่ยังรอผล ${fmt.money(sums.waiting)} บาท (${sums.waitingCount} งาน)`
         + (sums.stopped ? ` · ไม่นับงานที่ไม่ได้หรือยกเลิก ${sums.stopped} งาน` : '')
@@ -1399,6 +1405,15 @@ function mountProjectDetail(el, ctx, projectId) {
   const profit = round2(contractVal - totalCost);
   const cashProfit = round2(cashReceived - totalCost);
 
+  function statBox(label, value, sub, tone = '') {
+    return cardPeek(h(
+      'div',
+      { class: 'card stat' },
+      h('div', { class: 'k' }, label),
+      h('div', { class: `pj-stat-val${tone ? ' ' + tone : ''}` }, value),
+      sub ? h('div', { class: 'd' }, sub) : null,
+    ),()=>({title:label,value,detail:sub, facts:[[project.name,project.code],['มูลค่าโครงการ',fmt.money(contractVal)],['รับเงินแล้ว',fmt.money(cashReceived)],['ต้นทุนสั่งซื้อ',fmt.money(poCost)],['ต้นทุนนำเข้า',fmt.money(importCost)],['ค่าใช้จ่ายอื่น',fmt.money(expenseCost)]]}));
+  }
   const moneyCard = h(
     'div',
     { class: 'card' },
@@ -1492,6 +1507,8 @@ function mountProjectDetail(el, ctx, projectId) {
     ),
   );
 
+  cardPeek(progressBlock,()=>({title:'ความคืบหน้างวดงาน',value:progressBlock.querySelector('.pj-progress-head').innerText,
+    rows:milestones.map(m=>[m.title,fmt.money(m.amount)+' บาท'])}));
   const msTableHost = h('div');
   const msColumns = [
     {
@@ -1744,15 +1761,7 @@ function mountProjectDetail(el, ctx, projectId) {
   return () => { alive = false; disposeDocs?.(); };
 }
 
-function statBox(label, value, sub, tone = '') {
-  return h(
-    'div',
-    { class: 'card stat' },
-    h('div', { class: 'k' }, label),
-    h('div', { class: `pj-stat-val${tone ? ' ' + tone : ''}` }, value),
-    sub ? h('div', { class: 'd' }, sub) : null,
-  );
-}
+
 
 // ---------- Page 3: All Milestones / Delivery (#/projects/milestones)
 function mountMilestones(el, ctx) {
@@ -1824,6 +1833,9 @@ function mountMilestones(el, ctx) {
   let filterVal = '';
   let companyFilter = '';
   const summaryPill = h('span', { class: 'pj-summary-pill' });
+  let summaryRows = [];
+  cardPeek(summaryPill, () => ({title:'งวดงานและการส่งมอบ', value:summaryPill.textContent,
+    detail:'เฉพาะรายการตามตัวกรองปัจจุบัน', rows:summaryRows.map(r=>[r.title || r.name || 'งวดงาน', fmt.money(r.amount)+' บาท'])}));
 
   const filterSelect = h(
     'select',
@@ -1963,6 +1975,7 @@ function mountMilestones(el, ctx) {
     }
     const overdueCount = filtered.filter((r) => r._overdue).length;
     const totalAmt = filtered.reduce((s, r) => s + Number(r.amount || 0), 0);
+    summaryRows = filtered;
     summaryPill.textContent = `${filtered.length} งวด (เลยกำหนด ${overdueCount} งวด) · ยอดรวม ${fmt.money(totalAmt)} บาท`;
     dt.update(filtered);
   }

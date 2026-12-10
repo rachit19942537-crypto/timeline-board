@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { countValue, emptyArt, slidePick } from './home-motion.js';
 import { barTips, exactRow } from '../charts.js';
 import { h, dbError } from '../core.js';
@@ -46,9 +47,12 @@ function block(title, range, takeaway, graph, headers, data, route, link) {
     const explanation = notice(takeaway+' · '+range,route,link);
     return data.length ? h('div',null,explanation,table(title,headers,data)) : explanation;
   }
-  return h('section',{class:'card ht-block'},h('small',{class:'ht-range'},range),h('h4',null,title),
+  return cardPeek(h('section',{class:'card ht-block'},h('small',{class:'ht-range'},range),h('h4',null,title),
     h('p',{class:'ht-say'},takeaway),graph, data.length ? table(title,headers,data) : null,
-    h('a',{class:'ht-link',href:'#/'+route},link+' →'));
+    h('a',{class:'ht-link',href:'#/'+route},link+' →')), () => ({
+      title, value:takeaway, detail:range, href:'#/'+route, actionLabel:link,
+      rows:data.map(([name,...cells])=>[name,cells.map((v,i)=>headers[i+1]+' '+v).join(' · ')])
+    }));
 }
 
 function sales(data, period, today) {

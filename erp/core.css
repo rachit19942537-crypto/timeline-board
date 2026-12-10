@@ -1468,3 +1468,19 @@ button.ov-co-pill.ov-pick:focus-visible { outline: 2px solid var(--primary); out
 .pst-computed { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
 
 @media (max-width: 800px) { .pj-status-item, .pj-status-btn { min-height:44px; } }
+
+/* Compact previews for dashboard figures. */
+.peek-card {cursor:pointer}
+.peek-card:focus-visible,.peek-trigger:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+.peek-trigger {position:absolute;z-index:1}
+.peek-trigger:not(:focus-visible) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
+.peek-dialog {max-width:min(100%,30rem);max-height:85dvh;overflow-wrap:anywhere}
+.peek-dialog .modal-body {min-height:0;overflow-y:auto}
+.peek-value {display:block;font-size:var(--fs-xl,1.35rem);font-variant-numeric:tabular-nums}
+.peek-detail {color:var(--muted)}
+.peek-lines {margin:.6rem 0}
+.peek-lines>div {display:flex;justify-content:space-between;gap:.75rem;border-bottom:1px solid var(--border);padding:.4rem 0}
+.peek-lines dd {margin:0;text-align:end;font-variant-numeric:tabular-nums}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .peek-card:hover {box-shadow:var(--shadow-sm);translate:0 var(--fx-lift,-2px)}
+}

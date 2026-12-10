@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 // "งานนี้" on the project page: everything that hangs on the job in one place — purchase orders (new ones by
 // project, the old history by job number), income register rows and letters of guarantee, each with its own total
 // and a link to the record. Read only. Every block follows the menu right of the page it comes from: a person
@@ -30,7 +31,16 @@ const block = (title, link) => {
   const el = h('div', { class: 'pj-job-block' }, h('div', { class: 'pj-job-head' }, h('h4', null, title), link || null), sum, body);
   return { el, sum, body, fail: (error) => body.replaceChildren(h('span', { class: 'muted' }, dbError(error))) };
 };
-const figure = (label, value, tone = '') => h('span', { class: 'pj-job-fig' + (tone ? ' ' + tone : '') }, h('small', null, label), h('b', { class: 'num' }, value));
+function figure(label, value, tone = '') {
+  const tile = h('span', {class:'pj-job-fig' + (tone ? ' '+tone : '')},h('small',null,label),h('b',{class:'num'},value));
+  return cardPeek(tile, () => {
+    const group = tile.closest('.pj-job-block'), list = group.querySelector('.pj-job-rows');
+    return { title:label, value, detail:group.querySelector('h4').textContent,
+      facts:[...group.querySelectorAll('.pj-job-fig')].map(el=>[el.querySelector('small').textContent,el.querySelector('b').textContent]),
+      rows:[...list.querySelectorAll('tbody tr')].map(tr=>[tr.cells[0].textContent,tr.cells[tr.cells.length-1].textContent]),
+      onAll:()=>list.scrollIntoView({block:'nearest'}), actionLabel:'ดูรายการของงานนี้' };
+  });
+}
 
 // project = the erp_projects row; purchaseOrders = its live POs (already loaded by the page);
 // supplierName(id), issuerBadge(companyId), poStatus(status) come from the project page; alive() = page still open.
