@@ -1875,7 +1875,7 @@ function viewCompare(product, focus) {
     const editors = cols.filter(c => isEditCol(c) && r.cells[c.id]).map(c => {
       const it = r.cells[c.id], index = r.indexes[c.id];
       const target = `data-job="${esc(c.id)}" data-index="${index}"`;
-      return `<fieldset class="item-editor"><legend>${esc(c.contract_no || c.id)} · ${esc(c.fiscal_year)}</legend>
+      return `<fieldset class="item-editor"><legend>งานปี ${esc(c.fiscal_year)}</legend>
         <label class="item-text">ชื่อรายการ<input data-item-text="name" ${target} value="${esc(it.name)}" required></label>
         ${it.catalog_code ? '' : '<small>รายการไม่มี SKU จะเปลี่ยนชื่อร่วมกับงานที่ใช้ชื่อเดิม</small>'}</fieldset>`;
     }).join('');
