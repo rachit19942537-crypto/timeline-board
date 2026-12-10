@@ -1,6 +1,8 @@
 import { can, dataTable, dbError, fmt, h, loadingBox, pageHeader } from '../core.js';
 import { context, dateKey } from '../chart-data.js';
 import { overviewPeriod, periodChip } from '../overview-period.js';
+import { peekDialog } from '../card-peek.js';
+import { framePeek } from '../frame-peek.js';
 
 async function periodHistory(el, ctx, range) {
   pageHeader(el, { title: 'ประวัติการคิดต้นทุน', subtitle: 'งานในช่วงวันที่คิดต้นทุนที่เลือกจากภาพรวม' });
@@ -51,6 +53,28 @@ const PHONE_HISTORY = `@media (max-width: 640px) {
   #tblHist td:nth-child(10)::before { content: 'ต้นทุนรวม '; }
   #tblHist td:nth-child(11)::before { content: 'กำไรสุทธิ'; display: block; font-size: var(--erp-fs-xs, 12px); font-weight: var(--erp-fw-normal, 400); color: var(--muted); }
 }`;
+// Card summaries. cost.html is not edited: the shell listens for the click inside the frame and shows its own
+// dialog with the text that the card and the legend under the chart show at that moment. Nothing is worked out again.
+const words = node => (node?.textContent || '').replace(/\s+/g, ' ').trim();
+const shown = node => node.ownerDocument.defaultView.getComputedStyle(node).display !== 'none';
+const COST_CARDS = [
+  { sel: '#kpiCard .kpi', read: card => ({
+    title: words(card.querySelector('.t')), value: words(card.querySelector('.v')) || '-',
+    detail: 'ตัวเลขที่เครื่องคิดต้นทุนแสดงอยู่ตอนนี้ · สัดส่วนต่อยอดขาย ' + (words(card.querySelector('.p')) || '-'),
+    facts: [...card.parentElement.querySelectorAll('.kpi')].filter(other => other !== card && shown(other))
+      .map(other => [words(other.querySelector('.t')), words(other.querySelector('.v')) || '-']),
+  }) },
+  { sel: '#chartsCard .chart-box', name: card => words(card.querySelector('h3')), read: card => {
+    const lines = [...card.querySelectorAll('.legend .li')].map(line => ({ head: line.classList.contains('head'),
+      name: words(line.querySelector('.nm')), text: words(line.querySelector(':scope > b')) }));
+    const head = lines.find(line => line.head), rows = lines.filter(line => !line.head);
+    const scenario = words(card.ownerDocument.getElementById('chartScn'));
+    return { title: words(card.querySelector('h3')), value: head ? head.text : rows.length + ' ส่วน',
+      detail: (head ? head.name + ' · ' : '') + 'อ่านจากคำอธิบายใต้กราฟที่แสดงอยู่ตอนนี้',
+      facts: scenario ? [['กรณีที่แสดง', scenario]] : [], rows: rows.map(line => [line.name, line.text]) };
+  } },
+];
+
 function mountCost(view) {
   return (el, ctx) => {
     const range = overviewPeriod(ctx.params);
@@ -81,10 +105,12 @@ function mountCost(view) {
     };
     const observer = new MutationObserver(syncTheme);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    let historyObserver;
+    let historyObserver, peekOff;
     function prepareFrame() {
       syncTheme();
       const doc = frame.contentDocument, tool = frame.contentWindow;
+      peekOff?.();
+      peekOff = framePeek(doc, COST_CARDS, peekDialog);
       const requested = ctx.params[0] === 'job' ? ctx.params[1] : '';
       let opened = false;
       const refresh = () => {
@@ -112,6 +138,7 @@ function mountCost(view) {
     return () => {
       observer.disconnect();
       historyObserver?.disconnect();
+      try { peekOff?.(); } catch { /* the frame is already gone */ }
       frame.removeEventListener('load', prepareFrame);
       if (prev == null) page.removeAttribute('style');
       else page.setAttribute('style', prev);
