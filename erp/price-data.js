@@ -179,10 +179,16 @@ export function editItemText(item, field, value) {
 }
 
 // Membership uses the same exact key as the comparison table, including hidden jobs.
-export function priceRowGroups(items) {
+export function priceRowKey(item) {
+  const code = item.catalog_code;
+  return code ? (/^[ns]:/.test(code) ? 's:' + code : code) : 'n:' + item.name;
+}
+export function priceRowGroups(items, contracts, product) {
+  const jobs = contracts && new Set(contracts.filter(c => c.product === product).map(c => c.id));
   const groups = new Map();
   for (const item of items) {
-    const key = item.catalog_code || 'n:' + item.name;
+    if (!item.catalog_code && jobs && !jobs.has(item.contract_id)) continue;
+    const key = priceRowKey(item);
     if (!groups.has(key)) groups.set(key, { items: [], jobs: new Set() });
     const group = groups.get(key);
     group.items.push(item);
@@ -241,26 +247,32 @@ export function joinItemSpec(brand, model) {
 
 export function applyRowText(db, edits, items, patch, {catalogCode, versions}) {
   const master = db.Catalog.find(c => c.code === catalogCode);
+  if (master && 'brand' in patch) master.brand = patch.brand.trim();
   if (master && 'spec' in patch) master.brand = splitItemSpec(patch.spec)[0];
   if (master && patch.name) master.name = patch.name;
   for (const job of db.Contracts) {
     if (versions[job.id]) job._priceVersion = { id: job.id, at: versions[job.id] };
   }
   for (const item of items) {
-    Object.assign(item, patch);
+    const {brand,model,...fields} = patch;
+    if (brand !== undefined || model !== undefined) {
+      const [oldBrand,oldModel] = splitItemSpec(item.spec);
+      fields.spec = joinItemSpec(brand ?? oldBrand, model ?? oldModel);
+    }
+    Object.assign(item, fields);
     const copy = edits?.[item.contract_id]?.items.find(it => it.id === item.id);
-    if (copy) Object.assign(copy, patch);
+    if (copy) Object.assign(copy, fields);
   }
 }
 
 // Compare persisted identities, so picking a different SKU or adding an item never renames its master.
-export function contractRowRenames(contractId, draft, persisted) {
+export function contractRowRenames(contractId, draft, persisted, contracts) {
   const byId = new Map(persisted.map(it => [it.id, it]));
-  const groups = priceRowGroups(persisted), changes = new Map();
+  const groups = priceRowGroups(persisted, contracts, contracts?.find(c => c.id === contractId)?.product), changes = new Map();
   for (const it of draft) {
     const before = byId.get(it.id);
     if (!contractId || !before || before.contract_id !== contractId || before.catalog_code !== it.catalog_code) continue;
-    const key = before.catalog_code || 'n:' + before.name;
+    const key = priceRowKey(before);
     for (const field of ['name','spec']) {
       const value = it[field] || '';
       if ((before[field] || '') === value) continue;

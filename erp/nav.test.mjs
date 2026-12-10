@@ -36,14 +36,14 @@ test('old links inherit permission from every menu they combine', () => {
   assert.equal(routeAllowed(profile, 'cost/history'), false);
 });
 
-test('shared PO settings and trash have a single home and retain their original grants', () => {
-  for (const [page,grant] of [['settings','settings'],['trash','purchase']]) {
+test('shared PO settings and trash live in the purchase menu and follow the purchase grant', () => {
+  for (const [page,grant] of [['settings','purchase'],['trash','purchase']]) {
     const route='quotation-purchase/'+page;
     const profile={...staff,menu_groups:[grant]};
     const menu=buildMenu(profile);
-    assert.deepEqual(menu.filter(g=>g.items.some(i=>i.route===route)).map(g=>g.key),['settings']);
+    assert.deepEqual(menu.filter(g=>g.items.some(i=>i.route===route)).map(g=>g.key),['purchase']);
     assert.equal(routeAllowed({...profile,menu_hidden:[route]},route),false);
-    assert.equal(routeAllowed({...staff,menu_groups:[grant==='purchase'?'settings':'purchase']},route),false);
+    assert.equal(routeAllowed({...staff,menu_groups:['settings']},route),false);
   }
 });
 test('purchase sidebar groups share saved grants, menu overrides and role rules', () => {

@@ -2,8 +2,10 @@
 // pure rules shared by the project screens (erp/modules/projects.js, project-analysis.js), the chatbot and the
 // importer of the old sheet (tools/import-bids.mjs). No DOM, no network. Tests: node erp/bids-data.test.mjs
 // The rules follow the old bidding dashboard: text is trimmed and single-spaced, department and company names are
-// compared in upper case ("Rid " = "RID"), and the fiscal year is grouped by its whole text ("70" and
-// "70 / งบกองทุน 69" are two groups).
+// compared in upper case ("Rid " = "RID"). The old sheet grouped the fiscal year by its whole text ("70" and
+// "70 / งบกองทุน 69" were two groups: yearOptions, byYear); the screens group by the year itself (fyOptions, byFy:
+// "70", "2570" and "70 / งบกองทุน" are one year) and keep the kind of budget as a second filter (typeOptions).
+import { projectYear, projectStage } from './project-stations.js';
 
 export const tidy = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 export const norm = (value) => tidy(value).toUpperCase();
@@ -34,6 +36,36 @@ export function yearLabel(label) {
   const text = tidy(label);
   if (!text) return 'ไม่ระบุปีงบ';
   return /^\d+$/.test(text) ? `ปีงบ ${text}` : text;
+}
+
+/** The fiscal year a row belongs to, two digits (2570 = 70); null without one. Reads the rows of every screen. */
+export const fyOf = (row) => projectYear({ fiscal_year: row?.fiscal_year ?? row?.year, fiscal_year_label: row?.fiscal_year_label ?? row?.yearLabel });
+export const fyLabel = (fy) => (fy == null || fy === '' ? 'ไม่ระบุปีงบ' : `ปีงบ ${fy}`);
+
+// The kinds of budget of the "งานงบ" sheet, in its order. Another text someone typed stays as its own kind.
+export const BUDGET_TYPES = [[/กองทุน/, 'งบกองทุน'], [/bidding|ประมูล/i, 'Bidding'], [/ใบสั่ง/, 'ใบสั่ง'], [/เอกชน/, 'งบเอกชน']];
+export const NO_TYPE = 'ไม่ระบุ';
+/** { budget_source } or { fiscal_year_label: '70 / งบกองทุน 69' } → 'งบกองทุน' | 'Bidding' | 'ใบสั่ง' | 'งบเอกชน' | the text | 'ไม่ระบุ'. */
+export function budgetType(row) {
+  const text = tidy(row?.budget_source ?? row?.budgetSource) || splitYear(row?.fiscal_year_label ?? row?.yearLabel).source;
+  if (!text) return NO_TYPE;
+  return (BUDGET_TYPES.find(([re]) => re.test(text)) || [null, text])[1];
+}
+
+// Brand names typed in different ways are one brand (the rule of the old budget dashboard: Seba / Dipper / P-Tec → SEBA).
+const BRAND_MAP = [['seba', 'SEBA'], ['dipper', 'SEBA'], ['p-tec', 'SEBA'], ['ptec', 'SEBA'], ['unilog', 'SEBA'], ['geovista', 'Geovista'], ['geovita', 'Geovista'],
+  ['heron', 'Heron'], ['hanna', 'Hanna'], ['agi', 'AGI'], ['rika', 'Rika'], ['stonex', 'Stonex'], ['gssi', 'GSSI'], ['kintech', 'Kintech'], ['comptus', 'Comptus'],
+  ['workho', 'Workhorse'], ['qimera', 'Qimera'], ['qiamera', 'Qimera'], ['smart', 'Smart'], ['forestry', 'Forestry'], ['gwf', 'GWF'], ['geotech', 'Geotech'],
+  ['shenz', 'Shenz Beyond'], ['geoprobe', 'Geoprobe'], ['sommer', 'Sommer'], ['innomar', 'Innomar'], ['datawell', 'Datawell'], ['topcon', 'Topcon'],
+  ['garmin', 'Garmin'], ['tidegate', 'Tidegate'], ['saivas', 'Saivas'], ['waterloo', 'Waterloo'], ['r2sonic', 'R2Sonic'], ['zx', 'ZX Lidar'], ['cg-6', 'Scintrex CG-6']];
+export const NO_BRAND = 'ไม่ระบุ';
+/** 'Dipper PT 30 m' → 'SEBA'; a name the list does not know → its first word, capitalised; '' → 'ไม่ระบุ'. */
+export function brandNorm(product) {
+  const t = tidy(product).toLowerCase();
+  if (!t) return NO_BRAND;
+  for (const [k, v] of BRAND_MAP) if (t.includes(k)) return v;
+  const w = t.split(/[\s/+,-]+/)[0];
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : NO_BRAND;
 }
 
 // The outcome of the offer or tender for us (erp_projects.bid_result), in the words of the station sign.
@@ -69,6 +101,7 @@ export function projectJob(project, { companyCode = '', quotationStatus = '' } =
   return {
     id: project.id, code: project.code || '', status: project.status || 'planning', company_id: project.company_id ?? null, company: norm(companyCode),
     fiscal_year_label: tidy(project.fiscal_year_label), budget_source: tidy(project.budget_source),
+    fy: fyOf(project), budget_type: budgetType(project), brand: brandNorm(project.product), stage: projectStage(project).key,
     dept_code: norm(project.dept_code), dept_name: tidy(project.dept_name), job_title: tidy(project.name), product: tidy(project.product),
     quantity: amount(project.quantity), unit_price: amount(project.unit_price), total: round2(project.contract_value),
     winner: result === 'won' ? norm(companyCode) : norm(project.winner), runner_up: norm(project.runner_up),
@@ -187,6 +220,9 @@ const F = {
   total: (b) => Number(b.total) || 0,
   winner: (b) => norm(b.winner),
   product: (b) => tidy(b.product),
+  fy: (b) => (b.fy !== undefined ? b.fy : fyOf(b)),
+  type: (b) => b.budget_type || budgetType(b),
+  brand: (b) => b.brand || brandNorm(b.product),
 };
 
 const yearRank = (label) => { const m = String(label).match(/\d+/); return m ? Number(m[0]) : -1; };
@@ -199,6 +235,22 @@ export function yearOptions(bids) {
     .sort((a, b) => yearRank(b.value) - yearRank(a.value) || a.value.localeCompare(b.value, 'th'));
 }
 
+/** Fiscal years with their number of jobs, newest first, the jobs without a year last: [{ value: 70 | 'none', label, count }]. */
+export function fyOptions(bids) {
+  const count = new Map();
+  for (const b of bids) count.set(F.fy(b) ?? 'none', (count.get(F.fy(b) ?? 'none') || 0) + 1);
+  return [...count].map(([value, n]) => ({ value, label: fyLabel(value === 'none' ? null : value), count: n }))
+    .sort((a, b) => (a.value === 'none') - (b.value === 'none') || b.value - a.value);
+}
+
+/** Kinds of budget with their number of jobs: the sheet's kinds in its order, then other texts, 'ไม่ระบุ' last. */
+export function typeOptions(bids) {
+  const count = new Map();
+  for (const b of bids) count.set(F.type(b), (count.get(F.type(b)) || 0) + 1);
+  const rank = (v) => { const at = BUDGET_TYPES.findIndex(([, name]) => name === v); return v === NO_TYPE ? 99 : at < 0 ? 50 : at; };
+  return [...count].map(([value, n]) => ({ value, label: value, count: n })).sort((a, b) => rank(a.value) - rank(b.value) || a.value.localeCompare(b.value, 'th'));
+}
+
 /** Departments with their number of jobs, by name. */
 export function deptOptions(bids) {
   const count = new Map();
@@ -209,11 +261,13 @@ export function deptOptions(bids) {
 
 /**
  * year / dept: undefined or null = all; '' = the rows without one. company: code of our company (rows of projects).
+ * fy: the fiscal year itself (70; 'none' = the rows without one) · type: a kind of budget as budgetType() names it.
  * search looks in job, product, department, winner and the project number.
  */
-export function filterBids(bids, { year = null, dept = null, company = null, search = '' } = {}) {
+export function filterBids(bids, { year = null, fy = null, type = null, dept = null, company = null, search = '' } = {}) {
   const q = tidy(search).toLowerCase();
   return bids.filter((b) => (year == null || F.year(b) === tidy(year)) && (dept == null || F.dept(b) === norm(dept))
+    && (fy == null || (fy === 'none' ? F.fy(b) == null : F.fy(b) === Number(fy))) && (type == null || F.type(b) === type)
     && (company == null || norm(b.company) === norm(company))
     && (!q || [b.job_title ?? b.job, b.product, b.dept_code ?? b.dept, b.dept_name, b.winner, b.runner_up ?? b.runnerUp, b.code]
       .some((v) => String(v ?? '').toLowerCase().includes(q))));
@@ -233,7 +287,9 @@ function group(bids, keyOf) {
 /**
  * Everything the analysis page draws.
  * → { count, total, byYear, byDept, byWinner, byProduct, results: { won, lost, not_joined: { count, total } },
- *     joined, winRate (won ÷ joined jobs, null when we joined none), valueRate (value won ÷ value of joined jobs) }
+ *     joined, winRate (won ÷ joined jobs, null when we joined none), valueRate (value won ÷ value of joined jobs),
+ *     byFy (key: the fiscal year, '' without one; newest first), byBrand (brandNorm of the product, 'ไม่ระบุ' last),
+ *     noLost (jobs were won but none is recorded as lost: a win rate would read 100 % only because losses are not kept) }
  * Jobs whose outcome is not known yet (result 'pending') add results.pending and count in neither rate.
  */
 export function summarise(bids) {
@@ -252,6 +308,9 @@ export function summarise(bids) {
     byDept: group(bids, (b) => F.dept(b) || 'ไม่ระบุกรม'),
     byWinner: group(bids, (b) => F.winner(b) || 'ไม่ระบุผู้ชนะ'),
     byProduct: group(bids.filter((b) => F.product(b)), F.product),
+    byFy: group(bids, (b) => F.fy(b) ?? '').sort((a, b) => (a.key === '') - (b.key === '') || b.key - a.key),
+    byBrand: ((groups) => [...groups.filter((g) => g.key !== NO_BRAND), ...groups.filter((g) => g.key === NO_BRAND)])(group(bids, F.brand)),
+    noLost: results.won.count > 0 && results.lost.count === 0,
     results, joined,
     winRate: joined ? results.won.count / joined : null,
     valueRate: joinedValue ? results.won.total / joinedValue : null,

@@ -2,6 +2,7 @@
 // The menu itself is defined in erp/nav.js; this file only draws it.
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
 import { staffName, welcomeText } from './access-log.js';
+import { mountBackToTop } from './back-to-top.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { purchaseBookmark } from './purchase-scope.js';
@@ -620,6 +621,7 @@ async function enterShell() {
   shellEvents?.abort();
   shellEvents = new AbortController();
   const listen = { signal: shellEvents.signal };
+  mountBackToTop(shell, page, frameHost, shellEvents.signal);
   nav.addEventListener('mouseover', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
   nav.addEventListener('mouseout', (ev) => { if (!railItem(ev.relatedTarget)) hideNavTip(); }, listen);
   nav.addEventListener('focusin', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);

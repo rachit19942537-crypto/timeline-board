@@ -1410,3 +1410,15 @@ button.ov-card { text-align: start; cursor: pointer; }
   .modal-body.ov-modal-body { overflow-y: auto; }
   .ov-modal-scroll { overflow-y: visible; }
 }
+.back-to-top {
+  position: fixed; z-index: 32; right: max(16px, env(safe-area-inset-right));
+  bottom: 80px; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  box-shadow: var(--shadow-md); font: 600 23px/1 system-ui; cursor: pointer;
+  opacity: 0; visibility: hidden; transform: translateY(5px);
+  transition: opacity .15s, transform .15s, visibility 0s .15s;
+}
+.back-to-top.visible { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.back-to-top:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .back-to-top { transition: none; transform: none; } }
+@media print { .back-to-top { display: none !important; } }
