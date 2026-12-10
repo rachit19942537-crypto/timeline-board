@@ -197,13 +197,10 @@ export function aging(rows, today) {
     n++;
   }
   return n
-    ? one(
-        'horizontal',
-        'บาท',
-        'ยอดค้างชำระ',
-        labels,
-        totals.map((v) => v / 100),
-      )
+    ? {
+        ...one('horizontal', 'บาท', 'ยอดค้างชำระ', labels, totals.map((v) => v / 100)),
+        colors: ['--info', '--warning', '--warning', '--danger', '--danger', '--dim'],
+      }
     : null;
 }
 // The card is added before the query starts. Each failed source affects only its own cards.

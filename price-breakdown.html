@@ -24,7 +24,7 @@ h1,h2,h3{margin:0;font-weight:600}
 h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}.small{font-size:var(--price-caption,12px)}.b{font-weight:600}
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 .err{border-color:var(--bad)!important;background:var(--bad-soft)!important}
 .splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:70vh;color:var(--muted)}
 .summ{flex-basis:100%;font-size:14px;color:var(--muted);display:flex;gap:6px 14px;flex-wrap:wrap}
@@ -34,7 +34,7 @@ h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}
 .lead{font-size:17px;line-height:1.6;padding:14px 18px;background:var(--brand-soft);border-radius:10px;border-left:4px solid var(--brand)}
 .lead b{font-size:19px}
 /* ---------- charts ---------- */
-:root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s-other:#9aa3ad;--grid:#e9edf2;--ink2:#6b7280}
+:root{--s1:#1d4ed8;--s2:#ea580c;--s3:#0f766e;--s4:#db2777;--s5:#4f46e5;--s6:#ca8a04;--s7:#0369a1;--s8:#9a3412;--s9:#7c3aed;--s10:#3f6212;--s11:#0e7490;--s12:#be185d;--s-other:#9aa3ad;--grid:#e9edf2;--ink2:#6b7280}
 .viz{position:relative}
 .viz svg{width:100%;height:auto;display:block;font-family:inherit}
 .viz .ax{font-size:var(--price-caption,11px);fill:var(--ink2)}
@@ -602,7 +602,43 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
 .md :is(select, input:not([type=checkbox]):not([type=radio])) { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }
 @media (max-width:900px) { .md .mb { overflow-x:hidden; } }
 .pick-full { display:block; margin-top:6px; white-space:normal; overflow-wrap:anywhere; font-size:var(--price-cell, 15px); line-height:1.45; }
+.row-mode-hint { margin: 0 0 10px; color: var(--muted); font-size: var(--price-cell, 15px); line-height: 1.45; }
+.main .row-text-editor button.merge-link,
+.main .row-text-editor button.unify-link {
+  display: block; width: auto; max-width: 100%; min-height: 0; margin: 4px 0 0; padding: 2px 0;
+  border: 0; background: none; box-shadow: none; color: var(--brand, #1d4f91);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 1.35; text-align: left;
+  text-decoration: underline; text-underline-offset: 2px; white-space: normal; cursor: pointer;
+}
+.merge-lead { margin: 0 0 8px; line-height: 1.45; }
+.merge-note { margin: 0 0 12px; color: var(--muted); line-height: 1.45; }
+.merge-step { margin: 0 0 8px; font-size: var(--price-caption, 13px); color: var(--muted); }
+.pick-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.pick-row {
+  display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel, #fff); color: var(--text);
+  line-height: 1.4; cursor: pointer;
+}
+.pick-row input { margin-top: 3px; flex: none; }
+.pick-row b { display: block; overflow-wrap: anywhere; }
+.pick-row .small { display: block; color: var(--muted); }
+.pick-row.blocked { opacity: .72; cursor: not-allowed; background: transparent; }
+.pick-row.blocked .why { color: var(--bad, #9b2c2c); }
+.merge-preview { overflow-x: auto; max-width: 100%; margin: 0 0 12px; }
+.merge-preview table { width: 100%; border-collapse: collapse; }
+.merge-preview th, .merge-preview td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: right; white-space: nowrap; }
+.merge-preview th:first-child, .merge-preview td:first-child { text-align: left; white-space: normal; min-width: 9rem; max-width: 16rem; }
+.merge-preview h3, .merge-dialog h3 { margin: 12px 0 6px; font-size: 16px; }
+.merge-dialog .mb { overflow: auto; max-height: min(68vh, 640px); min-width: 0; }
+.ov .md.merge-dialog { width: min(640px, calc(100vw - 16px)); max-width: calc(100vw - 16px) !important; min-width: 0; }
+.toast.stay { display: flex; gap: 12px; align-items: center; }
+.toast .btn { color: #102033; background: #fff; }
+.toast .toast-x {
+  min-height: 32px; padding: 4px 10px; border: 1px solid currentColor; border-radius: 8px;
+  background: transparent; color: inherit; cursor: pointer;
+}
 :root[data-theme="dark"] {
+  --s1:#93c5fd;--s2:#fdba74;--s3:#5eead4;--s4:#f9a8d4;--s5:#a5b4fc;--s6:#fcd34d;--s7:#7dd3fc;--s8:#fb923c;--s9:#d8b4fe;--s10:#bef264;--s11:#67e8f9;--s12:#fb7185;
   color-scheme: dark;
   --bg:#0b111e; --panel:#121a2b; --line:#243049; --text:#e6ebf4; --muted:#a7b3c9;
   --brand:#8eb4de; --brand-2:#b7d0ea; --brand-soft:#18283c;
@@ -622,6 +658,13 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
 }
 :root[data-theme="dark"] .top { color:#fff; }
 :root[data-theme="dark"] .btn.p { background:var(--brand); color:#102033; border-color:var(--brand); }
+:root[data-theme="dark"] .main .row-text-editor button.merge-link,
+:root[data-theme="dark"] .main .row-text-editor button.unify-link { color: var(--brand-2); }
+:root[data-theme="dark"] .pick-row { background: #182234; }
+:root[data-theme="dark"] .pick-row.blocked { background: transparent; }
+:root[data-theme="dark"] .toast.ok,
+:root[data-theme="dark"] .toast.bad { color: #102033; }
+:root[data-theme="dark"] .toast .btn { color: #102033; background: #fff; }
 :root[data-theme="dark"] .top :is(a.btn, button.btn) { background:rgba(255,255,255,.14); color:#fff; }
 :root[data-theme="dark"] .quick .q:first-child { background:var(--brand); color:#102033; }
 @media print {
@@ -658,6 +701,12 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   applyPriceTheme();
   window.addEventListener('storage', function (ev) { if (ev.key === KEY) applyPriceTheme(); });
 })();
+</script>
+<link rel="stylesheet" href="erp/chart-depth.css">
+<script type="module">
+import { colourFor, coloursFor, chartTheme } from './erp/chart-palette.js';
+window.erpChartColourFor = (key) => colourFor(key, chartTheme());
+window.erpChartColoursFor = (keys) => coloursFor(keys, chartTheme());
 </script>
 </head>
 <body>
@@ -745,22 +794,45 @@ async function api(action, payload = {}) {   // every read and write goes throug
   if (write && S.pending) { S.pending = null; const bar = document.getElementById('newDataBar'); if (bar) bar.remove(); }   // เขียนสำเร็จ → ข้อมูลที่รอไว้เก่ากว่าแล้ว ทิ้ง
   return r;
 }
-function toast(msg, kind = '') {
+function toast(msg, kind = '', opts) {
   let box = document.getElementById('toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
-  const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg; box.appendChild(t);
+  const t = document.createElement('div'); t.className = 'toast ' + kind; box.appendChild(t);
+  if (opts && opts.stay) {
+    t.classList.add('stay'); t.setAttribute('role', 'alert');
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'toast-x'; close.textContent = 'ปิด'; close.setAttribute('aria-label', 'ปิดข้อความ');
+    t.append(document.createTextNode(msg), close);
+    close.onclick = () => t.remove();
+    return;
+  }
+  t.textContent = msg;
   setTimeout(() => t.remove(), kind === 'bad' ? 4500 : 2500);
 }
 function modal(title, body, buttons = [{ label: 'ปิด' }], opts = {}) {
   return new Promise(resolve => {
     const ov = document.createElement('div'); ov.className = 'ov';
-    ov.innerHTML = `<div class="md" style="max-width:${opts.width || 820}px"><div class="mh"><h2>${esc(title)}</h2><span class="sp"></span><button class="btn ic" data-x>✕</button></div><div class="mb">${body}</div><div class="mf">${buttons.map((b, i) => `<button class="btn ${b.primary ? 'p' : ''} ${b.danger ? 'd' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+    ov.innerHTML = `<div class="md ${opts.cls || ''}" role="dialog" aria-modal="true" style="max-width:${opts.width || 820}px"><div class="mh"><h2>${esc(title)}</h2><span class="sp"></span><button type="button" class="btn ic" data-x>✕</button></div><div class="mb">${body}</div><div class="mf">${buttons.map((b, i) => `<button type="button" class="btn ${b.primary ? 'p' : ''} ${b.danger ? 'd' : ''}" data-i="${i}"${b.key ? ` data-key="${esc(b.key)}"` : ''}>${esc(b.label)}</button>`).join('')}</div></div>`;
     document.body.appendChild(ov);
-    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(null); } };   // Esc = ปิด
-    const close = v => { document.removeEventListener('keydown', onKey); ov.remove(); resolve(v); };
-    document.addEventListener('keydown', onKey);
+    const focusable = () => [...ov.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.hidden && !el.closest('[hidden]'));
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); return; }
+      if (e.key === 'Enter' && opts.blockEnter) { e.preventDefault(); e.stopPropagation(); return; }
+      if (e.key !== 'Tab') return;
+      const nodes = focusable();
+      if (!nodes.length) { e.preventDefault(); return; }
+      const first = nodes[0], last = nodes[nodes.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !ov.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    const onFocus = e => { if (!ov.contains(e.target)) { const nodes = focusable(); if (nodes[0]) nodes[0].focus(); } };
+    const close = v => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocus); ov.remove(); resolve(v); };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
     ov.querySelector('[data-x]').onclick = () => close(null);
     ov.querySelectorAll('.mf button').forEach(b => b.onclick = async () => { const bt = buttons[+b.dataset.i]; if (bt.onClick) { const r = await bt.onClick(ov); if (r === false) return; close(r ?? bt.value ?? true); } else close(bt.value ?? true); });
     if (opts.setup) opts.setup(ov, close);
+    const first = (opts.focus ? ov.querySelector(opts.focus) : null) || focusable()[0];
+    if (first) first.focus();
   });
 }
 const confirmBox = (title, text) => modal(title, `<p>${text}</p>`, [{ label: 'ยกเลิก', value: false }, { label: 'ยืนยัน', primary: true, value: true }], { width: 460 });
@@ -1068,7 +1140,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 /* =========================================================== charts (inline SVG) */
 const VZ = (() => {
-  const SER = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
+  const SER = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)','var(--s8)','var(--s9)','var(--s10)','var(--s11)','var(--s12)'];
+  const inkOf = (key, i) => window.erpChartColourFor ? window.erpChartColourFor(key) : SER[(i || 0) % SER.length];
+  const inksOf = (keys) => window.erpChartColoursFor ? window.erpChartColoursFor(keys) : keys.map((key, i) => inkOf(key, i));
   const niceStep = max => { if (max <= 0) return 1; const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(st => max / st <= 5) || 10 * p; };
   const short = v => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + ' ล.' : v >= 1e3 ? Math.round(v / 1e3) + ' พ.' : String(Math.round(v));
   const W = 640, H = 240, PL = 56, PR = 16, PT = 14, PB = 30;
@@ -1079,7 +1153,16 @@ const VZ = (() => {
   };
   const tip = (text, e) => { let t = $('.vtip'); if (!t) { t = document.createElement('div'); t.className = 'vtip'; document.body.appendChild(t); } t.textContent = text; t.style.whiteSpace = 'pre-line'; t.style.display = 'block'; const x = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8); t.style.left = x + 'px'; t.style.top = (e.clientY + 14) + 'px'; };
   const untip = () => { const t = $('.vtip'); if (t) t.style.display = 'none'; };
-  const bind = root => root.querySelectorAll('[data-tip]').forEach(el => { el.onmousemove = e => tip(el.dataset.tip, e); el.onmouseleave = untip; el.ontouchstart = e => tip(el.dataset.tip, e.touches[0]); });
+  const bind = root => {
+    const bars=root.querySelectorAll('.viz .mk[fill]:not([fill="none"])');
+    if (bars.length) import('./erp/chart-depth.js').then(({barSurface}) => {
+      for (const node of bars) {
+        node.style.setProperty('--chart-paint',barSurface(node.ownerSVGElement,node.getAttribute('fill'),node.classList.contains('vz-horizontal')));
+        node.classList.add('chart-solid');
+      }
+    });
+    root.querySelectorAll('[data-tip]').forEach(el => { el.onmousemove = e => tip(el.dataset.tip, e); el.onmouseleave = untip; el.ontouchstart = e => tip(el.dataset.tip, e.touches[0]); });
+  };
 
   // คอลัมน์ 1 ชุด: cats [{label, value, sub}]
   function columns(cats, opt = {}) {
@@ -1090,7 +1173,7 @@ const VZ = (() => {
     cats.forEach((c, i) => {
       const x = PL + band * i + (band - bw) / 2, y = f.y(c.value), h = H - PB - y;
       m += `<rect class="hit" x="${PL + band * i}" y="${PT}" width="${band}" height="${H - PT - PB}" data-tip="${esc(c.label)}&#10;${esc(opt.unit || 'ยอดขาย')} ${fmt0(c.value)} บาท${c.sub ? '&#10;' + esc(c.sub) : ''}"/>`;
-      m += `<path class="mk" fill="${opt.color || SER[0]}" d="M${x},${H - PB} v${-Math.max(h - 4, 0)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${Math.max(h - 4, 0)} z"/>`;
+      m += `<path class="mk" fill="${opt.color || inksOf(cats.map(row => row.label))[i]}" d="M${x},${H - PB} v${-Math.max(h - 4, 0)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${Math.max(h - 4, 0)} z"/>`;
       if (i === maxI || i === cats.length - 1) m += `<text class="dl" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${short(c.value)}</text>`;
       m += `<text class="ax" x="${x + bw / 2}" y="${H - PB + 16}" text-anchor="middle">${esc(c.label)}</text>`;
     });
@@ -1106,13 +1189,14 @@ const VZ = (() => {
       const x = PL + band * i + (band - bw) / 2; let acc = 0;
       m += `<rect class="hit" x="${PL + band * i}" y="${PT}" width="${band}" height="${H - PT - PB}" data-tip="${esc(c)}&#10;${series.map(r => N(r.values[i]) ? esc(r.name) + ' ' + fmt0(r.values[i]) : '').filter(Boolean).join('&#10;')}&#10;รวม ${fmt0(tot[i])}"/>`;
       series.forEach((r, k) => { const v = N(r.values[i]); if (!v) return; const y1 = f.y(acc + v), y0 = f.y(acc); const h = Math.max(y0 - y1 - 2, 0);   // เว้นช่องว่าง 2px ระหว่างชั้น
-        m += `<rect class="mk" fill="${r.color || SER[k] || 'var(--s-other)'}" x="${x}" y="${y1 + 1}" width="${bw}" height="${h}" rx="${acc + v >= tot[i] - .5 ? 4 : 0}"/>`; acc += v; });
+        m += `<rect class="mk" fill="${r.color || inkOf(r.name, k)}" x="${x}" y="${y1 + 1}" width="${bw}" height="${h}" rx="${acc + v >= tot[i] - .5 ? 4 : 0}"/>`; acc += v; });
       if (tot[i]) m += `<text class="dl" x="${x + bw / 2}" y="${f.y(tot[i]) - 5}" text-anchor="middle">${short(tot[i])}</text>`;
       m += `<text class="ax" x="${x + bw / 2}" y="${H - PB + 16}" text-anchor="middle">${esc(c)}</text>`;
     });
     return `<svg viewBox="0 0 ${W} ${H}">${m}</svg>` + legend(series);
   }
   // เส้น: cats [label], series [{name, values[] (null = ไม่มี)}]
+  let washId=0;
   function lines(cats, series, opt = {}) {
     const all = series.flatMap(r => r.values.filter(v => v != null));
     const PRL = 56, f = frame(Math.max(...all, 0), PRL);
@@ -1120,8 +1204,13 @@ const VZ = (() => {
     let m = f.g;
     cats.forEach((c, i) => m += `<text class="ax" x="${xs(i)}" y="${H - PB + 16}" text-anchor="middle">${esc(c)}</text>`);
     series.forEach((r, k) => {
-      const col = r.color || SER[k] || 'var(--s-other)'; let d = '', prev = false;
+      const col = r.color || inkOf(r.name, k); let d = '', prev = false;
       r.values.forEach((v, i) => { if (v == null) return; d += (prev ? 'L' : 'M') + xs(i) + ',' + f.y(v) + ' '; prev = true; });   // ปีที่ไม่มีข้อมูล ลากข้ามให้ เส้นต่อเนื่องอ่านง่ายกว่า
+      const first=r.values.findIndex(v=>v!=null),last=r.values.findLastIndex(v=>v!=null);
+      if(first>=0 && last>first){
+        const id='vz-wash-'+(++washId);
+        m+=`<defs><linearGradient id="${id}" x2="0%" y2="100%"><stop stop-color="${col}" stop-opacity=".22"/><stop offset="100%" stop-color="${col}" stop-opacity=".01"/></linearGradient></defs><path class="chart-wash" aria-hidden="true" pointer-events="none" d="${d} L${xs(last)},${f.y(0)} L${xs(first)},${f.y(0)} Z" fill="url(#${id})"/>`;
+      }
       m += `<path class="mk" d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
       r.values.forEach((v, i) => { if (v == null) return; m += `<circle cx="${xs(i)}" cy="${f.y(v)}" r="6" fill="#fff"/><circle class="hit" cx="${xs(i)}" cy="${f.y(v)}" r="10" data-tip="${esc(r.name)} · ${esc(cats[i])}&#10;${esc(opt.unit || '')} ${fmt0(v)} บาท"/><circle cx="${xs(i)}" cy="${f.y(v)}" r="4" fill="${col}" pointer-events="none"/>`; });
       const li = r.values.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
@@ -1137,10 +1226,10 @@ const VZ = (() => {
     const max = Math.max(...cats.map(c => c.value), 1), rowH = 30, h = cats.length * rowH + 8, L = 150, R = 70;
     let m = '';
     cats.forEach((c, i) => { const y = 4 + i * rowH, w = (W - L - R) * c.value / max;
-      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk" fill="${opt.color || SER[0]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
+      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk vz-horizontal" fill="${opt.color || inksOf(cats.map(row => row.label))[i]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
     return `<svg viewBox="0 0 ${W} ${h}">${m}</svg>`;
   }
-  const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || SER[k] || 'var(--s-other)'}"></i>${esc(r.name)}</span>`).join('')}</div>`;
+  const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || inkOf(r.name, k)}"></i>${esc(r.name)}</span>`).join('')}</div>`;
   // การ์ดกราฟ + สลับดูเป็นตาราง (ทางเลือกสำหรับคนอ่านสีไม่ชัด/พิมพ์)
   const card = (id, title, sub, svg, table) => `<div class="card" id="${id}"><div class="vhead"><h2>${esc(title)}</h2><span class="sub">${esc(sub)}</span><span class="sp"></span><button class="btn sm" data-vt="${id}">ตาราง</button></div><div class="viz">${svg}</div><div class="vtable tw">${table}</div></div>`;
   const bindAll = () => { bind(document); document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { const c = $('#' + b.dataset.vt); c.classList.toggle('tbl'); b.textContent = c.classList.contains('tbl') ? 'กราฟ' : 'ตาราง'; }); };
@@ -1982,6 +2071,7 @@ function viewCompare(product, focus) {
   const footPlan = (c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), cls = plan ? 'plan' : edit ? 'edit' : ''; const e = CMP.edits[c.id]; return `<td class="n ${cls}">${edit ? `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-fit="${esc(c.id)}" title="ปรับราคาทุกรายการตามสัดส่วนให้ยอดรวม = เป้า">⚖ เท่าเป้า</button><button class="btn ${e && e.dirty ? 'p' : ''} sm" data-save="${esc(c.id)}">💾 บันทึก${e && e.dirty ? ' •' : ''}</button></div><div class="small" style="margin-top:4px"><a href="#/contract/${esc(encodeURIComponent(c.id))}">เปิดงาน →</a></div>` : `<a href="#/contract/${esc(encodeURIComponent(c.id))}">เปิดงาน →</a>`}</td><td class="${cls}"></td>${i > 0 ? `<td class="${cls}"></td>` : ''}`; };
   const addRow = canWrite() && cols.some(isEditCol) ? `<tr class="addrow noprint"><td class="c">＋</td><td colspan="5"><input id="newRowName" list="dl-cmpcat" placeholder="＋ พิมพ์ชื่อรายการใหม่ แล้วกด Enter (ใส่ให้คอลัมน์ขวาสุด)" style="width:100%"><datalist id="dl-cmpcat">${catalogFor(cols[0] && cols[0].brand).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></td><td colspan="${cols.length * 3 - 1}" class="small muted">หรือกด "＋ ใส่" ในช่องของงานที่ยังไม่มีรายการนั้น · กด ✎ แก้ไข ที่หัวคอลัมน์ก่อน แล้วพิมพ์ทับได้</td></tr>` : '';
   return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1>${canWrite() ? `<button id="editRowText" class="btn noprint" aria-pressed="${!!CMP.rowMode}">${CMP.rowMode ? '✓ เสร็จ' : '✎ แก้ชื่อและรายละเอียด'}</button>` : ''}<span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
+  ${CMP.rowMode ? '<p class="row-mode-hint noprint">ถ้าชิ้นเดียวกันอยู่สองแถวเพราะชื่อไม่เหมือนกัน ให้กดลิงก์ใต้ช่องชื่อ แล้วรวมเป็นแถวเดียว</p>' : ''}
   ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อครั้งเดียว ชื่อจะเปลี่ยนทุกงานที่ใช้รายการเดียวกัน ยี่ห้อและรุ่นจะเปลี่ยนทุกงานที่ใช้รายการเดียวกัน · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
   <div class="card noprint"><div class="filters">
     <div class="f"><label>สินค้า/รุ่น</label><select id="cmpProd">${prods.map(pv => `<option value="${esc(pv)}" ${pv === CMP.product ? 'selected' : ''}>${esc(prodName(pv))} (${withItems.filter(c => c.product === pv).length} งาน)</option>`).join('')}</select></div>
@@ -2232,26 +2322,103 @@ function mergeTargets(source, typedName) {
   return targets;
 }
 
-async function chooseMergeTarget(targets) {
-  const years = new Map(S.db.Contracts.map(c => [c.id, c.fiscal_year]));
-  const choices = targets.map(({ item, group }) => ({
-    id: item.id, label: [[catByKey(PRICE.priceRowKey(item))?.name, item.name].filter((v,i,a) => v && a.indexOf(v) === i).join(' / '), item.catalog_code ? 'SKU ' + skuOf(item.catalog_code) : 'ไม่มี SKU',
-      [...new Set([...group.jobs].map(id => years.get(id)))].sort().join(', ')].join(' · ')
-  }));
-  const id = await modal('เลือกรายการที่ถูกต้อง', '<label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><select class="name-pick" aria-label="แถวปลายทาง" data-merge-list size="8"></select><div class="pick-full" data-pick-full></div>',
-    [{ label:'ยกเลิก', value:null }, { label:'ดูงานที่จะย้าย', primary:true, onClick:ov => ov.querySelector('select').value || false }], {
+function pricedYears(items) {
+  const byId = new Map(S.db.Contracts.map(c => [c.id, c]));
+  const years = [];
+  for (const it of items) {
+    if (it.price_unit === '' || it.price_unit == null) continue;
+    const year = byId.get(it.contract_id)?.fiscal_year;
+    if (year) years.push(String(year));
+  }
+  return [...new Set(years)].sort();
+}
+function pricesByYear(items) {
+  const byId = new Map(S.db.Contracts.map(c => [c.id, c]));
+  const prices = new Map();
+  for (const it of items) {
+    if (it.price_unit === '' || it.price_unit == null) continue;
+    const year = byId.get(it.contract_id)?.fiscal_year;
+    if (year && !prices.has(String(year))) prices.set(String(year), N(it.price_unit));
+  }
+  return prices;
+}
+function mergeChoice(sourceGroup, target, job) {
+  const moved = sourceGroup.items.filter(it => !job || it.contract_id === job);
+  const yearOf = id => S.db.Contracts.find(c => c.id === id)?.fiscal_year || '';
+  const clashYears = PRICE.mergeClashYears(moved, target.group.jobs, yearOf);
+  const master = catByKey(PRICE.priceRowKey(target.item))?.name;
+  const name = [master, target.item.name].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
+  return {
+    id: target.item.id, target, name, sku: skuOf(target.item.catalog_code),
+    years: pricedYears(target.group.items), blocked: clashYears.length > 0,
+    reason: clashYears.length ? 'รวมไม่ได้: งานปี ' + clashYears.join(', ') + ' มีทั้งสองแถวอยู่แล้ว' : ''
+  };
+}
+function mergePreviewHtml(sourceName, sourceItems, targetName, targetItems) {
+  const src = pricesByYear(sourceItems), dst = pricesByYear(targetItems), after = new Map(src);
+  for (const [year, price] of dst) after.set(year, price);
+  const years = [...after.keys()].sort();
+  const head = years.map(year => `<th>${esc(year)}</th>`).join('');
+  const cells = map => years.map(year => `<td class="num">${map.has(year) ? fmt(map.get(year)) : '—'}</td>`).join('');
+  const row = (name, map, bold) => `<tr><td>${bold ? `<b>${esc(name)}</b>` : esc(name)}</td>${cells(map)}</tr>`;
+  return `<h3>ก่อนรวม</h3><div class="merge-preview"><table><thead><tr><th>รายการ</th>${head}</tr></thead><tbody>${row(sourceName, src, false)}${row(targetName, dst, false)}</tbody></table></div>
+    <h3>หลังรวม</h3><div class="merge-preview"><table><thead><tr><th>รายการ</th>${head}</tr></thead><tbody>${row(targetName, after, true)}</tbody></table></div>`;
+}
+async function chooseMergeTarget(sourceName, sourceItems, choices) {
+  const ranked = PRICE.rankMergeTargets(
+    { name: sourceName, sku: skuOf(sourceItems.find(it => it.catalog_code)?.catalog_code || sourceItems[0]?.catalog_code) },
+    choices);
+  const id = await modal('รวมเป็นแถวเดียว', `<p class="merge-lead">รายการ «${esc(sourceName)}» เป็นของชิ้นเดียวกับรายการไหน?</p>
+      <p class="merge-note">ราคาของแถวนี้จะย้ายไปอยู่ในแถวที่เลือก แล้วแถวนี้จะหายไป ชื่อจะใช้ตามแถวที่เลือก</p>
+      <p class="merge-step" data-step-label>ขั้นที่ 1 จาก 2 — เลือกแถวที่จะเก็บไว้</p>
+      <div data-step-panel="1"><label class="item-text">ค้นหาชื่อ SKU หรือปี<input type="search" data-merge-search></label><div class="pick-list" role="radiogroup" aria-label="แถวที่จะเก็บไว้" data-merge-choices></div></div>
+      <div data-step-panel="2" hidden></div>`,
+    [{ label: 'ย้อนกลับ', key: 'back', onClick: ov => { ov._merge.show(1); return false; } },
+      { label: 'ยกเลิก', value: null },
+      { label: 'ต่อไป', key: 'go', primary: true, onClick: ov => ov._merge.go() }],
+    { width: 640, cls: 'merge-dialog', blockEnter: true, focus: '[data-merge-search]',
       setup(ov) {
-        const search = ov.querySelector('input'), list = ov.querySelector('select'), full = ov.querySelector('[data-pick-full]');
-        const show = () => { const opt = list.selectedOptions[0]; if (full) full.textContent = opt ? opt.textContent : ''; };
-        const filter = () => {
-          list.replaceChildren(...choices.filter(c => nameKey(c.label).includes(nameKey(search.value))).map(c => new Option(c.label,c.id)));
-          list.selectedIndex = list.length ? 0 : -1;
-          show();
+        const search = ov.querySelector('[data-merge-search]');
+        const list = ov.querySelector('[data-merge-choices]');
+        const panel2 = ov.querySelector('[data-step-panel="2"]');
+        const back = ov.querySelector('[data-key="back"]');
+        const go = ov.querySelector('[data-key="go"]');
+        const paint = () => {
+          const q = nameKey(search.value);
+          const rows = ranked.filter(choice => !q || nameKey([choice.name, choice.sku, choice.years.join(' '), choice.reason].join(' ')).includes(q));
+          const picked = ov.querySelector('input[name="merge-target"]:checked')?.value || rows.find(choice => !choice.blocked)?.id || '';
+          list.innerHTML = rows.map(choice => `<label class="pick-row${choice.blocked ? ' blocked' : ''}">
+            <input type="radio" name="merge-target" value="${esc(choice.id)}" ${choice.blocked ? 'disabled' : ''} ${!choice.blocked && choice.id === picked ? 'checked' : ''}>
+            <span><b>${esc(choice.name)}</b><span class="small">${esc(choice.sku ? 'SKU ' + choice.sku : 'ไม่มี SKU')} · ปี ${esc(choice.years.join(', ') || '—')}</span>${choice.blocked ? `<span class="small why">${esc(choice.reason)}</span>` : ''}</span></label>`).join('')
+            || '<p class="muted">ไม่พบแถวที่ค้น</p>';
         };
-        search.oninput = filter; list.onchange = show; filter(); search.focus();
-      }
-    });
-  return targets.find(t => t.item.id === id);
+        const show = step => {
+          ov.dataset.step = String(step);
+          ov.querySelector('[data-step-panel="1"]').hidden = step !== 1;
+          panel2.hidden = step !== 2;
+          ov.querySelector('[data-step-label]').textContent = step === 1 ? 'ขั้นที่ 1 จาก 2 — เลือกแถวที่จะเก็บไว้' : 'ขั้นที่ 2 จาก 2 — ตรวจก่อนรวม';
+          back.hidden = step !== 2; back.disabled = step !== 2;
+          go.textContent = step === 2 ? 'รวมเป็นแถวเดียว' : 'ต่อไป';
+          if (step === 1) search.focus();
+          else go.focus();
+        };
+        ov._merge = {
+          show, go() {
+            const picked = ov.querySelector('input[name="merge-target"]:checked');
+            if (!picked || picked.disabled) return false;
+            const choice = ranked.find(row => row.id === picked.value);
+            if (!choice || choice.blocked) return false;
+            if (ov.dataset.step !== '2') {
+              panel2.innerHTML = mergePreviewHtml(sourceName, sourceItems, choice.target.item.name, choice.target.group.items);
+              show(2);
+              return false;
+            }
+            return choice.id;
+          }
+        };
+        search.oninput = paint; paint(); show(1);
+      } });
+  return ranked.find(choice => choice.id === id)?.target;
 }
 
 let mergeBusy = false, pendingJobName = null;
@@ -2308,13 +2475,14 @@ function bindJobText(inp, contract, index, field) {
     else if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
   };
 }
-function showMergeUndo(receipt, name) {
+function showMergeUndo(receipt, fromName, toName) {
   let box = document.getElementById('toasts');
   if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
   const bar = document.createElement('div'), undo = document.createElement('button');
   bar.className = 'toast ok noprint'; bar.setAttribute('role','status');
-  bar.append('รวมเป็น ' + name + ' แล้ว ');
-  undo.className = 'btn sm'; undo.textContent = 'เลิกทำ'; bar.append(undo); box.append(bar);
+  bar.dataset.mergeUndo = '1'; bar.dataset.minMs = '10000';
+  bar.append(document.createTextNode('รวมแล้ว: «' + fromName + '» ไปอยู่ในแถว «' + toName + '» '));
+  undo.type = 'button'; undo.className = 'btn sm'; undo.textContent = 'เลิกทำ'; bar.append(undo); box.append(bar);
   undo.onclick = async () => {
     if (mergeBusy || AS_BUSY || cmpDirty() || pendingJobName || ED?.dirty || rowSaving || rowDrafts.size) return toast('รอให้บันทึกงานที่กำลังแก้ก่อน');
     mergeBusy = true; undo.disabled = true;
@@ -2347,28 +2515,20 @@ async function offerMerge(source, job, targets) {
   if (AS_BUSY || cmpDirty()) return toast('มีรายการกำลังบันทึก กรุณารอแล้วเลือกรวมอีกครั้ง','bad');
   mergeBusy = true;
   try {
-    const target = targets.length === 1 ? targets[0] : await chooseMergeTarget(targets);
-    if (!target) return;
     const group = PRICE.priceRowGroups(S.db.Items, S.db.Contracts, CMP.product).get(source);
     if (!group) throw new Error('ไม่พบรายการต้นทาง กรุณาโหลดตารางใหม่');
     const moved = group.items.filter(it => !job || it.contract_id === job);
-    const jobs = S.db.Contracts.filter(c => moved.some(it => it.contract_id === c.id));
-    const label = c => (c.contract_no || c.id) + ' · ปี ' + c.fiscal_year;
-    const clashes = jobs.filter(c => target.group.jobs.has(c.id) || moved.filter(i => i.contract_id === c.id).length > 1);
-    if (clashes.length) throw new Error('รวมไม่ได้ งานเหล่านี้จะมีรายการซ้ำ: ' + clashes.map(label).join(', '));
+    const master = catByKey(source)?.name;
+    const sourceName = (master && group.items.some(it => it.name === master) ? master : moved[0]?.name) || '';
+    const target = await chooseMergeTarget(sourceName, moved, targets.map(row => mergeChoice(group, row, job)));
+    if (!target) return;
+    const yearOf = id => S.db.Contracts.find(c => c.id === id)?.fiscal_year || '';
+    const clashYears = PRICE.mergeClashYears(moved, target.group.jobs, yearOf);
+    if (clashYears.length) throw new Error('รวมไม่ได้: งานปี ' + clashYears.join(', ') + ' มีทั้งสองแถวอยู่แล้ว');
     const args = PRICE.mergeRowRequest(source, group.items, target.item, target.group.items, job);
-    const preview = jobs.map(c => {
-      const total = itemsOf(c.id).reduce((sum,it) => sum + N(it.price_total),0);
-      return `<tr><td>${esc(label(c))}</td><td class="num">${fmt(total)}</td><td class="num">${fmt(total)}</td></tr>`;
-    }).join('');
-    const ok = await modal('รวมเป็นแถวเดียวกันไหม?', `<p>ย้ายจาก <b>${esc(moved[0].name)}</b> ไปยัง <b>${esc(target.item.name)}</b> (${esc(skuOf(target.item.catalog_code) || 'ไม่มี SKU')} · มีอยู่ ${target.group.jobs.size} งาน)</p>
-      <p>ย้าย ${jobs.length} งาน เก็บรายละเอียดของแต่ละงานไว้ ช่องรายละเอียดที่ว่างจะใช้รายละเอียดปลายทาง</p>
-      <div class="tw"><table><thead><tr><th>งานที่จะย้าย</th><th>ยอดก่อนรวม</th><th>ยอดหลังรวม</th></tr></thead><tbody>${preview}</tbody></table></div>`,
-      [{label:'ยกเลิก',value:false},{label:'รวม',primary:true,value:true}]);
-    if (!ok) return;
-    await commitMergeChange('mergeRows', args, receipt => showMergeUndo(receipt, target.item.name));
+    await commitMergeChange('mergeRows', args, receipt => showMergeUndo(receipt, sourceName, target.item.name));
     return true;
-  } catch (e) { toast(e.message,'bad'); return false; }
+  } catch (e) { toast(e.message, 'bad', { stay: true }); return false; }
   finally { mergeBusy = false; }
 }
 
@@ -2381,7 +2541,8 @@ function rowField(group, field, title, original) {
 }
 function rowTextEditor(group, row) {
   if (!group) return '';
-  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${row.identity?.names.length > 1 ? `<button type="button" class="btn sm" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : ''}<label>ชื่อรายการ${rowField(group,'name','ชื่อรายการ',row.name)}</label><button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
+  const unify = row.identity?.names.length > 1 ? `<button type="button" class="unify-link" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : '';
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend><label>ชื่อรายการ${rowField(group,'name','ชื่อรายการ',row.name)}</label>${unify}<button type="button" class="merge-link" data-merge-key="${esc(row.k)}">แถวนี้ซ้ำกับแถวอื่น? รวมเป็นแถวเดียว</button></fieldset>`;
 }
 
 function redrawRowText() {
@@ -2468,11 +2629,12 @@ function bindRowText() {
     const key = btn.dataset.unify, group = PRICE.priceRowGroups(S.db.Items, S.db.Contracts, CMP.product).get(key);
     if (!group) return;
     const identity = PRICE.rowIdentity(group, catByKey(key)?.name, new Map(S.db.Contracts.map(c => [c.id,c])));
+    const yearsOf = name => [...new Set(group.items.filter(it => it.name === name).map(it => S.db.Contracts.find(c => c.id === it.contract_id)?.fiscal_year).filter(Boolean))].map(String).sort();
     const name = await modal('ใช้ชื่อเดียวกันทุกงาน',
-      `<label>ชื่อที่ใช้อยู่<select class="name-pick">${identity.names.map(n => `<option ${n === identity.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="pick-full" data-pick-full>${esc(identity.name)}</span></label>
-       <label>ชื่อที่จะใช้ใน ${group.jobs.size} งาน<input value="${esc(identity.name)}"></label>`,
-      [{label:'ยกเลิก',value:false},{label:'ใช้ชื่อนี้ทุกงาน',primary:true,onClick:ov => ov.querySelector('input').value.trim() || false}],
-      {width:520,setup:ov => { const sel = ov.querySelector('select'), full = ov.querySelector('[data-pick-full]'); sel.onchange = () => { ov.querySelector('input').value = sel.value; if (full) full.textContent = sel.value; }; }});
+      `<p class="merge-lead">ทุกงานในแถวนี้จะใช้ชื่อที่เลือก</p>
+       <div class="pick-list" role="radiogroup" aria-label="ชื่อที่จะใช้">${identity.names.map(n => `<label class="pick-row"><input type="radio" name="unify-name" value="${esc(n)}" ${n === identity.name ? 'checked' : ''}><span><b>${esc(n)}</b><span class="small">ปี ${esc(yearsOf(n).join(', ') || '—')}</span></span></label>`).join('')}</div>`,
+      [{label:'ยกเลิก',value:false},{label:'ใช้ชื่อนี้ทุกงาน',primary:true,onClick:ov => ov.querySelector('input[name="unify-name"]:checked')?.value || false}],
+      {width:520, cls:'merge-dialog', blockEnter:true});
     if (name) { rowDrafts.set(group.items[0].id, {name}); await flushRowText(); }
   });
   document.querySelectorAll('[data-merge-key]').forEach(btn => btn.onclick = async () => {

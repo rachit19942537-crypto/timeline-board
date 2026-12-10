@@ -3,6 +3,7 @@
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt } from './core.js';
 import { staffName, welcomeText } from './access-log.js';
 import { mountBackToTop } from './back-to-top.js';
+import { mountClock, markSessionStart, clearSessionStart } from './topbar-clock.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { purchaseBookmark } from './purchase-scope.js';
@@ -184,6 +185,7 @@ function renderLogin(notice) {
         return 'pin';
       }
       const me = await session.start(res.session);
+      markSessionStart();
       try { localStorage.setItem(LAST_NAME_KEY, name); } catch { /* storage blocked */ }
       await welcome(me, res.last_login_at);
       await enterShell();
@@ -213,6 +215,7 @@ function renderSetup() {
         return res.error === 'bad_name' || res.error === 'name_taken' ? 'name' : 'pin';
       }
       await session.start(res.session);
+      markSessionStart();
       try { localStorage.setItem(LAST_NAME_KEY, name); } catch { /* storage blocked */ }
       await enterShell();
       toast('สร้างผู้ดูแลระบบเรียบร้อย ยินดีต้อนรับ');
@@ -583,6 +586,7 @@ async function enterShell() {
     onclick: () => (ui.shell.classList.contains('nav-open') ? closeDrawer() : openDrawer()),
   }, icon('menu'));
   const crumbs = h('div', { class: 'crumbs' });
+  const clock = h('div', { class: 'top-clock', role: 'group', 'aria-label': 'เวลาปัจจุบันและเวลาที่ใช้งาน' });
   const userBtn = h('button', {
     class: 'user-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: () => (ui.userMenu.hidden ? openUserMenu() : closeUserMenu()),
@@ -612,7 +616,7 @@ async function enterShell() {
     sidebar,
     h('div', { class: 'scrim', onclick: () => closeDrawer() }),
     h('div', { class: 'main' },
-      h('header', { class: 'topbar' }, menuBtn, collapseBtn, crumbs, themeBtn, h('div', { class: 'menu-wrap' }, userBtn, userMenu)),
+      h('header', { class: 'topbar' }, menuBtn, collapseBtn, crumbs, clock, themeBtn, h('div', { class: 'menu-wrap' }, userBtn, userMenu)),
       page, frameHost),
     navTip);
 
@@ -622,6 +626,7 @@ async function enterShell() {
   shellEvents = new AbortController();
   const listen = { signal: shellEvents.signal };
   mountBackToTop(shell, page, frameHost, shellEvents.signal);
+  mountClock(clock, h, shellEvents.signal);
   nav.addEventListener('mouseover', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
   nav.addEventListener('mouseout', (ev) => { if (!railItem(ev.relatedTarget)) hideNavTip(); }, listen);
   nav.addEventListener('focusin', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
@@ -663,6 +668,7 @@ async function logout() {
   shellEvents?.abort(); shellEvents = null;
   dropFormDrafts();
   navToken++;
+  clearSessionStart();
   await session.signOut({ log: true });
   history.replaceState(null, '', location.pathname + location.search);
   await showLogin();

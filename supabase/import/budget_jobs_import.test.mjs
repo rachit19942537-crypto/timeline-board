@@ -139,7 +139,7 @@ try {
   eq('year of the cell', toProjects(gridToRows([...head, job(1, { 3: 'งบ 68' })], { tab: '70' })).projects[0].fiscal_year_label, '68');
 } finally { rmSync(tmp, { recursive: true, force: true }); }
 
-eq('tabs', TABS.map((t) => t.file), ['tab69.csv', 'tab70.csv']);
+eq('tabs', TABS.map((t) => t.file), ['tab69.csv', 'tab70.csv', 'tab71.csv']);
 eq('six states', STATUS.length, 6);
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

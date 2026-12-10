@@ -1,3 +1,4 @@
+import { quoteLink } from '../po-quote-attachment.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectShipmentList } from '../document-lists.js';
 import { supplierType, typeBadge, typeSelector } from '../purchase-type.js';
@@ -20,7 +21,7 @@ const TABLE = {
 };
 const ORDER_IDENTITY = 'id,purchase_type,doc_no,issuer:erp_company(code)';
 const ORDER_SELECT = '*, issuer:erp_company(code), supplier:erp_suppliers(*), project:erp_projects(id,code,name)';
-const ORDER_LIST_SELECT = ORDER_IDENTITY + ',doc_date,status,currency,exchange_rate,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
+const ORDER_LIST_SELECT = ORDER_IDENTITY + ',quote_file_url,quote_file_name,doc_date,status,currency,exchange_rate,total,storedVendor:form_data->>vendorName,supplier:erp_suppliers(name),project:erp_projects(code,name)';
 const SHIPMENT_SELECT = '*, purchase_order:erp_purchase_orders!po_id(' + ORDER_IDENTITY + ',deleted_at,status)';
 const ORDER_STATUS = {
   draft: ['ฉบับร่าง', 'gray'],
@@ -496,6 +497,7 @@ async function orderDetail(root, ctx, id, refresh) {
   root.replaceChildren();
   pageHeader(root, { title: orderNumber(row), subtitle: vendorName(row) || 'ใบสั่งซื้อ' });
   toolsBar(root, 'orders', [
+    quoteLink(row),
     canEditPo(row, can('write')) &&
       action('แก้ไขใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/create/' + row.id)),
     !row.deleted_at && action('พิมพ์ใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/list/' + row.id)),
@@ -593,7 +595,7 @@ async function ordersPage(root, ctx, refresh) {
   }));
   listing(root, {
     columns: [
-      { key: 'poNo', label: 'บริษัท · เลขที่ใบสั่งซื้อ',format:(v,r)=>h('span',{},v,' ',typeBadge(r.purchase_type)) },
+      { key: 'poNo', label: 'บริษัท · เลขที่ใบสั่งซื้อ',format:(v,r)=>h('span',{},v,' ',typeBadge(r.purchase_type),' ',quoteLink(r)) },
       { key: 'doc_date', label: 'วันที่', format: value => fmt.date(value) },
       { key: 'supplierName', label: 'ผู้ขาย', format: display },
       { key: 'projectName', label: 'โครงการ', format: display },

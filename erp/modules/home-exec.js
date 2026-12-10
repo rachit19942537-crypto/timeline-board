@@ -1,3 +1,4 @@
+import { reliefRing } from '../chart-depth.js';
 import { periodRoute } from '../overview-period.js';
 // The numbers of the overview page, in the order a reader needs them:
 //   top     one period switch (the period also written in words) and up to five big answers in plain Thai:
@@ -20,7 +21,8 @@ import {
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
-import { chartColour, chartColumns, counted, svg, sliceColours } from './purchase-history-charts.js';
+import { chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
+import { chartShade, coloursFor, stageColour } from '../chart-palette.js';
 import { donutParts } from '../purchase-history-data.js';
 
 const PERIOD_KEY = 'erp-home-period';
@@ -84,14 +86,16 @@ const trendIcon = (dir) => icon(dir === 'up' || dir === 'new' ? 'trend-up' : dir
 const wait = (w, hgt) => h('span', { class: 'skeleton', style: `display:inline-block;width:${w};height:${hgt}px` });
 
 /** Horizontal bars: name, bar, value. values may be negative (drawn as a loss). */
-function hbars(labels, values, { text, sub, hi = -1, tone = '', full }) {
+function hbars(labels, values, { text, sub, hi = -1, tone = '', full, swatches }) {
   const max = Math.max(...values.map((v) => Math.abs(v)), 0) || 1;
+  const paints = swatches || coloursFor(labels);
   const list = h('div', { class: 'hbars', role: 'list' }, labels.map((name, i) => {
     const v = values[i] || 0;
     const pct = v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0;
-    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem',style:'--series:'+sliceColours[i%sliceColours.length] },
+    const ink = paints[i];
+    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem', style: '--series:' + ink },
       h('span', { class: 'hbar-name' }, name),
-      h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
+      h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: v < 0 ? `width:${pct.toFixed(2)}%` : `width:${pct.toFixed(2)}%;background:${swatches ? ink : 'linear-gradient(90deg,' + ink + ',' + chartShade(ink, '#ffffff', 0.28) + ')'}` })),
       h('span', { class: 'hbar-val' }, (v < 0 ? 'ขาดทุน ' : '') + text(Math.abs(v)), sub && sub(i) ? h('small', null, sub(i)) : null));
     // money bars are rounded: the full amount opens from the row by hover, tap or keyboard
     return full && v ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
@@ -117,10 +121,18 @@ function customerBars(rows, fy) {
     const pick = (scope, label) => h('button', { type: 'button', 'aria-pressed': String((story.allYears ? 'all' : 'year') === scope),
       onclick: () => { if (customerScope !== scope) { customerScope = scope; draw(false); } } }, label);
     const bars = hbars(story.bars.map((b) => b.label), story.bars.map((b) => b.baht), { text: X.plainMoney, hi: story.bars[0]?.kind === 'others' || story.bars[0]?.kind === 'none' ? -1 : 0, sub: (i) => story.bars[i].sub });
+    const inks = coloursFor(story.bars.map((b) => b.key || b.label));
     bars.querySelectorAll('.hbar').forEach((row, i) => {
       const b = story.bars[i];
       if (!b) return;
+      const fill=row.querySelector('.hbar-track > i');
+      fill.classList.add('customer-stack');
+      for (const key of ['pipeline','won','done']) {
+        const value=b.groups[key].baht;
+        if (value>0) fill.append(h('span',{class:'customer-'+key,style:{flexGrow:value}}));
+      }
       const open = () => { location.hash = '#/' + b.route; };
+      row.style.setProperty('--series', inks[i]);
       row.dataset.k = b.key;
       row.title = b.description + ' · แตะเพื่อเปิดรายการโครงการ';
       row.setAttribute('role', 'link');
@@ -132,6 +144,7 @@ function customerBars(rows, fy) {
     });
     host.replaceChildren(...[
       h('div', { class: 'seg', role: 'group', 'aria-label': 'ปีงบที่นับ', style: 'margin-bottom:12px' }, pick('year', `ปีงบ ${fy}`), pick('all', 'ทุกปีงบ')),
+      h('div',{class:'customer-key'},h('span',null,'แต่ละลูกค้าคนละสี · ในแถบเดียวกัน สีเข้มคือยังไม่ได้งาน สีกลางคือได้งานแล้วรอส่งหรือรอเก็บเงิน สีอ่อนคือรับเงินแล้วหรือปิดงาน')),
       bars,
       story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, story.note)) : null,
       story.more ? h('p', { class: 'exec-note' }, h('span', null, story.more)) : null,
@@ -150,14 +163,9 @@ function projectDistribution(pills) {
   const parts=donutParts(pills.map(p=>p.count));
   const total=pills.reduce((n,p)=>n+p.count,0);
   const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนจำนวนโครงการตามสถานะ'});
-  const colours={active:sliceColours[0],planning:sliceColours[2],on_hold:sliceColours[3],done:sliceColours[1],cancelled:sliceColours[5],
-    // stages of a job (projectStageOverview): light to deep along the work, as the old sheet dashboard did
-    not_submitted:sliceColours[2],to_submit:sliceColours[7],awaiting_result:sliceColours[4],pending:sliceColours[9],
-    awaiting_delivery:sliceColours[3],delivered:sliceColours[0],in_progress:sliceColours[8],paid:sliceColours[1],closed:sliceColours[6],stopped:sliceColours[5]};
-  // a stage that names a list (p.route) opens it: by pointer on the slice or the row, by keyboard on the row
   const open=p=>p.route?{onclick:()=>{location.hash='#/'+p.route;}}:{};
   const ranked=pills.map((p,i)=>{
-    const colour=chartColour(colours[p.key]);
+    const colour=chartColour(stageColour(p.key));
     const percent=fmt.num(parts[i]?.size||0,1)+'%';
     const description=p.label+' · '+X.count(p.count)+' โครงการ · '+percent;
     if(parts[i]?.size){
@@ -169,7 +177,7 @@ function projectDistribution(pills) {
     }
     return {...p,percent,colour,description};
   }).sort((a,b)=>b.count-a.count);
-  return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},ring,h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
+  return h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},reliefRing(ring),h('div',null,h('b',null,X.count(total)),h('small',null,'โครงการทั้งหมด'))),
     h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{title:r.description,style:'--series:'+r.colour+(r.route?';cursor:pointer':''),
       ...(r.route?{role:'link',tabindex:0,...open(r),onkeydown:e=>{if(e.key==='Enter')open(r).onclick();}}:{})},
       h('span',{class:'ov-rank-no'},i+1),h('span',null,r.label),h('b',null,X.count(r.count)),
@@ -1219,7 +1227,7 @@ export function mountExec({ today, visible }) {
       load: async () => {
         const story = X.agingStory((await src.invoices()).filter((r) => r.status !== 'paid')
           .map((r) => ({ due: r.due_date, out: (X.satang(r.total) - X.satang(r.paid_amount)) / 100 })), today);
-        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
+        return { story, chart: hbars(story.labels, story.values, { text: X.plainMoney, full: exact, hi: story.hi, tone: story.hi === 4 ? 'danger' : 'warn', swatches: ['var(--info)', 'var(--warning)', 'var(--warning)', 'var(--danger)', 'var(--danger)', 'var(--dim)'], sub: (i) => (story.counts[i] ? `${X.count(story.counts[i])} ใบ` : '') }) };
       },
     }, period));
     if (show.purchase) cards.push(card({
@@ -1230,7 +1238,7 @@ export function mountExec({ today, visible }) {
       emptyText: 'เมื่อออกใบสั่งซื้อแล้ว ใบที่ยังรับของไม่ครบจะแสดงที่นี่',
       load: async () => {
         const story = X.poStory(await src.orders(), today);
-        return { story, chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, sub: (i) => story.subs[i] }) };
+        return { story, chart: hbars(story.labels, story.values, { text: (v) => `${X.count(v)} ใบ`, hi: story.hi, swatches: ['var(--chart-4)', 'var(--chart-2)', 'var(--warning)'], sub: (i) => story.subs[i] }) };
       },
     }, period));
     detailHost.replaceChildren(...cards);
