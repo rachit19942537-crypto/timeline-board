@@ -93,7 +93,9 @@ eq('formatForeignMoney: integer JPY/KRW stay whole, USD/EUR keep two decimals', 
 ], ['4,793,278 JPY', '1,528.00 EUR', '']);
 
 const projOverview = projectStatusOverview([
-  { code: 'PJ-3', status: 'planning', contract_value: 200000, end_date: null },
+  { code: 'PJ-3', status: 'planning', bid_result: 'won', contract_value: 200000, end_date: null },
+  { code: 'PJ-N', status: 'planning', sheet_stage: 'not_submitted', contract_value: 700000 },
+  { code: 'PJ-W', status: 'planning', contract_value: 800000 },
   { code: 'PJ-1', job_no: 'JW69904', status: 'active', contract_value: '500000', end_date: '2026-12-08' },
   { code: 'PJ-2', status: 'active', contract_value: 300000, end_date: '2026-12-01' },
   { code: 'PJ-H', status: 'on_hold', contract_value: 150000, end_date: '2026-12-20' },
@@ -110,7 +112,7 @@ eq('projects card: counts only planning + active, sorts closest end_date first (
 }, {
   count: 3,
   say: 'กำลังดำเนินการ 2 · วางแผน 1',
-  note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1',
+  note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1 · ไม่นับงานที่ยังไม่ได้ 2',
   order: [['PJ-2', 'เลยกำหนด 6 วัน', true], ['PJ-1', 'อีก 1 วัน', false], ['PJ-3', '', false]],
   hold: ['PJ-H'],
   baht: 1000000,

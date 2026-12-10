@@ -155,14 +155,17 @@ const PROJECT_STATUS_META = {
 const PROJECT_RANK = { active: 0, planning: 1, on_hold: 2 };
 
 /**
- * Card 1 ("สถานะโครงการ"): main count = running projects (planning + active), sorted closest end_date first.
+ * Card 1 ("สถานะโครงการ"): main count = running projects (planning + active) that are already won, sorted closest end_date first.
  * Paused (on_hold) projects are returned separately in `onHoldRows` so non-closed rows stay visible without inflating the running count.
  */
 export function projectStatusOverview(rows, today) {
-  const counts = { active: 0, planning: 0, onHold: 0, done: 0, cancelled: 0 };
+  const counts = { active: 0, planning: 0, onHold: 0, done: 0, cancelled: 0, notWon: 0 };
   const running = [], onHold = [];
   for (const r of rows || []) {
     const st = r?.status;
+    // the owner (2026-12-10): this card is about jobs we already have; a job not submitted yet or still waiting
+    // for the result is only counted aside
+    if ((st === 'active' || st === 'planning') && projectStage(r).group === 'pipeline') { counts.notWon++; continue; }
     if (st === 'active') { counts.active++; running.push(r); }
     else if (st === 'planning') { counts.planning++; running.push(r); }
     else if (st === 'on_hold') { counts.onHold++; onHold.push(r); }
@@ -209,6 +212,7 @@ export function projectStatusOverview(rows, today) {
   const note = [
     runningTotals.baht != null ? (runningTotals.valued < runningRows.length ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + plainMoney(runningTotals.baht) : '',
     counts.onHold ? `พักไว้ ${count(counts.onHold)}` : '',
+    counts.notWon ? `ไม่นับงานที่ยังไม่ได้ ${count(counts.notWon)}` : '',
   ].filter(Boolean).join(' · ');
   return { count: runningRows.length, unit: 'โครงการ', say, note, counts, pills, runningTotals, runningRows, onHoldRows };
 }
