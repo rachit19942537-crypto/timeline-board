@@ -1,3 +1,5 @@
+import { countValue, emptyArt, slidePick } from './home-motion.js';
+import { barTips, exactRow } from '../charts.js';
 import { h, dbError } from '../core.js';
 import { periodRoute } from '../overview-period.js';
 import { agingStory, sumRange, satang } from '../exec-data.js';
@@ -10,10 +12,17 @@ const pct = v => v.toLocaleString('th-TH',{maximumFractionDigits:1}) + '%';
 
 function bars(rows, format) {
   const max = Math.max(1, ...rows.map(r => Math.abs(r.value || 0)));
-  return h('ul',{class:'ht-bars'},rows.map(r => h('li',{class:r.tone || ''},
-    h('span',{class:'ht-label'},r.name), h('strong',null,format(r.value)),
-    h('span',{class:'ht-track','aria-hidden':'true'},h('i',{style:{width:(Math.abs(r.value || 0) / max * 100)+'%'}})),
-    r.note ? h('small',null,r.note) : null)));
+  const list = h('ul',{class:'ht-bars'});
+  for (const r of rows) {
+    const value = h('span',{class:'ht-bar-value'},format(r.value));
+    value.homeCount = {number:r.value, format};
+    const row = h('li',{class:r.tone || ''},
+      h('span',{class:'ht-label'},r.name),value,
+      h('span',{class:'ht-track','aria-hidden':'true'},h('i',{style:{width:(Math.abs(r.value || 0)/max*100)+'%'}})),
+      r.note ? h('small',null,r.note) : null);
+    list.append(exactRow(row,r.name+' · '+format(r.value)));
+  }
+  return barTips(h('div',null,list));
 }
 
 function table(title, headers, rows) {
@@ -29,7 +38,7 @@ function table(title, headers, rows) {
 }
 
 function notice(message, route, link) {
-  return h('p',{class:'ht-notice'},message+' ',h('a',{href:'#/'+route},link+' →'));
+  return h('p',{class:'ht-notice'},emptyArt(),message+' ',h('a',{href:'#/'+route},link+' →'));
 }
 
 function block(title, range, takeaway, graph, headers, data, route, link) {
@@ -50,12 +59,12 @@ function sales(data, period, today) {
   const peak = values.reduce((best,v,i) => s.priced[i] && (best < 0 || v > values[best]) ? i : best, -1);
   const max = Math.max(1,...values.map(Math.abs));
   const monthRows = months.labels.map((label,i)=>[label,months.future[i] && !counts[i] ? 'ยังไม่ถึงเดือนนี้' : money(values[i]),n(counts[i])+' ใบ']);
-  const cols = h('div',{class:'ht-months'},monthRows.map(([label,value,count],i)=>h('div',{
+  const cols = h('div',{class:'ht-months'},monthRows.map(([label,value,count],i)=>exactRow(h('div',{
     class:'ht-month'+(months.hi===i ? ' current' : ''),title:[label,value,count].join(' · ')},
-    h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,label))));
+    h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,label)),[label,value,count].join(' · '))));
   const monthly = block(monthlyTitle, period.kind==='month' ? '12 เดือนถึง '+period.label.replace(/^เดือนนี้ \((.*)\)$/,'$1') : period.label,
     peak >= 0 ? months.labels[peak]+(s.priced.some((v,i)=>v<counts[i]) ? ' มียอดเสนอราคาที่ทราบสูงสุด ' : ' มียอดเสนอราคาสูงสุด ')+money(values[peak])+' จาก '+n(s.priced[peak])+' ใบ' : has ? 'มีใบเสนอราคาในช่วงนี้ แต่ยังไม่ระบุมูลค่า' : 'ยังไม่มีใบเสนอราคาที่ออกในช่วงนี้',
-    peak >= 0 ? h('div',{class:'ht-month-chart'},h('small',null,money(Math.max(...values))),cols,h('small',null,'0 บาท')) : null,['เดือน','ยอดเสนอราคา','จำนวน'],has ? monthRows : [],
+    peak >= 0 ? barTips(h('div',{class:'ht-month-chart'},h('small',null,money(Math.max(...values))),cols,h('small',null,'0 บาท'))) : null,['เดือน','ยอดเสนอราคา','จำนวน'],has ? monthRows : [],
     'quotation/quotes/period/'+months.keys[0]+'-01/'+period.to,'ดูใบเสนอราคา');
   const outcomes = Object.entries(s.outcomes).map(([key,value]) => ({
     name:{won:'ได้งาน',waiting:'รอคำตอบ',lost:'ไม่ได้งาน',cancelled:'ยกเลิก'}[key],value,
@@ -77,7 +86,7 @@ function cash(invoices,receipts,expenses,p) {
   const diff=groups[1].baht-groups[2].baht, any=groups.some(r=>r.count);
   return block('วางบิล รับเงิน และจ่ายจริงเท่าไร?',p.label,any ? (diff===0?'รับเงินเท่ากับที่จ่ายไป ต่างกัน 0 บาท':
     (diff>0?'รับเงินมากกว่าที่จ่าย ':'จ่ายมากกว่าเงินที่รับ ')+money(Math.abs(diff))) : 'ยังไม่มีการวางบิล รับเงิน หรือจ่ายเงินในช่วงนี้',
-    any ? h('div',{class:'ht-metrics'},groups.map((r,i)=>h('div',{class:i===1?'good':''},h('span',null,r.name),h('strong',null,money(r.baht))))) : null,
+    any ? h('div',{class:'ht-metrics'},groups.map((r,i)=>h('div',{class:i===1?'good':''},h('span',null,r.name),h('span',{dataset:{metric:r.name,value:r.baht}},money(r.baht))))) : null,
     ['ประเภท','ยอดเงิน','จำนวน'],any ? groups.map(r=>[r.name,money(r.baht),n(r.count)+' รายการ']) : [],
     periodRoute('finance/income-register',p),'ดูรายการรับเงิน');
 }
@@ -138,15 +147,34 @@ export function homeTopics({show,visible,source,reload,period,today}) {
   const section=h('section',{class:'ht-section','aria-labelledby':'home-topic-title'},h('h3',{id:'home-topic-title'},'ตัวเลขของบริษัท'),tabs,panel);
   let selected=0, version=0;
   async function select(index) {
+    slidePick(tabs.children[selected],tabs.children[index]);
     selected=index;
     const revision=++version;
     [...tabs.children].forEach((b,i)=>{b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;});
     panel.setAttribute('aria-labelledby',tabs.children[index].id);
     panel.setAttribute('aria-busy','true');
-    panel.replaceChildren(h('p',{role:'status'},'กำลังโหลด…'));
+    if (!panel.firstChild || panel.dataset.topic!==topics[index].id) panel.replaceChildren(h('p',{role:'status'},'กำลังโหลด…'));
     try {
       const cards=await topics[index].load();
-      if(revision===version)panel.replaceChildren(...cards);
+      if(revision!==version)return;
+      const readBars = root => [...root.querySelectorAll('.ht-month,.ht-bars li')].map(row=>{
+        const fill=row.querySelector('i'), vertical=row.classList.contains('ht-month');
+        const key=row.closest('.ht-block').querySelector('h4').textContent+'|'+row.querySelector(vertical?'small':'.ht-label').textContent;
+        return {fill,key,value:row.querySelector('.ht-bar-value'),size:parseFloat(vertical?fill.style.height:fill.style.width)/100};
+      });
+      const old=new Map(readBars(panel).map(b=>[b.key,b]));
+      const metrics=new Map([...panel.querySelectorAll('[data-metric]')].map(m=>[m.dataset.metric,Number(m.dataset.value)]));
+      panel.classList.toggle('home-topic-enter',panel.dataset.topic!==topics[index].id);
+      panel.dataset.topic=topics[index].id;
+      panel.replaceChildren(...cards);
+      for (const {fill,key,size,value} of readBars(panel)) {
+        const prior = old.get(key);
+        if (value) value.replaceChildren(countValue(value.homeCount.number,value.homeCount.format,prior?.value?.homeCount.number ?? 0));
+        fill.style.setProperty('--bar-start',String(prior?.size || 0));
+        fill.style.setProperty('--bar-end',String(size));
+      }
+      for (const m of panel.querySelectorAll('[data-metric]'))
+        m.replaceChildren(countValue(Number(m.dataset.value),money,metrics.get(m.dataset.metric)||0));
     } catch(e) {
       if(revision===version)panel.replaceChildren(h('p',{role:'alert'},'โหลดข้อมูลไม่สำเร็จ · '+dbError(e)),h('button',{type:'button',class:'btn',onclick:()=>{reload();select(index);}},'ลองใหม่'));
     } finally { if(revision===version)panel.setAttribute('aria-busy','false'); }
