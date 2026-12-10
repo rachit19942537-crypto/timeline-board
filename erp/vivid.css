@@ -649,3 +649,71 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) :is(.back-to-top.visible,.chat-launch):hover {transform:translateY(-3px);box-shadow:var(--shadow-lg);}
   html:not(.fx-off) :is(.back-to-top.visible,.chat-launch):active {transform:scale(.9);}
 }
+
+/* ============================================================
+   Glow and blink (branch ui-glow). Same switch as the motion above: html.fx-off or the system setting ends all of it.
+   Only opacity, transform, box-shadow and background-position move. Nothing blinks faster than 2.5 times a second,
+   a blink ends by itself, and the few endless pulses sit on single items (open menu row, focused field, main button).
+   Shared names: --fx-area   keyframes fx-breathe fx-ping fx-blink fx-sweep fx-field-glow fx-field-flash fx-field-alarm fx-attn
+   classes .fx-attn (slow ring on one item that waits for the user) .fx-blink (ring blinks twice) .fx-field-flash (field just filled or saved) */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fx-breathe {from{opacity:.2}to{opacity:1}}
+  @keyframes fx-ping {0%{opacity:.75;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.6)}}
+  @keyframes fx-blink {0%,100%{opacity:0}50%{opacity:1}}
+  @keyframes fx-sweep {from{background-position:150% 0}to{background-position:-50% 0}}
+  @keyframes fx-sweep-again {from{background-position:150% 0}to{background-position:-50% 0}}
+  @keyframes fx-field-glow {
+    from{box-shadow:0 0 0 2px color-mix(in srgb,var(--fx-c) 34%,transparent),0 0 0 0 transparent}
+    to{box-shadow:0 0 0 4px color-mix(in srgb,var(--fx-c) 20%,transparent),0 0 16px 2px color-mix(in srgb,var(--fx-c) 30%,transparent)}}
+  @keyframes fx-field-flash {
+    0%{box-shadow:0 0 0 0 transparent}22%{box-shadow:0 0 0 5px color-mix(in srgb,var(--success) 48%,transparent)}
+    100%{box-shadow:0 0 0 7px transparent}}
+  @keyframes fx-field-alarm {
+    0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 18%,transparent)}
+    50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--danger) 52%,transparent)}}
+  @keyframes fx-attn {0%{box-shadow:0 0 0 0 var(--fx-attn-c)}70%,100%{box-shadow:0 0 0 9px transparent}}
+
+  html.fx-paused *, html.fx-paused *::before, html.fx-paused *::after {animation-play-state:paused !important;}   /* tab in the background */
+
+  /* 1. side menu: the open row breathes, a band of light crosses a row under the pointer, counts call for a look */
+  html:not(.fx-off) .nav-ind.on::after {content:"";position:absolute;inset:-3px -4px;border-radius:6px;background:var(--hue,var(--primary));
+    filter:blur(4px);pointer-events:none;animation:fx-breathe 1.7s ease-in-out infinite alternate;}
+  html:not(.fx-off) .nav .ico {position:relative;}
+  html:not(.fx-off) :is(.nav-group.current > .nav-title,.nav > a.active) .ico::before {content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--hue) 30%,transparent),0 0 12px 1px color-mix(in srgb,var(--hue) 60%,transparent);
+    animation:fx-breathe 1.7s ease-in-out infinite alternate;}
+  html:not(.fx-off) :is(.nav a,.nav-title) {position:relative;}
+  html:not(.fx-off) :is(.nav a,.nav-title)::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent 0,color-mix(in srgb,var(--hue,var(--primary)) 20%,transparent) 50%,transparent 100%) no-repeat 150% 0/45% 100%;}
+  html:not(.fx-off) :is(.nav a,.nav-title):active::after {opacity:1;animation:fx-sweep-again 420ms ease-out 1;}
+  html:not(.fx-off) .nav-count {position:relative;}
+  html:not(.fx-off) .nav-count::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--hue,var(--primary)) 70%,transparent);}
+  html:not(.fx-off) .nav :is(.nav-group.current,.nav > a.active) a:not([data-route$="/trash"]) > .nav-count:not(.zero,[hidden],.fx-blink)::after,
+  html:not(.fx-off) .nav > a.active > .nav-count:not(.zero,[hidden],.fx-blink)::after {animation:fx-ping 2.6s ease-out infinite;}
+  html:not(.fx-off) .nav .nav-count.fx-blink::after, html:not(.fx-off) .fx-blink:not(.nav-count) {animation:fx-blink 400ms ease-in-out 2;}
+  html:not(.fx-off) .nav .nav-count.fx-blink::after {box-shadow:0 0 0 3px var(--hue,var(--primary));}
+  /* top bar and chat: a soft halo under the pointer */
+  html:not(.fx-off) :is(.user-btn,.topbar .icon-btn,.topbar .nav-collapse) {transition:background-color .15s,color .15s,border-color .15s,
+    box-shadow var(--fx-base),transform var(--fx-fast) var(--fx-ease);}
+  html:not(.fx-off) .chat-launch:hover {box-shadow:var(--shadow-lg),0 0 0 4px var(--fx-glow),0 0 22px color-mix(in srgb,var(--primary) 55%,transparent);}
+
+  /* 2. fields: the one in use glows in the colour of the open section; a filled one blinks once; a missed one blinks red three times */
+  html:not(.fx-off) :is(.page,.modal,dialog,.topbar) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea):focus {
+    --fx-c:var(--fx-area,var(--area,var(--primary)));animation:fx-field-glow 1.5s ease-in-out infinite alternate;}
+  html:not(.fx-off) :is(input,select,textarea).fx-field-flash {animation:fx-field-flash 900ms ease-out 1;}
+  html:not(.fx-off) .field.invalid :is(input:not([type=checkbox],[type=radio]),select,textarea),
+  html:not(.fx-off) :is(.page,.modal,dialog) :is(input:not([type=checkbox],[type=radio]),select,textarea)[aria-invalid="true"] {
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 18%,transparent);animation:fx-field-alarm 400ms ease-in-out 3;}
+
+  /* 3. one main action and the few items that wait for the user */
+  html:not(.fx-off) .fx-attn {--fx-attn-c:color-mix(in srgb,var(--attn,var(--warn,var(--primary))) 55%,transparent);animation:fx-attn 2.8s ease-out infinite;}
+  html:not(.fx-off) .page-head .btn.primary:not(:disabled,:hover,:active,:focus-visible) {--fx-attn-c:rgba(255,255,255,.55);animation:fx-attn 2.8s ease-out 600ms infinite;}
+  html:not(.fx-off) :is(table,.dt) .fx-attn {animation:none;}   /* never inside a long list */
+}
+@media (prefers-reduced-motion: no-preference) and (hover:hover) {
+  html:not(.fx-off) :is(.nav a,.nav-title):hover::after {opacity:1;animation:fx-sweep 620ms ease-out 1;}
+  html:not(.fx-off) :is(.nav a,.nav-title):hover:active::after {animation-name:fx-sweep-again;animation-duration:420ms;}
+  html:not(.fx-off) :is(.user-btn,.topbar .icon-btn,.topbar .nav-collapse):hover {
+    box-shadow:0 0 0 3px var(--fx-glow),0 0 16px color-mix(in srgb,var(--area,var(--primary)) 38%,transparent);}
+}
