@@ -222,5 +222,28 @@ eq('stage filter: what a route says is what the filter reads', pick(stageRoute({
   eq('listTotals: nothing', listTotals([]), { won: 0, wonCount: 0, waiting: 0, waitingCount: 0, stopped: 0 });
 }
 
+// ---------- who a job is for, and the list filter by customer
+{
+  const { customerOf, stageFilter: sf, stageRoute: sr } = await import('./project-stations.js');
+  eq('customerOf', [customerOf({ customer_id: 7, customer: { name: ' ก  ข ' }, dept_code: 'rid' }), customerOf({ customer_id: 'u-1' }), customerOf({ dept_code: ' rid ', dept_name: 'กอง' }),
+    customerOf({ dept_code: ' ', dept_name: ' กอง  แผน ' }), customerOf({}), customerOf(null)],
+  [{ kind: 'customer', key: '7', label: 'ก ข' }, { kind: 'customer', key: 'u-1', label: 'ลูกค้า (ไม่มีชื่อ)' }, { kind: 'dept', key: 'RID', label: 'RID' },
+    { kind: 'division', key: 'กอง แผน', label: 'กอง แผน' }, { kind: 'none', key: '', label: 'ไม่ระบุลูกค้า' }, { kind: 'none', key: '', label: 'ไม่ระบุลูกค้า' }]);
+  const rows = [
+    { id: 1, customer_id: 7, dept_code: 'RID', fiscal_year: 69, status: 'active' }, { id: 2, dept_code: 'rid', fiscal_year: 69, status: 'active' },
+    { id: 3, dept_code: 'RID', fiscal_year: 70, status: 'active' }, { id: 4, dept_code: 'RID', fiscal_year: 69, status: 'cancelled', bid_result: 'lost' },
+    { id: 5, dept_name: 'กอง ก/ข', fiscal_year: 69, status: 'active' }, { id: 6, fiscal_year: 69, status: 'active' },
+  ];
+  const pick = (route, opts) => { const f = sf(route.split('/').slice(2), opts); return [f.label, rows.filter(f.test).map((r) => r.id)]; };
+  eq('filter by department and year, live jobs only', pick(sr({ year: 69, who: customerOf(rows[1]), live: true })), ['ปีงบ 69 · RID · ไม่รวมงานที่ไม่ได้/ยกเลิก', [2]]);
+  eq('filter by department, every year, stopped jobs too', pick(sr({ who: customerOf(rows[1]) })), ['RID', [2, 3, 4]]);
+  eq('filter by linked customer: the name comes from the caller', [pick(sr({ who: customerOf(rows[0]) }), { customerName: (id) => (id === '7' ? 'บริษัท ก' : '') }), pick(sr({ who: customerOf(rows[0]) }))],
+    [['ลูกค้า บริษัท ก', [1]], ['ลูกค้า ที่เลือก', [1]]]);
+  eq('filter by division with a slash in its name survives the address', [sr({ who: customerOf(rows[4]) }).split('/').length, pick(sr({ who: customerOf(rows[4]) }))], [4, ['กอง ก/ข', [5]]]);
+  eq('filter: nobody', pick(sr({ year: 69, who: customerOf(rows[5]), live: true })), ['ปีงบ 69 · ไม่ระบุลูกค้า · ไม่รวมงานที่ไม่ได้/ยกเลิก', [6]]);
+  eq('filter: an address the browser encoded again', (() => { const f = sf(['filter', 'who=dept:' + encodeURIComponent(encodeURIComponent('กรม ก'))]); return [f.who, f.label]; })(), [{ kind: 'dept', key: 'กรม ก' }, 'กรม ก']);
+  eq('filter: a bad who is ignored', [sf(['filter', 'who=x:1']), sf(['filter', 'who=dept:'])], [null, null]);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

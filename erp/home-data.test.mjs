@@ -3,7 +3,7 @@ import { makePeriod, cashStory } from './exec-data.js';
 import {
   quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
   workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, projectSummary, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from './home-data.js';
 import { poBaht } from './report-values.js';
 
@@ -228,6 +228,39 @@ eq('stage donut: stages that have projects, in working order', pso.pills.map((p)
   ['in_progress', 1, 50000, 'projects/list/filter/stage=in_progress'], ['paid', 3, 4090000.5, 'projects/list/filter/stage=paid'],
   ['closed', 1, 70000, 'projects/list/filter/stage=closed'], ['stopped', 1, 999999, 'projects/list/filter/stage=stopped']]);
 eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, projectStageOverview([]).empty], ['รับเงินแล้วมากที่สุด 3 จาก 10 โครงการ · ยังไม่ยื่น 2 · รอประกาศผล 1 · รอส่งของ 1 · ส่งของแล้ว 1 · ได้งานแล้ว 1 · ปิดงานแล้ว 1', false, 'ยังไม่มีโครงการ', true]);
+
+// ---------- projects per customer (the first chart of the overview)
+{
+  const C = (more) => ({ status: 'active', bid_result: 'won', sheet_stage: 'awaiting_delivery', fiscal_year: 69, contract_value: 100, ...more });
+  const rows = [
+    C({ customer_id: 7, customer: { name: ' บริษัท  ก ' }, dept_code: 'rid', contract_value: 500 }),
+    C({ customer_id: 7, customer: { name: 'บริษัท ก' }, status: 'done', sheet_stage: 'paid', contract_value: 250.5 }),
+    C({ dept_code: ' rid ', contract_value: 300 }), C({ dept_code: 'RID', status: 'planning', bid_result: null, sheet_stage: 'awaiting_result', contract_value: 50 }),
+    C({ dept_name: 'กองแผนงาน', contract_value: 40 }), C({ contract_value: 30 }), C({ contract_value: null, sheet_stage: null, status: 'done' }),
+    C({ dept_code: 'DGR', fiscal_year: 70, contract_value: 900 }), C({ dept_code: 'RID', status: 'cancelled', bid_result: 'lost', contract_value: 9999 }),
+    C({ dept_code: 'ABC', fiscal_year: 2569, contract_value: 20 }),
+  ];
+  const s = projectCustomerSummary(rows, { focusYear: 69 });
+  eq('customers: bars of the year, by value, nobody last', s.bars.map((b) => [b.key, b.label, b.baht, b.count]),
+    [['customer:7', 'บริษัท ก', 750.5, 2], ['dept:RID', 'RID', 350, 2], ['division:กองแผนงาน', 'กองแผนงาน', 40, 1], ['dept:ABC', 'ABC', 20, 1], ['none:', 'ไม่ระบุลูกค้า', 30, 2]]);
+  eq('customers: totals and words', [s.empty, s.allYears, s.fellBack, s.yearLabel, s.customers, s.count, s.baht, s.say, s.note, s.more],
+    [false, false, false, 'ปีงบ 69', 4, 8, 1190.5, 'ปีงบ 69 ลูกค้ามูลค่าสูงสุดคือ บริษัท ก 751 บาท (2 โครงการ) · รวม 4 ราย 8 โครงการ 1,191 บาท', '',
+      'ไม่นับงานที่ไม่ได้หรือยกเลิก 1 โครงการ (ทุกปีงบ) · มี 2 โครงการที่ไม่ระบุลูกค้า อยู่แถบท้ายสุด']);
+  eq('customers: the split of a bar', [s.bars[0].groups, s.bars[0].sub, s.bars[1].sub, s.bars[2].sub, s.bars[1].description],
+    [{ pipeline: { count: 0, baht: 0 }, won: { count: 1, baht: 500 }, done: { count: 1, baht: 250.5 } }, '2 งาน · ได้งาน 1 · รับเงิน/ปิด 1', '2 งาน · ยังไม่ได้ 1 · ได้งาน 1', '1 งาน · ได้งานแล้ว',
+      'RID · ปีงบ 69 · 2 โครงการ · 350.00 บาท · ยังไม่ได้งาน 50.00 บาท (1) · ได้งาน รอส่ง/รอเก็บเงิน 300.00 บาท (1)']);
+  eq('customers: routes', s.bars.map((b) => b.route), ['projects/list/filter/year=69/who=customer:7/live=1', 'projects/list/filter/year=69/who=dept:RID/live=1',
+    'projects/list/filter/year=69/who=division:' + encodeURIComponent('กองแผนงาน') + '/live=1', 'projects/list/filter/year=69/who=dept:ABC/live=1', 'projects/list/filter/year=69/who=none:/live=1']);
+  const t = projectCustomerSummary(rows, { focusYear: 69, top: 2 });
+  eq('customers: the rest as one bar that opens the year', t.bars.map((b) => [b.key, b.label, b.baht, b.count, b.route]),
+    [['customer:7', 'บริษัท ก', 750.5, 2, 'projects/list/filter/year=69/who=customer:7/live=1'], ['dept:RID', 'RID', 350, 2, 'projects/list/filter/year=69/who=dept:RID/live=1'],
+      ['others', 'อื่น ๆ (2 ราย)', 60, 2, 'projects/list/filter/year=69'], ['none:', 'ไม่ระบุลูกค้า', 30, 2, 'projects/list/filter/year=69/who=none:/live=1']]);
+  const a = projectCustomerSummary(rows, { focusYear: 69, allYears: true });
+  eq('customers: every year', [a.yearLabel, a.count, a.bars[0].key, a.bars[0].route, a.say.split(' · ')[0]], ['ทุกปีงบ', 9, 'dept:DGR', 'projects/list/filter/who=dept:DGR/live=1', 'ทุกปีงบ ลูกค้ามูลค่าสูงสุดคือ DGR 900 บาท (1 โครงการ)']);
+  const f = projectCustomerSummary(rows, { focusYear: 71 });
+  eq('customers: a year without projects falls back to every year', [f.fellBack, f.allYears, f.yearLabel, f.count, f.note], [true, true, 'ทุกปีงบ', 9, 'ปีงบ 71 ยังไม่มีโครงการ จึงแสดงทุกปีงบ']);
+  eq('customers: nothing', [projectCustomerSummary([]).empty, projectCustomerSummary([]).say, projectCustomerSummary([rows[8]], { focusYear: 69 }).empty], [true, 'ยังไม่มีโครงการ', true]);
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
