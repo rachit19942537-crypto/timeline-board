@@ -978,6 +978,66 @@ async function deleteMilestone(milestone, onDone) {
   await onDone();
 }
 
+// A missing delivered_on column (migration 0042 not applied yet) must say so in plain words.
+function deliverColumnMissing(error) {
+  const text = `${error?.code || ''} ${error?.message || ''} ${error?.details || ''}`;
+  return error?.code === '42703' || error?.code === 'PGRST204' || /delivered_on/.test(text);
+}
+
+async function writeDeliveredOn(projectId, deliveredOn) {
+  const { data, error } = await sb.from('erp_projects').update({ delivered_on: deliveredOn }).eq('id', projectId).select('id').maybeSingle();
+  if (error) {
+    if (deliverColumnMissing(error)) throw new Error('ยังบันทึกวันส่งมอบไม่ได้ เพราะฐานข้อมูลยังไม่มีช่องวันส่งมอบ');
+    throw error;
+  }
+  if (!data) throw new Error('ยังไม่ได้บันทึก: ไม่พบโครงการนี้ หรือคุณไม่มีสิทธิ์แก้ไข');
+}
+
+async function recordDelivery(project, current, reload) {
+  await openForm({
+    title: current ? 'แก้วันส่งมอบ' : 'ส่งมอบแล้ว',
+    submitText: 'บันทึก',
+    fields: [{ key: 'delivered_on', label: 'วันส่งมอบ', type: 'date', required: true, help: 'วันที่ส่งงานให้ลูกค้า' }],
+    values: { delivered_on: current || fmt.today() },
+    onSubmit: async (values) => {
+      await writeDeliveredOn(project.id, values.delivered_on);
+      toast(current ? 'แก้วันส่งมอบแล้ว' : 'บันทึกว่าส่งมอบแล้ว', 'ok');
+      await reload();
+    },
+  });
+}
+
+async function cancelDelivery(project, reload) {
+  const ok = await confirmBox(
+    'ยกเลิกการส่งมอบ?\nวันส่งมอบที่บันทึกไว้จะถูกลบ ถ้ายังไม่ออกใบแจ้งหนี้ งานจะกลับมาที่ขั้นส่งมอบ',
+    { okText: 'ยกเลิกการส่งมอบ', danger: true },
+  );
+  if (!ok) return;
+  try {
+    await writeDeliveredOn(project.id, null);
+    toast('ยกเลิกการส่งมอบแล้ว', 'ok');
+    await reload();
+  } catch (err) {
+    toast(dbError(err), 'err');
+  }
+}
+
+// Shown only while milestones are hidden. Viewers see the date on the station and get no button.
+function deliverControls(project, result, reload) {
+  if (MILESTONES_ON || !can('write')) return null;
+  const saved = (/^(\d{4}-\d{2}-\d{2})/.exec(String(project?.delivered_on || '')) || [])[1] || '';
+  const buttons = [];
+  if (result.currentKey === 'deliver') {
+    buttons.push(h('button', { type: 'button', class: 'btn primary', onclick: () => recordDelivery(project, saved, reload) }, 'ส่งมอบแล้ว'));
+  }
+  if (saved) {
+    buttons.push(h('button', { type: 'button', class: 'btn small', onclick: () => recordDelivery(project, saved, reload) }, 'แก้วันส่งมอบ'));
+    buttons.push(h('button', { type: 'button', class: 'btn small', onclick: () => cancelDelivery(project, reload) }, 'ยกเลิกการส่งมอบ'));
+  }
+  if (!buttons.length) return null;
+  return h('div', { class: 'pj-deliver' }, buttons);
+}
+
 // ---------- Page 2: Project Detail (#/projects/list/<id>)
 function mountProjectDetail(el, ctx, projectId) {
   let alive = true;
@@ -1520,17 +1580,18 @@ function mountProjectDetail(el, ctx, projectId) {
     );
   }
 
-  // 0. Where the job is: derived from the documents above, read-only (erp/project-stations.js)
+  // 0. Where the job is: derived from the documents above (erp/project-stations.js).
+  // The deliver button is the one write on this card: it stores delivered_on and then this page reloads.
   const docRoute = { quotation: 'sales/quotations/', po: 'purchase/orders/', shipment: 'purchase/shipments/', invoice: 'finance/invoices/' };
-  const stationCard = stationStrip(
-    projectStations({ project, quotation, orders: purchaseOrders, shipments, milestones, invoices, receipts, today }),
-    {
-      title: 'สถานะงาน',
-      href: (doc) => (docRoute[doc.kind] ? `#/${docRoute[doc.kind]}${doc.id}`
-        : doc.kind === 'receipt' ? '#/finance/receipts'
-        : doc.kind === 'milestone' ? () => { msSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } : null),
-    },
-  );
+  const stationResult = projectStations({ project, quotation, orders: purchaseOrders, shipments, milestones, invoices, receipts, today });
+  const stationCard = stationStrip(stationResult, {
+    title: 'สถานะงาน',
+    href: (doc) => (docRoute[doc.kind] ? `#/${docRoute[doc.kind]}${doc.id}`
+      : doc.kind === 'receipt' ? '#/finance/receipts'
+      : doc.kind === 'milestone' ? () => { msSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } : null),
+  });
+  const deliverBar = deliverControls(project, stationResult, () => (alive ? load() : null));
+  if (deliverBar) stationCard.append(deliverBar);
 
   // The bidding side of the job (the fields of the old bidding sheet, now on the project itself). Shown only when
   // something of it is recorded: most ordinary projects have none.

@@ -1,6 +1,6 @@
 // Hand-worked cases for erp/project-stations.js. Run: node erp/project-stations.test.mjs
 // One letter per station: D done, C current, N still ahead, S skipped. Add a case whenever a rule changes.
-import { projectStations as PS, poStations as PO, stationCounts, thaiDate, STATIONS, projectStage, projectYear, stageRoute, stageFilter, STAGE_GROUPS, PROJECT_STAGES, DELIVER_WAITING } from './project-stations.js';
+import { projectStations as PS, poStations as PO, stationCounts, thaiDate, deliverPhrase, STATIONS, projectStage, projectYear, stageRoute, stageFilter, STAGE_GROUPS, PROJECT_STAGES, DELIVER_WAITING } from './project-stations.js';
 const TODAY = '2026-12-05';
 let pass = 0, fail = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) pass++; else { fail++; console.log('FAIL ' + name + '\n   got  ' + a + '\n   want ' + b); } };
@@ -14,6 +14,7 @@ const active = { status: 'active', start_date: '2026-11-25' };
 
 eq('station list', STATIONS.map((s) => s.name), ['เสนอราคา', 'ได้รับงาน', 'สั่งซื้อ/นำเข้า', 'รับของ', 'ส่งมอบงาน', 'วางบิล', 'รับเงินครบ', 'ปิดงาน']);
 eq('thaiDate', [thaiDate('2026-12-03'), thaiDate('2026-01-31T10:00:00Z'), thaiDate(''), thaiDate(null)], ['3 ธ.ค. 2569', '31 ม.ค. 2569', '', '']);
+eq('deliverPhrase', [deliverPhrase('2026-12-10'), deliverPhrase(''), deliverPhrase(null)], ['ส่งมอบแล้ว 10 ธ.ค. 2569', '', '']);
 
 // ---------- a new job with nothing recorded
 let r = job();
@@ -61,12 +62,23 @@ r = PS({ project: active, quotation: Q('won'), orders: [P('received')], mileston
 eq('switch off: an issued invoice passes deliver, and the invoice station does not wait on milestones', [letters(r), r.currentKey, r.waiting.includes('งวด')], ['DDDDSDCN', 'paid', false]);
 r = PS({ project: active, quotation: Q('won'), milestones: [M(1, 'paid')], invoices: [I('paid', { milestone_id: 'm1', paid_amount: 107000 })], today: TODAY });
 eq('switch off: no purchase order, deliver is skipped once the invoice is paid', letters(r), 'DDSSSDDC');
+r = PS({ project: { ...active, delivered_on: '2026-12-10' }, quotation: Q('won'), orders: [P('received')], today: TODAY });
+eq('switch off: a saved delivery date passes deliver', [letters(r), r.currentKey, r.stations[4].note, r.stations[4].docs[0].date, r.waiting],
+  ['DDDDDCNN', 'invoice', 'ส่งมอบแล้ว 10 ธ.ค. 2569', '2026-12-10', 'ยังไม่ได้ออกใบแจ้งหนี้']);
+r = PS({ project: { ...active, delivered_on: '2026-12-10' }, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'pending')], invoices: [I('issued')], today: TODAY });
+eq('switch off: a date keeps deliver done when an invoice is also issued', [letters(r), r.stations[4].note, r.currentKey],
+  ['DDDDDDCN', 'ส่งมอบแล้ว 10 ธ.ค. 2569', 'paid']);
+r = PS({ project: { ...active, delivered_on: '' }, quotation: Q('won'), orders: [P('received')], today: TODAY });
+eq('switch off: an empty delivery date does not pass deliver', [letters(r), r.stations[4].note || ''], ['DDDDCNNN', '']);
 
 // ---------- delivery (milestones switched on)
 r = PS({ milestonesOn: true, project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(2, 'pending', { due_date: '2026-12-20' }), M(1, 'pending', { due_date: '2026-12-01' })], today: TODAY });
 eq('waiting for delivery', [letters(r), r.waiting, r.late], ['DDDDCNNN', 'รอส่งมอบงวดที่ 1: งวด 1 (เหลือ 2 งวด) · กำหนดส่ง 1 ธ.ค. 2569', { days: 4, text: 'เลยกำหนดส่งมอบ 4 วัน' }]);
 r = PS({ milestonesOn: true, project: active, quotation: Q('won'), orders: [P('received')], today: TODAY });
 eq('switched on, no milestones yet: still asks for a milestone', r.waiting, 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ');
+r = PS({ milestonesOn: true, project: { ...active, delivered_on: '2026-12-10' }, quotation: Q('won'), orders: [P('received')], today: TODAY });
+eq('switched on: a project delivery date does not replace milestones', [letters(r), r.waiting, r.stations[4].note || '', r.stations[4].docs],
+  ['DDDDCNNN', 'ยังไม่มีงวดงาน เพิ่มงวดงานเพื่อบันทึกการส่งมอบ', '', []]);
 r = PS({ milestonesOn: true, project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'delivered', { delivered_date: '2026-12-02' }), M(2, 'delivered', { delivered_date: '2026-12-04' })], today: TODAY });
 eq('delivered, not billed', [letters(r), r.waiting], ['DDDDDCNN', 'ส่งมอบงวดที่ 1 แล้ว รอวางบิล และอีก 1 งวด · ส่งมอบเมื่อ 2 ธ.ค. 2569']);
 r = PS({ milestonesOn: true, project: active, quotation: Q('won'), orders: [P('received')], milestones: [M(1, 'delivered')], invoices: [I('draft')], today: TODAY });
