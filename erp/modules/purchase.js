@@ -1,3 +1,4 @@
+import { peekTotals } from '../card-peek.js';
 import { activeMenu, statusMenu, flashStatus } from '../status-menu.js';
 import { quoteLink } from '../po-quote-attachment.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
@@ -540,13 +541,13 @@ async function orderDetail(root, ctx, id, refresh) {
     ['ภาษีมูลค่าเพิ่ม', row.vat_rate == null ? 'ไม่มีข้อมูล' : `${fmt.num(row.vat_rate, 2)}%`],
     ['หมายเหตุ', row.note],
   ]));
-  if(row.purchase_type==='import') section(overview, 'ต้นทุนนำเข้า').append(details(landedCost(row, shipments)),
+  if(row.purchase_type==='import') section(overview, 'ต้นทุนนำเข้า').append(peekTotals(details(landedCost(row, shipments)), 'ต้นทุนนำเข้า'),
     h('p', { class: 'muted purchase-note' }, 'รวมค่าใช้จ่ายจากรายการขนส่งที่ยังใช้งานอยู่'));
-  else section(overview,'ต้นทุนตามใบสั่งซื้อ').append(details(landedCost(row,[]).slice(0,3)));
+  else section(overview,'ต้นทุนตามใบสั่งซื้อ').append(peekTotals(details(landedCost(row,[]).slice(0,3)), 'ต้นทุนตามใบสั่งซื้อ'));
   const items = section(root, 'รายการสั่งซื้อ');
   const columns = itemColumns(row.currency);
   dataTable(tableContainer(items, columns), { columns, rows: row.lines, empty: 'ยังไม่มีรายการสั่งซื้อ', pageSize: 15 });
-  items.append(details([
+  items.append(peekTotals(details([
     orderAmount('มูลค่ารายการ', row.goods_amount, row.currency),
     orderAmount('ส่วนลด', row.discount, row.currency),
     orderAmount('ยอดก่อนภาษี', row.subtotal, row.currency),
@@ -554,7 +555,7 @@ async function orderDetail(root, ctx, id, refresh) {
     orderAmount('ค่าจัดส่งในใบสั่งซื้อ', row.shipping, row.currency),
     orderAmount('ยอดรวม', row.total, row.currency),
     ['เทียบเป็นเงินบาท', money(converted([row.total], row.exchange_rate), '')],
-  ]));
+  ]), 'ยอดรวมใบสั่งซื้อ'));
   // edits made after the order was issued (written by erp_save_document, migration 0030)
   const edits = editEntries(row.history);
   if (edits.length) {

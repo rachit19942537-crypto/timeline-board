@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { countValue } from './home-motion.js';
 import { sb, h, icon, fmt } from '../core.js';
 import { STATIONS } from '../project-stations.js';
@@ -144,8 +145,12 @@ function metricLink(metric, signal) {
   const link = h('a', { class: 'workflow-metric', href: metric.href || '#/' + metric.route },
     h('span', { class: 'workflow-metric-name' }, metric.label), count, value,
     icon('arrow', 'sm'));
+  let finalCount;
+  cardPeek(link, () => ({ title:metric.label, value:finalCount || count.textContent, detail:metric.title,
+    facts:value.hidden ? [] : [['ยอดของสถานี',value.textContent]] }));
   metric.read(signal).then((summary) => {
     if (signal.aborted) return;
+    finalCount = fmt.num(summary.count)+' '+metric.unit;
     count.replaceChildren(countValue(summary.count,v=>fmt.num(Math.round(v))+' '+metric.unit,0,signal));
     const station = link.closest('.workflow-step');
     if (station && summary.count > 0) {

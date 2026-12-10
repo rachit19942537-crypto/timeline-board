@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import {overviewPeriod,periodChip} from '../overview-period.js';
 import {h,sb,can,fmt,openForm,confirmBox,toast,dbError,loadingBox} from '../core.js';
@@ -150,7 +151,12 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
       (!term || [r.agency,r.division,r.item,r.job_no,r.note,r.fiscal_label,r.tax_invoice_text,r.received_date_text].join(' ').toLocaleLowerCase().includes(term)));
     let total=0n,paid=0n,due=0n,unknown=0;
     for(const r of shown){paid+=cents(r.received);if(r.total==null)unknown++;else {total+=cents(r.total);due+=balance(r);}}
-    const card=(label,value)=>h('div',{class:'card'},h('small',{},label),h('strong',{},value));
+    const card=(label,value,amount)=>cardPeek(h('div',{class:'card'},h('small',{},label),h('strong',{},value)),()=>({
+      title:label,value,detail:'รวมงานตามตัวกรองที่เลือก',
+      facts:incomeStatuses.map(status=>[status,shown.filter(r=>r.status===status).length+' งาน']),
+      rows:shown.map(r=>[r.item || r.job_no,money(amount(r))]),
+      onAll:()=>body.querySelector('.income-section')?.scrollIntoView({block:'start'})
+    }));
     const groups=[shown.filter(r=>r.status!==incomeStatuses[2]),shown.filter(r=>r.status===incomeStatuses[2])];
     const sections=groups.map((group,i)=>group.length?h('section',{class:'card income-section'},
       h('h3',{},(i?'รับครบแล้ว':'รอรับ / รับบางส่วน')+' · '+group.length+' รายการ'),
@@ -166,7 +172,7 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
             can('write')?cell('จัดการ',button('บันทึกรับเงิน',()=>edit(r,true)),button('แก้ไข',()=>edit(r)),changeStatus(r),can('delete')?button('ซ่อนรายการ',()=>remove(r)):null):null);
         })))
       ):null);
-    body.replaceChildren(h('div',{class:'income-kpis'},card('มูลค่างาน (บาท)',money(total)),card('รับแล้ว (บาท)',money(paid)),card('คงค้าง (บาท)',money(due))),
+    body.replaceChildren(h('div',{class:'income-kpis'},card('มูลค่างาน (บาท)',money(total),r=>cents(r.total)),card('รับแล้ว (บาท)',money(paid),r=>cents(r.received)),card('คงค้าง (บาท)',money(due),balance)),
       h('div',{class:'income-counts'},incomeStatuses.map(s=>h('span',{class:'chip'},s+' '+shown.filter(r=>r.status===s).length+' รายการ'))),
       ...(unknown?[h('p',{},'ไม่รวม '+unknown+' รายการที่ไม่ระบุราคาทั้งหมดในมูลค่างานและยอดคงค้าง')]:[]),
       ...(shown.length?sections.filter(Boolean):[h('p',{class:'card empty'},'ไม่พบรายการตามตัวกรอง')]));

@@ -1,3 +1,4 @@
+import { cardPeek, peekKpis } from '../card-peek.js';
 import { reliefRing } from '../chart-depth.js';
 // ภาพรวมประวัติการจัดซื้อ (จัดซื้อและนำเข้า → รายการแรก): what the company bought in past years, read from the
 // imported reports (erp_purchase_history, report years 2558–2569). Every sum comes from one database call,
@@ -129,9 +130,10 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     return h('div',{class:'pho-wheel'},reliefRing(graph),h('div',null,h('small',null,'รวมทุกบริษัท'),h('strong',null,shortBaht(total)),h('small',null,'บาท')));
   }
   const symbols={years:'chart',months:'calendar',buyers:'users',currencies:'money',vendors:'truck',items:'inbox'};
-  const card = (k, question, say, ...kids) => h('section', { class:'card exec-card pho-chart','data-chart':k },
+  const card = (k, question, say, data, ...kids) => cardPeek(h('section', { class:'card exec-card pho-chart','data-chart':k },
     h('header',null,h('span',{class:'pho-symbol'},icon(symbols[k])),h('h3',{class:'exec-q'},question)),
-    h('p',{class:'exec-say'},say),...kids);
+    h('p',{class:'exec-say'},say),...kids), () => ({ title:question,value:say, href:register(),
+      detail:'ตามปีและบริษัทที่เลือก', rows:data.map(r=>[r.label,r.description || [r.text,r.sub].filter(Boolean).join(' · ')]) }));
   const toggle = (label, pairs, value, change, name) => h('div', { class: 'seg pho-toggle', role: 'group', 'aria-label': label },
     pairs.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), 'data-k': name + '-' + v, onclick: () => change(v) }, text)));
 
@@ -227,7 +229,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         + `${words(cmp.cur.net)} (${count(cmp.cur.orders)}) เทียบ ${words(cmp.prior.net)} (${count(cmp.prior.orders)})`
         + (cmp.partial ? ' · มีใบที่ไม่มียอด ตัวเลขนี้เทียบเฉพาะใบที่มียอด' : '');
     }
-    const answers = h('div', { class: 'kpi-grid pho-answers' },
+    const answers = peekKpis(h('div', { class: 'kpi-grid pho-answers' },
       h('a', { class: 'kpi pho-answer-main', href: register(), 'data-k': 'kpi-total' },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('money')), `${when} ซื้อไปแล้ว` + (state.buyer ? ` · ${state.buyer}` : '')),
         h('div', { class: 'kpi-value' }, net===null?bigN:counted(net,v=>fmt.num(v/(bigUnit==='ล้านบาท'?1e6:1),bigUnit==='ล้านบาท'?1:0).replace(/\.0$/, '')), bigUnit ? h('small', null, bigUnit) : null),
@@ -249,7 +251,11 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         : h('div', { class: 'kpi' },
           h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon('truck')), 'ผู้ขายที่ซื้อมากที่สุด'),
           h('div', { class: 'kpi-value pho-answer-text' }, 'ยังจัดอันดับไม่ได้'),
-          h('div', { class: 'kpi-hint' }, 'ไม่มีใบที่ระบุทั้งผู้ขายและยอดสุทธิ')));
+          h('div', { class: 'kpi-hint' }, 'ไม่มีใบที่ระบุทั้งผู้ขายและยอดสุทธิ'))), index=>({
+        facts:[['ช่วงที่แสดง',scopeWord],['ใบสั่งซื้อ',count(c.orders)],['ผู้ขาย',fmt.num(t.vendors)+' ราย']],
+        rows:index===2 ? d.years.filter(y=>cmp && (y.year===cmp.year || y.year===cmp.prevYear)).map(y=>['ปี '+y.year,words(y.net)]) : (index === 3 ? [topVendor].filter(Boolean) : d.vendors).map(v=>[v.vendor,words(v.net)+' · '+count(v.orders)]),
+        href:index===3 && topVendor ? register({vendor_is:topVendor.vendor}) : register()
+      }));
 
     /* --- chart 1: every report year (the selected company) */
     const peakYear = highest(d.years), lastYear = d.years.at(-1);
@@ -267,7 +273,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         href:historyHref({kind:state.kind,year:y.year,buyer:state.buyer}),
         description:'ปี '+y.year+' · '+(y.net===null?'ไม่มียอดสุทธิ':exactBaht(y.net))+' · '+count(y.orders)+' · '+comparison};
     });
-    const chart1 = card('years', 'ยอดซื้อรายปี'+(state.buyer?' · '+state.buyer:''),say1,
+    const chart1 = card('years', 'ยอดซื้อรายปี'+(state.buyer?' · '+state.buyer:''),say1,annualRows,
       ...chartColumns(annualRows,annualRows.find(r=>r.label===state.year)||annualRows.find(r=>r.peak)||annualRows.at(-1)),
       note('กดที่แท่งเพื่อเปิดรายการของปีนั้นในทะเบียน · ปีคือปีของรายงานเก่า'
         + (skipped.length ? ` · ไม่มีรายงานปี ${skipped.join(', ')}` : '')
@@ -289,7 +295,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         : mine && mine !== topBuyer && mine.net !== null
           ? `${mine.buyer} ซื้อ ${words(mine.net)} หรือ ${percent(share(mine.net, allBuyers), mine.net)} ${ofWhen} (อันดับ ${d.buyers.indexOf(mine) + 1} จาก ${d.buyers.length} บริษัท) · มากที่สุดคือ ${topBuyer.buyer} ${words(topBuyer.net)}`
           : `${topBuyer.buyer} ซื้อมากที่สุด: ${words(topBuyer.net)} หรือ ${percent(share(topBuyer.net, allBuyers), topBuyer.net)} ${ofWhen}`;
-    const chart2 = card('buyers', `บริษัทไหนซื้อเท่าไร${state.year ? ' · ปี ' + state.year : ''}`, say2,
+    const chart2 = card('buyers', `บริษัทไหนซื้อเท่าไร${state.year ? ' · ปี ' + state.year : ''}`, say2,buyerRows,
       h('div',{class:'pho-buyers'},buyerWheel(buyerRows,allBuyers),bars(buyerRows,'เปิดรายการของบริษัทนี้ในทะเบียน',mine?d.buyers.indexOf(mine):0)),
       note('กดที่บริษัทเพื่อเปิดรายการในทะเบียน · เปอร์เซ็นต์ที่แสดงปัดเศษจากยอดสุทธิของทุกบริษัท' + (state.year ? `ในปี ${state.year}` : '')));
 
@@ -303,7 +309,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
       const sayMoney = (cur.rows.length === 1 ? `ใบที่เป็นเงินต่างประเทศเป็น ${top.currency} ทั้งหมด: ` : `${top.currency} มากที่สุด: `)
         + `${foreignText(top)} จาก ${count(top.orders)}`
         + (top.net === null ? ' · ไม่มีอัตราแลกเปลี่ยน จึงยังไม่รวมเป็นบาท' : ` · เท่ากับ ${words(top.net)}` + (top.noRate || top.noForeign ? ` (เฉพาะ ${count(top.withBaht)}ที่แปลงเป็นบาทได้)` : ''));
-      chartMoney = card('currencies', 'ซื้อเป็นเงินสกุลไหนเท่าไร', sayMoney,
+      chartMoney = card('currencies', 'ซื้อเป็นเงินสกุลไหนเท่าไร', sayMoney,cur.rows.map(r=>({label:r.currency,text:foreignText(r),sub:count(r.orders)})),
         bars(cur.rows.map((r) => ({
           k: 'currency-bar-' + r.currency, label:r.currency, name: h('span', null, r.currency, currencyNames[r.currency] ? h('small', { class: 'pho-bar-more' }, currencyNames[r.currency]) : null),
           value: r.net || 0, text: foreignText(r),
@@ -326,7 +332,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         label:months[i],net:m?.net??null,peak:Boolean(m && m.month===peakMonth?.month),sub:m?count(m.orders):'',
         description:months[i]+' · '+(!m?'ไม่มีใบสั่งซื้อ':(m.net===null?'ไม่มียอดสุทธิ':exactBaht(m.net))+' · '+count(m.orders))
       }));
-      chart3 = card('months','ยอดซื้อรายเดือน · ปี '+state.year,say3,
+      chart3 = card('months','ยอดซื้อรายเดือน · ปี '+state.year,say3,monthlyRows,
         ...chartColumns(monthlyRows,monthlyRows.find(r=>r.peak)||monthlyRows[0]),
         note('เดือนตามวันที่ในใบสั่งซื้อ' + (c.noDate ? ` · ไม่รวม ${count(c.noDate)}ที่ไม่มีวันที่` : '') + ' · เดือนที่ว่างคือไม่มีใบสั่งซื้อ'));
     }
@@ -343,7 +349,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
       : byValue ? `“${v0.vendor}” คือผู้ขายที่ซื้อมากที่สุด: ${words(v0.net)} จาก ${count(v0.orders)}`
         + (signedVendors || v0.net>net || share(v0.net, net) === null ? '' : ` (${percent(share(v0.net, net), v0.net)} ของยอดที่เลือก)`)
         : `“${v0.vendor}” คือผู้ขายที่สั่งซื้อบ่อยที่สุด: ${count(v0.orders)}` + (v0.net === null ? '' : ` รวม ${words(v0.net)}`);
-    const chart4 = card('vendors', 'ซื้อจากผู้ขายรายไหนมากที่สุด', say4,
+    const chart4 = card('vendors', 'ซื้อจากผู้ขายรายไหนมากที่สุด', say4,vendorRows,
       toggle('จัดอันดับผู้ขายตาม', [['value', 'มูลค่าสูงสุด'], ['orders', 'จำนวนใบมากที่สุด']], state.vendorBy, (v) => { state.vendorBy = v; draw(); }, 'vendor-by'),
       vendorRows.length ? bars(vendorRows, 'เปิดรายการของผู้ขายนี้ในทะเบียน') : null,
       note(`แสดง ${vendorRows.length} อันดับแรกจากผู้ขาย ${fmt.num(t.vendors)} ราย` + (t.no_vendor ? ` · ${count(t.no_vendor)}ไม่ระบุผู้ขาย` : '')
@@ -360,7 +366,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
     const say5 = !i0 ? 'ไม่มีรายการสินค้าในใบที่เลือก'
       : byOrders ? `“${i0.name}” ถูกสั่งซื้อบ่อยที่สุด: อยู่ในใบสั่งซื้อ ${count(i0.orders)}` + (i0.amount === null ? '' : ` รวม ${words(i0.amount)}`)
         : `“${i0.name}” มีมูลค่าสูงที่สุด: ${words(i0.amount)} จาก ${count(i0.orders)}`;
-    const chart5 = card('items', 'สินค้าอะไรซื้อบ่อย อะไรมูลค่าสูง', say5,
+    const chart5 = card('items', 'สินค้าอะไรซื้อบ่อย อะไรมูลค่าสูง', say5,itemRows,
       toggle('จัดอันดับสินค้าตาม', [['orders', 'ซื้อบ่อยที่สุด'], ['value', 'มูลค่าสูงสุด']], state.itemBy, (v) => { state.itemBy = v; draw(); }, 'item-by'),
       itemRows.length ? bars(itemRows, 'เปิดใบสั่งซื้อที่มีสินค้านี้ในทะเบียน') : null,
       note(`แสดง ${itemRows.length} อันดับแรกจากชื่อสินค้า ${fmt.num(il.names)} ชื่อ · มูลค่าสินค้าคือจำนวนเงินตามบรรทัดรายการ (ก่อนภาษีและส่วนลดท้ายใบ) จึงไม่เท่ายอดสุทธิของใบ`

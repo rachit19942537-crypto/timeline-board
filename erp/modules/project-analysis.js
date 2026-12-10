@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 // ภาพรวมโครงการ (projects/analysis): which of our companies got which job, from which department, in which fiscal
 // year, for how much. A bidding job is a project (migration 0017), so this page reads erp_projects only; the rules
 // for text, years, totals and the outcome are in erp/bids-data.js. A row opens its project page.
@@ -271,7 +272,11 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
         return h('td', null, h('b', null, millions(list.reduce((s, b) => s + (Number(b.total) || 0), 0))), h('small', null, `${list.length} งาน`));
       }), h('td', { class: 'sum' }, h('b', null, millions(sum.total)), h('small', null, `${sum.count} งาน`)));
       matrixHost.replaceChildren(
-        h('div', { class: 'card-head' }, h('h3', null, 'บริษัทไหนได้งานอะไร'), h('span', { class: 'note bid-matrix-by' }, 'แยกตาม'), seg),
+        cardPeek(h('div', { class: 'card-head' }, h('h3', null, 'บริษัทไหนได้งานอะไร'), h('span', { class: 'note bid-matrix-by' }, 'แยกตาม'), seg), () => ({
+          title:'บริษัทไหนได้งานอะไร', value:baht(sum.total),detail:'แยกตาม'+word,
+          rows:matrixWinners.map(w=>[winnerName(w.key),baht(w.total)+' · '+w.count+' งาน']),
+          onAll:()=>setPick(null)
+        })),
         h('div', { class: 'bid-matrix-body' },
           top ? h('p', { class: 'chart-say' }, `${top.winner} ได้งาน${word === 'สินค้า' ? 'สินค้า' : word === 'กรม' ? 'จากกรม' : 'ใน'} ${top.col} มากที่สุด: ${baht(top.total)} จาก ${top.count} งาน`) : null,
           h('div', { class: 'exec-unit' }, 'หน่วย: ล้านบาท · ตัวเล็กคือจำนวนงาน · สีเข้มคือมูลค่ามาก'),
@@ -288,18 +293,22 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
       const known = sum.count - pending.length;
       say.replaceChildren(h('b', null, 'กำลังดู: '), `${viewWords()} — ${fmt.num(sum.count)} งาน มูลค่ารวม ${baht(sum.total)}`);
 
-      const kpi = (ico, label, value, hint, tone = '') => h('div', { class: 'kpi' + (tone ? ' ' + tone : '') },
+      const kpi = (ico, label, value, hint, tone = '', test = () => true) => {
+        const card = h('div', { class: 'kpi' + (tone ? ' ' + tone : '') },
         h('div', { class: 'kpi-label' }, h('span', { class: 'kpi-ico' }, icon(ico)), h('span', null, label)), h('div', { class: 'kpi-value' }, value), h('div', { class: 'kpi-hint' }, hint));
+        return cardPeek(card,()=>({ title:label,value:card.querySelector('.kpi-value').textContent,detail:hint,
+          rows:rows.filter(test).map(b=>[b.job_title || b.code || b.product || 'งาน',baht(b.total)]),onAll:()=>setPick({label,test}) }));
+      };
       const amount = (v) => [millions(v), h('small', null, 'ล้านบาท')];
       const byDept = namedFirst(sum.byDept, NO_DEPT);
       const leader = sum.byWinner.find((w) => w.key !== NO_WINNER), topDept = byDept[0];
       kpis.replaceChildren(...only(
         kpi('money', 'มูลค่างานรวม', amount(sum.total), `${fmt.num(sum.count)} งาน · ${viewWords()}`),
         kpi('quote', 'จำนวนงานทั้งหมด', [fmt.num(sum.count), h('small', null, 'งาน')], `จาก ${byDept.filter((d) => d.key !== NO_DEPT).length} กรม · ${sum.byFy.filter((y) => y.key !== '').length} ปีงบ`),
-        leader ? kpi('flag', 'บริษัทที่ได้งานมูลค่ามากที่สุด', [find(leader.key) ? companyChip(find(leader.key)) : leader.key, h('small', null, baht(leader.total))], `${leader.count} งาน · ${share(leader.total, sum.total)}% ของมูลค่ารวม`) : null,
-        topDept ? kpi('folder', 'กรมที่มูลค่างานมากที่สุด', [topDept.key, h('small', null, baht(topDept.total))], `${topDept.count} งาน · ${share(topDept.total, sum.total)}% ของมูลค่ารวม`) : null,
-        notOurs.length ? kpi('check', 'งานที่เราได้รับ', [fmt.num(sum.results.won.count), h('small', null, `จาก ${fmt.num(known)} งานที่ทราบผล`)], `มูลค่าที่ได้รับ ${baht(sum.results.won.total)}`, 'ok') : null,
-        pending.length ? kpi('clock', 'ยังรอผล', [fmt.num(pending.length), h('small', null, 'งาน')], `มูลค่า ${baht(sum.results.pending?.total || 0)} · เปิดโครงการเพื่อบันทึกผล`, 'warn') : null));
+        leader ? kpi('flag', 'บริษัทที่ได้งานมูลค่ามากที่สุด', [find(leader.key) ? companyChip(find(leader.key)) : leader.key, h('small', null, baht(leader.total))], `${leader.count} งาน · ${share(leader.total, sum.total)}% ของมูลค่ารวม`, '', b=>b.winner===leader.key) : null,
+        topDept ? kpi('folder', 'กรมที่มูลค่างานมากที่สุด', [topDept.key, h('small', null, baht(topDept.total))], `${topDept.count} งาน · ${share(topDept.total, sum.total)}% ของมูลค่ารวม`, '', b=>(b.dept_code || NO_DEPT) === topDept.key) : null,
+        notOurs.length ? kpi('check', 'งานที่เราได้รับ', [fmt.num(sum.results.won.count), h('small', null, `จาก ${fmt.num(known)} งานที่ทราบผล`)], `มูลค่าที่ได้รับ ${baht(sum.results.won.total)}`, 'ok', b=>b.result==='won') : null,
+        pending.length ? kpi('clock', 'ยังรอผล', [fmt.num(pending.length), h('small', null, 'งาน')], `มูลค่า ${baht(sum.results.pending?.total || 0)} · เปิดโครงการเพื่อบันทึกผล`, 'warn', b=>b.result==='pending') : null));
 
       const bars = (host, key, groups, { say: text, colors, picks, name = 'มูลค่างาน' }) => {
         renderers[key](groups.length ? { type: 'horizontal', unit: 'บาท', labels: groups.map((g) => g.label), series: [{ name, values: groups.map((g) => g.total) }],

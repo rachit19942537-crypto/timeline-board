@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 // Overview page, block "ต้องติดตามวันนี้": one line in words per kind of work that needs attention.
 //
 // HOW TO ADD A LINE FROM ANOTHER MODULE
@@ -206,6 +207,11 @@ export function mountFollow(el, { today, visible }) {
           h('div', { class: 'l' }, h('div', { class: 'a' }, r.main), h('div', { class: 'b' }, r.sub || '—', r.companyId != null ? [' ', issuerBadge(r.companyId)] : null)),
           h('div', { class: 'r' }, h('div', { class: 'a' }, r.top), h('div', { class: 'b' + (r.late ? ' late' : '') }, r.due)))),
         more.map(([route,label]) => h('a',{class:'list-row list-more',href:'#/'+route},label,icon('arrow','sm')))));
+    cardPeek(node.querySelector('summary'), () => ({
+      title:line.text, value:fmt.num(rows.length)+(line.cut ? '+' : '')+' รายการ', detail:line.sub || tagText,
+      rows:rows.map(r=>[r.main,[r.sub,r.top,r.due].filter(Boolean).join(' · ')]),
+      original:true, actionLabel:node.open ? 'ย่อรายการ' : 'ดูทั้งหมด'
+    }));
     node.open = opened.has(def.key);
     node.addEventListener('toggle', () => { if (node.open) opened.add(def.key); else opened.delete(def.key); });
     return node;

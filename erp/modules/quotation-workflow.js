@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewPeriod, periodChip } from '../overview-period.js';
 import { documentDate } from '../chart-data.js';
@@ -1098,12 +1099,13 @@ async function editor(ctx) {
     totals.replaceChildren(
       ...selectedCompanies().map((c) => {
         const a = amt(c);
-        return box(
+        return cardPeek(box(
           'qw-total',
           chip(ctx, c.id),
           h('strong', null, money(a.total) + ' บาท'),
           note('ก่อน VAT ' + money(a.subtotal) + ' · VAT ' + money(a.vat_amount)),
-        );
+        ), () => ({ title:'ยอดใบเสนอราคา · '+(c.name || c.code), value:money(a.total)+' บาท',
+          detail:'ยอดของบริษัทนี้ตามรายการในใบเสนอราคา', facts:[['ก่อน VAT',money(a.subtotal)],['VAT',money(a.vat_amount)]] }));
       }),
     );
   }

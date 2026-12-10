@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { user, can, confirmBox, fmt, h, pageHeader, round2, toast } from '../core.js';
 
 const TITLE = 'จำลองค่าขนส่ง';
@@ -279,7 +280,7 @@ function comparison(results, selected, choose) {
   return h('section', { class: 'card ship-sim-compare' }, h('h3', null, 'เปรียบเทียบวิธีขนส่ง'),
     h('div', { class: 'ship-sim-compare-grid' }, results.map((result) => {
       const active = result.mode === selected;
-      return h('article', { class: 'ship-sim-choice' + (active ? ' active' : '') },
+      return cardPeek(h('article', { class: 'ship-sim-choice' + (active ? ' active' : '') },
         h('h4', null, MODES[result.mode].label), h('p', { class: 'muted' }, 'ประมาณ ' + result.days + ' วัน'),
         h('dl', null,
           h('dt', null, 'ค่าขนส่งอ้างอิงเต็ม'), h('dd', null, baht(result.referenceFreight)),
@@ -288,7 +289,11 @@ function comparison(results, selected, choose) {
           h('dt', null, 'ต้นทุนรวม VAT ที่จ่ายเพิ่ม'), h('dd', null, h('strong', null, baht(result.total))),
           h('dt', null, 'ต่อหน่วย (รวม VAT ที่จ่ายเพิ่ม)'), h('dd', null, baht(result.unit))),
         h('button', { class: 'btn' + (active ? ' primary' : ''), type: 'button', disabled: active,
-          onclick: () => choose(result.mode), 'aria-label': 'เลือก ' + MODES[result.mode].label }, active ? 'กำลังดู' : 'ดูรายละเอียด'));
+          onclick: () => choose(result.mode), 'aria-label': 'เลือก ' + MODES[result.mode].label }, active ? 'กำลังดู' : 'ดูรายละเอียด')),()=>({
+          title:MODES[result.mode].label,value:baht(result.total),detail:'ต้นทุนประมาณการรวม VAT ที่จ่ายเพิ่ม',
+          facts:[['ระยะเวลา',result.days+' วัน'],['ค่าขนส่งที่ผู้ซื้อจ่าย',baht(result.freight)],['ต่อหน่วย',baht(result.unit)]],
+          onAll:()=>choose(result.mode),actionLabel:'ดูประมาณการ'
+        }));
     })));
 }
 
@@ -310,7 +315,7 @@ function estimateCard(result, input) {
     h('p', { class: 'muted ship-sim-basis' }, pricingNote(result, input),
       h('br'), 'ค่าขนส่งอ้างอิงเต็ม ' + baht(result.referenceFreight)),
     h('dl', { class: 'ship-sim-metrics' }, metrics.map(([label, value]) =>
-      h('div', null, h('dt', null, label), h('dd', null, value)))),
+      cardPeek(h('div', null, h('dt', null, label), h('dd', null, value)),()=>({title:label,value,detail:MODES[result.mode].label,rows:breakdown(result,input)})))),
     h('table', { class: 'ship-sim-breakdown', 'aria-label': 'รายการประมาณการเป็นเงินบาท' },
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'รายการ'), h('th', { scope: 'col' }, 'ประมาณการ (บาท)'))),
       h('tbody', null, breakdown(result, input).map(([label, value]) =>

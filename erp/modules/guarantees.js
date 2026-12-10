@@ -1,3 +1,4 @@
+import { cardPeek } from '../card-peek.js';
 import { sb, user, can, h, fmt, dbError, toast, openForm, pageHeader, loadingBox } from '../core.js';
 import { routeAllowed } from '../nav.js';
 import { companyChip } from '../company-colour.js';
@@ -638,6 +639,7 @@ export function mountGuarantees(el, ctx) {
           selected: stationFilter,
           total: scoped.length,
           stations: LG_STATIONS,
+          rowsFor:key=>scoped.filter(r=>!key || stationOf(r,day).bucket===key).map(r=>[r.lgNo || r.subj,fmtM(r.amtLg)]),
           title: 'หนังสืออยู่ที่สถานีไหน',
           hint: 'แตะสถานีเพื่อดูเฉพาะหนังสือที่อยู่ที่นั่น',
           label: 'จำนวนหนังสือค้ำในแต่ละสถานี',
@@ -667,13 +669,15 @@ export function mountGuarantees(el, ctx) {
     const report = brief(visible, pools, year || '—', today);
     if (['executive', 'analysis', 'list'].includes(view)) {
       const kpi = (label, value, hint, rows, tone = '') =>
-        h(
+        cardPeek(h(
           'button',
-          { type: 'button', class: 'kpi lg-kpi ' + tone, onclick: () => picked(rows, label) },
+          { type: 'button', class: 'kpi lg-kpi ' + tone },
           h('span', { class: 'kpi-label' }, label),
           h('strong', { class: 'kpi-value' }, value),
           h('small', { class: 'kpi-hint' }, hint),
-        );
+        ), () => ({ title:label,value,detail:hint, onAll:()=>picked(rows,label),
+          rows:rows.map(r=>[r.lgNo || r.subj,[r.bank,fmtDate(r.dEnd),fmtM(r.amtLg)].join(' · ')])
+        }));
       body.append(
         h(
           'div',

@@ -1,3 +1,4 @@
+import { peekTotals } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
@@ -1009,7 +1010,7 @@ function editor(ctx, original, vendors, projects) {
     projectPicker = jobPicker(projectSelect),
     numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
     vatBox = group(),
-    summary = h('dl', { class: 'qpo-totals' }),
+    summary = peekTotals(h('dl', { class: 'qpo-totals' }), 'ยอดใบสั่งซื้อ'),
     itemBox = h('div', { class: 'qpo-lines' });
   const rows = (original?.items || []).map((i) => ({ ...i }));
   if (!rows.length) rows.push(blank());
