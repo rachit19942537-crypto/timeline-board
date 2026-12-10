@@ -60,6 +60,7 @@ const MENU = {
     { route: 'quotation-purchase/settings', label: 'ตั้งค่าใบสั่งซื้อ' },
   ],
   'purchase-import': [
+    { route: 'purchase/tracking', label: 'ติดตามสั่งของต่างประเทศ' },
     { route: 'quotation-purchase/import-history-overview', label: 'ภาพรวมประวัติการจัดซื้อ', right: 'quotation-purchase/history', also: ['quotation-purchase/history-overview'] },
     { route: 'quotation-purchase/import-create', label: 'สร้างใบสั่งซื้อ', right: 'quotation-purchase/create', need: 'write' },
     { route: 'quotation-purchase/import', label: 'ใบสั่งซื้อต่างประเทศ' },
