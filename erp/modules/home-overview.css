@@ -160,3 +160,97 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
 @media (prefers-reduced-motion:reduce) {
   :is(.ov-top,.ov-period,.ov-charts,.ht-section,.home-workflow) * { animation:none!important;transition:none!important; }
 }
+/* Home highlights. The header artwork is static unless motion is enabled. */
+.home-dashboard > .page-head {
+  isolation:isolate; position:relative; padding:clamp(14px,2vw,26px);
+  border-radius:16px; background:linear-gradient(110deg,var(--primary-soft),var(--panel) 72%);
+  border:1px solid var(--border);
+}
+.home-dashboard > .page-head::before {
+  content:""; position:absolute; z-index:-1; inset:0; pointer-events:none; border-radius:inherit;
+  background:repeating-radial-gradient(ellipse at 82% 160%,transparent 0 17px,color-mix(in srgb,var(--primary) 14%,transparent) 18px 19px,transparent 20px 32px);
+  mask-image:linear-gradient(90deg,transparent 20%,#000);
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .home-dashboard > .page-head::before { animation:home-contours 1.5s ease-out both; }
+  html:not(.fx-off) .home-dashboard .page-head .titles { animation:home-title-in .48s ease-out; }
+  html:not(.fx-off) .home-dashboard .ht-panel.home-topic-enter .ht-block { animation-name:home-topic-in; }
+  html:not(.fx-off) .home-dashboard .ov-card { isolation:isolate; }
+  html:not(.fx-off) .home-dashboard .ov-card-cmp svg { animation:home-trend .5s ease-out; }
+  html:not(.fx-off) .home-dashboard .ov-card :is(.skeleton,.ov-card-value:empty) { animation:home-loading 1.2s ease-in-out 3 alternate; }
+  html:not(.fx-off) .home-dashboard .ov-item { animation:home-title-in .35s ease-out backwards; }
+  html:not(.fx-off) .home-dashboard .ov-item:nth-child(2) { animation-delay:55ms; }
+  html:not(.fx-off) .home-dashboard .ov-item:nth-child(3) { animation-delay:110ms; }
+  html:not(.fx-off) .home-dashboard .ov-item.danger:first-child > summary .badge {
+    --fx-attn-c:color-mix(in srgb,var(--danger-text) 44%,transparent); animation:fx-attn 1.7s ease-out 2;
+  }
+  html:not(.fx-off) .home-dashboard .workflow-step { container-type:inline-size; }
+  html:not(.fx-off) .home-dashboard .workflow-step:not(:last-child) .workflow-stop::after {
+    content:""; position:absolute; left:7px; top:2px; width:14px; height:4px; border-radius:50%;
+    background:var(--primary-text); box-shadow:0 0 5px var(--primary); opacity:0;
+    animation:home-transfer .65s ease-in-out calc(var(--home-step,0) * .48s) 1;
+  }
+  html:not(.fx-off) .home-dashboard :is(.ht-track i,.ht-month i,.hbar-track > i) { animation-delay:calc(var(--home-step,0) * 32ms); animation-fill-mode:backwards; }
+  html:not(.fx-off) .home-dashboard .home-await-view :is(i,svg,.ov-item),
+  html:not(.fx-off) .home-dashboard .home-await-view .workflow-stop::after { animation-play-state:paused; }
+  html:not(.fx-off) .home-dashboard :is(.ht-month,.ht-bars li,.hbar,.ov-status-ranks li) { transition:opacity var(--fx-fast,140ms) ease; }
+  html:not(.fx-off) .home-dashboard :is(.ht-months,.ht-bars,.hbars,.ov-status-ranks):has(:focus-visible) > :not(:focus-within) { opacity:.64; }
+}
+@media screen and (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  html:not(.fx-off) .home-dashboard .ov-card:hover { transform:perspective(700px) rotateX(var(--home-rx,0deg)) rotateY(var(--home-ry,0deg)); box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 19%,transparent); }
+  html:not(.fx-off) .home-dashboard .ov-card:hover::after {
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:linear-gradient(110deg,transparent 30%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 68%) 110% 0/260% 100%;
+    animation:home-card-light .58s ease-out both;
+  }
+  html:not(.fx-off) .home-dashboard :is(.ht-months,.ht-bars,.hbars,.ov-status-ranks):has(> :hover) > :not(:hover):not(:focus-within) { opacity:.64; }
+  html:not(.fx-off) .home-dashboard .ov-item summary { transition:translate var(--fx-fast,140ms) ease; }
+  html:not(.fx-off) .home-dashboard .ov-item summary:hover { translate:3px 0; }
+}
+@keyframes home-contours { from { opacity:0; } }
+@keyframes home-title-in { from { opacity:.15; transform:translateX(-9px); } }
+@keyframes home-topic-in { from { opacity:.25; transform:translateX(var(--home-entry-x,14px)); } }
+@keyframes home-trend { 45% { transform:translateY(-3px) scale(1.1); } }
+@keyframes home-transfer { 0% { opacity:0;transform:translateX(0); } 22%,78% { opacity:1; } 100% { opacity:0;transform:translateX(calc(100cqw + var(--workflow-gap) - 28px)); } }
+@keyframes home-card-light { from { background-position:110% 0; } to { background-position:-10% 0; } }
+@keyframes home-loading { from { opacity:.4; } to { opacity:.95; } }
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .home-dashboard .workflow-step:not(:last-child)::before {
+    transform-origin:left; height:3px;
+    background:linear-gradient(90deg,var(--primary-text),var(--primary));
+    animation:home-rail .52s ease-out calc(var(--home-step,0) * .48s) backwards;
+  }
+  html:not(.fx-off) .home-dashboard .home-busiest .workflow-stop {
+    --fx-attn-c:color-mix(in srgb,var(--primary-text) 60%,transparent);
+    animation:fx-attn 2.4s ease-out infinite;
+  }
+  html:not(.fx-off) .home-dashboard .home-await-view .workflow-step::before,
+  html:not(.fx-off) .home-dashboard .home-await-view .home-busiest .workflow-stop { animation-play-state:paused; }
+  html:not(.fx-off) .home-dashboard .workflow-step { transition:opacity var(--fx-base,200ms) ease; }
+  html:not(.fx-off) .home-dashboard .workflow-steps:has(:focus-visible) .workflow-step:not(:focus-within) { opacity:.65; }
+  html:not(.fx-off) .home-dashboard .workflow-step:focus-within .workflow-plaque { outline:2px solid var(--primary-text); }
+}
+@media screen and (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  html:not(.fx-off) .home-dashboard .workflow-steps:has(.workflow-step:hover) .workflow-step:not(:hover):not(:focus-within) { opacity:.65; }
+  html:not(.fx-off) .home-dashboard .workflow-step:hover .workflow-plaque { outline:2px solid var(--primary-text); }
+}
+@keyframes home-rail { from { transform:scaleX(0); } }
+/* Keep the shared header sweep a single pass while the workflow is on this page. */
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .home-dashboard .head-fx::after { animation-iteration-count:1; }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .home-dashboard .head-fx::before { animation-iteration-count:1; }
+  html:not(.fx-off) .home-dashboard .workflow-step:first-child { z-index:1; }
+  html:not(.fx-off) .home-dashboard .workflow-step:first-child:not(:last-child) .workflow-stop::before {
+    content:""; position:absolute; pointer-events:none; top:1px; left:0; width:10px; height:6px;
+    border-radius:50%; background:#fff; box-shadow:0 0 0 1px #2879ad,0 0 9px 2px #48baff;
+    opacity:0; animation:home-flow-light 8s linear 4s infinite;
+  }
+  html:not(.fx-off) .home-dashboard .home-await-view .workflow-stop::before { animation-play-state:paused; }
+}
+@keyframes home-flow-light {
+  0% { opacity:0; transform:translateX(0); }
+  4%,68% { opacity:1; }
+  75%,100% { opacity:0; transform:translateX(calc((100cqw + var(--workflow-gap)) * (var(--workflow-stages) - 1))); }
+}

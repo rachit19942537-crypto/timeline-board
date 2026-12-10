@@ -6,7 +6,10 @@ import { mountExec, hasExecMenu } from './home-exec.js';
 import { mountFollow } from './home-follow.js';
 import { mountWorkflow } from './home-workflow.js';
 
+import { homeInteractions } from './home-motion.js';
+
 function mount(el, ctx) {
+  el.classList.add('home-dashboard');
   const style=new URL('./home-overview.css',import.meta.url).href;
   if(!document.querySelector('link[href="'+style+'"]'))document.head.append(h('link',{rel:'stylesheet',href:style}));
   const u = user();
@@ -40,7 +43,9 @@ function mount(el, ctx) {
       h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูหลักเพื่อเริ่มทำงาน')));
   }
 
+  const stopMotion = homeInteractions(el);
   return () => {
+    stopMotion();
     exec.stop();
     follow.stop();
     workflow.stop();
