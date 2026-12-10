@@ -234,20 +234,18 @@ test('adapter: a save carries the time the page last saw; a save over a newer sa
     erp_price_delete_contract: () => null } });
   const api = createPriceApi(sb);
   const expected = () => sb.calls.filter((c) => c[1] === 'erp_price_save_contract').at(-1)[2].p_expected;
-  await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
-  assert.equal(expected(), null);   // nothing loaded yet: no check
+  await assert.rejects(api.call('saveContract', {contract:{id:'C0001',note:'x'}}), /โหลดหน้าใหม่/);
   await api.call('bootstrap');
   await api.call('saveContract', { contract: { id: 'C0001', note: 'x' } });
   assert.equal(expected(), '2026-01-10T02:00:00.123456+00:00');
   await api.call('saveContract', { contract: { id: 'C0001', note: 'y' } });
-  assert.equal(expected(), 'T2');   // the time its own last save returned
+  assert.equal(expected(), 'T1');   // the time its own last save returned
   await api.call('saveContract', { contract: { brand: 'TEST' } });
   assert.equal(expected(), null);   // a new job
   await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
-  assert.equal(expected(), 'T4');
+  assert.equal(expected(), 'T3');
   await api.call('deleteContract', { id: 'C0002' });
-  await api.call('saveContract', { contract: { id: 'C0002', note: 'z' } });
-  assert.equal(expected(), null);
+  await assert.rejects(api.call('saveContract', {contract:{id:'C0002',note:'z'}}), /โหลดหน้าใหม่/);
   sb.rpc = async () => ({ data: null, error: { message: 'changed_elsewhere', hint: 'saved by TEST ผู้จัดการ' } });
   await assert.rejects(api.call('saveContract', { contract: { id: 'C0001', note: 'late' } }), /ถูกบันทึกโดย TEST ผู้จัดการไปก่อนแล้ว.*โหลดหน้าใหม่/);
 });
@@ -499,7 +497,7 @@ test('editing contract line text keeps its shared SKU, history and zero price', 
   assert.equal(editItemText(line, 'catalog_code', 'I002'), false);
   const sb = fakeSupabase({ rpc: { erp_price_save_contract: ({ p_contract, p_items }) => ({ contract: p_contract, items: p_items }) } });
   const api = createPriceApi(sb);
-  const saved = await api.call('saveContract', { contract: { id: 'C0001' }, items: [line] });
+  const saved = await api.call('saveContract', { contract: { id: 'C0001', _priceVersion:{id:'C0001',at:'v1'} }, items: [line] });
   for (const [field, value] of Object.entries({ ...other, name: 'Alias', spec: '' })) {
     assert.equal(saved.items[0][field], value);
   }
@@ -648,4 +646,23 @@ test('contract spec changes update every matching item and just the catalog bran
   assert.equal(db.Catalog[0].brand,'');
   assert.ok(items.every(it=>it.spec==='/ Model'&&it.qty===2&&it.price_total===30&&it.note==='keep'));
   assert.equal(jobs[3]._priceVersion,undefined);
+});
+
+test('name-only edits stay within the product and reserved-looking SKU codes are separate', () => {
+  const jobs=[{id:'a',product:'A'},{id:'b',product:'B'}];
+  const items=['','', 'n:Wire','s:n:Wire'].map((code,i)=>({id:String(i),contract_id:i===1?'b':'a',catalog_code:code,name:'Wire'}));
+  const groups=priceRowGroups(items,jobs,'A');
+  assert.deepEqual([...groups.keys()],['n:Wire','s:n:Wire','s:s:n:Wire']);
+  assert.deepEqual(groups.get('n:Wire').items,[items[0]]);
+  assert.deepEqual(contractRowRenames('a',[{...items[0],name:'Cord'}],items,jobs)[0].items,[items[0]]);
+});
+test('editing one spec component preserves the other component of every linked line', () => {
+  const items=['One / A','Two / B'].map((spec,i)=>({id:String(i),spec,contract_id:'j'+i}));
+  const db={Items:items,Contracts:[],Catalog:[{code:'SKU',brand:'One'}]};
+  const saved={catalogCode:'SKU',versions:{}};
+  applyRowText(db,{},items,{brand:'New'},saved);
+  assert.deepEqual(items.map(i=>i.spec),['New / A','New / B']);
+  applyRowText(db,{},items,{model:''},saved);
+  assert.equal(db.Catalog[0].brand,'New');
+  assert.deepEqual(items.map(i=>i.spec),['New','New']);
 });
