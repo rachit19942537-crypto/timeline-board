@@ -576,7 +576,7 @@ export function mountExec({ today, visible }) {
               h('strong', { class: 'ov-co-amt' }, `${X.count(s.count)} ใบ`)))) : null;
 
           const scroll = h('div', { class: 'ov-modal-scroll' });
-          let track = null, jobRows = [];
+          let track = null, jobRows = [], showJobs = null;
           if (jobs) {
             track = importJobsOverview({ jobs, today });
             jobRows = importJobRows({ jobs, today });
@@ -585,8 +585,8 @@ export function mountExec({ today, visible }) {
                 emptyState('เมื่อมีงานในหน้า "ติดตามสั่งของต่างประเทศ" ที่ของยังไม่ถึงบริษัท รายการจะแสดงที่นี่',
                   'ตอนนี้ไม่มีงานสั่งของต่างประเทศที่ค้างอยู่')));
             } else {
-              scroll.append(...pagedList(jobRows.length, 'งาน', (i) => {
-                const item = jobRows[i], r = item.row, st = item.status;
+              const drawJob = (item) => {
+                const r = item.row, st = item.status;
                 const product = String(r.product || '').trim() || 'ไม่ระบุสินค้า';
                 const sub = [String(r.maker || '').trim(), String(r.next_action || '').trim()].filter(Boolean).join(' · ');
                 const tags = [
@@ -609,7 +609,17 @@ export function mountExec({ today, visible }) {
                     /^\d{4}-\d{2}-\d{2}$/.test(due)
                       ? [h('div', { class: 'ov-tx-vat' }, 'ส่งตามสัญญา'), h('div', { class: 'ov-tx-baht-sub' }, shortThaiDate(due))]
                       : h('span', { class: 'ov-tx-vat' }, st.step ? `ขั้น ${st.step}/11` : 'ยังไม่ยืนยันขั้น')));
-              }));
+              };
+              // the status buttons in the head pick which jobs the list shows
+              const jobHost = h('div', { class: 'ov-job-host' });
+              showJobs = (pick) => {
+                const rows = !pick ? jobRows : pick === 'late' ? jobRows.filter((x) => x.late) : jobRows.filter((x) => x.phase === pick);
+                jobHost.replaceChildren(...(rows.length ? pagedList(rows.length, 'งาน', (i) => drawJob(rows[i]))
+                  : [h('div', { class: 'ov-modal-pad-box' }, emptyState('เลือกสถานะอื่นเพื่อดูรายการ', 'ไม่มีงานในสถานะนี้'))]));
+                scroll.scrollTop = 0;
+              };
+              showJobs('');
+              scroll.append(jobHost);
             }
           }
           if (!ov.rows.length) {
@@ -671,16 +681,24 @@ export function mountExec({ today, visible }) {
           if (track) {
             const c = track.counts;
             modal.box.className = 'modal ov-modal tone-' + (!track.count ? 'ok' : c.overdue ? 'warn' : 'info');
-            const phases = [['ขอราคา', 'gray', c.asking], ['สั่งซื้อแล้ว', 'blue', c.ordered], ['กำลังส่ง/ถึงไทย', 'green', c.shipping], ['ยังไม่ยืนยันขั้น', 'amber', c.unconfirmed]].filter((p) => p[2]);
-            const phaseStrip = phases.length ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปตามช่วงของงาน' },
-              phases.map(([label, tone, n]) => h('span', { class: 'ov-co-pill', role: 'listitem' },
+            const phases = [['', 'ทั้งหมด', 'gray', track.count], ['asking', 'ขอราคา', 'gray', c.asking], ['ordered', 'สั่งซื้อแล้ว', 'blue', c.ordered],
+              ['shipping', 'กำลังส่ง/ถึงไทย', 'green', c.shipping], ['unconfirmed', 'ยังไม่ยืนยันขั้น', 'amber', c.unconfirmed], ['late', 'เลยวันนัด', 'red', c.overdue]]
+              .filter((p, i) => !i || p[3]);
+            const phaseStrip = showJobs && phases.length > 1 ? h('div', { class: 'ov-co-strip', role: 'group', 'aria-label': 'เลือกสถานะที่ต้องการดู' },
+              phases.map(([key, label, tone, n]) => h('button', {
+                class: 'ov-co-pill ov-pick' + (key ? '' : ' is-on'), type: 'button', 'aria-pressed': key ? 'false' : 'true',
+                onclick: (e) => {
+                  for (const b of e.currentTarget.parentNode.children) { const on = b === e.currentTarget; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
+                  showJobs(key);
+                },
+              },
                 h('span', { class: 'ov-st-pill tone-' + tone }, label),
                 h('strong', { class: 'ov-co-amt' }, `${X.count(n)} งาน`)))) : null;
             modal.body.replaceChildren(
               summaryHead({
                 mainNum: track.count, mainUnit: 'งาน',
                 countText: c.arrived ? `ของถึงบริษัทแล้ว ${X.count(c.arrived)} งาน` : null,
-                subText: (c.overdue ? `เลยวันนัดถัดไป ${X.count(c.overdue)} งาน · ` : '') + 'งานที่เลยนัดขึ้นก่อน แล้วเรียงจากงานที่ใกล้ถึงบริษัทที่สุด',
+                subText: (c.overdue ? `เลยวันนัดถัดไป ${X.count(c.overdue)} งาน · ` : '') + 'กดป้ายสถานะเพื่อดูเฉพาะกลุ่มนั้น · งานที่เลยนัดขึ้นก่อน',
                 extra: phaseStrip,
               }),
               scroll);
