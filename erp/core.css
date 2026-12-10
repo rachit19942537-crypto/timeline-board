@@ -1108,6 +1108,10 @@ button.ov-card { text-align: start; cursor: pointer; }
   background: var(--panel); border: 1px solid var(--border);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+button.ov-co-pill.ov-pick { font: inherit; cursor: pointer; min-height: 32px; }
+button.ov-co-pill.ov-pick:hover { border-color: var(--ov-accent, var(--primary)); }
+button.ov-co-pill.ov-pick.is-on { border-color: var(--ov-accent, var(--primary)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ov-accent, var(--primary)) 30%, transparent); }
+button.ov-co-pill.ov-pick:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ov-co-amt { font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--text); }
 .ov-co-cnt { font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--muted); }
 
