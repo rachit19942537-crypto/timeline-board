@@ -17,7 +17,7 @@ import { context, documentDate, dateKey, amount, poBaht } from '../chart-data.js
 import * as X from '../exec-data.js';
 import {
   periodWords, netAnswer, payables, quoteChartMonths, splitSay, thaiDate,
-  projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, projectStageOverview, fiscalYearOf, projectCustomerSummary,
+  projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, importJobRows, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
 import { exactRow, barTips } from '../charts.js';
 
@@ -66,7 +66,7 @@ function sources(today, visible) {
       return documentPages(() => selectPurchaseOrderList('import-receive', fields.join(',')).order('id'));
     }),
     // the tracker page's own jobs (migration 0041); only read when the account sees that page
-    importJobs: once('importJobs', () => env.rows('erp_import_jobs', 'step,state,next_date', (q) => q.is('deleted_at', null))),
+    importJobs: once('importJobs', () => env.rows('erp_import_jobs', 'id,ref_no,maker,product,job_no,state,step,cancel_reason,next_action,next_date,contract_due', (q) => q.is('deleted_at', null))),
     importDrafts: once('importDrafts', () => visible('quotation-purchase/import')
       ? documentPages(() => selectPurchaseOrderList('import', 'id,total,currency,exchange_rate').eq('status', 'draft').order('id'))
       : Promise.resolve(null)),
@@ -574,15 +574,49 @@ export function mountExec({ today, visible }) {
               h('strong', { class: 'ov-co-amt' }, `${X.count(s.count)} ใบ`)))) : null;
 
           const scroll = h('div', { class: 'ov-modal-scroll' });
+          let track = null, jobRows = [];
           if (jobs) {
-            const track = importJobsOverview({ jobs, today });
+            track = importJobsOverview({ jobs, today });
+            jobRows = importJobRows({ jobs, today });
+            if (!jobRows.length) {
+              scroll.append(h('div', { class: 'ov-modal-pad-box' },
+                emptyState('เมื่อมีงานในหน้า "ติดตามสั่งของต่างประเทศ" ที่ของยังไม่ถึงบริษัท รายการจะแสดงที่นี่',
+                  'ตอนนี้ไม่มีงานสั่งของต่างประเทศที่ค้างอยู่')));
+            } else {
+              scroll.append(...pagedList(jobRows.length, 'งาน', (i) => {
+                const item = jobRows[i], r = item.row, st = item.status;
+                const product = String(r.product || '').trim() || 'ไม่ระบุสินค้า';
+                const sub = [String(r.maker || '').trim(), String(r.next_action || '').trim()].filter(Boolean).join(' · ');
+                const tags = [
+                  String(r.ref_no || '').trim() ? h('span', { class: 'ov-tx-chip' }, String(r.ref_no).trim()) : null,
+                  String(r.job_no || '').trim() ? h('span', { class: 'ov-tx-cat' }, 'JOB ' + String(r.job_no).trim()) : null,
+                  h('span', { class: 'ov-st-pill tone-' + (item.phase === 'shipping' ? 'green' : item.phase === 'ordered' ? 'blue' : item.phase === 'asking' ? 'gray' : 'amber') }, st.label),
+                  item.late ? h('span', { class: 'ov-tx-late' }, `เลยนัด ${X.count(item.lateDays)} วัน`) : null,
+                ].filter(Boolean);
+                const due = String(r.contract_due || '').slice(0, 10);
+                return h('li', { class: 'ov-tx-row' + (item.late ? ' is-late' : '') },
+                  h('div', { class: 'ov-tx-date-col' },
+                    item.nextDate ? h('time', { class: 'ov-tx-date', datetime: item.nextDate }, shortThaiDate(item.nextDate))
+                      : h('span', { class: 'ov-tx-date dim' }, '—'),
+                    h('span', { class: 'ov-tx-due' + (item.late ? ' is-late' : '') }, item.nextDate ? 'นัดถัดไป' : 'ไม่ระบุวันนัด')),
+                  h('div', { class: 'ov-tx-main' },
+                    h('div', { class: 'ov-tx-tags' }, tags),
+                    h('div', { class: 'ov-tx-title', title: product }, product),
+                    sub ? h('div', { class: 'ov-tx-sub', title: sub }, sub) : null),
+                  h('div', { class: 'ov-tx-amt' },
+                    /^\d{4}-\d{2}-\d{2}$/.test(due)
+                      ? [h('div', { class: 'ov-tx-vat' }, 'ส่งตามสัญญา'), h('div', { class: 'ov-tx-baht-sub' }, shortThaiDate(due))]
+                      : h('span', { class: 'ov-tx-vat' }, st.step ? `ขั้น ${st.step}/11` : 'ยังไม่ยืนยันขั้น')));
+              }));
+            }
             scroll.append(h('div', { class: 'ov-modal-pad-box' },
-              noteBox(`ติดตามสั่งของต่างประเทศ: ค้างอยู่ ${X.count(track.count)} งาน` + (track.count ? ` · ${track.say}` : ''),
-                [track.note, 'รายการด้านล่างคือใบสั่งซื้อต่างประเทศที่รอรับของ'].filter(Boolean).join(' · '))));
+              noteBox(ov.rows.length ? `ใบสั่งซื้อต่างประเทศที่รอรับของ ${X.count(ov.rows.length)} ใบ` : 'ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ',
+                ov.rows.length ? 'ใบสั่งซื้อที่ออกหรือส่งผู้ขายแล้วแต่ยังรับของไม่ครบ แสดงต่อจากนี้'
+                  : 'เมื่อออกใบสั่งซื้อต่างประเทศแล้วและยังรับของไม่ครบ รายการจะแสดงต่อจากนี้')));
             if (!modal.foot.querySelector('[data-track]')) modal.foot.append(h('a', { class: 'btn primary', dataset: { track: '1' }, href: '#/' + TRACKING_ROUTE, onclick: () => modal.close() }, 'เปิดหน้าติดตามสั่งของ', icon('arrow', 'sm')));
           }
           if (!ov.rows.length) {
-            scroll.append(h('div', { class: 'ov-modal-pad-box' },
+            if (!jobs) scroll.append(h('div', { class: 'ov-modal-pad-box' },
               emptyState('เมื่อมีใบสั่งซื้อต่างประเทศที่ออกหรือส่งผู้ขายแล้วและยังรับของไม่ครบ รายการจะแสดงที่นี่',
                 'ตอนนี้ไม่มีใบสั่งซื้อต่างประเทศที่รอรับของ')));
           } else {
@@ -637,6 +671,24 @@ export function mountExec({ today, visible }) {
           const totalBahtText = ov.waitingTotals.baht != null
             ? (ov.waitingTotals.valued < ov.count ? 'รวมที่ทราบ ' : 'รวม ') + exact(ov.waitingTotals.baht)
             : null;
+          if (track) {
+            const c = track.counts;
+            modal.box.className = 'modal ov-modal tone-' + (!track.count && !ov.count ? 'ok' : c.overdue || lateCount ? 'warn' : 'info');
+            const phases = [['ขอราคา', 'gray', c.asking], ['สั่งซื้อแล้ว', 'blue', c.ordered], ['กำลังส่ง/ถึงไทย', 'green', c.shipping], ['ยังไม่ยืนยันขั้น', 'amber', c.unconfirmed]].filter((p) => p[2]);
+            const phaseStrip = phases.length ? h('div', { class: 'ov-co-strip', role: 'list', 'aria-label': 'สรุปตามช่วงของงาน' },
+              phases.map(([label, tone, n]) => h('span', { class: 'ov-co-pill', role: 'listitem' },
+                h('span', { class: 'ov-st-pill tone-' + tone }, label),
+                h('strong', { class: 'ov-co-amt' }, `${X.count(n)} งาน`)))) : null;
+            modal.body.replaceChildren(
+              summaryHead({
+                mainNum: track.count, mainUnit: 'งาน',
+                countText: ov.count ? `ใบสั่งซื้อรอรับของ ${X.count(ov.count)} ใบ` + (totalBahtText ? ' · ' + totalBahtText : '') : 'ไม่มีใบสั่งซื้อรอรับของ',
+                subText: (c.overdue ? `เลยวันนัดถัดไป ${X.count(c.overdue)} งาน · ` : '') + 'งานที่เลยนัดขึ้นก่อน แล้วเรียงจากงานที่ใกล้ถึงบริษัทที่สุด',
+                extra: phaseStrip,
+              }),
+              scroll);
+            return;
+          }
           modal.body.replaceChildren(
             summaryHead({
               mainNum: ov.count, mainUnit: 'ใบ', countText: totalBahtText,
