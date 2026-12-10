@@ -245,7 +245,88 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 @media(max-height:620px) { .login-wrap:has(.survey-login) {align-items:safe center;} }
 @media(prefers-reduced-motion:no-preference) {
   @keyframes survey-arrive {from{opacity:.75;transform:translateY(4px)}to{opacity:1;transform:none}}
-  .page .page-head, .survey-login {animation:survey-arrive .22s ease-out;}
+  .page .page-head {animation:survey-arrive .22s ease-out;}
+}
+
+/* ---- Sign-in: staged arrival, a living cover, small touches (erp/app.js authForm, welcome).
+   Only transform, opacity and background move; all of it sits behind the motion preference. */
+.survey-cover .cover-fx {display:none;position:absolute;inset:26% 1% 1%;z-index:-1;pointer-events:none;}
+.survey-cover .cover-fx svg {display:block;width:100%;height:100%;overflow:visible;}
+.login-welcome-tick {display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;margin-bottom:12px;border-radius:50%;color:var(--success-text,var(--primary));background:color-mix(in srgb,currentColor 13%,transparent);}
+.login-welcome-tick .icon {width:26px;height:26px;}
+.login-welcome-wait {display:none;}
+.survey-login .login-card .field input {transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease;}
+.survey-login .login-card .field input:focus {box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 20%,transparent);}
+.survey-login .login-card .btn.primary {position:relative;overflow:hidden;}
+.survey-login .login-card form.is-wrong .form-error:not(.info) {box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent);}
+@media(max-width:600px) { .survey-cover .cover-fx {inset:15px 0 5px auto;width:28%;} }
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes login-stage {from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes login-rise {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes login-slide {from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+  @keyframes login-fade {from{opacity:0}to{opacity:1}}
+  @keyframes login-leave {to{opacity:0;transform:translateY(-8px) scale(.985)}}
+  @keyframes login-shake {0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+  @keyframes login-pop {from{opacity:0;transform:scale(.6)}60%{transform:scale(1.08)}to{opacity:1;transform:none}}
+  @keyframes login-wait {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes login-sheen {from{transform:translateX(-120%)}to{transform:translateX(320%)}}
+  @keyframes login-breathe {from{opacity:.62;transform:scale(.96)}to{opacity:1;transform:none}}
+  @keyframes cover-light {from{transform:translate3d(-9%,-6%,0)}to{transform:translate3d(12%,9%,0)}}
+  @keyframes cover-sweep {0%{transform:translateX(0);opacity:0}8%,86%{opacity:1}100%{transform:translateX(346px);opacity:0}}
+  @keyframes cover-ring {0%{transform:scale(.8);opacity:.85}70%,100%{transform:scale(3.8);opacity:0}}
+  @keyframes cover-arc {0%,55%,100%{opacity:0}18%,34%{opacity:.95}}
+
+  /* 1. arrival: the two panels, then brand, heading, fields and button in a short stagger */
+  .survey-login {animation:login-stage .5s cubic-bezier(.2,.7,.2,1) backwards;}
+  .survey-login.is-leaving {animation:login-leave .24s ease-in forwards;}
+  .survey-cover .login-brand {animation:login-slide .5s cubic-bezier(.2,.7,.2,1) .16s backwards;}
+  .survey-cover::after {animation:login-fade .9s ease-out .22s backwards;}
+  .survey-login .login-card > h2,
+  .survey-login .login-card > .sub,
+  .survey-login .login-card form > :not([hidden]),
+  .survey-login .login-card > .login-note {animation:login-rise .42s cubic-bezier(.2,.7,.2,1) backwards;}
+  .survey-login .login-card > h2 {animation-delay:.2s;}
+  .survey-login .login-card > .sub {animation-delay:.26s;}
+  .survey-login .login-card form > .form-error.info {animation-delay:.3s;}
+  .survey-login .login-card form > .field {animation-delay:.32s;}
+  .survey-login .login-card form > .field ~ .field {animation-delay:.38s;}
+  .survey-login .login-card form > .field ~ .field ~ .field {animation-delay:.44s;}
+  .survey-login .login-card form > .btn {animation-delay:.5s;}
+  .survey-login .login-card > .login-note {animation-delay:.58s;}
+  .survey-login .login-card form > .form-error:not(.info) {animation:login-fade .18s ease-out;}
+  .login-wrap .loading .boot-logo {animation:login-breathe 1.1s ease-in-out infinite alternate;}
+
+  /* 2. living cover: a soft light drifting behind the art, a reading sweep, rings on the measuring points */
+  .survey-cover {overflow:hidden;}
+  .survey-cover::before {content:"";position:absolute;inset:-35%;z-index:-1;pointer-events:none;will-change:transform;
+    background:radial-gradient(closest-side at 34% 30%,#7fb4e84d,transparent 62%),radial-gradient(closest-side at 72% 76%,#3f86d638,transparent 58%);
+    animation:cover-light 24s ease-in-out infinite alternate;}
+  .survey-cover .cover-fx {display:block;animation:login-fade .9s ease-out .5s backwards;}
+  .cover-fx .fx-sweep {animation:cover-sweep 12s linear 1.2s infinite backwards;}
+  .cover-fx .fx-ring {transform-box:fill-box;transform-origin:center;animation:cover-ring 4.2s ease-out 1s infinite backwards;}
+  .cover-fx .fx-ring:nth-of-type(2) {animation-delay:2.4s;}
+  .cover-fx .fx-ring:nth-of-type(3) {animation-delay:3.8s;}
+  .cover-fx .fx-arc {animation:cover-arc 4.8s ease-in-out 1.4s infinite backwards;}
+  .cover-fx .fx-arc:nth-of-type(2) {animation-delay:1.7s;}
+  .cover-fx .fx-arc:nth-of-type(3) {animation-delay:2s;}
+
+  /* 3. small touches: button, signing in, wrong name or PIN, welcome */
+  .survey-login .login-card .btn.primary {transition:transform .14s ease,box-shadow .18s ease,filter .18s ease;}
+  .survey-login .login-card .btn.primary:hover:not(:disabled) {transform:translateY(-1px);box-shadow:0 8px 20px color-mix(in srgb,var(--primary) 30%,transparent);}
+  .survey-login .login-card .btn.primary:active:not(:disabled) {transform:translateY(0) scale(.985);box-shadow:none;}
+  .survey-login .login-card .btn.is-busy::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;pointer-events:none;
+    background:linear-gradient(100deg,transparent,#ffffff47,transparent);animation:login-sheen 1.15s ease-in-out infinite;}
+  .survey-login .login-card form.is-wrong {animation:login-shake .38s ease-in-out;}
+  .survey-login .login-welcome > * {animation:login-rise .4s cubic-bezier(.2,.7,.2,1) backwards;}
+  .survey-login .login-welcome > .login-welcome-tick {animation:login-pop .46s cubic-bezier(.2,.8,.3,1) backwards;}
+  .survey-login .login-welcome > .login-welcome-hello {animation-delay:.1s;}
+  .survey-login .login-welcome > h2 {animation-delay:.16s;}
+  .survey-login .login-welcome > .login-welcome-position {animation-delay:.22s;}
+  .survey-login .login-welcome > .login-welcome-last {animation-delay:.28s;}
+  .survey-login .login-welcome > .btn {animation-delay:.32s;}
+  /* the line under the button fills while the welcome card waits to go on by itself (2.2 s in app.js) */
+  .survey-login .login-welcome > .login-welcome-wait {display:block;height:3px;margin-top:14px;border-radius:3px;background:color-mix(in srgb,var(--primary) 55%,transparent);
+    transform-origin:left center;animation:login-wait 2.2s linear backwards;}
 }
 
 
