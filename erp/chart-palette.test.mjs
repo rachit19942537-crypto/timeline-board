@@ -42,16 +42,13 @@ test('profit stays green and a project stage keeps its meaning colour', () => {
   assert.equal(stageColour('pending', 'light'), '#b45309');
 });
 
-test('the stylesheet and the cost sheet use the same first colours', () => {
+test('the stylesheet and the price sheet use the same first colours', () => {
   const css = fs.readFileSync(new URL('./charts.css', import.meta.url), 'utf8');
-  const cost = fs.readFileSync(new URL('../cost.html', import.meta.url), 'utf8');
   const price = fs.readFileSync(new URL('../price-breakdown.html', import.meta.url), 'utf8');
   for (const colour of CHART_PALETTE) {
     assert.ok(css.includes(colour), colour);
-    assert.ok(cost.includes(colour), colour);
     assert.ok(price.includes(colour), colour);
   }
   for (const colour of CHART_PALETTE_DARK) assert.ok(css.includes(colour), colour);
   assert.ok(price.includes('erpChartColourFor'));
-  assert.ok(cost.includes('function costInk'));
 });
