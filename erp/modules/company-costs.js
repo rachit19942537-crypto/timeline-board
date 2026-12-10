@@ -1,3 +1,4 @@
+import { reliefRing } from '../chart-depth.js';
 // Company costs (การเงิน → ค่าใช้จ่ายบริษัท): the monthly cost register, read for a boss in a few seconds.
 // Route: finance/company-costs[/<tab>/<year>/<company|all>/<group|all>/<category|all>/<item>] (links of the chatbot).
 // Numbers come from erp/company-cost-data.js only; pictures and colours of groups and categories from
@@ -454,7 +455,7 @@ export async function mountCompanyCosts(root, ctx) {
           h('span',{class:'cc-position'},i+1),h('strong',{class:'cc-group-name'},p.name),h('b',null,signed?baht(p.amount)+' บาท':words(p.amount)),
           signed?null:h('span',{class:'cc-share-track'},h('i',{style:{width:Math.abs(p.amount)/peak*100+'%'}})),h('small',null,shareText))));
       });
-      return h('div',{class:'cc-breakdown'},signed?note(signedAmountsNote):null,slices.length?h('div',{class:'cc-ring'},ring,
+      return h('div',{class:'cc-breakdown'},signed?note(signedAmountsNote):null,slices.length?h('div',{class:'cc-ring'},reliefRing(ring),
         h('span',null,h('small',null,'รวมที่แสดง'),h('b',null,shortBaht(sum/100)),h('small',null,'บาท'))):null,list);
     }
     const chart1=panel('parts','chart','ค่าใช้จ่ายแยกตาม'+partWord,say1,

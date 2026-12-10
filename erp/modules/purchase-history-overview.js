@@ -1,3 +1,4 @@
+import { reliefRing } from '../chart-depth.js';
 // ภาพรวมประวัติการจัดซื้อ (จัดซื้อและนำเข้า → รายการแรก): what the company bought in past years, read from the
 // imported reports (erp_purchase_history, report years 2558–2569). Every sum comes from one database call,
 // erp_po_history_overview(year, buyer, kind) of migration 0022; the page never downloads the orders or their lines.
@@ -118,7 +119,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         'stroke-width':12,'stroke-dasharray':size+' '+(100-size),transform:'rotate('+(-90+start*3.6)+' 60 60)'}));
       graph.append(link);
     });
-    return h('div',{class:'pho-wheel'},graph,h('div',null,h('small',null,'รวมทุกบริษัท'),h('strong',null,shortBaht(total)),h('small',null,'บาท')));
+    return h('div',{class:'pho-wheel'},reliefRing(graph),h('div',null,h('small',null,'รวมทุกบริษัท'),h('strong',null,shortBaht(total)),h('small',null,'บาท')));
   }
   const symbols={years:'chart',months:'calendar',buyers:'users',currencies:'money',vendors:'truck',items:'inbox'};
   const card = (k, question, say, ...kids) => h('section', { class:'card exec-card pho-chart','data-chart':k },

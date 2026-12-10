@@ -659,6 +659,7 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   window.addEventListener('storage', function (ev) { if (ev.key === KEY) applyPriceTheme(); });
 })();
 </script>
+<link rel="stylesheet" href="erp/chart-depth.css">
 </head>
 <body>
 <div id="app"></div>
@@ -1079,7 +1080,16 @@ const VZ = (() => {
   };
   const tip = (text, e) => { let t = $('.vtip'); if (!t) { t = document.createElement('div'); t.className = 'vtip'; document.body.appendChild(t); } t.textContent = text; t.style.whiteSpace = 'pre-line'; t.style.display = 'block'; const x = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8); t.style.left = x + 'px'; t.style.top = (e.clientY + 14) + 'px'; };
   const untip = () => { const t = $('.vtip'); if (t) t.style.display = 'none'; };
-  const bind = root => root.querySelectorAll('[data-tip]').forEach(el => { el.onmousemove = e => tip(el.dataset.tip, e); el.onmouseleave = untip; el.ontouchstart = e => tip(el.dataset.tip, e.touches[0]); });
+  const bind = root => {
+    const bars=root.querySelectorAll('.viz .mk[fill]:not([fill="none"])');
+    if (bars.length) import('./erp/chart-depth.js').then(({barSurface}) => {
+      for (const node of bars) {
+        node.style.setProperty('--chart-paint',barSurface(node.ownerSVGElement,node.getAttribute('fill'),node.classList.contains('vz-horizontal')));
+        node.classList.add('chart-solid');
+      }
+    });
+    root.querySelectorAll('[data-tip]').forEach(el => { el.onmousemove = e => tip(el.dataset.tip, e); el.onmouseleave = untip; el.ontouchstart = e => tip(el.dataset.tip, e.touches[0]); });
+  };
 
   // คอลัมน์ 1 ชุด: cats [{label, value, sub}]
   function columns(cats, opt = {}) {
@@ -1113,6 +1123,7 @@ const VZ = (() => {
     return `<svg viewBox="0 0 ${W} ${H}">${m}</svg>` + legend(series);
   }
   // เส้น: cats [label], series [{name, values[] (null = ไม่มี)}]
+  let washId=0;
   function lines(cats, series, opt = {}) {
     const all = series.flatMap(r => r.values.filter(v => v != null));
     const PRL = 56, f = frame(Math.max(...all, 0), PRL);
@@ -1122,6 +1133,11 @@ const VZ = (() => {
     series.forEach((r, k) => {
       const col = r.color || SER[k] || 'var(--s-other)'; let d = '', prev = false;
       r.values.forEach((v, i) => { if (v == null) return; d += (prev ? 'L' : 'M') + xs(i) + ',' + f.y(v) + ' '; prev = true; });   // ปีที่ไม่มีข้อมูล ลากข้ามให้ เส้นต่อเนื่องอ่านง่ายกว่า
+      const first=r.values.findIndex(v=>v!=null),last=r.values.findLastIndex(v=>v!=null);
+      if(first>=0 && last>first){
+        const id='vz-wash-'+(++washId);
+        m+=`<defs><linearGradient id="${id}" x2="0%" y2="100%"><stop stop-color="${col}" stop-opacity=".22"/><stop offset="100%" stop-color="${col}" stop-opacity=".01"/></linearGradient></defs><path class="chart-wash" aria-hidden="true" pointer-events="none" d="${d} L${xs(last)},${f.y(0)} L${xs(first)},${f.y(0)} Z" fill="url(#${id})"/>`;
+      }
       m += `<path class="mk" d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
       r.values.forEach((v, i) => { if (v == null) return; m += `<circle cx="${xs(i)}" cy="${f.y(v)}" r="6" fill="#fff"/><circle class="hit" cx="${xs(i)}" cy="${f.y(v)}" r="10" data-tip="${esc(r.name)} · ${esc(cats[i])}&#10;${esc(opt.unit || '')} ${fmt0(v)} บาท"/><circle cx="${xs(i)}" cy="${f.y(v)}" r="4" fill="${col}" pointer-events="none"/>`; });
       const li = r.values.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
@@ -1137,7 +1153,7 @@ const VZ = (() => {
     const max = Math.max(...cats.map(c => c.value), 1), rowH = 30, h = cats.length * rowH + 8, L = 150, R = 70;
     let m = '';
     cats.forEach((c, i) => { const y = 4 + i * rowH, w = (W - L - R) * c.value / max;
-      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk" fill="${opt.color || SER[0]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
+      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk vz-horizontal" fill="${opt.color || SER[0]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
     return `<svg viewBox="0 0 ${W} ${h}">${m}</svg>`;
   }
   const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || SER[k] || 'var(--s-other)'}"></i>${esc(r.name)}</span>`).join('')}</div>`;

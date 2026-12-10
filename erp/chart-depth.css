@@ -1,0 +1,65 @@
+/* Added geometry and lighting are screen treatments; the existing marks own the data and print layout. */
+.ring-wall,.customer-key,.customer-stack > span,.viz .chart-wash {display:none}
+@media screen {
+  .relief-ring {overflow:visible;scale:1 .91}
+  :is(.ov-ring,.pho-wheel,.ph-wheel,.cc-ring):has(.relief-ring)::after {
+    content:"";position:absolute;pointer-events:none;left:15%;right:15%;top:19%;bottom:19%;
+    border-radius:50%;box-shadow:inset 0 3px 6px rgb(26 40 65 / .12)
+  }
+  .fin-mini,.fin-bar > div,.income-pay-bar > i,.card td .bar > i {box-shadow:inset 0 1px 0 rgb(255 255 255 / .35),inset 0 -2px 1px rgb(15 30 45 / .28)}
+  .ph-columns .ph-year-space i.has-value::before {
+    inset:0 -4px 0 auto;width:5px;height:100%;border-radius:0 3px 1px 0;
+    transform:skewY(-26deg);transform-origin:bottom left;
+    background:linear-gradient(90deg,var(--bar-base),color-mix(in srgb,var(--bar-base) 70%,black))
+  }
+  .ph-columns .ph-column.peak .ph-year-space i::before {background:var(--peak-base)}
+  .relief-ring .ring-wall {display:inline;filter:brightness(.61);pointer-events:none}
+  svg.relief-ring {filter:drop-shadow(0 4px 3px rgb(12 25 47 / .20))}
+  .relief-ring > :not(.ring-wall):is(:hover,:focus-visible,:focus-within) {
+    translate:0 -2px;filter:brightness(1.09) drop-shadow(0 2px 1px rgb(0 0 0 / .28))
+  }
+  .relief-ring .ring-wall circle {transition:none}
+  :is(.hbar-track,.mbar-track,.cc-share-track,.ph-rank-track,.pho-bar-track,.ov-rank-track) > i {
+    position:relative;isolation:isolate;
+    box-shadow:inset 0 -2px 1px rgb(10 25 48 / .32),0 2px 3px rgb(12 25 47 / .2)
+  }
+  :is(.hbar-track,.mbar-track,.cc-share-track,.ph-rank-track,.pho-bar-track,.ov-rank-track) > i::after {
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:1;border-radius:inherit;
+    background:linear-gradient(180deg,rgb(255 255 255 / .28),transparent 32%,transparent 62%,rgb(9 22 42 / .27)),
+               linear-gradient(90deg,transparent calc(100% - 4px),rgb(9 22 42 / .23) calc(100% - 3px))
+  }
+  .hbar:is(:hover,:focus-within) .hbar-track > i,.ph-column:is(:hover,:focus-within) .ph-year-space i {translate:0 -1px}
+  .ov-customers .hbar-track .customer-stack {display:flex;overflow:hidden}
+  .customer-stack > span {display:block;flex-basis:0;min-width:0}
+  .customer-key {display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin:0 0 .75rem;font-size:.83rem;color:var(--text)}
+  .customer-key span {display:inline-flex;align-items:center;gap:.4rem}
+  .customer-key i {width:.8em;height:.8em;border-radius:3px}
+  .customer-pipeline {background:#7853a2}
+  .customer-won {background:#aa6029}
+  .customer-done {background:#16716e}
+  [data-theme="dark"] .customer-pipeline {background:#b597dd}
+  [data-theme="dark"] .customer-won {background:#e5a261}
+  [data-theme="dark"] .customer-done {background:#6ec9bd}
+  .chart-plot .chart-solid,.viz .chart-solid {fill:var(--chart-paint)}
+  .chart-solid,.viz .mk:not([fill="none"]) {
+    filter:drop-shadow(1px 1px 0 rgb(30 44 66 / .55)) drop-shadow(1px 2px 2px rgb(10 25 46 / .19))
+  }
+  .chart-solid:is(:hover,:focus-visible),.viz .hit:hover + .mk {translate:0 -1px}
+  .chart-plot .chart-wash {fill:var(--chart-wash);opacity:1}
+  .chart-lit-line,.viz path.mk[fill="none"] {filter:drop-shadow(0 2px 2px rgb(64 121 182 / .35))}
+  .viz .chart-wash {display:inline}
+  :root[data-theme="dark"] .card:has(.viz) {background-color:#121a2b!important;color:#e6ebf4!important}
+  :root[data-theme="dark"] .viz .ax {fill:#b2bfd3!important}
+  :root[data-theme="dark"] .card:has(.viz) :is(.vlegend,.vhead .sub,.muted,.hint) {color:#b2bfd3!important}
+  [data-theme="dark"] .viz .dl {fill:#edf3ff}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .relief-ring > :not(.ring-wall),.chart-solid,.hbar-track > i {transition:translate .14s ease,filter .14s ease}
+  .hbars .hbar-track > i,.fin-mini {transform-origin:left;animation:relief-rank .32s ease-out}
+  @keyframes relief-rank {from {scale:0 1}}
+  .chart-solid {transform-box:fill-box;transform-origin:bottom;animation:relief-column .32s ease-out}
+  @keyframes relief-column {from {transform:scaleY(.04)}}
+}
+@media (prefers-reduced-motion:reduce) {
+  .relief-ring,.relief-ring *,.ph-column i,.chart-solid,.viz .mk,.hbar-track i {animation:none!important;transition:none!important;translate:none!important}
+}

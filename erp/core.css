@@ -1,3 +1,4 @@
+@import url('./chart-depth.css');
 /* ERP Survey — design system and shared styles.
    Light is the default theme; dark is `:root[data-theme="dark"]` (the attribute is always set by index.html).
    Every variable and class name that existed before this file was redone is still here: modules rely on them.

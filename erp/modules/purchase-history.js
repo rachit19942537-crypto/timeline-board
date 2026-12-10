@@ -1,3 +1,4 @@
+import { reliefRing } from '../chart-depth.js';
 import { prepareChartPrint, counted, chartColumns, sliceColours, svg } from './purchase-history-charts.js';
 import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from '../core.js';
 import { heading, loadFailed } from './module-layout.js';
@@ -129,6 +130,7 @@ function supplierChart(summary,q,previous) {
       if(href){const target=svg('a',{href,tabindex:0,'aria-label':'กรองผู้ขาย '+description});target.onfocus=()=>activate(i);target.onblur=()=>activate(-1);target.append(slice);graph.append(target);}else {slice.setAttribute('role','img');slice.setAttribute('aria-label',description);graph.append(slice);}
       slices[i]=slice;
     });
+    reliefRing(graph);
     const restore=()=>activate(entries.indexOf(document.activeElement));
     wheel.onpointerleave=list.onpointerleave=restore;
     list.onfocusout=e=>{if(!list.contains(e.relatedTarget))activate(-1);};
