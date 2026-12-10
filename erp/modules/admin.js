@@ -1,3 +1,4 @@
+import { activeMenu, flashStatus } from '../status-menu.js';
 // Settings module: users, company info, my PIN.
 // REFERENCE MODULE — copy these patterns: pageHeader + dataTable + openForm, check `error` on every call,
 // hide write actions by role, reload the list after each change, Thai messages, nothing lost on failure.
@@ -51,7 +52,7 @@ async function mountUsers(el) {
       r.position ? h('div', { class: 'dim' }, r.position) : null,
       staffName(r) !== v ? h('div', { class: 'dim nowrap' }, 'ชื่อผู้ใช้ ' + v) : null) },
     { key: 'role', label: 'สิทธิ์', format: (v) => statusBadge(v, ROLE_BADGE) },
-    { key: 'active', label: 'สถานะ', format: (v) => statusBadge(v ? 'on' : 'off', { on: ['ใช้งาน', 'green'], off: ['ปิดการใช้งาน', 'red'] }) },
+    { key: 'active', label: 'สถานะ', format: (v,r) => h('span', { 'data-status-row': r.id }, statusBadge(v ? 'on' : 'off', { on: ['ใช้งาน', 'green'], off: ['ปิดการใช้งาน', 'red'] })) },
     { key: 'created_at', label: 'เพิ่มเมื่อ', format: (v) => fmt.date(v) },
   ];
   if (isAdmin) {
@@ -65,6 +66,13 @@ async function mountUsers(el) {
       label: 'จัดการ', align: 'right', sortable: false,
       format: (_, r) => h('div', { class: 'row', style: 'justify-content:flex-end' },
         h('button', { class: 'btn small', type: 'button', onclick: () => editUser(r) }, 'แก้ไข'),
+        activeMenu(r, ['ใช้งาน', 'ปิดการใช้งาน'], async active => {
+          if (!active && !await confirmBox('ปิดการใช้งานบัญชี ' + r.name + (r.id === user().id ? ' ของคุณเอง' : '') + ' หรือไม่?', { danger: true })) return;
+          await auth({ action: 'update_user', user_id: r.id, active });
+          if (r.id === user().id && !active) { await session.refresh().catch(() => null); location.reload(); return; }
+          await changed('บันทึกสถานะบัญชีแล้ว');
+          flashStatus(r.id, el);
+        }),
         r.role !== 'admin' ? h('button', { class: 'btn small', type: 'button', onclick: () => editMenus(r), 'aria-label': 'ตั้งสิทธิ์เมนูของ ' + r.name }, 'ตั้งสิทธิ์เมนู') : null,
         h('button', { class: 'btn small', type: 'button', onclick: () => resetPin(r) }, 'ตั้ง PIN ใหม่')),
     });

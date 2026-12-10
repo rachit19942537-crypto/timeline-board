@@ -1,3 +1,4 @@
+import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewChip } from '../overview-period.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectPurchaseOrderList, WAITING_PO_STATUSES as waiting } from '../document-lists.js';
@@ -147,7 +148,7 @@ function button(label, action, style = '') {
 const money = (v, c = 'THB') => (v == null ? '—' : fmt.money(v) + (c === 'THB' ? '' : ' ' + c));
 const date = (v) => (v ? fmt.date(v) : '—');
 const status = (o) =>
-  h('span', { class: 'badge ' + ({ draft: 'gray', issued: 'blue', sent: 'amber', ordered: 'blue', partial: 'amber', received: 'green' }[o.status] || 'gray'), dataset: { status: o.status } }, statusText[o.status] || o.status);
+  h('span', { class: 'badge ' + ({ draft: 'gray', issued: 'blue', sent: 'amber', ordered: 'blue', partial: 'amber', received: 'green' }[o.status] || 'gray'), dataset: { status: o.status, statusRow: o.id } }, statusText[o.status] || o.status);
 const issuer = (ctx, id) => ctx.companies.find((c) => c.id === id);
 // the status badge, and under it the station dots of the order (read-only, erp/project-stations.js)
 const statusCell = (ctx, o) =>
@@ -338,6 +339,7 @@ async function transition(ctx, o, to) {
   toast(o.doc_no + ' · ' + statusText[to]);
   documentListsChanged('purchase');
   await ctx.refresh();
+  flashStatus(o.id);
 }
 async function trash(ctx, o, remove) {
   if (remove) {
@@ -438,13 +440,15 @@ function actions(ctx, o) {
   }
   return group(
     canEditPo(o, write) ? go(o.purchase_type==='import'?'import-create':'create', 'แก้ไข', o.id, true) : null,
+    canEditPo(o, write) && next ? statusMenu({
+      current: o.status, currentLabel: statusText[o.status],
+      choices: [{ key: next[0], label: statusText[next[0]], hint: next[1] },
+        ...(o.status === 'received' ? [] : [{ key: 'cancelled', label: statusText.cancelled }])],
+      onPick: key => transition(ctx, o, key),
+    }) : null,
+    can('delete') ? button('ลบ', () => trash(ctx, o, true), 'danger') : null,
     button('พิมพ์', () => savedPreview(ctx, o.id)),
     write ? button('จัดการไฟล์แนบ', () => editAttachment(ctx, o)) : null,
-    write && next ? button(next[1], () => transition(ctx, o, next[0])) : null,
-    write && !['received', 'cancelled'].includes(o.status)
-      ? button('ยกเลิก', () => transition(ctx, o, 'cancelled'))
-      : null,
-    can('delete') ? button('ลบ', () => trash(ctx, o, true), 'danger') : null,
     h('a', { class: 'qpo-inline', href: '#/purchase/orders/' + o.id }, o.purchase_type==='import'?'ขนส่ง / ต้นทุนนำเข้า':'รายละเอียดต้นทุน'),
   );
 }
