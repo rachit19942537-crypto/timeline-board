@@ -196,5 +196,31 @@ eq('stage filter: one stage', pick(['filter', 'stage=delivered']), ['ส่ง�
 eq('stage filter: stopped', pick(['filter', 'stage=stopped']), ['ไม่ได้งาน/ยกเลิก', [5]]);
 eq('stage filter: what a route says is what the filter reads', pick(stageRoute({ year: 70, group: 'pipeline' }).split('/').slice(2)), ['ปีงบ 70 · ยังไม่ได้งาน', [3]]);
 
+
+// ---------- the project list: badge, amount label, order, totals for jobs of the sheet
+{
+  const { sheetBadge, budgetOnly, amountLabel, openFirst, stageOptions, listTotals } = await import('./project-stations.js');
+  const P = (id, more) => ({ id, status: 'planning', contract_value: 100, ...more });
+  const rows = [
+    P('paid', { status: 'done', bid_result: 'won', sheet_stage: 'paid', contract_value: 1000.1 }),
+    P('erp-plan'),
+    P('wait', { sheet_stage: 'awaiting_result', contract_value: 250.25 }),
+    P('lost', { status: 'cancelled', bid_result: 'lost', sheet_stage: 'awaiting_result' }),
+    P('deliver', { status: 'active', bid_result: 'won', sheet_stage: 'delivered', contract_value: 0.2 }),
+    P('send', { status: 'active', bid_result: 'won', sheet_stage: 'awaiting_delivery' }),
+    P('erp-done', { status: 'done' }),
+    P('new', { sheet_stage: 'not_submitted', contract_value: null }),
+  ];
+  eq('sheetBadge: the word of the sheet; none for other projects and stopped jobs', rows.map(sheetBadge),
+    [['รับเงินแล้ว', 'green'], null, ['รอประกาศผล', 'amber'], null, ['ส่งของแล้ว', 'blue'], ['รอส่งของ', 'blue'], null, ['ยังไม่ยื่น', 'amber']]);
+  eq('budgetOnly and the amount label', [rows.map(budgetOnly), amountLabel(rows[2]), amountLabel(rows[0]), amountLabel(rows[1]), amountLabel(null)],
+    [[false, false, true, false, false, false, false, true], 'งบประมาณ', 'มูลค่าสัญญา', 'มูลค่าสัญญา', 'มูลค่าสัญญา']);
+  eq('openFirst: open work first, given order kept inside a group', openFirst(rows).map((r) => r.id), ['erp-plan', 'wait', 'new', 'send', 'deliver', 'paid', 'erp-done', 'lost']);
+  eq('stageOptions', stageOptions(rows).map((o) => [o.value, o.label, o.count]),
+    [['not_submitted', 'ยังไม่ยื่น', 1], ['awaiting_result', 'รอประกาศผล', 1], ['pending', 'รอผล', 1], ['awaiting_delivery', 'รอส่งของ', 1], ['delivered', 'ส่งของแล้ว', 1], ['paid', 'รับเงินแล้ว', 1], ['closed', 'ปิดงานแล้ว', 1], ['stopped', 'ไม่ได้งาน/ยกเลิก', 1]]);
+  eq('listTotals: what we have and the budgets still waiting', listTotals(rows), { won: 1300.3, wonCount: 5, waiting: 250.25, waitingCount: 2, stopped: 1 });
+  eq('listTotals: nothing', listTotals([]), { won: 0, wonCount: 0, waiting: 0, waitingCount: 0, stopped: 0 });
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

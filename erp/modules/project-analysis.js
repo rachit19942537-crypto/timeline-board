@@ -6,15 +6,16 @@ import { loadFailed } from './module-layout.js';
 import { chartCard } from '../charts.js';
 import { plainMoney } from '../exec-data.js';
 import { companyColours, companyChip } from '../company-colour.js';
-import { tidy, norm, yearLabel, yearOptions, deptOptions, filterBids, summarise, millions, RESULTS, PENDING, projectJobs, toCsv } from '../bids-data.js';
+import { norm, fyLabel, fyOptions, typeOptions, deptOptions, filterBids, summarise, millions, RESULTS, PENDING, projectJobs, toCsv, NO_TYPE, NO_BRAND } from '../bids-data.js';
 
-const FIELDS = 'id,code,name,status,company_id,quotation_id,contract_value,fiscal_year_label,budget_source,dept_code,dept_name,product,quantity,unit_price,'
+const FIELDS = 'id,code,name,status,company_id,quotation_id,contract_value,fiscal_year,fiscal_year_label,budget_source,dept_code,dept_name,product,quantity,unit_price,'
   + 'bid_result,winner,runner_up,bid_date,note';
 const RESULT_BADGE = Object.fromEntries([...RESULTS, PENDING].map((r) => [r.key, [r.label, r.tone]]));
 const NO_WINNER = 'ไม่ระบุผู้ชนะ', NO_WINNER_LABEL = 'ยังไม่ทราบผล', NO_DEPT = 'ไม่ระบุกรม';
 
-// The two filters are kept while the user moves to a project and back.
-const view = { year: null, dept: null };
+// The filters are kept while the user moves to a project and back. fy: the fiscal year (70, or 'none'), type: the
+// kind of budget (งบกองทุน, Bidding, …): "70 / งบกองทุน" and "70 / Bidding" are one year with two kinds.
+const view = { fy: null, type: null, dept: null };
 
 function ensureStyles() {
   if (document.getElementById('erp-project-analysis-css')) return;
@@ -36,7 +37,9 @@ async function readAll(build) {
 
 /** Every project as an analysis row (a job cancelled by hand, with no outcome recorded, is left out). */
 async function readJobs(companies) {
-  const projects = await readAll(() => sb.from('erp_projects').select(FIELDS).order('contract_value', { ascending: false }).order('id'));
+  // sheet_stage (migration 0038) tells a job of the "งานงบ" sheet that is still waiting; a database without it reads the rest
+  const read = (fields) => readAll(() => sb.from('erp_projects').select(fields).order('contract_value', { ascending: false }).order('id'));
+  const projects = await read(FIELDS + ',sheet_stage').catch(() => read(FIELDS));
   // a project still in planning counts as won when its quotation was won: only those quotations are looked up
   const ask = [...new Set(projects.filter((p) => !p.bid_result && p.quotation_id && (p.status === 'planning' || p.status === 'on_hold')).map((p) => p.quotation_id))];
   const won = new Set();
@@ -77,24 +80,32 @@ function winnerCell(name, find) {
   return ours ? companyChip(ours) : h('span', { class: 'bid-other' }, name);
 }
 
-/** ปีงบ and กรม. Returns the bar; onChange() after a change (view is already updated). */
+/** ปีงบ, ประเภทงบ and กรม. Returns the bar; onChange() after a change (view is already updated). */
 function filterBar(all, onChange) {
   const yearSel = h('select', { class: 'input', 'aria-label': 'ปีงบประมาณ' }, h('option', { value: 'all' }, `ทุกปีงบ (${all.length})`),
-    yearOptions(all).map((o) => h('option', { value: 'y:' + o.value }, `${o.label} (${o.count})`)));
+    fyOptions(all).map((o) => h('option', { value: 'y:' + o.value }, `${o.label} (${o.count})`)));
+  const types = typeOptions(all);
+  const typeSel = h('select', { class: 'input', 'aria-label': 'ประเภทงบ' }, h('option', { value: 'all' }, 'ทุกประเภทงบ'),
+    types.map((o) => h('option', { value: 't:' + o.value }, `${o.label} (${o.count})`)));
   const deptSel = h('select', { class: 'input', 'aria-label': 'กรม' }, h('option', { value: 'all' }, 'ทุกกรม'),
     deptOptions(all).map((o) => h('option', { value: 'd:' + o.value }, `${o.label} (${o.count})`)));
   // a filter that no longer has rows (the last job of a year was deleted) falls back to "all"
-  if (view.year != null && ![...yearSel.options].some((o) => o.value === 'y:' + view.year)) view.year = null;
+  if (view.fy != null && ![...yearSel.options].some((o) => o.value === 'y:' + view.fy)) view.fy = null;
+  if (view.type != null && ![...typeSel.options].some((o) => o.value === 't:' + view.type)) view.type = null;
   if (view.dept != null && ![...deptSel.options].some((o) => o.value === 'd:' + view.dept)) view.dept = null;
-  yearSel.value = view.year == null ? 'all' : 'y:' + view.year;
+  yearSel.value = view.fy == null ? 'all' : 'y:' + view.fy;
+  typeSel.value = view.type == null ? 'all' : 't:' + view.type;
   deptSel.value = view.dept == null ? 'all' : 'd:' + view.dept;
-  yearSel.addEventListener('change', () => { view.year = yearSel.value === 'all' ? null : yearSel.value.slice(2); onChange(); });
+  yearSel.addEventListener('change', () => { const v = yearSel.value.slice(2); view.fy = yearSel.value === 'all' ? null : v === 'none' ? v : Number(v); onChange(); });
+  typeSel.addEventListener('change', () => { view.type = typeSel.value === 'all' ? null : typeSel.value.slice(2); onChange(); });
   deptSel.addEventListener('change', () => { view.dept = deptSel.value === 'all' ? null : deptSel.value.slice(2); onChange(); });
   const field = (label, control) => h('label', { class: 'bid-filter' }, h('span', null, label), control);
-  return h('div', { class: 'filter-bar bid-filters' }, field('ปีงบประมาณ', yearSel), field('กรม', deptSel));
+  // the kind of budget is offered only when some job states one
+  return h('div', { class: 'filter-bar bid-filters' }, ...only(field('ปีงบประมาณ', yearSel), types.some((o) => o.value !== NO_TYPE) ? field('ประเภทงบ', typeSel) : null, field('กรม', deptSel)));
 }
 
-const viewWords = () => `${view.year == null ? 'ทุกปีงบ' : yearLabel(view.year)} · ${view.dept == null ? 'ทุกกรม' : 'กรม ' + (view.dept || NO_DEPT)}`;
+const viewWords = () => [view.fy == null ? 'ทุกปีงบ' : fyLabel(view.fy === 'none' ? null : view.fy), view.type == null ? '' : view.type === NO_TYPE ? 'ไม่ระบุประเภทงบ' : view.type,
+  view.dept == null ? 'ทุกกรม' : 'กรม ' + (view.dept || NO_DEPT)].filter(Boolean).join(' · ');
 
 function download(rows) {
   const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }));
@@ -157,8 +168,8 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
     const renderers = {
       company: chartCard(hosts.company, 'มูลค่างานของแต่ละบริษัท', 'บริษัทของเราใช้สีประจำบริษัท บริษัทอื่นเป็นสีเทา · แตะแถบเพื่อดูรายการงาน'),
       dept: chartCard(hosts.dept, 'มูลค่างาน แยกตามกรม', 'เรียงจากมูลค่ามากไปน้อย · แตะแถบเพื่อดูรายการงาน'),
-      year: chartCard(hosts.year, 'มูลค่างาน แยกตามปีงบ', 'ปีงบตามที่บันทึก · แตะแถบเพื่อดูรายการงาน'),
-      product: chartCard(hosts.product, 'สินค้าที่มูลค่างานสูงสุด', 'ไม่เกิน 8 อันดับ · แตะแถบเพื่อดูรายการงาน'),
+      year: chartCard(hosts.year, 'มูลค่างาน แยกตามปีงบ', 'ทุกประเภทงบของปีเดียวกันรวมเป็นปีเดียว · แตะแถบเพื่อดูรายการงาน'),
+      product: chartCard(hosts.product, 'สินค้าที่มูลค่างานสูงสุด', 'รวมตามยี่ห้อ ไม่เกิน 8 อันดับ · แตะแถบเพื่อดูรายการงาน'),
       result: chartCard(hosts.result, 'ผลการเสนองานของเรา', 'ได้รับงาน ไม่ได้งาน ไม่ได้เข้าร่วม และงานที่ยังรอผล'),
     };
     const matrixHost = h('section', { class: 'card pad-0 bid-matrix-card' });
@@ -213,11 +224,12 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
     }
 
     function drawMatrix(sum) {
-      const dims = { dept: ['กรม', (b) => b.dept_code || NO_DEPT], year: ['ปีงบ', (b) => yearLabel(b.fiscal_year_label)], product: ['สินค้า', (b) => b.product || 'ไม่ระบุสินค้า'] };
+      const dims = { dept: ['กรม', (b) => b.dept_code || NO_DEPT], year: ['ปีงบ', (b) => fyLabel(b.fy)], product: ['สินค้า', (b) => (b.brand === NO_BRAND ? 'ไม่ระบุสินค้า' : b.brand)] };
       const [word, keyOf] = dims[dim];
       const colTotals = new Map();
       for (const b of rows) colTotals.set(keyOf(b), (colTotals.get(keyOf(b)) || 0) + (Number(b.total) || 0));
-      const ranked = [...colTotals].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+      // largest first; the column of the jobs without a product goes after the named ones
+      const ranked = [...colTotals].sort((a, b) => (a[0] === 'ไม่ระบุสินค้า') - (b[0] === 'ไม่ระบุสินค้า') || b[1] - a[1]).map(([k]) => k);
       const cols = ranked.slice(0, 7), rest = ranked.length > cols.length;
       const colOf = (b) => (cols.includes(keyOf(b)) ? keyOf(b) : 'อื่น ๆ');
       const heads = rest ? [...cols, 'อื่น ๆ'] : cols;
@@ -279,7 +291,7 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
       const leader = sum.byWinner.find((w) => w.key !== NO_WINNER), topDept = byDept[0];
       kpis.replaceChildren(...only(
         kpi('money', 'มูลค่างานรวม', amount(sum.total), `${fmt.num(sum.count)} งาน · ${viewWords()}`),
-        kpi('quote', 'จำนวนงานทั้งหมด', [fmt.num(sum.count), h('small', null, 'งาน')], `จาก ${byDept.filter((d) => d.key !== NO_DEPT).length} กรม · ${sum.byYear.filter((y) => y.key).length} ปีงบ`),
+        kpi('quote', 'จำนวนงานทั้งหมด', [fmt.num(sum.count), h('small', null, 'งาน')], `จาก ${byDept.filter((d) => d.key !== NO_DEPT).length} กรม · ${sum.byFy.filter((y) => y.key !== '').length} ปีงบ`),
         leader ? kpi('flag', 'บริษัทที่ได้งานมูลค่ามากที่สุด', [find(leader.key) ? companyChip(find(leader.key)) : leader.key, h('small', null, baht(leader.total))], `${leader.count} งาน · ${share(leader.total, sum.total)}% ของมูลค่ารวม`) : null,
         topDept ? kpi('folder', 'กรมที่มูลค่างานมากที่สุด', [topDept.key, h('small', null, baht(topDept.total))], `${topDept.count} งาน · ${share(topDept.total, sum.total)}% ของมูลค่ารวม`) : null,
         notOurs.length ? kpi('check', 'งานที่เราได้รับ', [fmt.num(sum.results.won.count), h('small', null, `จาก ${fmt.num(known)} งานที่ทราบผล`)], `มูลค่าที่ได้รับ ${baht(sum.results.won.total)}`, 'ok') : null,
@@ -306,17 +318,19 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
         say: topDept ? `กรมที่มูลค่างานมากที่สุดคือ ${topDept.key}: ${baht(topDept.total)} จาก ${topDept.count} งาน (${share(topDept.total, sum.total)}% ของทั้งหมด)` : '',
         picks: depts.map((d) => ({ label: 'กรม ' + d.key, test: (b) => (b.dept_code || NO_DEPT) === d.key })),
       });
-      const years = sum.byYear.map((y) => ({ ...y, label: yearLabel(y.key) }));
+      const years = sum.byFy.map((y) => ({ ...y, label: fyLabel(y.key) }));
       const topYear = [...namedFirst(years, '')].sort((a, b) => Boolean(b.key) - Boolean(a.key) || b.total - a.total)[0];
       bars(hosts.year, 'year', years, {
         say: years.length > 1 ? `ปีงบที่มูลค่างานมากที่สุดคือ ${topYear.label}: ${baht(topYear.total)} จาก ${topYear.count} งาน` : years.length ? `${years[0].label}: ${baht(years[0].total)} จาก ${years[0].count} งาน` : '',
-        picks: years.map((y) => ({ label: y.label, test: (b) => tidy(b.fiscal_year_label) === y.key })),
+        picks: years.map((y) => ({ label: y.label, test: (b) => (b.fy ?? '') === y.key })),
       });
-      const products = sum.byProduct.slice(0, 8).map((p) => ({ ...p, label: p.key }));
-      const noProduct = rows.filter((b) => !b.product).length;
+      // by brand ("Dipper", "P-Tec" and "SEBA" are one brand); the jobs without a product come last, after the top 8
+      const named = sum.byBrand.filter((p) => p.key !== NO_BRAND), blank = sum.byBrand.find((p) => p.key === NO_BRAND);
+      const products = [...named.slice(0, 8), ...(blank ? [blank] : [])].map((p) => ({ ...p, label: p.key }));
       bars(hosts.product, 'product', products, {
-        say: products.length ? `สินค้าที่มูลค่างานสูงสุดคือ ${products[0].key}: ${baht(products[0].total)} จาก ${products[0].count} งาน` + (noProduct ? ` · มี ${noProduct} งานที่ไม่ได้ระบุสินค้า ไม่อยู่ในกราฟนี้` : '') : '',
-        picks: products.map((p) => ({ label: 'สินค้า ' + p.key, test: (b) => b.product === p.key })),
+        say: named.length ? `ยี่ห้อที่มูลค่างานสูงสุดคือ ${named[0].key}: ${baht(named[0].total)} จาก ${named[0].count} งาน` + (blank ? ` · มี ${blank.count} งานที่ไม่ได้ระบุสินค้า` : '')
+          : blank ? `ทั้ง ${blank.count} งานไม่ได้ระบุสินค้า` : '',
+        picks: products.map((p) => ({ label: p.key === NO_BRAND ? 'ไม่ระบุสินค้า' : 'ยี่ห้อ ' + p.key, test: (b) => b.brand === p.key })),
       });
       // the outcome only tells something when a job was not ours or is still open
       const showResult = notOurs.length > 0 || pending.length > 0;
@@ -325,7 +339,10 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
         const r = sum.results, groups = [...RESULTS, PENDING].map((x) => ({ label: x.label, key: x.key, ...(r[x.key] || { count: 0, total: 0 }) })).filter((g) => g.count);
         bars(hosts.result, 'result', groups, {
           colors: groups.map((g) => ({ won: '--success', lost: '--danger', not_joined: '--bid-other-bar', pending: '--warning' })[g.key]),
-          say: sum.joined ? `ทราบผลแล้ว ${sum.joined} งานที่เราเสนอ ได้รับ ${r.won.count} งาน (${Math.round(sum.winRate * 100)}%) · มูลค่าที่ได้รับ ${baht(r.won.total)} จากที่เสนอ ${baht(r.won.total + r.lost.total)}`
+          // no job is recorded as lost (the "งานงบ" sheet keeps none): a rate would read 100 % for that reason alone
+          say: sum.noLost ? `ได้งาน ${fmt.num(r.won.count)} งาน (${baht(r.won.total)}) · รอผล ${fmt.num(pending.length)} งาน`
+            + ` · ไม่มีงานที่บันทึกว่าไม่ได้งาน (ชีตงานงบไม่ได้เก็บงานที่ไม่ได้) จึงไม่คิดอัตราการได้งาน`
+            : sum.joined ? `ทราบผลแล้ว ${sum.joined} งานที่เราเสนอ ได้รับ ${r.won.count} งาน (${Math.round(sum.winRate * 100)}%) · มูลค่าที่ได้รับ ${baht(r.won.total)} จากที่เสนอ ${baht(r.won.total + r.lost.total)}`
             + (pending.length ? ` · รอผลอีก ${pending.length} งาน` : '') : pending.length ? `ยังรอผล ${pending.length} งาน` : 'ยังไม่มีงานที่เราเข้าร่วม',
           picks: groups.map((g) => ({ label: g.label, test: (b) => b.result === g.key })),
         });

@@ -3,7 +3,7 @@
 // sheet is not kept in this repository (every file here is served by the web site); when it is on this computer
 // the last block checks it too: node erp/bids-data.test.mjs <path to bidding-masked.csv>   (or BIDS_CSV=<path>)
 import { existsSync, readFileSync } from 'node:fs';
-import { tidy, norm, num, splitYear, yearLabel, deriveResult, parseCsv, rowsToBids, assignKeys, yearOptions, deptOptions, filterBids, summarise, millions, toCsv,
+import { tidy, norm, num, splitYear, yearLabel, deriveResult, parseCsv, rowsToBids, assignKeys, yearOptions, deptOptions, filterBids, fyOf, fyLabel, fyOptions, budgetType, typeOptions, brandNorm, summarise, millions, toCsv,
   RESULTS, RESULT_LABEL, jobResult, projectJob, projectJobs } from './bids-data.js';
 import { readSheet, toSql, toReport, sourceRef, IMPORT_NOTE } from '../tools/import-bids.mjs';
 
@@ -113,6 +113,30 @@ eq('summary: by product, rows without a product left out', s.byProduct, [{ key: 
 eq('summary: by year, newest first', s.byYear.map((g) => [g.key, g.count]), [['71', 1], ['70', 2], ['70 / งบกองทุน 69', 1], ['', 1]]);
 eq('summary: nothing joined', [summarise([]).winRate, summarise([]).valueRate, summarise([{ total: 5, result: 'not_joined' }]).winRate, summarise([{ total: '7.5' }]).results.not_joined], [null, null, null, { count: 1, total: 7.5 }]);
 
+// ---------- the screens: one fiscal year whatever the text, the kind of budget, the brand
+const FY_ROWS = [
+  { fiscal_year: 70, fiscal_year_label: '70 / งบกองทุน', budget_source: 'งบกองทุน', product: 'Dipper PT 30 m', total: 100, result: 'won' },
+  { fiscal_year: 2570, fiscal_year_label: '2570', budget_source: '', product: 'SEBA KLL-Q', total: 50, result: 'won' },
+  { fiscal_year_label: '70 / Bidding', product: 'geovita cam', total: 30, result: 'pending' },
+  { fiscal_year_label: 'ปี 2569 / ใบสั่ง', product: '', total: 20, result: 'pending' },
+  { fiscal_year_label: '69 / งบเอกชน', budget_source: 'งบเอกชน', product: 'Trimble R12', total: 10, result: 'won' },
+  { fiscal_year_label: '', budget_source: 'เงินบริจาค', product: 'เครื่องวัดน้ำ รุ่น ก', total: 5, result: 'won' },
+];
+eq('fyOf: 70, 2570 and a label are one year', FY_ROWS.map(fyOf), [70, 70, 70, 69, 69, null]);
+eq('fyLabel', [fyLabel(70), fyLabel(null), fyLabel('')], ['ปีงบ 70', 'ไม่ระบุปีงบ', 'ไม่ระบุปีงบ']);
+eq('fyOptions: one entry per year, newest first, no year last', fyOptions(FY_ROWS), [{ value: 70, label: 'ปีงบ 70', count: 3 }, { value: 69, label: 'ปีงบ 69', count: 2 }, { value: 'none', label: 'ไม่ระบุปีงบ', count: 1 }]);
+eq('budgetType', FY_ROWS.map(budgetType), ['งบกองทุน', 'ไม่ระบุ', 'Bidding', 'ใบสั่ง', 'งบเอกชน', 'เงินบริจาค']);
+eq('budgetType: the old sheet text and the importer field name', [budgetType({ fiscal_year_label: '70 / งบกองทุน 69' }), budgetType({ budgetSource: 'e-bidding' }), budgetType({}), budgetType(null)], ['งบกองทุน', 'Bidding', 'ไม่ระบุ', 'ไม่ระบุ']);
+eq('typeOptions: the order of the sheet, other texts, then not stated', typeOptions(FY_ROWS).map((o) => [o.value, o.count]), [['งบกองทุน', 1], ['Bidding', 1], ['ใบสั่ง', 1], ['งบเอกชน', 1], ['เงินบริจาค', 1], ['ไม่ระบุ', 1]]);
+eq('filter by year and kind', [filterBids(FY_ROWS, { fy: 70 }).length, filterBids(FY_ROWS, { fy: '69' }).length, filterBids(FY_ROWS, { fy: 'none' }).length, filterBids(FY_ROWS, { type: 'งบกองทุน' }).length,
+  filterBids(FY_ROWS, { fy: 70, type: 'Bidding' }).length, filterBids(FY_ROWS, { fy: 69, type: 'Bidding' }).length, filterBids(FY_ROWS, { type: 'ไม่ระบุ' }).length], [3, 2, 1, 1, 1, 0, 1]);
+eq('brandNorm', ['Dipper PT', 'seba kll', 'P-Tec', 'Geovita', 'trimble r12', 'เครื่องวัดน้ำ รุ่น ก', '', null, 'ZX300', 'CG-6 Autograv'].map(brandNorm),
+  ['SEBA', 'SEBA', 'SEBA', 'Geovista', 'Trimble', 'เครื่องวัดน้ำ', 'ไม่ระบุ', 'ไม่ระบุ', 'ZX Lidar', 'Scintrex CG-6']);
+const ss = summarise(FY_ROWS);
+eq('summary: by fiscal year', ss.byFy, [{ key: 70, count: 3, total: 180 }, { key: 69, count: 2, total: 30 }, { key: '', count: 1, total: 5 }]);
+eq('summary: by brand, not stated last', ss.byBrand, [{ key: 'SEBA', count: 2, total: 150 }, { key: 'Geovista', count: 1, total: 30 }, { key: 'Trimble', count: 1, total: 10 }, { key: 'เครื่องวัดน้ำ', count: 1, total: 5 }, { key: 'ไม่ระบุ', count: 1, total: 20 }]);
+eq('summary: no lost job recorded', [ss.noLost, ss.winRate, summarise(DB).noLost, summarise([]).noLost, summarise([{ result: 'pending' }]).noLost], [true, 1, false, false, false]);
+
 // ---------- a project read as a bidding job (erp_projects with the fields of migration 0017)
 eq('result words', [RESULTS.map((x) => x.label), RESULT_LABEL.pending], [['ได้รับงาน', 'ไม่ได้งาน', 'ไม่ได้เข้าร่วม'], 'รอผล']);
 eq('jobResult: the recorded outcome wins', [jobResult({ bid_result: 'won', status: 'planning' }), jobResult({ bid_result: 'lost', status: 'cancelled' }), jobResult({ bid_result: 'not_joined', status: 'cancelled' })], ['won', 'lost', 'not_joined']);
@@ -130,7 +154,7 @@ const PROJECTS = [
 const CODE = { 1: 'SEI', 2: 'BDS', 3: 'SH', 4: 'SWE' };
 const jobs = projectJobs(PROJECTS, { companyCode: (p) => CODE[p.company_id] });
 eq('projectJob: the row of a won job', projectJob(PROJECTS[0], { companyCode: 'swe' }), { id: 'p1', code: 'PJ-2026-0001', status: 'planning', company_id: 4, company: 'SWE',
-  fiscal_year_label: '70 / งบกองทุน 69', budget_source: 'งบกองทุน 69', dept_code: 'DGR', dept_name: '', job_title: 'งานเจาะบ่อ ก', product: 'บ่อ', quantity: 2, unit_price: 1000000.5, total: 2000001,
+  fiscal_year_label: '70 / งบกองทุน 69', budget_source: 'งบกองทุน 69', fy: 70, budget_type: 'งบกองทุน', brand: 'บ่อ', stage: 'in_progress', dept_code: 'DGR', dept_name: '', job_title: 'งานเจาะบ่อ ก', product: 'บ่อ', quantity: 2, unit_price: 1000000.5, total: 2000001,
   winner: 'SWE', runner_up: 'ACME', result: 'won', bid_date: null, note: 'n' });
 eq('projectJobs: a job cancelled by hand is left out; winner is our code when the job is ours', jobs.map((j) => [j.code.slice(-1), j.result, j.winner, j.total]),
   [['1', 'won', 'SWE', 2000001], ['2', 'lost', 'ACME', 500000], ['3', 'not_joined', 'ACME', 300.3], ['4', 'won', 'BDS', 100000], ['5', 'pending', '', 0]]);
