@@ -1,7 +1,7 @@
 // Hand-worked cases for erp/home-data.js (the words of the overview page). Run: node erp/home-data.test.mjs
 import { makePeriod, cashStory } from './exec-data.js';
 import {
-  quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
+  dialogGroups, quoteChartMonths, thaiDate, periodWords, netAnswer, payables, barMoney, splitSay, followLine, followOrder,
   workflowTotals, workflowReceivables, bangkokDate, formatForeignMoney,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, projectSummary, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from './home-data.js';
@@ -294,6 +294,13 @@ eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, p
   eq('import job rows: open only, late first, then nearest to arriving', rows.map((x) => [x.row.id, x.phase, x.late, x.lateDays]),
     [[3, 'ordered', true, 9], [2, 'shipping', false, 0], [7, 'ordered', false, 0], [1, 'asking', false, 0], [6, 'unconfirmed', false, 0]]);
   eq('import incoming: ordered and not at the company', [importIncomingCount(jobs), importIncomingCount([]), importIncomingCount(null)], [3, 0, 0]);
+}
+
+{
+  const rows = [{id:3, co:1}, {id:2, co:0}, {id:1, co:1}];
+  const groups = dialogGroups(rows, row => row.co);
+  eq('dialog: retain list order and keep rows without a company', [...groups], [[1,[rows[0],rows[2]]],[0,[rows[1]]]]);
+  eq('dialog: no options for an empty list', dialogGroups([], row => row.co).size, 0);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
