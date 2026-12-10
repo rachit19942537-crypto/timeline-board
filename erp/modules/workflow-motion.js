@@ -62,9 +62,9 @@ export function animateWorkers(steps, signal) {
     record.motion = null;
   }
 
-  function syncWorker(figure, record) {
+  function syncWorker(figure, record, active) {
     if (reduced.matches) removeRig(figure, record);
-    const playing = record.visible && !document.hidden && !reduced.matches && !signal.aborted;
+    const playing = active && record.visible && !document.hidden && !reduced.matches && !signal.aborted;
     if (!playing) {
       record.motion?.animations.forEach((animation) => animation.pause());
       return;
@@ -74,7 +74,7 @@ export function animateWorkers(steps, signal) {
       art.src = new URL(`../assets/workflow/motion/${record.stage}.webp`, import.meta.url).href;
       art.decode().then(() => {
         record.ready = true;
-        syncWorker(figure, record);
+        syncAll();
       }).catch(() => { /* Keep the original illustration if the motion art fails to load. */ });
       return;
     }
@@ -84,7 +84,10 @@ export function animateWorkers(steps, signal) {
   }
 
   function syncAll() {
-    for (const [figure, record] of records) syncWorker(figure, record);
+    // Each illustration uses three loops. Give the visible, focused station priority.
+    const eligible = [...records].filter(([, record]) => record.visible);
+    const active = eligible.find(([figure]) => figure.parentElement.matches(':hover,:focus-within')) || eligible[0];
+    for (const [figure, record] of records) syncWorker(figure, record, figure === active?.[0]);
   }
 
   const observer = new IntersectionObserver((entries) => {
@@ -92,8 +95,8 @@ export function animateWorkers(steps, signal) {
       const record = records.get(target);
       if (!record) continue;
       record.visible = isIntersecting && intersectionRatio >= .1;
-      syncWorker(target, record);
     }
+    syncAll();
   }, { threshold: .1 });
 
   for (const step of steps.children) {
@@ -105,6 +108,8 @@ export function animateWorkers(steps, signal) {
     observer.observe(figure);
   }
 
+  for (const event of ['pointerover','pointerleave','focusin','focusout'])
+    steps.addEventListener(event, syncAll, { signal });
   reduced.addEventListener('change', syncAll, { signal });
   document.addEventListener('visibilitychange', syncAll, { signal });
   signal.addEventListener('abort', () => {

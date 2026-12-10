@@ -409,3 +409,11 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 @media (max-width: 800px) {
   .pj-status-btn, .pj-status-item { min-height: 44px; }
 }
+
+/* flow-fx: the status chip flips once when its word changes, and the chosen menu row flashes once. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes flow-fx-flip { 0% { transform: scale(.86); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes flow-fx-menu { 0% { background: transparent; } 35% { background: var(--primary-soft); } 100% { background: var(--bg-2); } }
+  html:not(.fx-off) .pj-flow-flip .badge { animation: flow-fx-flip 420ms cubic-bezier(.3,1.45,.5,1) 1; }
+  html:not(.fx-off) .pj-status-item.pj-status-land { animation: flow-fx-menu 700ms ease-out 1; }
+}

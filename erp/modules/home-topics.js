@@ -147,6 +147,7 @@ export function homeTopics({show,visible,source,reload,period,today}) {
   const section=h('section',{class:'ht-section','aria-labelledby':'home-topic-title'},h('h3',{id:'home-topic-title'},'ตัวเลขของบริษัท'),tabs,panel);
   let selected=0, version=0;
   async function select(index) {
+    panel.style.setProperty('--home-entry-x', index < selected ? '-14px' : '14px');
     slidePick(tabs.children[selected],tabs.children[index]);
     selected=index;
     const revision=++version;
