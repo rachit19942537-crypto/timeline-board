@@ -356,6 +356,38 @@ export function importJobsOverview({ jobs = [], today }) {
   return { count: c.open, unit: 'งาน', say, note, counts: c };
 }
 
+/**
+ * Open jobs of the overseas tracker for the home dialog: not cancelled, not yet at the company.
+ * Past appointments first, then the jobs nearest to arriving (highest step), then the earliest appointment.
+ */
+export function importJobRows({ jobs = [], today }) {
+  const rows = [];
+  for (const row of jobs || []) {
+    const st = jobStatus(row);
+    if (st.closed) continue;
+    const nextDate = dateKey(row?.next_date) || '';
+    const late = isOverdue(row, today);
+    rows.push({
+      row, status: st, nextDate, late,
+      lateDays: late ? Math.round((Date.parse(today) - Date.parse(nextDate)) / 86400000) : 0,
+      phase: st.kind === 'unconfirmed' ? 'unconfirmed' : st.step <= 3 ? 'asking' : st.step <= 8 ? 'ordered' : 'shipping',
+    });
+  }
+  return rows.sort((a, b) => (b.late - a.late) || ((b.status.step || 0) - (a.status.step || 0))
+    || (a.nextDate || '9999').localeCompare(b.nextDate || '9999')
+    || String(a.row?.product ?? '').localeCompare(String(b.row?.product ?? ''), 'th', { numeric: true }));
+}
+
+/** Jobs already ordered whose goods are not at the company yet (steps 4-10): the "waiting for overseas goods" tile. */
+export function importIncomingCount(jobs) {
+  let n = 0;
+  for (const row of jobs || []) {
+    const st = jobStatus(row);
+    if (st.kind === 'step' && !st.done && st.step >= 4) n++;
+  }
+  return n;
+}
+
 // Empty elapsed months are zero; a future month has no observation or comparison.
 export function quoteChartMonths(story) {
   const observed=story.values.map((value,i)=>story.future[i]?null:value);

@@ -279,5 +279,22 @@ eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, p
   eq('customers: nothing', [projectCustomerSummary([]).empty, projectCustomerSummary([]).say, projectCustomerSummary([rows[8]], { focusYear: 69 }).empty], [true, 'ยังไม่มีโครงการ', true]);
 }
 
+{
+  const { importJobRows, importIncomingCount } = await import('./home-data.js');
+  const jobs = [
+    { id: 1, product: 'ก', step: 2, state: 'open', next_date: '2026-12-20' },
+    { id: 2, product: 'ข', step: 9, state: 'open', next_date: '2026-12-15' },
+    { id: 3, product: 'ค', step: 5, state: 'open', next_date: '2026-12-01' },
+    { id: 4, product: 'ง', step: 11, state: 'open' },
+    { id: 5, product: 'จ', step: 6, state: 'cancelled' },
+    { id: 6, product: 'ฉ', step: null, state: 'unconfirmed' },
+    { id: 7, product: 'ช', step: 4, state: 'open' },
+  ];
+  const rows = importJobRows({ jobs, today: '2026-12-10' });
+  eq('import job rows: open only, late first, then nearest to arriving', rows.map((x) => [x.row.id, x.phase, x.late, x.lateDays]),
+    [[3, 'ordered', true, 9], [2, 'shipping', false, 0], [7, 'ordered', false, 0], [1, 'asking', false, 0], [6, 'unconfirmed', false, 0]]);
+  eq('import incoming: ordered and not at the company', [importIncomingCount(jobs), importIncomingCount([]), importIncomingCount(null)], [3, 0, 0]);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
