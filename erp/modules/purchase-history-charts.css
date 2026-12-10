@@ -4,27 +4,109 @@
   --peak-base:#106b76; --peak-tip:#23877f;
   --column-min:60px;
   display:grid;min-width:100%;width:max-content;
+  /* ---- 3D visual language: bars with depth, floor shadow, specular highlight ---- */
+  --bar-depth: 6px;
+  --bar-depth-dark: #1a3a6b;
+  --bar-depth-light: #4a8fd4;
+  --floor-shadow: rgba(15, 23, 42, .18);
+  --floor-shadow-dark: rgba(0, 0, 0, .35);
+  --donut-depth: 8px;
+  --donut-depth-dark: rgba(0,0,0,.25);
+  --specular: rgba(255,255,255,.35);
+  --specular-dark: rgba(255,255,255,.12);
+  --glass-highlight: linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 55%);
+  --glass-highlight-dark: linear-gradient(135deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 55%);
 }
 :root[data-theme="dark"] .ph-columns {
   --bar-base:#5687c7; --bar-tip:#91bded;
   --peak-base:#319d9e; --peak-tip:#6cd8c6;
+  --bar-depth-dark: #0d1f3a;
+  --bar-depth-light: #2a5a8a;
+  --floor-shadow: var(--floor-shadow-dark);
+  --specular: var(--specular-dark);
+  --glass-highlight: var(--glass-highlight-dark);
 }
 .ph-column {display:grid;grid-template-rows:auto 150px auto;text-align:center;text-decoration:none;color:var(--text);font-variant-numeric:tabular-nums}
 .ph-year-value,.ph-column strong {font-size:var(--fs-xs);padding:5px 0}
-.ph-year-space {position:relative;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 25%)}
-.ph-year-space i {position:absolute;left:20%;width:60%;max-width:38px;border-radius:5px 5px 0 0;background:linear-gradient(0deg,var(--bar-base),var(--bar-tip));transform-origin:bottom}
-.ph-column.peak .ph-year-space i {background:linear-gradient(0deg,var(--peak-base),var(--peak-tip))}
-.ph-year-space i.negative {transform-origin:top;border-radius:0 0 5px 5px}
+/* ---- 3D bars: front face + right side + top cap + floor shadow + specular ---- */
+.ph-year-space {position:relative;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 25%);perspective:400px}
+.ph-year-space::after {
+  content:'';position:absolute;left:8%;right:8%;bottom:0;height:8px;
+  background:radial-gradient(ellipse at center,var(--floor-shadow) 0%,transparent 70%);
+  filter:blur(2px);z-index:0;pointer-events:none;
+}
+.ph-year-space i {
+  position:absolute;left:20%;width:60%;max-width:38px;border-radius:5px 5px 0 0;
+  background:linear-gradient(0deg,var(--bar-base),var(--bar-tip));
+  transform-origin:bottom;z-index:1;
+  box-shadow:inset -3px 0 0 var(--bar-depth-dark),inset 3px 0 0 var(--bar-depth-light),inset 0 2px 0 var(--specular);
+}
+.ph-year-space i::before {
+  content:'';position:absolute;top:0;left:0;right:0;height:45%;
+  background:var(--glass-highlight);border-radius:5px 5px 0 0;pointer-events:none;
+}
+.ph-year-space i::after {
+  content:'';position:absolute;top:-4px;left:-2px;right:-2px;height:6px;
+  background:linear-gradient(90deg,var(--bar-depth-dark),var(--bar-tip) 40%,var(--specular) 50%,var(--bar-tip) 60%,var(--bar-depth-dark));
+  border-radius:3px 3px 0 0;transform:skewX(-8deg);transform-origin:bottom;
+}
+.ph-column.peak .ph-year-space i {
+  background:linear-gradient(0deg,var(--peak-base),var(--peak-tip));
+  box-shadow:inset -3px 0 0 color-mix(in srgb,var(--peak-base) 60%,black),inset 3px 0 0 color-mix(in srgb,var(--peak-tip) 60%,white),inset 0 2px 0 var(--specular);
+}
+.ph-column.peak .ph-year-space i::after {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--peak-base) 60%,black),var(--peak-tip) 40%,var(--specular) 50%,var(--peak-tip) 60%,color-mix(in srgb,var(--peak-base) 60%,black));
+}
+.ph-year-space i.negative {transform-origin:top;border-radius:0 0 5px 5px;box-shadow:inset -3px 0 0 var(--bar-depth-dark),inset 3px 0 0 var(--bar-depth-light),inset 0 -2px 0 var(--specular)}
+.ph-year-space i.negative::before {border-radius:0 0 5px 5px;top:auto;bottom:0;height:45%}
+.ph-year-space i.negative::after {top:auto;bottom:-4px;left:-2px;right:-2px;height:6px;border-radius:0 0 3px 3px;transform:skewX(8deg)}
 .ph-column:is(:hover,:focus-visible) {color:var(--primary-text);background:var(--primary-soft);outline-offset:-2px}
+.ph-column:is(:hover,:focus-visible) .ph-year-space i {filter:brightness(1.08) saturate(1.05)}
 .ph-year-tip {margin-top:7px;padding:10px;border-radius:var(--radius-sm);font-size:var(--fs-sm);color:var(--primary-text);background:var(--primary-soft)}
 @media(prefers-reduced-motion:no-preference){.ph-year-space i{animation:ph-rise 330ms ease-out backwards}}
 @keyframes ph-rise {from{transform:scaleY(0)}}
+
+/* ---- 3D donut: extruded ring with depth, lighting, and animated sweep ---- */
+.cc-ring svg,.ov-ring svg,.ph-wheel svg {
+  filter:drop-shadow(0 3px 6px var(--floor-shadow));
+}
+.cc-ring circle[stroke-width],.ov-ring circle[stroke-width],.ph-wheel circle[stroke-width] {
+  transition:stroke-width .18s ease,filter .18s ease;
+}
+.cc-ring circle[stroke-width]:hover,.cc-ring circle[stroke-width]:focus-visible,
+.ov-ring circle[stroke-width]:hover,.ov-ring circle[stroke-width]:focus-visible,
+.ph-wheel circle[stroke-width]:hover,.ph-wheel circle[stroke-width]:focus-visible {
+  stroke-width:17;filter:brightness(1.1);
+}
+.cc-ring g,.ov-ring g,.ph-wheel g {cursor:pointer}
+.cc-ring g:hover circle,.cc-ring g:focus-visible circle,
+.ov-ring g:hover circle,.ov-ring g:focus-visible circle,
+.ph-wheel g:hover circle,.ph-wheel g:focus-visible circle {stroke-width:17}
+
+/* ---- 3D ranking rows: numbered chip with depth, track with gradient ---- */
+.cc-share-row,.ph-rank-row,.pho-bar {
+  position:relative;transition:transform .15s ease,box-shadow .15s ease;
+}
+.cc-share-row:hover,.cc-share-row:focus-visible,
+.ph-rank-row:hover,.ph-rank-row:focus-visible,
+.pho-bar:hover,.pho-bar:focus-visible {
+  transform:translateY(-1px);
+  box-shadow:0 2px 8px var(--floor-shadow);
+}
+.cc-position,.ph-rank-no,.pho-bar-no,.ov-rank-no {
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 var(--specular);
+}
+.cc-share-track i,.ph-rank-track i,.pho-bar-track i,.ov-rank-track i {
+  box-shadow:inset 0 1px 0 var(--specular),inset 0 -1px 0 rgba(0,0,0,.12);
+}
 
 @media screen and (max-width:600px) {
   :is(.ph-ranking .ph-rank-name,.pho-bars .pho-bar-name,.cc-bars .cc-group-name) {
     white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;
   }
 }
+
+/* ---- print: flat, legible, no dark backgrounds ---- */
 @media print {
   .ph .ph-chart-pair,.pho .pho-charts,.cc .cc-charts,.ov-top .ov-chart-grid {
     display:block;
@@ -40,8 +122,15 @@
   .ph-column .ph-year-value,.ph-column strong,.ph-column small {font-size:8pt}
   .ph-year-space i {
     animation:none;print-color-adjust:exact;-webkit-print-color-adjust:exact;
+    box-shadow:none;
   }
+  .ph-year-space i::before,.ph-year-space i::after {display:none}
+  .ph-year-space::after {display:none}
   .ph-year-space i.has-value {outline:1px solid #284c88;outline-offset:-1px}
   .ph .ph-ranking {max-height:none;overflow:visible}
   .ph .ph-trend,.pho .pho-chart,.cc .cc-chart {container-type:normal;break-inside:avoid}
+  .cc-ring svg,.ov-ring svg,.ph-wheel svg {filter:none}
+  .cc-share-row:hover,.cc-share-row:focus-visible,
+  .ph-rank-row:hover,.ph-rank-row:focus-visible,
+  .pho-bar:hover,.pho-bar:focus-visible {transform:none;box-shadow:none}
 }

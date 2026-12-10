@@ -92,7 +92,7 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
 
     async editRowText({ items, patch }) {
       const first = items[0];
-      const { _catalogCode, ...versions } = await rpc('erp_price_edit_row_text', {
+      const { _catalogCode, ...versions } = await rpc('spec' in patch ? 'erp_price_edit_row_details' : 'erp_price_edit_row_text', {
         p_code: first.catalog_code || '', p_old_name: first.name, p_patch: patch,
         p_expected: Object.fromEntries(items.map(it => [it.id, { name: it.name, spec: it.spec || '' }])),
       });
@@ -108,13 +108,13 @@ export function createPriceApi(sb, { explain = (e) => e?.message || String(e), a
       };
       if (renames.length) {
         args.p_renames = renames.map(change => ({
-          code:change.code, old_name:change.oldName, name:change.name,
+          code:change.code, old_name:change.oldName, ...change.patch,
           expected:Object.fromEntries(change.items.map(it => [it.id,{name:it.name,spec:it.spec || ''}]))
         }));
         const names = new Map(renames.flatMap(change => change.items.map(it => [it.id,change])));
         args.p_items = args.p_items.map(it => {
           const change = names.get(it.id);
-          return change && (it.catalog_code || '') === change.code ? {...it,name:change.name} : it;
+          return change && (it.catalog_code || '') === change.code ? {...it,...change.patch} : it;
         });
       }
       const d = await rpc(renames.length ? 'erp_price_save_contract_rename' : 'erp_price_save_contract', args);

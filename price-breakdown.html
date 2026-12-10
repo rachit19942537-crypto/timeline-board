@@ -577,7 +577,11 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   .main table.sheet .mv button, .main table.sheet .mv .dh { min-width: 26px; }
   .main table.sheet .nm { padding-inline: 5px; }
   .md .mb { overflow-x: auto; }
-}</style>
+}@media screen {
+  table.sheet.edit-details .det { width:auto!important; min-width:8rem!important; max-width:none; padding:6px!important; font-size:15px; }
+  table.sheet.edit-details .det input { display:block; width:100%; min-width:0; box-sizing:border-box; }
+}
+</style>
 </head>
 <body>
 <div id="app"></div>
@@ -1561,11 +1565,11 @@ async function saveContract() {
     const r = await api('saveContract', { contract: payload, items, renames });
     for (const [index, saved] of (r.renames || []).entries()) {
       const change = renames[index];
-      PRICE.applyRowText(S.db, CMP.edits, change.items, { name: change.name }, saved);
-      if (!change.code) {
+      PRICE.applyRowText(S.db, CMP.edits, change.items, change.patch, saved);
+      if (!change.code && change.patch.name) {
         for (const list of S.db.Lists.filter(l => l.type === 'roworder' &&
           S.db.Contracts.some(c => c.product === l.value && change.items.some(it => it.contract_id === c.id)))) {
-          list.label = JSON.stringify(rowOrderOf(list.value).map(k => k === 'n:' + change.oldName ? 'n:' + change.name : k));
+          list.label = JSON.stringify(rowOrderOf(list.value).map(k => k === 'n:' + change.oldName ? 'n:' + change.patch.name : k));
         }
       }
     }
@@ -1788,6 +1792,10 @@ function fitSheet() {   // ย่อทั้งตารางให้พอ�
   const lab = document.getElementById('fitInfo'); if (lab) lab.textContent = wrap.classList.contains('fitted') ? `ย่อ ${Math.round(z * 100)}%` : (z < 1 ? 'กว้างเกินจอ · เลื่อนซ้าย-ขวาดู' : '');
 }
 window.addEventListener('resize', () => { clearTimeout(fitSheet._t); fitSheet._t = setTimeout(fitSheet, 150); });
+// Another job may fill a missing spec in an old row. All linked lines blank means blank.
+function displayedRowSpec(row, group) {
+  return row.spec || group?.items.find(it => it.spec)?.spec || '';
+}
 function viewCompare(product, focus) {
   CMP.edits = CMP.edits || {};
   const withItems = S.db.Contracts.filter(c => itemsOf(c.id).length || PLAN_STATUS.includes(c.status) || (CMP.sel && CMP.sel.has(c.id)) || (CMP.edits && CMP.edits[c.id]));   // งานที่เพิ่งสร้าง/เลือกอยู่ ต้องเห็นแม้ยังไม่มีรายการ
@@ -1806,8 +1814,12 @@ function viewCompare(product, focus) {
   let rows = [...rowsMap.values()];
   // ยี่ห้อ/รุ่น: งานใหม่ ๆ มักไม่ได้กรอก → ถ้าทุกคอลัมน์ที่เลือกว่าง ให้ดึงจากงานอื่นของสินค้านี้ (ปีล่าสุดก่อน) หรือจากรายการสินค้า
   const byC = new Map(S.db.Contracts.map(c => [c.id, c])), yrOf = it => String((byC.get(it.contract_id) || {}).fiscal_year || '');
-  const anyField = (k, f) => { if (!k || k.startsWith('n:')) return ''; const its = S.db.Items.filter(it => it.catalog_code === k && String(it[f] || '').trim()).sort((a, b) => (f === 'spec' ? (/[\/|]/.test(b.spec) ? 1 : 0) - (/[\/|]/.test(a.spec) ? 1 : 0) : 0) || yrOf(b).localeCompare(yrOf(a))); if (its.length) return String(its[0][f]).trim(); /* spec: เอาที่มีทั้งยี่ห้อ/รุ่นก่อน แล้วค่อยปีล่าสุด */ const cat = catByKey(k); return cat ? (f === 'spec' ? String(cat.brand || '').trim() : String(cat.unit || '').trim()) : ''; };
-  rows.forEach(r => { if (!String(r.unit || '').trim()) r.unit = anyField(r.k, 'unit'); });
+  rows.forEach(r => {
+    if (!r.unit) {
+      const recent = S.db.Items.filter(it => it.catalog_code === r.k && it.unit).sort((a,b) => yrOf(b).localeCompare(yrOf(a)));
+      r.unit = recent[0]?.unit || catByKey(r.k)?.unit || '';
+    }
+  });
   const isDiff = r => { const vs = cols.map(c => r.cells[c.id]); if (vs.some(v => !v)) return true; const p = vs.map(v => N(v.price_unit)); return Math.max(...p) - Math.min(...p) > 0.5; };
   rows.forEach(r => { r.diff = isDiff(r); r.have = cols.filter(c => r.cells[c.id]).length; });
   if (CMP.diffOnly) rows = rows.filter(r => r.diff);
@@ -1821,7 +1833,7 @@ function viewCompare(product, focus) {
   const prevVal = (r, i) => { for (let j = i - 1; j >= 0; j--) { const pv = r.cells[cols[j].id]; if (pv && val(pv)) return val(pv); } return 0; };
   // ---- ตารางหน้าตาแบบชีต: ลำดับ | รายการ | ยี่ห้อ | รุ่น | จำนวน | หน่วย | ราคาแต่ละคอลัมน์ + เพิ่ม/ลด % ----
   const sums = cols.map(c => colItems(c).reduce((t, i) => t + N(i.price_total), 0));
-  const splitSpec = sp => { const m = String(sp || '').split(/\s*[\/|]\s*/); return [m[0] || '', m.slice(1).join(' / ')]; };
+  const splitSpec = PRICE.splitItemSpec;
   let flat = firstRows.concat(groups.flatMap(g => g.rows));
   const savedOrd = rowOrderOf(CMP.product);   // ผู้ใช้เคยโยกลำดับของสินค้านี้ → ใช้ลำดับนั้นก่อน แถวใหม่ที่ยังไม่รู้จักต่อท้าย
   if (savedOrd.length) { const pos = new Map(savedOrd.map((k, i) => [k, i])); flat = flat.filter(r => pos.has(r.k)).sort((a, b) => pos.get(a.k) - pos.get(b.k)).concat(flat.filter(r => !pos.has(r.k))); }
@@ -1843,6 +1855,7 @@ function viewCompare(product, focus) {
       r.identity = PRICE.rowIdentity(group, r.master, byC);
       r.name = r.identity.name;
     }
+    r.spec = displayedRowSpec(r, group);
     const [br, md] = splitSpec(r.spec);
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0;
     const ed = canWrite() && cols.some(isEditCol);   // ช่องชื่อ/รายละเอียดเปิดเมื่อมีคอลัมน์ที่กด ✎ แก้ไข อยู่
@@ -1851,13 +1864,22 @@ function viewCompare(product, focus) {
       const target = `data-job="${esc(c.id)}" data-index="${index}"`;
       return `<fieldset class="item-editor"><legend>${esc(c.contract_no || c.id)} · ${esc(c.fiscal_year)}</legend>
         <label class="item-text">ชื่อรายการ<input data-item-text="name" ${target} value="${esc(it.name)}" required></label>
-        <label class="item-text">รายละเอียด / ยี่ห้อ / รุ่น<input data-item-text="spec" ${target} value="${esc(it.spec)}"></label>
         ${it.catalog_code ? '' : '<small>รายการไม่มี SKU จะเปลี่ยนชื่อร่วมกับงานที่ใช้ชื่อเดิม</small>'}</fieldset>`;
     }).join('');
+    const editing = ed || !!sharedGroups;
+    const sharedInput = (field, title, value) => group ? rowField(group, field, title, value) : '';
+    const nameEditor = sharedGroups ? rowTextEditor(group, r) : editors ||
+      (ed ? sharedInput('name', 'ชื่อรายการ', r.name) : '');
+    const partCell = (field, title, value) => {
+      if (!editing) return esc(value);
+      if (group) return sharedInput(field, title, value);
+      const owner = cols.find(c => isEditCol(c) && r.cells[c.id]);
+      return owner ? `<input aria-label="${title}" data-new-part="${field}" data-job="${esc(owner.id)}" data-index="${r.indexes[owner.id]}" value="${esc(value)}">` : esc(value);
+    };
     const actions = ed ? `<button type="button" class="rowdel sku" data-chsku="${esc(r.k)}">⇄ เปลี่ยน SKU</button><button type="button" class="rowdel" data-delitem="${esc(r.k)}">🗑 ลบแถว</button>` : '';
-    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}${(r.identity?.labels || PRICE.jobNames(r, cols)).map(label => `<div class="small muted">${esc(label)}</div>`).join('')}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${sharedGroups ? rowTextEditor(sharedGroups.get(r.k), r) : ''}${editors}${actions}</div></div></td><td class="det">${esc(br)}</td><td class="det">${esc(md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
+    const rh = `<td class="nm"><div class="namecell">${thumbHtml(r.k, r.name, !ed)}<div>${esc(r.name)}${(r.identity?.labels || PRICE.jobNames(r, cols)).map(label => `<div class="small muted">${esc(label)}</div>`).join('')}<div class="small muted">${r.k.startsWith('n:') ? '' : 'SKU ' + esc(skuOf(r.k))}</div>${nameEditor}${actions}</div></div></td><td class="det">${partCell('brand','ยี่ห้อ',br)}</td><td class="det">${partCell('model','รุ่น',md)}</td>${showQty ? `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td>` : ''}`;
     const canMv = ed;   // โหมดแก้ไข: โยกได้ทุกแถว (ลำดับเก็บต่อสินค้า + seq ของงานที่กำลังแก้)
-    let line = `<tr class="${r.have < cols.length ? 'partial' : ''}" data-rk="${esc(r.k)}"><td class="c">${canMv ? `<div class="mv"><span class="dh" data-dh="${esc(r.k)}" title="ลากเพื่อย้ายแถว">⠿</span><button type="button" data-mv="${esc(r.k)}" data-dir="-1" title="เลื่อนขึ้น" ${n === 0 ? 'disabled' : ''}>▲</button>${n + 1}<button type="button" data-mv="${esc(r.k)}" data-dir="1" title="เลื่อนลง" ${n === flat.length - 1 ? 'disabled' : ''}>▼</button></div>` : n + 1}</td>${rh}`;
+    let line = `<tr class="${r.have < cols.length ? 'partial' : ''}" data-rk="${esc(r.k)}" data-spec="${esc(r.spec)}"><td class="c">${canMv ? `<div class="mv"><span class="dh" data-dh="${esc(r.k)}" title="ลากเพื่อย้ายแถว">⠿</span><button type="button" data-mv="${esc(r.k)}" data-dir="-1" title="เลื่อนขึ้น" ${n === 0 ? 'disabled' : ''}>▲</button>${n + 1}<button type="button" data-mv="${esc(r.k)}" data-dir="1" title="เลื่อนลง" ${n === flat.length - 1 ? 'disabled' : ''}>▼</button></div>` : n + 1}</td>${rh}`;
     cols.forEach((c, i) => {
       const it = r.cells[c.id], plan = isPlanCol(c), edit = isEditCol(c), pv = prevVal(r, i), cls = plan ? 'plan' : edit ? 'edit' : '';
       if (!it) line += `<td class="n ${cls}">${edit ? `<button class="btn sm" data-addrow="${c.id}" data-k="${esc(r.k)}" title="ใส่รายการนี้ให้งานนี้">＋ ใส่</button>` : '<span class="bd warn">ไม่มี</span>'}</td><td class="n ${cls}"></td>${i > 0 ? `<td class="c s ${cls}"></td>` : ''}`;
@@ -1870,14 +1892,14 @@ function viewCompare(product, focus) {
   const footPlan = (c, i) => { const plan = isPlanCol(c), edit = isEditCol(c), cls = plan ? 'plan' : edit ? 'edit' : ''; const e = CMP.edits[c.id]; return `<td class="n ${cls}">${edit ? `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-fit="${c.id}" title="ปรับราคาทุกรายการตามสัดส่วนให้ยอดรวม = เป้า">⚖ เท่าเป้า</button><button class="btn ${e && e.dirty ? 'p' : ''} sm" data-save="${c.id}">💾 บันทึก${e && e.dirty ? ' •' : ''}</button></div><div class="small" style="margin-top:4px"><a href="#/contract/${c.id}">เปิดงาน →</a></div>` : `<a href="#/contract/${c.id}">เปิดงาน →</a>`}</td><td class="${cls}"></td>${i > 0 ? `<td class="${cls}"></td>` : ''}`; };
   const addRow = canWrite() && cols.some(isEditCol) ? `<tr class="addrow noprint"><td class="c">＋</td><td colspan="5"><input id="newRowName" list="dl-cmpcat" placeholder="＋ พิมพ์ชื่อรายการใหม่ แล้วกด Enter (ใส่ให้คอลัมน์ขวาสุด)" style="width:100%"><datalist id="dl-cmpcat">${catalogFor(cols[0] && cols[0].brand).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></td><td colspan="${cols.length * 3 - 1}" class="small muted">หรือกด "＋ ใส่" ในช่องของงานที่ยังไม่มีรายการนั้น · กด ✎ แก้ไข ที่หัวคอลัมน์ก่อน แล้วพิมพ์ทับได้</td></tr>` : '';
   return `${priceTabs('compare')}<div class="hdr"><h1>ตารางราคา</h1>${canWrite() ? `<button id="editRowText" class="btn noprint" aria-pressed="${!!CMP.rowMode}">${CMP.rowMode ? '✓ เสร็จ' : '✎ แก้ชื่อและรายละเอียด'}</button>` : ''}<span id="asStatus" class="small ${cmpDirty() ? 'muted' : 'down'}">${cmpDirty() ? 'แก้แล้ว · จะบันทึกอัตโนมัติ…' : (canWrite() ? 'พิมพ์ได้เลย ระบบบันทึกให้เอง' : '')}</span><span class="sp"></span>${canWrite() ? `<button class="btn ${cmpDirty() ? 'p' : ''}" id="saveAll" title="ปกติไม่ต้องกด ระบบบันทึกเองหลังหยุดพิมพ์ 2 วินาที">💾 บันทึกทั้งหมด${cmpDirty() ? ' •' : ''}</button><button class="btn p" id="newJobBtn" title="กรอกข้อมูลงานสั้น ๆ แล้วระบบพาไปกรอกราคาในตาราง">＋ งานใหม่</button>` : ''}<button class="btn" id="csvCmp">⇩ Excel/CSV</button><button class="btn" id="printCmp">🖨 พิมพ์ตาราง</button></div>
-  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อครั้งเดียว ชื่อจะเปลี่ยนทุกงานที่ใช้รายการเดียวกัน ส่วนรายละเอียดเลือกได้ว่าจะเปลี่ยนทุกงานหรือเฉพาะงานนี้ · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
+  ${tip('compare', '<b>ตัวเลขทุกคอลัมน์เป็นอ่านอย่างเดียว</b> จะแก้คอลัมน์ไหน กด <b>✎ แก้ไข</b> ที่หัวคอลัมน์นั้น → ช่องป้อนจะเปิดขึ้น พิมพ์แล้วระบบ<b>บันทึกให้เองหลังหยุดพิมพ์ 2 วินาที</b> → กด <b>✓ เสร็จ</b> กลับเป็นตัวเลขดำ · Enter/↓ ไปแถวถัดไป · วางจาก Excel ได้ทีเดียวหลายช่อง · แก้ชื่อครั้งเดียว ชื่อจะเปลี่ยนทุกงานที่ใช้รายการเดียวกัน ยี่ห้อและรุ่นจะเปลี่ยนทุกงานที่ใช้รายการเดียวกัน · แถวล่างสุดพิมพ์ชื่อรายการใหม่ · งานใหม่กด <b>＋ งานใหม่</b> (กรอกหัวงานสั้น ๆ กดยืนยัน แล้วมากรอก/แก้ราคาในคอลัมน์ใหม่ขวาสุด) · % เขียว = แพงขึ้นจากคอลัมน์ซ้าย แดง = ถูกลง')}
   <div class="card noprint"><div class="filters">
     <div class="f"><label>สินค้า/รุ่น</label><select id="cmpProd">${prods.map(pv => `<option value="${esc(pv)}" ${pv === CMP.product ? 'selected' : ''}>${esc(prodName(pv))} (${withItems.filter(c => c.product === pv).length} งาน)</option>`).join('')}</select></div>
     <div class="f"><label>&nbsp;</label><label class="chip ${CMP.diffOnly ? 'on' : ''}"><input type="checkbox" id="cmpDiff" ${CMP.diffOnly ? 'checked' : ''}> แสดงเฉพาะที่ต่างกัน</label></div>
     <div class="f noprint hide-m"><label>มุมมองตาราง</label><div class="row" style="gap:6px"><label class="chip ${VIEW.fit ? 'on' : ''}" title="ย่อตารางให้เห็นครบทุกคอลัมน์โดยไม่ต้องเลื่อน"><input type="checkbox" id="vFit" ${VIEW.fit ? 'checked' : ''}> พอดีจอ <span id="fitInfo" class="small muted"></span></label><label class="chip ${VIEW.det ? 'on' : ''}"><input type="checkbox" id="vDet" ${VIEW.det ? 'checked' : ''}> ยี่ห้อ/รุ่น</label><select id="vImg" title="ขนาดรูปสินค้าในตาราง" style="min-height:0;width:auto;padding:6px 8px;border-radius:999px;font-size:13.5px"><option value="s" ${VIEW.img === 's' ? 'selected' : ''}>รูปเล็ก</option><option value="m" ${VIEW.img === 'm' ? 'selected' : ''}>รูปกลาง</option><option value="l" ${VIEW.img === 'l' ? 'selected' : ''}>รูปใหญ่</option></select></div></div>
   </div><details class="selwrap" id="selWrap" ${VIEW.selOpen ? 'open' : ''}><summary class="small" style="cursor:pointer;margin-top:12px"><b>งานที่เทียบอยู่: ${cols.length} งาน</b> (${cols.map(c => c.fiscal_year).join(', ') || '-'}) · แตะเพื่อเลือกงานอื่น</summary><div class="f" style="margin-top:8px"><label>ติ๊กงานที่อยากดูเทียบกัน (เรียงเก่า → ใหม่ · งานที่ส่งมอบแล้วอ่านอย่างเดียว 🔒 · ทุกคอลัมน์เป็นตัวเลขอ่านอย่างเดียว กด ✎ แก้ไข ที่หัวคอลัมน์เมื่อจะแก้)</label><div class="row">${cands.map(c => `<label class="chip ${CMP.sel.has(c.id) ? 'on' : ''}"><input type="checkbox" data-cmp="${c.id}" ${CMP.sel.has(c.id) ? 'checked' : ''}> ${esc(c.fiscal_year)} ${esc(c.company)} ${esc(c.contract_no || c.description || c.status)}${PLAN_STATUS.includes(c.status) ? ' <span class="bd b" style="padding:0 6px">แผน</span>' : ''}</label>`).join('') || '<span class="muted">ยังไม่มีงานของสินค้านี้</span>'}</div></div></details></div>
   <div class="card tight"><div class="ct"><h2>${esc(prodName(CMP.product))} <span class="small muted" style="font-weight:400">· ${cols.map(c => c.fiscal_year).filter((v, i, a) => a.indexOf(v) === i).join(' / ')}</span></h2><span class="sp"></span><span class="small muted">${rows.filter(r => r.diff).length} รายการต่างกัน จาก ${rowsMap.size}</span></div>
-  ${emptyBanner}${dlAgency}<div class="tw"><table class="sheet ${VIEW.det ? '' : 'nodet'} img-${VIEW.img}"><thead>
+  ${emptyBanner}${dlAgency}<div class="tw"><table class="sheet ${edAny || sharedGroups ? 'edit-details' : VIEW.det ? '' : 'nodet'} img-${VIEW.img}"><thead>
     <tr><th rowspan="2" class="c" style="width:44px;min-width:44px;max-width:44px;padding:6px 2px">ลำดับ</th><th rowspan="2" class="nm" style="min-width:220px">รายการ / รายละเอียด</th><th rowspan="2" class="det" style="min-width:70px">ยี่ห้อ</th><th rowspan="2" class="det" style="min-width:80px">รุ่น</th>${showQty ? '<th rowspan="2" class="c">จำนวน</th>' : ''}${head1}</tr>
     <tr>${head2}</tr></thead><tbody>
   ${body || `<tr><td colspan="${nCols}" class="muted" style="padding:16px">${!cols.length ? 'ติ๊กเลือกงานอย่างน้อย 1 งานด้านบน' : cols.every(c => !colItems(c).length) ? 'คอลัมน์ที่เลือกยังไม่มีรายการ — พิมพ์ชื่อรายการที่แถวล่างสุด หรือติ๊กงานเก่าด้านบนมาเทียบ' : 'ไม่มีรายการที่ต่างกัน (เอาติ๊ก "แสดงเฉพาะที่ต่างกัน" ออกเพื่อดูทั้งหมด)'}</td></tr>`}${addRow}
@@ -2070,6 +2092,7 @@ async function saveCols(ids) {   // บันทึกคอลัมน์ท�
 }
 let columnSave = null;
 function autosaveNow() {
+  if (rowDrafts.size || rowSaving) return flushRowText().then(ok => ok && autosaveNow());
   if (!columnSave) columnSave = saveDirtyColumns().finally(() => { columnSave = null; });
   return columnSave;
 }
@@ -2151,22 +2174,14 @@ function bindJobText(inp, contract, index, field) {
     }
     const group = PRICE.priceRowGroups(S.db.Items).get(key);
     if (item.id && group && (item.catalog_code || group.jobs.size > 1)) {
-      const scope = field === 'name' ? 'all' : await modal('เปลี่ยน' + (field === 'name' ? 'ชื่อรายการ' : 'รายละเอียด'),
-        `<p>${esc(old || '—')} → <strong>${esc(value || '—')}</strong></p>`, [
-          {label:'ยกเลิก',value:false}, {label:'เฉพาะงานนี้',value:'job'},
-          {label:`เปลี่ยน${field === 'name' ? 'ชื่อนี้' : 'รายละเอียดนี้'}ทุกงาน (${group.jobs.size} งาน)`,primary:true,value:'all'}
-        ], {width:520, setup:ov => ov.querySelector('.mf .p').focus()});
-      if (!scope) { inp.value = old; return; }
-      if (scope === 'all') {
-        if (columnSave) await columnSave;
-        if (cmpDirty()) await autosaveNow();
-        if (cmpDirty()) { inp.value = old; return false; }
-        // A completed column save can reissue item IDs. Resolve the same group again.
-        const current = PRICE.priceRowGroups(S.db.Items).get(key);
-        if (!current) { render(); toast('ไม่พบแถวเดิม กรุณาตรวจรายการอีกครั้ง', 'bad'); return false; }
-        rowDrafts.set(current.items[0].id, { [field]:value });
-        return await flushRowText();
-      }
+      if (columnSave) await columnSave;
+      if (cmpDirty()) await autosaveNow();
+      if (cmpDirty()) { inp.value = old; return false; }
+      // A completed column save can reissue item IDs. Resolve the same group again.
+      const current = PRICE.priceRowGroups(S.db.Items).get(key);
+      if (!current) { render(); toast('ไม่พบแถวเดิม กรุณาตรวจรายการอีกครั้ง', 'bad'); return false; }
+      rowDrafts.set(current.items[0].id, { [field]:value });
+      return await flushRowText();
     }
     const live = S.db.Contracts.find(c => c.id === contract.id);
     const edit = planEdit(live);
@@ -2262,14 +2277,13 @@ async function offerMerge(source, job, targets) {
 const rowDrafts = new Map();
 let rowSaving = null, rowTimer = null;
 
+function rowField(group, field, title, original) {
+  const id = group.items[0].id, value = rowDrafts.get(id)?.[field] ?? original;
+  return `<input class="noprint" aria-label="${title}" data-shared-field="${field}" data-line="${esc(id)}" data-original="${esc(original)}" value="${esc(value)}">`;
+}
 function rowTextEditor(group, row) {
   if (!group) return '';
-  const id = group.items[0].id, draft = rowDrafts.get(id);
-  const input = (field, title) => {
-    const value = draft?.[field] ?? row[field];
-    return `<label>${title}<input data-shared-field="${field}" data-line="${esc(id)}" value="${esc(value)}" data-original="${esc(row[field])}"></label>`;
-  };
-  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${row.identity?.names.length > 1 ? `<button type="button" class="btn sm" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : ''}${input('name','ชื่อรายการ')}${input('spec','รายละเอียด / ยี่ห้อ / รุ่น')}<button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
+  return `<fieldset class="row-text-editor noprint"><legend>แก้ร่วมกัน ${group.jobs.size} งาน</legend>${row.identity?.names.length > 1 ? `<button type="button" class="btn sm" data-unify="${esc(row.k)}">ใช้ชื่อเดียวกันทุกงาน</button>` : ''}<label>ชื่อรายการ${rowField(group,'name','ชื่อรายการ',row.name)}</label><button type="button" class="btn sm" data-merge-key="${esc(row.k)}">รวมกับแถวอื่น…</button></fieldset>`;
 }
 
 function redrawRowText() {
@@ -2285,6 +2299,7 @@ function redrawRowText() {
 }
 
 async function saveRowDrafts() {
+  if (columnSave) await columnSave;
   let error = '', merged;
   while (rowDrafts.size) {
     const [id, patch] = rowDrafts.entries().next().value;
@@ -2302,6 +2317,12 @@ async function saveRowDrafts() {
           merged = !!await offerMerge(key, null, targets);
           continue;
         }
+      }
+      if ('brand' in patch || 'model' in patch) {
+        const source = patch.baseSpec;
+        const [brand, model] = PRICE.splitItemSpec(source);
+        patch.spec = PRICE.joinItemSpec(patch.brand ?? brand, patch.model ?? model);
+        delete patch.brand; delete patch.model; delete patch.baseSpec;
       }
       const saved = await api('editRowText', { items: group.items, patch });
       PRICE.applyRowText(S.db, CMP.edits, group.items, patch, saved);
@@ -2362,11 +2383,24 @@ function bindRowText() {
     const key = btn.dataset.mergeKey;
     await offerMerge(key, null, mergeTargets(key));
   });
+  document.querySelectorAll('[data-new-part]').forEach(input => input.onchange = () => {
+    const edit = planEdit(colOf(input.dataset.job)), item = edit.items[Number(input.dataset.index)];
+    const parts = PRICE.splitItemSpec(item.spec), i = input.dataset.newPart === 'brand' ? 0 : 1;
+    parts[i] = input.value;
+    try { item.spec = PRICE.joinItemSpec(...parts); edit.dirty = true; scheduleAutosave(); }
+    catch (e) { input.value = PRICE.splitItemSpec(item.spec)[i]; toast(e.message, 'bad'); }
+  });
   const inputs = [...document.querySelectorAll('[data-shared-field]')];
   inputs.forEach((el, index) => {
     const { line, sharedField } = el.dataset;
     el.oninput = () => {
       const patch = rowDrafts.get(line) || {};
+      if (sharedField === 'brand' || sharedField === 'model') {
+        const tr = el.closest('tr');
+        const sibling = tr.querySelector(`[data-shared-field="${sharedField === 'brand' ? 'model' : 'brand'}"]`);
+        patch.baseSpec = tr.dataset.spec;
+        if (sibling.value !== sibling.dataset.original) patch[sibling.dataset.sharedField] = sibling.value;
+      }
       patch[sharedField] = el.value;
       rowDrafts.set(line, patch);
       clearTimeout(rowTimer);
@@ -2380,6 +2414,7 @@ function bindRowText() {
         const patch = rowDrafts.get(line);
         if (patch) {
           delete patch[sharedField];
+          if (!('brand' in patch || 'model' in patch)) delete patch.baseSpec;
           if (!Object.keys(patch).length) rowDrafts.delete(line);
         }
         el.value = el.dataset.original;
@@ -2460,7 +2495,7 @@ function bindCompare() {
   });
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
     const c = colOf(b.dataset.save); planEdit(c).dirty = true; clearTimeout(AS_T); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
-    try { await saveCols([c.id]); toast('บันทึกคอลัมน์นี้แล้ว ✓', 'ok'); asStatus('บันทึกแล้ว ✓', 'down'); render(); } catch (err) { toast(err.message, 'bad'); b.disabled = false; b.textContent = '💾 บันทึก'; }
+    try { if (!await flushRowText()) { b.disabled=false; return; } await saveCols([c.id]); toast('บันทึกคอลัมน์นี้แล้ว ✓', 'ok'); asStatus('บันทึกแล้ว ✓', 'down'); render(); } catch (err) { toast(err.message, 'bad'); b.disabled = false; b.textContent = '💾 บันทึก'; }
   });
   const editCols = () => S.db.Contracts.filter(c => CMP.sel.has(c.id) && isEditCol(c));
   document.querySelectorAll('[data-item-text]').forEach(inp => {
@@ -2485,7 +2520,7 @@ function bindCompare() {
   $('#saveAll') && ($('#saveAll').onclick = async () => {
     const ids = Object.keys(CMP.edits).filter(id => CMP.edits[id].dirty); if (!ids.length) return toast('บันทึกครบแล้ว ไม่มีอะไรค้าง', 'ok');
     clearTimeout(AS_T); const b = $('#saveAll'); b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก';
-    try { await saveCols(ids); toast(`บันทึกแล้ว ${ids.length} คอลัมน์ ✓`, 'ok'); render(); } catch (err) { toast(err.message, 'bad'); render(); }
+    try { if (!await flushRowText()) { b.disabled=false; return; } await saveCols(ids); toast(`บันทึกแล้ว ${ids.length} คอลัมน์ ✓`, 'ok'); render(); } catch (err) { toast(err.message, 'bad'); render(); }
   });
   $('#newPlan') && ($('#newPlan').onclick = newPlan);
   $('#addColBtn') && ($('#addColBtn').onclick = () => newJobModal());
@@ -2516,8 +2551,9 @@ function bindCompare() {
     const list = CAT_ORDER.flatMap(g => [...rows.values()].filter(r => r.cat === g));
     const val = it => CMP.mode === 'unit' ? N(it.price_unit) : N(it.price_total);
     const head = ['ลำดับ', 'รายการ / รายละเอียด', 'ยี่ห้อ', 'รุ่น', 'จำนวน', 'หน่วย']; cols.forEach((c, i) => { const nm = `${colTitle(c)} (${c.company} ${c.contract_no || c.status}${c.contract_date ? ' ' + c.contract_date : ''})`; head.push(nm + ' ราคา/หน่วย', nm + ' ราคารวม'); if (i > 0) head.push('เพิ่ม/ลด (%)'); });
-    const out = list.map((r, n) => { const sp = String(r.spec || '').split(/\s*[\/|]\s*/); const any = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean);   // จำนวน/หน่วย เอาจากคอลัมน์ใหม่สุด (ตรงกับบนจอ)
-      const line = [n + 1, [r.name,...PRICE.jobNames(r, cols)].join('\n'), sp[0] || '', sp.slice(1).join(' / '), any ? any.qty : '', r.unit || 'ชุด'];
+    const specGroups = PRICE.priceRowGroups(S.db.Items);
+    const out = list.map((r, n) => { const sp = PRICE.splitItemSpec(displayedRowSpec(r,specGroups.get(r.k))); const any = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean);   // จำนวน/หน่วย เอาจากคอลัมน์ใหม่สุด (ตรงกับบนจอ)
+      const line = [n + 1, [r.name,...PRICE.jobNames(r, cols)].join('\n'), sp[0] || '', sp[1], any ? any.qty : '', r.unit || 'ชุด'];
       cols.forEach((c, i) => { const it = r.cells[c.id]; line.push(it ? N(it.price_unit) : '', it ? N(it.price_total) : ''); if (i > 0) { let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } } line.push(it ? (pv ? Math.round((val(it) - pv) / pv * 10000) / 100 : 'ไม่มีราคาอ้างอิง') : ''); } }); return line; });
     const sums = cols.map(c => colItems(c).reduce((s2, x) => s2 + N(x.price_total), 0));
     const tot = ['', 'รวมทั้งสิ้น', '', '', '', '']; cols.forEach((c, i) => { tot.push(N(c.qty) ? Math.round(sums[i] / N(c.qty) * 100) / 100 : '', sums[i]); if (i > 0) tot.push(sums[i - 1] ? Math.round((sums[i] - sums[i - 1]) / sums[i - 1] * 10000) / 100 : ''); });
@@ -2533,7 +2569,7 @@ function compareDoc() {
   [...cols].reverse().forEach(c => colItems(c).forEach(it => { const k = keyOf(it); if (!rows.has(k)) rows.set(k, { k, name: catByKey(k)?.name || it.name, spec: it.spec || '', unit: it.unit || '', cat: catOf(it), cells: {} }); const r = rows.get(k); r.cells[c.id] = it; if (!r.spec && it.spec) r.spec = it.spec; if (!r.unit && it.unit) r.unit = it.unit; }));
   const list = CAT_ORDER.flatMap(g => [...rows.values()].filter(r => r.cat === g));
   const val = it => N(it.price_unit);
-  const splitSpec = sp => { const m = String(sp || '').split(/\s*[\/|]\s*/); return [m[0] || '', m.slice(1).join(' / ')]; };
+  const splitSpec = PRICE.splitItemSpec;
   const pct = (v, pv) => !pv ? 'ไม่มีราคาอ้างอิง' : (v - pv) / pv * 100;
   const pctTxt = x => typeof x === 'string' ? x : (Math.abs(x) < 0.05 ? '0.00%' : (x > 0 ? '+' : '') + fmt(x, 2) + '%');
   const sums = cols.map(c => colItems(c).reduce((s, i) => s + N(i.price_total), 0));
@@ -2541,7 +2577,8 @@ function compareDoc() {
   const title = `ตารางเทียบราคา ${prodName(CMP.product)} ${cols.length ? '· ' + cols.map(c => c.fiscal_year).filter((v, i, a) => a.indexOf(v) === i).join(' / ') : ''}`;
   const head = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}" colspan="${i > 0 ? 3 : 2}"><div>${esc(colTitle(c))}</div><div class="s">${esc(c.company)} · ${esc(c.agency)} · ${fmt0(c.qty)} ชุด${c.contract_no ? ' · ' + esc(c.contract_no) : ''}${c.contract_date ? ' · ' + esc(c.contract_date) : ''}</div></th>`; }).join('');
   const sub = cols.map((c, i) => { const plan = PLAN_STATUS.includes(c.status); return `<th class="${plan ? 'plan' : 'ref'}">ราคา/หน่วย</th><th class="${plan ? 'plan' : 'ref'}">ราคารวม</th>${i > 0 ? `<th class="${plan ? 'plan' : 'ref'} s">เพิ่ม/ลด (%)<br>ราคา/หน่วย</th>` : ''}`; }).join('');
-  const body = list.map((r, n) => { const [br, md] = splitSpec(r.spec); let line = `<tr><td class="c">${n + 1}</td><td>${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div>${esc(label)}</div>`).join('')}${r.k.startsWith('n:') ? '' : `<div style="font-size:10px;color:#666">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
+  const specGroups = PRICE.priceRowGroups(S.db.Items);
+  const body = list.map((r, n) => { const [br, md] = splitSpec(displayedRowSpec(r,specGroups.get(r.k))); let line = `<tr><td class="c">${n + 1}</td><td>${esc(r.name)}${PRICE.jobNames(r, cols).map(label => `<div>${esc(label)}</div>`).join('')}${r.k.startsWith('n:') ? '' : `<div style="font-size:10px;color:#666">SKU ${esc(skuOf(r.k))}</div>`}</td><td>${esc(br)}</td><td>${esc(md)}</td>`;
     const lastIt = [...cols].reverse().map(c => r.cells[c.id]).find(Boolean); const baseQ = lastIt ? N(lastIt.qty) : 0; line += `<td class="c">${lastIt ? fmt0(baseQ) : ''}</td><td class="c">${esc(r.unit || 'ชุด')}</td>`;
     cols.forEach((c, i) => { const it = r.cells[c.id], plan = PLAN_STATUS.includes(c.status); let pv = 0; for (let j = i - 1; j >= 0; j--) { const p2 = r.cells[cols[j].id]; if (p2 && val(p2)) { pv = val(p2); break; } }
       line += `<td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_unit)) : ''}</td><td class="n ${plan ? 'plan' : ''}">${it ? fmt(N(it.price_total)) + (N(it.qty) !== baseQ ? `<div style="font-size:10px;color:#666">(${fmt0(it.qty)} ${esc(r.unit || 'ชุด')})</div>` : '') : ''}</td>${i > 0 ? `<td class="c s ${plan ? 'plan' : ''} ${it && typeof pct(val(it), pv) === 'number' ? (pct(val(it), pv) > 0.05 ? 'up' : pct(val(it), pv) < -0.05 ? 'dn' : '') : ''}">${it ? pctTxt(pct(val(it), pv)) : ''}</td>` : ''}`; });
