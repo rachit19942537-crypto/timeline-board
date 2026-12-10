@@ -8,7 +8,7 @@ export function mountPriceScroll(page, doc) {
   const slider = document.createElement('input');
   slider.type = 'range';
   slider.min = '0';
-  slider.setAttribute('aria-label', 'à¹€à¸¥à¸·à¹ˆà¸­à¸™à¸•à¸²à¸£à¸²à¸‡à¸£à¸²à¸„à¸²à¸‹à¹‰à¸²à¸¢à¸«à¸£à¸·à¸­à¸‚à¸§à¸²');
+  slider.setAttribute('aria-label', 'เลื่อนตารางราคาซ้ายหรือขวา');
   footer.append(slider);
   page.after(footer);
 
@@ -63,7 +63,7 @@ export function mountPriceScroll(page, doc) {
       detach();
       wrap = next;
       if (wrap) {
-        wrap.setAttribute('aria-label', 'à¸•à¸²à¸£à¸²à¸‡à¸£à¸²à¸„à¸²');
+        wrap.setAttribute('aria-label', 'ตารางราคา');
         wrap.setAttribute('role', 'region');
         wrap.classList.add('price-scroll-target');
         wrap.addEventListener('wheel', wheel, { passive: false });
