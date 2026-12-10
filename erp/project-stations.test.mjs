@@ -141,5 +141,36 @@ eq('import arrived', letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'arrived
 eq('import received without a shipment record: transport is skipped', letters(po('received', imp)), 'DDDSSD');
 eq('a cancelled shipment is ignored', letters(po('sent', imp, [{ ref_no: 'SH-1', status: 'cancelled' }])), 'DDDCNN');
 
+// ---------- jobs imported from the "งานงบ" sheet (project.sheet_stage, migration 0038): the sheet proves stations without documents
+const sheetJob = (stage, status, bid, extra = {}) => PS({ project: { status, bid_result: bid, sheet_stage: stage, created_at: '2026-12-01T03:00:00Z' }, today: TODAY, ...extra });
+const sheetOnly = (r) => r.stations.filter((s) => s.bySheet).map((s) => s.key);
+r = sheetJob('not_submitted', 'planning', null);
+eq('sheet: not submitted', [letters(r), r.label, r.waiting, sheetOnly(r)], ['CNNNNNNN', 'ขั้นที่ 1 จาก 8: เสนอราคา', 'ตามชีตงานงบ: ยังไม่ยื่น · ยังไม่ได้ผูกใบเสนอราคากับโครงการนี้ · เปิดโครงการเมื่อ 1 ธ.ค. 2569', []]);
+eq('sheet: to submit', [letters(sheetJob('to_submit', 'planning', null)), sheetJob('to_submit', 'planning', null).waiting.split(' · ')[0]], ['CNNNNNNN', 'ตามชีตงานงบ: รอยื่นงาน']);
+r = sheetJob('awaiting_result', 'planning', null);
+eq('sheet: awaiting the result', [letters(r), r.label, r.waiting, sheetOnly(r), r.stations[0].docs], ['DCNNNNNN', 'ขั้นที่ 2 จาก 8: ได้รับงาน', 'ตามชีตงานงบ: รอประกาศผล · รอยืนยันว่าได้รับงาน', ['quote'],
+  [{ kind: 'sheet', no: 'ตามชีตงานงบ: รอประกาศผล', status: 'นำเข้าจากชีต ไม่มีเอกสารของขั้นนี้ในระบบ' }]]);
+r = sheetJob('awaiting_delivery', 'active', 'won');
+eq('sheet: awaiting delivery (won is proven by the project itself)', [letters(r), r.waiting, sheetOnly(r)], ['DDCNNNNN', 'ตามชีตงานงบ: รอส่งของ · ยังไม่มีใบสั่งซื้อของโครงการนี้', []]);
+r = sheetJob('delivered', 'active', 'won');
+eq('sheet: delivered, nothing bought in the ERP', [letters(r), r.label, r.waiting, sheetOnly(r)], ['DDSSDCNN', 'ขั้นที่ 6 จาก 8: วางบิล', 'ตามชีตงานงบ: ส่งของแล้ว · ยังไม่ได้ออกใบแจ้งหนี้', ['deliver']]);
+r = sheetJob('delivered', 'active', 'won', { orders: [P('sent')] });
+eq('sheet: delivered, but an order of the ERP still waits for goods', [letters(r), r.currentKey], ['DDDCDNNN', 'receive']);
+r = sheetJob('delivered', 'active', 'won', { milestones: [M(1, 'pending')] });
+eq('sheet: delivered wins over a pending milestone of the ERP', [letters(r), sheetOnly(r), r.stations[4].docs.length], ['DDSSDCNN', ['deliver'], 2]);
+r = sheetJob('paid', 'done', 'won');
+eq('sheet: paid and closed', [letters(r), r.label, r.waiting, r.current, sheetOnly(r)], ['DDSSDDDD', 'ครบทุกขั้น: ปิดงานแล้ว', 'ตามชีตงานงบ: รับเงินแล้ว', -1, ['deliver', 'invoice', 'paid']]);
+r = sheetJob('paid', 'active', 'won');
+eq('sheet: paid, project still open', [letters(r), r.currentKey, r.waiting], ['DDSSDDDC', 'closed', 'ตามชีตงานงบ: รับเงินแล้ว · รับเงินครบแล้ว รอปิดงาน (เปลี่ยนสถานะโครงการเป็น “เสร็จสิ้น”)']);
+r = sheetJob('paid', 'done', 'won', { invoices: [I('issued')] });
+eq('sheet: paid, an invoice of the ERP is unpaid: the sheet still proves the station', [letters(r), sheetOnly(r)], ['DDSSDDDD', ['deliver', 'paid']]);
+eq('sheet: a job marked lost ends at the first station', [letters(sheetJob('delivered', 'cancelled', 'lost')), sheetOnly(sheetJob('delivered', 'cancelled', 'lost')), sheetJob('delivered', 'cancelled', 'lost').waiting.includes('ชีต')], ['CNNNNNNN', [], false]);
+r = sheetJob('delivered', 'on_hold', 'won');
+eq('sheet: on hold', [letters(r), r.hold, r.waiting], ['DDSSDCNN', 'on_hold', 'โครงการพักไว้ · ค้างอยู่ที่ขั้น “วางบิล” · ตามชีตงานงบ: ส่งของแล้ว']);
+eq('sheet: an unknown stage is ignored', [letters(sheetJob('whatever', 'planning', null)), sheetJob('whatever', 'planning', null).sheetLabel], ['CNNNNNNN', '']);
+eq('sheet: the word of the sheet for lists', [sheetJob('delivered', 'active', 'won').sheetLabel, sheetJob('delivered', 'cancelled', 'lost').sheetLabel, job().sheetLabel], ['ส่งของแล้ว', '', '']);
+eq('sheet: counts', stationCounts([sheetJob('not_submitted', 'planning', null), sheetJob('awaiting_result', 'planning', null), sheetJob('awaiting_delivery', 'active', 'won'), sheetJob('delivered', 'active', 'won'), sheetJob('paid', 'done', 'won')]),
+  { quote: 1, won: 1, order: 1, receive: 0, deliver: 0, invoice: 1, paid: 0, closed: 0, finished: 1, on_hold: 0, cancelled: 0 });
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

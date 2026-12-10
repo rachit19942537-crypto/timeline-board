@@ -127,6 +127,8 @@ export function miniStrip(result) {
       // no station to name when the line is finished or the document was cancelled: the status badge beside it says so
       result.current < 0 ? null : h('b', { 'aria-hidden': 'true' }, result.currentName),
       result.current < 0 && result.hold ? null : h('small', { 'aria-hidden': 'true' }, result.current < 0 ? `ครบ ${result.total} ขั้น` : `${ENDED[result.hold] ? 'จบที่ขั้น' : 'ขั้น'} ${result.current + 1}/${result.total}`),
+      // a job imported from the "งานงบ" sheet: the state the sheet gives it, in the sheet's own word
+      result.sheetLabel ? h('small', { class: 'pst-mini-sheet' }, `ชีต: ${result.sheetLabel}`) : null,
       result.late ? h('span', { class: 'pst-late' }, lateWord(result.late)) : null));
 }
 
