@@ -228,8 +228,20 @@ export function rowIdentity(group, master, contracts) {
   return { name, names, labels };
 }
 
+export function splitItemSpec(spec) {
+  const text = String(spec || '').trim();
+  const cut = text.search(/[|/]/);
+  return cut < 0 ? [text, ''] : [text.slice(0, cut).trim(), text.slice(cut + 1).trim()];
+}
+
+export function joinItemSpec(brand, model) {
+  if (/[|/]/.test(brand)) throw new Error('ช่องยี่ห้อใช้ / หรือ | ไม่ได้ กรุณาใส่ส่วนหลังในช่องรุ่น');
+  return model.trim() ? (brand.trim() + ' / ' + model.trim()).trim() : brand.trim();
+}
+
 export function applyRowText(db, edits, items, patch, {catalogCode, versions}) {
   const master = db.Catalog.find(c => c.code === catalogCode);
+  if (master && 'spec' in patch) master.brand = splitItemSpec(patch.spec)[0];
   if (master && patch.name) master.name = patch.name;
   for (const job of db.Contracts) {
     if (versions[job.id]) job._priceVersion = { id: job.id, at: versions[job.id] };
@@ -247,11 +259,17 @@ export function contractRowRenames(contractId, draft, persisted) {
   const groups = priceRowGroups(persisted), changes = new Map();
   for (const it of draft) {
     const before = byId.get(it.id);
-    if (!contractId || !before || before.contract_id !== contractId || before.catalog_code !== it.catalog_code || before.name === it.name) continue;
+    if (!contractId || !before || before.contract_id !== contractId || before.catalog_code !== it.catalog_code) continue;
     const key = before.catalog_code || 'n:' + before.name;
-    const prior = changes.get(key);
-    if (prior && prior.name !== it.name) throw new Error('รายการเดียวกันมีชื่อใหม่สองชื่อ กรุณาเลือกชื่อเดียวก่อนบันทึก');
-    changes.set(key, { code:before.catalog_code || '', oldName:before.name, name:it.name, items:groups.get(key).items });
+    for (const field of ['name','spec']) {
+      const value = it[field] || '';
+      if ((before[field] || '') === value) continue;
+      const change = changes.get(key) || { code:before.catalog_code || '', oldName:before.name, patch:{}, items:groups.get(key).items };
+      if (field in change.patch && change.patch[field] !== value)
+        throw new Error('รายการเดียวกันมีค่าใหม่ต่างกัน กรุณาตรวจชื่อและรายละเอียดก่อนบันทึก');
+      change.patch[field] = value;
+      changes.set(key, change);
+    }
   }
   return [...changes.values()];
 }
