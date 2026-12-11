@@ -1,3 +1,4 @@
+import { pageControls } from '../pagination.js';
 import { cardPeek, peekKpis } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { columnChart, ringChart } from '../charts.js';
@@ -643,17 +644,22 @@ export async function mountCompanyCosts(root, ctx) {
             button('ลบ', () => remove('erp_cost_entries', r, `${r.item} · ${months[r.month - 1]} ${r.year_be} · ${r.company_code}`), { small: true, ghost: true, ico: 'trash', title: 'ลบรายการนี้' }))] : []),
         ] });
       }
+      const go = (target) => {
+        state.page = target;
+        list();
+        host.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      };
       host.replaceChildren(
         h('section', { class: 'card pad-0 cc-card cc-screen-only' },
           tableOf([{ label: 'บริษัท' }, { label: 'หมวด' }, { label: 'รายการ' }, { label: 'ยอด (บาท)', num: true }, { label: 'หมายเหตุ', cls: 'cc-note-col' }, ...(write ? [{ label: '', cls: 'cc-acts-col' }] : [])],
             body, { stack: true, cls: 'cc-ledger' }),
-          last > 0 ? h('div', { class: 'cc-pager' },
-            button('ก่อนหน้า', () => { state.page--; list(); host.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }, { small: true, ico: 'back', k: 'pg-prev' }),
-            h('span', null, `หน้า ${state.page + 1} จาก ${last + 1}`),
-            button('ถัดไป', () => { state.page++; list(); host.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }, { small: true, ico: 'arrow', k: 'pg-next' })) : null),
+          last > 0 ? h('nav', { class: 'cc-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการค่าใช้จ่าย' },
+            pageControls(state.page, last + 1, h('span', null, `หน้า ${state.page + 1} จาก ${last + 1}`), (text, target, disabled) => {
+              const control = button(text, () => go(target), { small: true });
+              control.disabled = disabled;
+              return control;
+            })) : null),
         h('div', { class: 'cc-print-all' }));
-      host.querySelector('[data-k="pg-prev"]')?.toggleAttribute('disabled', state.page === 0);
-      host.querySelector('[data-k="pg-next"]')?.toggleAttribute('disabled', state.page >= last);
     }
 
     const pick = h('select', { class: 'input', 'data-k': 'l-cat', onchange: (e) => go({ category: e.target.value, item: '' }) },

@@ -1,3 +1,4 @@
+import { pageControl } from '../pagination.js';
 import { cardPeek } from '../card-peek.js';
 // ตั้งค่า → ประวัติการเข้าใช้งาน (administrators only). Reads erp_access_log, which only the erp-auth function writes
 // (migration 0029). Read only: there is nothing to edit or delete here.
@@ -42,10 +43,17 @@ export function mountAccessLog(el) {
   const headings = ['เวลา', 'พนักงาน', 'เหตุการณ์', 'รายละเอียด', 'อุปกรณ์'];
   const table = h('div', { class: 'table-wrap' }, h('table', { class: 'table access-log-table' },
     h('thead', null, h('tr', null, headings.map((s) => h('th', { scope: 'col' }, s)))), body));
-  const prev = h('button', { class: 'btn small', type: 'button', onclick: () => { page--; load(); } }, 'ก่อนหน้า');
-  const next = h('button', { class: 'btn small', type: 'button', onclick: () => { page++; load(); } }, 'ถัดไป');
+  let pages = 1, pageLoading = false;
+  const pagerButton = (key, target) => pageControl(key, (text) => h('button', {
+    class: 'btn small', type: 'button', disabled: true, onclick: () => { if (!pageLoading) { page = target(); load(); } },
+  }, text));
+  const first = pagerButton('first', () => 0);
+  const prev = pagerButton('previous', () => page - 1);
+  const next = pagerButton('next', () => page + 1);
+  const last = pagerButton('last', () => pages - 1);
+  first.hidden = last.hidden = true;
   const where = h('span');
-  const pager = h('div', { class: 'dt-pager' }, where, prev, next);
+  const pager = h('nav', { class: 'dt-pager erp-pager', 'aria-label': 'เปลี่ยนหน้าประวัติการเข้าใช้งาน' }, first, prev, where, next, last);
   el.replaceChildren(head, stats, filters, table, pager);
   for (const input of [person, event, from, to]) input.addEventListener('change', () => { page = 0; load(); });
 
@@ -94,12 +102,14 @@ export function mountAccessLog(el) {
 
   async function load() {
     const turn = ++loading;
+    pageLoading = true;
     note('กำลังโหลด…');
     const { data, error, count: n } = await filtered(sb.from('erp_access_log').select(COLUMNS, { count: 'exact' }))
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (!alive || turn !== loading) return;
+    pageLoading = false;
     if (error) {
-      total = 0; drawPager();
+      page = total = 0; drawPager();
       note(missing(error) ? NOT_INSTALLED : dbError(error));
       return;
     }
@@ -122,11 +132,12 @@ export function mountAccessLog(el) {
   }
 
   function drawPager() {
-    const pages = Math.max(1, Math.ceil(total / PAGE));
+    pages = Math.max(1, Math.ceil(total / PAGE));
     count.textContent = `${fmt.num(total)} รายการ`;
     where.textContent = total ? `หน้า ${page + 1} จาก ${fmt.num(pages)} · แถว ${fmt.num(page * PAGE + 1)}–${fmt.num(Math.min(total, (page + 1) * PAGE))}` : '';
-    prev.disabled = page <= 0;
-    next.disabled = page >= pages - 1;
+    first.hidden = last.hidden = pages <= 1;
+    first.disabled = prev.disabled = page <= 0;
+    last.disabled = next.disabled = page >= pages - 1;
   }
 
   async function exportCsv() {
