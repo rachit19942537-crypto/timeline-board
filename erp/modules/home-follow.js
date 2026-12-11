@@ -1,8 +1,8 @@
 import { cardPeek } from '../card-peek.js';
-// Overview page, block "ต้องติดตามวันนี้": one line in words per kind of work that needs attention.
+// Home workflow: each stage opens its existing follow-up queue.
 //
 // HOW TO ADD A LINE FROM ANOTHER MODULE
-//   Add one entry to FOLLOW_UPS below — nothing else on the page changes. An entry says
+//   Define the queue in FOLLOW_UPS and place its key in stages. An entry says
 //     key      unique name (also the test hook data-follow="<key>")
 //     group    main menu group key (erp/nav.js): gives the line the colour of that menu
 //     icon     icon name from core.js
@@ -15,16 +15,15 @@ import { cardPeek } from '../card-peek.js';
 //     row(r, today, visible) → { href, main, sub, companyId?, top, due, late, baht? }
 //   The line reads "<late words> N <unit>" (red) or "<soon words> N <unit>" (amber; blue when calm).
 //   A click opens the rows; each row links to its document and the last link opens `all`.
-// - Every line loads and fails on its own. The block is drawn once all have answered, so lines do not jump;
-//   a slow answer does not hold the others back for more than SLOW_MS (its place shows as loading).
+// - Each permitted stage loads independently and retains its position.
 // - Counts stop at FETCH_MAX rows ('200+').
 import { sb, h, icon, fmt, dbError, statusBadge } from '../core.js';
 import { MILESTONES_ON } from '../features.js';
-import { followLine, followOrder } from '../home-data.js';
+import { plainMoney } from '../exec-data.js';
+import { followLine } from '../home-data.js';
 
 const LIST_MAX = 6;      // rows shown when a line is opened
 const FETCH_MAX = 200;   // rows read per line
-const SLOW_MS = 4000;    // after this the lines that have answered are shown
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
 const SHIP_BADGE = { booked: ['จองแล้ว', 'blue'], in_transit: ['ระหว่างทาง', 'amber'], customs: ['ศุลกากร', 'purple'] };
 const ISSUER_CODES = new Map([[1, 'SEI'], [2, 'BDS'], [3, 'SH'], [4, 'SWE']]);
@@ -76,7 +75,7 @@ export const FOLLOW_UPS = [
       return {
         href: visible('quotation-purchase/list') ? '#/quotation-purchase/list/' + encodeURIComponent(r.id) : '#/quotation-purchase/'+r.purchase_type+'-receive/waiting/year/all',
         main: r.supplier?.name || '—', sub: r.doc_no, companyId: r.company_id,
-        top: moneyOrDash(r.total) + (r.total == null ? '' : cur), due: r.expected_date ? 'กำหนดรับ ' + due.text : due.text, late: due.late,
+        amount:r.total, currency:r.currency || 'THB', top: moneyOrDash(r.total) + (r.total == null ? '' : cur), due: r.expected_date ? 'กำหนดรับ ' + due.text : due.text, late: due.late,
       };
     },
   },
@@ -93,7 +92,7 @@ export const FOLLOW_UPS = [
       return {
         href: '#/sales/quotations/' + encodeURIComponent(r.id), main: r.customer?.name || '—',
         sub: [r.doc_no, r.title].filter(Boolean).join(' · '),
-        companyId: r.company_id, top: moneyOrDash(r.total), due: due.text, late: due.late,
+        companyId: r.company_id, amount:r.total, top: moneyOrDash(r.total), due: due.text, late: due.late,
       };
     },
   },
@@ -112,7 +111,7 @@ export const FOLLOW_UPS = [
         href: '#/projects/list/' + encodeURIComponent(r.project_id),
         main: [r.project?.code, r.project?.name].filter(Boolean).join(' · ') || '—',
         sub: `งวดที่ ${r.seq}${r.title ? ' · ' + r.title : ''}`,
-        companyId: r.project?.company_id, top: moneyOrDash(r.amount), due: due.text, late: due.late,
+        companyId: r.project?.company_id, amount:r.amount, top: moneyOrDash(r.amount), due: due.text, late: due.late,
       };
     },
   },
@@ -147,7 +146,7 @@ export const FOLLOW_UPS = [
       return {
         href: '#/finance/guarantees/' + r.id, main: r.subject,
         sub: [r.company_code, r.letter_no].filter(Boolean).join(' · '),
-        top: moneyOrDash(r.guarantee_amount), due: due.text, late: due.late,
+        amount:r.guarantee_amount, top: moneyOrDash(r.guarantee_amount), due: due.text, late: due.late,
       };
     },
   },
@@ -155,22 +154,42 @@ export const FOLLOW_UPS = [
 
 const TAG = { danger: ['เกินกำหนด', 'red'], warn: ['ใกล้ถึงกำหนด', 'amber'], info: ['รออยู่', 'blue'] };
 
+const stages = [
+  ['quotations', 'เสนอราคา'], ['milestones', 'โครงการ'], ['shipments', 'สั่งซื้อ/นำเข้า'],
+  ['orders', 'รับของและส่งมอบ'], ['invoices', 'วางบิลและรับเงิน'], ['guarantees', 'หนังสือค้ำประกัน'],
+];
+
+// Sum only known amounts from this queue. Never combine different currencies.
+function stageAmounts(rows) {
+  const totals = new Map();
+  for (const row of rows) {
+    const amount = row.baht ?? row.amount;
+    if (amount == null || amount === '' || !Number.isFinite(Number(amount))) continue;
+    const currency = row.currency || 'THB';
+    totals.set(currency, (totals.get(currency) || 0) + cents(amount));
+  }
+  return [...totals].map(([currency, value]) => currency === 'THB' ? plainMoney(value / 100) : fmt.money(value / 100)+' '+currency);
+}
+
 /**
  * Draws the block into el. opts: { today: 'YYYY-MM-DD', visible(route) }.
  * → { shown: boolean, stop() }. shown is false when no line belongs to a visible menu (nothing is drawn).
  */
 export function mountFollow(el, { today, visible }) {
-  const defs = FOLLOW_UPS.filter((d) => d.need.every(visible));
+  const names = new Map(stages);
+  const defs = stages.map(([key]) => FOLLOW_UPS.find(d => d.key === key)).filter(d => d && d.need.every(visible));
+  const showAmounts = visible('finance/invoices') && visible('finance/receipts');
   if (!defs.length) return { shown: false, stop() {} };
   let alive = true;
   const state = new Map();   // key → { rows } | { error }
   const opened = new Set();  // lines the reader opened stay open when a line is read again
-  let early = false;         // true once the block no longer waits for every line
-  const list = h('div', { class: 'ov-follow-list' });
-  const box = h('section', { class: 'card pad-0 ov-follow', 'aria-busy': 'true', 'aria-label': 'เรื่องที่ต้องติดตามวันนี้' }, list);
-  el.append(h('div', { class: 'section-head' }, h('h3', null, 'ต้องติดตามวันนี้'),
-    h('span', { class: 'note' }, 'เรื่องที่เลยกำหนดอยู่บนสุด · กดที่แถวเพื่อดูรายการ')), box);
-  list.replaceChildren(...[0, 1, 2].map(() => h('div', { class: 'ov-item-wait' }, h('span', { class: 'skeleton' }), h('span', { class: 'skeleton' }))));
+  let selected = '';
+  let renderedKey, renderedState;
+  const rail = h('ol', { class:'pipeline-rail', 'aria-label':'ขั้นตอนงานตามลำดับ' });
+  const panel = h('div', { id:'home-pipeline-detail', class:'pipeline-detail', hidden:true });
+  const box = h('section', {class:'card pad-0 ov-follow home-pipeline', 'aria-label':'เส้นทางงาน'}, rail, panel);
+  el.append(h('div', {class:'section-head'}, h('h3',null,'เส้นทางงาน'),
+    h('span',{class:'note'},'เลือกขั้นเพื่อดูงานที่ต้องติดตามและเปิดเอกสาร')), box);
 
   async function read(def) {
     try {
@@ -182,7 +201,7 @@ export function mountFollow(el, { today, visible }) {
       console.warn('home: follow ' + def.key, e);
       state.set(def.key, { error: e });
     }
-    if (early) draw();
+    if (alive) draw();
   }
 
   function item(def, line, rows) {
@@ -209,7 +228,7 @@ export function mountFollow(el, { today, visible }) {
         more.map(([route,label]) => h('a',{class:'list-row list-more',href:'#/'+route},label,icon('arrow','sm')))));
     cardPeek(node.querySelector('summary'), () => ({
       title:line.text, value:fmt.num(rows.length)+(line.cut ? '+' : '')+' รายการ', detail:line.sub || tagText,
-      rows:rows.map(r=>[r.main,[r.sub,r.top,r.due].filter(Boolean).join(' · ')]),
+      rows:rows.map(r=>[r.main,[r.sub,r.top?.textContent ?? r.top,r.due].filter(Boolean).join(' · ')]),
       original:true, actionLabel:node.open ? 'ย่อรายการ' : 'ดูทั้งหมด'
     }));
     node.open = opened.has(def.key);
@@ -218,36 +237,65 @@ export function mountFollow(el, { today, visible }) {
   }
 
   function draw() {
-    if (!alive) return;
-    const lines = [], clear = [], broken = [];
-    let pending = 0;
-    for (const def of defs) {
-      const st = state.get(def.key);
-      if (!st) { pending++; continue; }
-      if (st.error) { broken.push([def, st.error]); continue; }
-      const line = followLine(st.rows, def.words, st.cut);
-      if (line.count) lines.push({ ...line, def, rows: st.rows, cut: st.cut }); else clear.push(def);
+    const focusKey = rail.contains(document.activeElement) ? document.activeElement.dataset.stage : null;
+    const max = Math.max(0,...defs.map(d=>state.get(d.key)?.rows?.length || 0));
+    const complete = defs.every(d=>state.get(d.key)?.rows);
+    box.setAttribute('aria-busy',String(defs.some(d=>!state.has(d.key))));
+    rail.replaceChildren(...defs.map(def => {
+      const st = state.get(def.key), rows = st?.rows;
+      const line = rows && followLine(rows, def.words, st.cut);
+      const amounts = rows && showAmounts ? stageAmounts(rows) : [];
+      const on = selected === def.key;
+      const count = line ? fmt.num(line.count)+(st.cut ? '+' : '') : '';
+      const peak = complete && line?.count > 0 && line.count === max;
+      const btn = h('button',{type:'button',class:'pipeline-step',
+        dataset:{stage:def.key, group:def.group}, disabled:!st, 'aria-expanded':String(on),
+        'aria-controls':panel.id, onclick:()=>{selected = on ? '' : def.key; draw();}},
+        h('span',{class:'pipeline-icon','aria-hidden':'true'},icon(def.icon)),
+        h('strong',{class:'pipeline-name'},names.get(def.key)),
+        line ? h('span',{class:'pipeline-number'},count,h('small',null,' '+def.words.unit)) :
+          st ? h('span',null,'โหลดไม่สำเร็จ') : h('span',{class:'skeleton','aria-label':'กำลังโหลด'},' '),
+        amounts.length ? h('span',{class:'pipeline-money'},amounts.join(' · ')) : null,
+        line?.late ? h('span',{class:'pipeline-late'},'เกินกำหนด '+fmt.num(line.late)+(st.cut && line.late===line.count ? '+' : '')) : null,
+        peak ? h('span',{class:'pipeline-peak'},'ค้างมากสุด') : null);
+      btn.classList.toggle('is-empty',line?.count===0);
+      return h('li',null,btn);
+    }));
+    if (focusKey) rail.querySelector('[data-stage="'+focusKey+'"]')?.focus({preventScroll:true});
+    const def = defs.find(d=>d.key===selected);
+    const st = state.get(selected);
+    // A different queue finishing its read must not replace a focused document link.
+    if (renderedKey === selected && renderedState === st) return;
+    renderedKey = selected;
+    renderedState = st;
+    panel.hidden = !def;
+    panel.replaceChildren();
+    if (!def) return;
+    if (st?.error) {
+      panel.append(h('p',null,'โหลด '+def.name+' ไม่สำเร็จ · '+dbError(st.error)),
+        h('button',{type:'button',class:'btn small',onclick:()=>{
+          rail.querySelector('[data-stage="'+def.key+'"]')?.focus();
+          state.delete(def.key); draw(); read(def);
+        }},'ลองใหม่'));
+    } else if (!st) {
+      panel.append(h('p',{role:'status'},'กำลังโหลด…'));
+    } else if (!st.rows.length) {
+      panel.append(h('p',null,def.name+' · ไม่มีเรื่องค้าง'));
+    } else {
+      const words = showAmounts ? def.words : {...def.words,money:false};
+      const rows = !showAmounts && def.key!=='shipments' ? st.rows.map(r=>({...r,top:''})) : st.rows;
+      panel.append(item(def,{...followLine(rows,words,st.cut),cut:st.cut},rows));
     }
-    const out = followOrder(lines).map((l) => item(l.def, l, l.rows));
-    for (const [def, e] of broken) {
-      out.push(h('div', { class: 'ov-item-fail', dataset: { follow: def.key } },
-        h('span', { class: 'ov-item-main' }, h('span', { class: 'ov-item-text' }, `โหลด “${def.name}” ไม่สำเร็จ`), h('span', { class: 'ov-item-sub' }, e ? dbError(e) : '')),
-        h('button', { class: 'btn small', type: 'button', onclick: async (ev) => { ev.currentTarget.disabled = true; early = false; await read(def); draw(); } }, 'ลองใหม่')));
+    if (def.key === 'quotations') {
+      const shortcuts = [
+        ['quotation/requests','คำขอรอทำ','#/quotation/requests'],
+        ['quotation/drafts','ฉบับร่าง','#/quotation/drafts/year/all'],
+      ].filter(([route])=>visible(route));
+      if (shortcuts.length) panel.append(h('nav',{class:'pipeline-shortcuts','aria-label':'รายการใบเสนอราคา'},
+        shortcuts.map(([,label,href])=>h('a',{class:'btn small',href},label))));
     }
-    box.setAttribute('aria-busy', String(pending > 0));
-    if (pending) out.push(h('div', { class: 'ov-item-wait' }, h('span', { class: 'skeleton' }), h('span', { class: 'skeleton' })));
-    else if (!lines.length && !broken.length) {
-      out.push(h('div', { class: 'ov-item-clear all' }, h('span', { class: 'ov-item-ico ok', 'aria-hidden': 'true' }, icon('check')),
-        h('span', { class: 'ov-item-main' }, h('span', { class: 'ov-item-text' }, 'วันนี้ไม่มีเรื่องที่ต้องติดตาม'),
-          h('span', { class: 'ov-item-sub' }, 'ตรวจแล้ว: ' + clear.map((d) => d.name).join(' · ')))));
-    } else if (clear.length) {
-      out.push(h('div', { class: 'ov-item-clear' }, h('span', { class: 'ov-item-ico ok', 'aria-hidden': 'true' }, icon('check')),
-        h('span', { class: 'ov-item-main' }, h('span', { class: 'ov-item-sub' }, 'ไม่มีเรื่องค้าง: ' + clear.map((d) => d.name).join(' · ')))));
-    }
-    list.replaceChildren(...out);
   }
-
-  const slow = setTimeout(() => { early = true; draw(); }, SLOW_MS);
-  Promise.all(defs.map(read)).then(() => { clearTimeout(slow); early = true; draw(); });
-  return { shown: true, stop() { alive = false; clearTimeout(slow); } };
+  draw();
+  defs.forEach(read);
+  return { shown:true, stop() { alive=false; } };
 }
