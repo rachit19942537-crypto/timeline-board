@@ -230,3 +230,40 @@
 @media (prefers-reduced-motion: reduce) {
   .workflow-step:not(:last-child)::after { animation: none; }
 }
+
+/* The dialog of one tile (card-peek): rows to look at first, then a split. Colours come from the shell only. */
+.modal.wf-peek-dialog { max-width: min(100%, 34rem); }   /* wider than the plain summary: it carries rows */
+.wf-peek { margin-top: .75rem; }
+.wf-peek h4 { margin: .9rem 0 .35rem; font-size: var(--fs-sm, .875rem); color: var(--muted); font-weight: 600; }
+.wf-peek-state { margin: .75rem 0; color: var(--muted); }
+.wf-peek-note { margin: 0 0 .5rem; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); color: var(--muted); font-size: var(--fs-sm, .875rem); }
+.wf-peek-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius, 10px); overflow: hidden; }
+.wf-peek-rows li + li { border-top: 1px solid var(--border); }
+.wf-peek-row { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; color: var(--text); text-decoration: none !important; }
+a.wf-peek-row:hover, a.wf-peek-row:focus-visible { background: var(--row-hover); }
+a.wf-peek-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.wf-peek-row > .icon { flex: none; color: var(--muted); }
+.wf-peek-main, .wf-peek-side { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.wf-peek-main { flex: 1; }
+.wf-peek-main strong { font-weight: 600; overflow-wrap: anywhere; }
+.wf-peek-side { flex: none; max-width: 48%; align-items: flex-end; text-align: end; font-variant-numeric: tabular-nums; }
+.wf-peek-side b { font-weight: 600; white-space: nowrap; }
+.wf-peek-row small { color: var(--muted); font-size: var(--fs-xs, .78rem); overflow-wrap: anywhere; }
+.wf-peek-row small.wf-peek-late { color: var(--danger-text); font-weight: 600; }
+.wf-peek-more { margin: .4rem 0 0; color: var(--muted); font-size: var(--fs-sm, .875rem); text-align: end; }
+.wf-peek .peek-lines dd { max-width: 62%; }
+
+@media (max-width: 420px) {
+  .wf-peek-row { align-items: flex-start; flex-wrap: wrap; gap: .25rem .5rem; }
+  .wf-peek-main { flex-basis: 100%; }
+  .wf-peek-side { flex: 1; max-width: none; align-items: flex-start; text-align: start; flex-direction: row; flex-wrap: wrap; gap: .1rem .5rem; }
+  .wf-peek-row > .icon { align-self: center; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off) .wf-peek-rows li { animation: wf-peek-in var(--fx-base, .24s) var(--fx-ease, ease) both; animation-delay: calc(var(--wf-i, 0) * 30ms); }
+  html:not(.fx-off) .wf-peek-loading { animation: wf-peek-wait 1.2s ease-in-out infinite alternate; }
+  html.fx-paused .wf-peek-rows li, html.fx-paused .wf-peek-loading { animation: none; }   /* a paused entrance would leave the rows unseen */
+}
+@keyframes wf-peek-in { from { opacity: 0; translate: 0 6px; } }
+@keyframes wf-peek-wait { from { opacity: .55; } }
