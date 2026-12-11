@@ -205,12 +205,13 @@ function showFields(raw, spec) {
     ),
   );
 }
-function graphic(host, title, caption, rows, label, value, unit = 'บาท') {
+// type: 'ordered' keeps the given order (months), 'ranked' sorts and folds the rest into "อื่น ๆ", 'donut' is a share
+function graphic(host, title, caption, rows, label, value, unit = 'บาท', type = 'ranked') {
   chartCard(
     host,
     title,
     caption,
-  )({ type: 'horizontal', unit, labels: rows.map(label), series: [{ name: unit, values: rows.map(value) }] });
+  )({ type, unit, labels: rows.map(label), series: [{ name: unit, values: rows.map(value) }] });
 }
 export function mountGuarantees(el, ctx) {
   const css = new URL('./guarantees.css', import.meta.url).href;
@@ -814,6 +815,7 @@ export function mountGuarantees(el, ctx) {
         (r) => r.label,
         (r) => r.n,
         'ฉบับ',
+        'ordered',
       );
       body.append(
         summaryChart,
@@ -936,6 +938,8 @@ export function mountGuarantees(el, ctx) {
           schedule,
           (r) => r.label,
           (r) => r.amt,
+          'บาท',
+          'ordered',
         );
         graphic(
           charts,
@@ -958,7 +962,7 @@ export function mountGuarantees(el, ctx) {
           charts,
           'ภาระค้ำแยกหน่วยงาน',
           'เฉพาะหนังสือที่ยังมีผล',
-          report.byAg.slice(0, 10),
+          report.byAg,
           (r) => r.key,
           (r) => r.amt,
         );
@@ -969,6 +973,8 @@ export function mountGuarantees(el, ctx) {
           report.byBank,
           (r) => r.key,
           (r) => r.amt,
+          'บาท',
+          'donut',
         );
         const fees = groupBy(
             report.active.filter((r) => r.feeMo),

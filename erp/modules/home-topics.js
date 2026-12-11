@@ -1,6 +1,6 @@
 import { cardPeek } from '../card-peek.js';
 import { countValue, emptyArt, slidePick } from './home-motion.js';
-import { barTips, exactRow } from '../charts.js';
+import { barTips, exactRow, columnChart, ringChart } from '../charts.js';
 import { h, dbError } from '../core.js';
 import { periodRoute } from '../overview-period.js';
 import { agingStory, sumRange, satang } from '../exec-data.js';
@@ -11,20 +11,9 @@ const allTime = 'ทุกช่วงเวลา';
 const labelMoney = v => money(v == null ? null : v / 100);
 const pct = v => v.toLocaleString('th-TH',{maximumFractionDigits:1}) + '%';
 
-function bars(rows, format) {
-  const max = Math.max(1, ...rows.map(r => Math.abs(r.value || 0)));
-  const list = h('ul',{class:'ht-bars'});
-  for (const r of rows) {
-    const value = h('span',{class:'ht-bar-value'},format(r.value));
-    value.homeCount = {number:r.value, format};
-    const row = h('li',{class:r.tone || ''},
-      h('span',{class:'ht-label'},r.name),value,
-      h('span',{class:'ht-track','aria-hidden':'true'},h('i',{style:{width:(Math.abs(r.value || 0)/max*100)+'%'}})),
-      r.note ? h('small',null,r.note) : null);
-    list.append(exactRow(row,r.name+' · '+format(r.value)));
-  }
-  return barTips(h('div',null,list));
-}
+// Shared columns for one card. rows: { name, value, tone, detail }; ranked sorts high to low, the others keep their order.
+const asRows = rows => rows.map(r => ({label:r.name,value:r.value,tone:r.tone || undefined,colour:r.colour,detail:r.detail}));
+const columns = (rows, unit, title, ranked = false) => columnChart(asRows(rows),{unit,ranked,merge:false,label:title});
 
 function table(title, headers, rows) {
   const wrap = h('div',{class:'ht-table sr-only'},h('table',null,
@@ -72,16 +61,16 @@ function sales(data, period, today) {
     'quotation/quotes/period/'+months.keys[0]+'-01/'+period.to,'ดูใบเสนอราคา');
   const outcomes = Object.entries(s.outcomes).map(([key,value]) => ({
     name:{won:'ได้งาน',waiting:'รอคำตอบ',lost:'ไม่ได้งาน',cancelled:'ยกเลิก'}[key],value,
-    tone:{won:'good',waiting:'warn',lost:'muted',cancelled:'muted'}[key]}));
+    colour:{won:'var(--success)',waiting:'var(--warning)',lost:'var(--danger)',cancelled:'var(--dim)'}[key]}));
   const count = outcomes.reduce((sum,r)=>sum+r.value,0), route=periodRoute('quotation/quotes',period);
   const split = block('ใบเสนอราคาช่วงนี้ได้งานกี่ใบ?',period.label+' · ไม่นับฉบับร่าง',
     count ? 'ได้งาน '+n(s.outcomes.won)+' จาก '+n(count)+' ใบ และยังไม่ทราบผล '+n(s.outcomes.waiting)+' ใบ' : 'ยังไม่มีใบเสนอราคาที่ออกในช่วงนี้',
-    count ? bars(outcomes,v=>n(v)+' ใบ') : null,['ผลปัจจุบัน','จำนวน'],count ? outcomes.map(r=>[r.name,n(r.value)+' ใบ']) : [],
+    count ? ringChart(asRows(outcomes),{unit:'ใบ',label:'ผลของใบเสนอราคา'}) : null,['ผลปัจจุบัน','จำนวน'],count ? outcomes.map(r=>[r.name,n(r.value)+' ใบ']) : [],
     periodRoute('quotation/quotes/outcomes',period),'ดูผลของใบเสนอราคา');
   const ranked=s.customers.map(r=>({name:r.name,value:r.cents/100}));
   return [monthly,split,block('เราเสนอราคาให้ลูกค้ารายไหนมากที่สุด?',period.label+' · 5 อันดับตามมูลค่า',
     ranked.length ? ranked[0].name+' มียอดเสนอราคาสูงสุด '+money(ranked[0].value) : 'ยังไม่มีใบเสนอราคาที่ระบุมูลค่าในช่วงนี้',
-    ranked.length ? bars(ranked,money) : null,['ลูกค้า','มูลค่า'],ranked.map(r=>[r.name,money(r.value)]),route,'ดูใบเสนอราคา')];
+    ranked.length ? columns(ranked,'บาท','ยอดเสนอราคาแยกลูกค้า',true) : null,['ลูกค้า','มูลค่า'],ranked.map(r=>[r.name,money(r.value)]),route,'ดูใบเสนอราคา')];
 }
 
 function cash(invoices,receipts,expenses,p) {
@@ -100,7 +89,7 @@ function aging(invoices,today) {
   const rows=story.labels.map((name,i)=>({name,value:story.values[i],count:story.counts[i],tone:i>0&&i<5?'late':''})).filter(r=>r.count);
   return block('ลูกค้าค้างชำระนานแค่ไหน?',allTime+' · ยอดค้างวันนี้',story.n ?
     'เลยกำหนดแล้ว '+n(story.lateN)+' ใบ รวม '+money(story.lateSum)+' จากยอดค้าง '+money(story.total) : 'ตอนนี้ไม่มีใบแจ้งหนี้ค้างชำระ',
-    rows.length ? bars(rows,money) : null,['อายุหนี้','ยอดค้าง','จำนวน'],rows.map(r=>[r.name,money(r.value),n(r.count)+' ใบ']),
+    rows.length ? columns(rows.map(r=>({...r,detail:n(r.count)+' ใบ'})),'บาท','ยอดค้างชำระตามอายุหนี้') : null,['อายุหนี้','ยอดค้าง','จำนวน'],rows.map(r=>[r.name,money(r.value),n(r.count)+' ใบ']),
     'finance/invoices','ดูรายการใบแจ้งหนี้');
 }
 
@@ -109,8 +98,8 @@ function purchase(data,today) {
   const total=stages.reduce((a,r)=>a+r.total,0), late=stages.reduce((a,r)=>a+r.late,0);
   return [block('ใบสั่งซื้อที่รอของอยู่ขั้นตอนไหน?',allTime+' · สถานะวันนี้',total ?
     'รอรับของ '+n(total)+' ใบ ในจำนวนนี้เลยกำหนดแล้ว '+n(late)+' ใบ' : 'ตอนนี้ไม่มีใบสั่งซื้อที่รอรับของ',
-    total ? bars(stages.map(r=>({name:r.label,value:r.total,tone:r.late?'warn':'',
-      note:'ในประเทศ '+n(r.domestic)+' ใบ · ต่างประเทศ '+n(r.import)+' ใบ'+(r.unknown?' · ไม่ระบุประเภท '+n(r.unknown)+' ใบ':'')+' · เลยกำหนด '+n(r.late)+' ใบ'})),v=>n(v)+' ใบ') : null,
+    total ? columns(stages.map(r=>({name:r.label,value:r.total,tone:r.late?'warn':'',
+      detail:'ในประเทศ '+n(r.domestic)+' ใบ · ต่างประเทศ '+n(r.import)+' ใบ'+(r.unknown?' · ไม่ระบุประเภท '+n(r.unknown)+' ใบ':'')+' · เลยกำหนด '+n(r.late)+' ใบ'})),'ใบ','ใบสั่งซื้อที่รอของแยกขั้นตอน') : null,
     ['ขั้นตอน','ในประเทศ','ต่างประเทศ','ไม่ระบุ','เลยกำหนด'],stages.map(r=>[r.label,...[r.domestic,r.import,r.unknown,r.late].map(v=>n(v)+' ใบ')]),
     'quotation-purchase/receive/waiting/year/all','ดูใบสั่งซื้อรอรับของ')];
 }
@@ -123,11 +112,11 @@ function profit(data) {
     tone:key==='net'?(r.net<0?'late':'good'):''})));
   return [block('แต่ละปีขายได้เท่าไร และเหลือกำไรเท่าไร?',allTime+' · กราฟแสดง 2 ปีงบล่าสุด',
     latest ? 'ปีงบ '+latest.year+(latest.net==null?' ยังไม่ระบุกำไรสุทธิ':latest.net<0?' ขาดทุนสุทธิ '+labelMoney(-latest.net):' มีกำไรสุทธิ '+labelMoney(latest.net)) : 'ยังไม่มีรายงานต้นทุนงานนำเข้า',
-    rows.some(r=>r.value!=null) ? bars(rows,money) : null,['ปีงบ','ยอดขาย','ต้นทุน','กำไรสุทธิ'],years.map(r=>[r.year,...keys.map(([k])=>labelMoney(r[k]))]),
+    rows.some(r=>r.value!=null) ? columns(rows,'บาท','ยอดขาย ต้นทุน และกำไรสุทธิรายปีงบ') : null,['ปีงบ','ยอดขาย','ต้นทุน','กำไรสุทธิ'],years.map(r=>[r.year,...keys.map(([k])=>labelMoney(r[k]))]),
     'cost/history','ดูรายงานต้นทุนนำเข้า'),
     block('งานไหนเหลือกำไรมากหรือน้อยเมื่อเทียบกับยอดขาย?',allTime+' · สูงสุดและต่ำสุดอย่างละ 3 งาน',
     margins.length ? 'อัตรากำไรสุทธิอยู่ระหว่าง '+pct(margins.at(-1).margin)+' ถึง '+pct(margins[0].margin) : 'ยังไม่มีงานที่มียอดขายและกำไรพอให้เปรียบเทียบ',
-    margins.length ? bars(margins.map(r=>({name:r.name,value:r.margin,tone:r.margin<0?'late':'good'})),pct) : null,
+    margins.length ? columns(margins.map(r=>({name:r.name,value:r.margin,tone:r.margin<0?'late':'good'})),'%','อัตรากำไรสุทธิต่อยอดขายแยกงาน') : null,
     ['งาน','กำไรสุทธิต่อยอดขาย'],margins.map(r=>[r.name,pct(r.margin)]),'cost/history','ดูรายการงานนำเข้า')];
 }
 
@@ -162,19 +151,18 @@ export function homeTopics({show,visible,source,reload,period,today}) {
     try {
       const cards=await topics[index].load();
       if(revision!==version)return;
-      const readBars = root => [...root.querySelectorAll('.ht-month,.ht-bars li')].map(row=>{
-        const fill=row.querySelector('i'), vertical=row.classList.contains('ht-month');
-        const key=row.closest('.ht-block').querySelector('h4').textContent+'|'+row.querySelector(vertical?'small':'.ht-label').textContent;
-        return {fill,key,value:row.querySelector('.ht-bar-value'),size:parseFloat(vertical?fill.style.height:fill.style.width)/100};
+      const readBars = root => [...root.querySelectorAll('.ht-month')].map(row=>{
+        const fill=row.querySelector('i');
+        const key=row.closest('.ht-block').querySelector('h4').textContent+'|'+row.querySelector('small').textContent;
+        return {fill,key,size:parseFloat(fill.style.height)/100};
       });
       const old=new Map(readBars(panel).map(b=>[b.key,b]));
       const metrics=new Map([...panel.querySelectorAll('[data-metric]')].map(m=>[m.dataset.metric,Number(m.dataset.value)]));
       panel.classList.toggle('home-topic-enter',panel.dataset.topic!==topics[index].id);
       panel.dataset.topic=topics[index].id;
       panel.replaceChildren(...cards);
-      for (const {fill,key,size,value} of readBars(panel)) {
+      for (const {fill,key,size} of readBars(panel)) {
         const prior = old.get(key);
-        if (value) value.replaceChildren(countValue(value.homeCount.number,value.homeCount.format,prior?.value?.homeCount.number ?? 0));
         fill.style.setProperty('--bar-start',String(prior?.size || 0));
         fill.style.setProperty('--bar-end',String(size));
       }

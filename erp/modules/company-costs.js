@@ -1,6 +1,6 @@
 import { cardPeek, peekKpis } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
-import { reliefRing } from '../chart-depth.js';
+import { columnChart, ringChart } from '../charts.js';
 // Company costs (การเงิน → ค่าใช้จ่ายบริษัท): the monthly cost register, read for a boss in a few seconds.
 // Route: finance/company-costs[/<tab>/<year>/<company|all>/<group|all>/<category|all>/<item>] (links of the chatbot).
 // Numbers come from erp/company-cost-data.js only; pictures and colours of groups and categories from
@@ -14,9 +14,9 @@ import {
 } from '../company-cost-data.js';
 import { ICON_PATHS, groupIcon, groupTone, categoryIcon } from '../company-cost-icons.js';
 
-import { prepareChartPrint, chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
+import { prepareChartPrint, chartColour, chartColumns, counted } from './purchase-history-charts.js';
 import { coloursFor } from '../chart-palette.js';
-import { hasNegative, signedAmountsNote, donutParts, shortBaht } from '../purchase-history-data.js';
+import { hasNegative, signedAmountsNote } from '../purchase-history-data.js';
 import { companyColours } from '../company-colour.js';
 
 const base = 'finance/company-costs';
@@ -444,37 +444,15 @@ export async function mountCompanyCosts(root, ctx) {
       return el;
     }
     function breakdown(label,groups,select,action,colour,signed=hasNegative(groups.map(p=>p.amount))) {
-      const slices=signed?[]:donutParts(groups.map(p=>p.amount));
-      const peak=Math.max(1,...groups.map(p=>Math.abs(p.amount)));
-      const sum=groups.reduce((n,p)=>n+p.amount,0);
-      const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':label});
-      const list=h('ol',{class:'cc-bars','aria-label':label});
-      const bumped = coloursFor(groups.map((p) => p.key || p.name));
-      groups.forEach((p,i)=>{
-        const ink=chartColour(colour ? colour(p,i) : bumped[i]);
-        const shareText=signed?'':percent(sum?p.amount/sum*100:0);
-        const desc=[p.name,baht(p.amount)+' บาท',shareText,p.remainder?'':action].filter(Boolean).join(' · ');
-        const part=slices[i];
-        if(part?.size){
-          const control=svg('g',{role:p.remainder?'img':'button',tabindex:0,'aria-label':desc});
-          const title=svg('title',{});title.textContent=desc;
-          control.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',stroke:ink,'stroke-width':13,
-            pathLength:100,'stroke-dasharray':part.size+' '+(100-part.size),transform:'rotate('+(-90+part.start*3.6)+' 60 60)'}));
-          if(!p.remainder)control.onclick=()=>select(p);
-          if(!p.remainder)control.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p);}};
-          ring.append(control);
-        }
-        list.append(h('li',null,h(p.remainder?'div':'button',{type:p.remainder?null:'button',class:'cc-share-row',style:'--ink:'+ink+';--delay:'+Math.min(i*18,180)+'ms',
-          'data-k':'bar-'+label+'-'+p.key,'aria-label':desc,title:desc,onclick:p.remainder?null:()=>select(p)},
-          h('span',{class:'cc-position'},i+1),h('strong',{class:'cc-group-name'},p.name),h('b',null,signed?baht(p.amount)+' บาท':words(p.amount)),
-          signed?null:h('span',{class:'cc-share-track'},h('i',{style:{width:Math.abs(p.amount)/peak*100+'%'}})),h('small',null,shareText))));
-      });
-      return h('div',{class:'cc-breakdown'},signed?note(signedAmountsNote):null,slices.length?h('div',{class:'cc-ring'},reliefRing(ring),
-        h('span',null,h('small',null,'รวมที่แสดง'),h('b',null,shortBaht(sum/100)),h('small',null,'บาท'))):null,list);
+      // a share of the whole: a ring up to six groups, ranked columns past that or when an amount is negative
+      const marks=groups.map((p,i)=>({label:p.name,value:p.amount/100,key:p.key||p.name,other:Boolean(p.remainder),
+        colour:colour?chartColour(colour(p,i)):undefined,hint:action,open:p.remainder?undefined:()=>select(p)}));
+      return h('div',{class:'cc-breakdown'},signed?note(signedAmountsNote):null,
+        signed?columnChart(marks,{ranked:true,unit:'บาท',label}):ringChart(marks,{unit:'บาท',label}));
     }
     const chart1=panel('parts','chart','ค่าใช้จ่ายแยกตาม'+partWord,say1,
       breakdown('สัดส่วนตาม'+partWord,focusCat?costChartRows(parts):parts,pick,drillWord,null,signedParts),
-      note((focusCat && parts.length>8?'แสดง 8 อันดับแรก และรวมรายการที่เหลือไว้ในแถวอื่น ๆ':'เลือก'+partWord+'เพื่อ'+drillWord)+(signedParts?'':' · เปอร์เซ็นต์ปัดเศษ')));
+      note((focusCat && parts.length>8?'แสดง 8 อันดับแรก และรวมรายการที่เหลือไว้ในแท่งอื่น ๆ':'เลือก'+partWord+'เพื่อ'+drillWord)+(signedParts?'':' · เปอร์เซ็นต์ปัดเศษ')));
 
     const say2 = stat.peakIndex < 0 ? `ไม่มียอดรายเดือน${what ? 'ของ' + what : ''}ในปี ${state.year}`
       : stat.filled === 1 ? `มีข้อมูลเดือนเดียว: ${months[stat.peakIndex]} ${words(stat.peak)}`

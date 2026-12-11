@@ -710,7 +710,7 @@ export function projectCustomerSummary(rows, { focusYear = null, allYears = fals
       + ` · รวม ${count(named.length)} ราย ${count(sum.count)} โครงการ ${plainMoney(sum.satang / 100)}`;
   const note = fellBack ? `${yearWord(focusYear)} ยังไม่มีโครงการ จึงแสดงทุกปีงบ` : '';
   const more = [stopped ? `ไม่นับงานที่ไม่ได้หรือยกเลิก ${count(stopped)} โครงการ (ทุกปีงบ)` : '',
-    nobody ? `มี ${count(nobody.count)} โครงการที่ไม่ระบุลูกค้า อยู่แถบท้ายสุด` : ''].filter(Boolean).join(' · ');
+    nobody ? `มี ${count(nobody.count)} โครงการที่ไม่ระบุลูกค้า อยู่แท่งท้ายสุด` : ''].filter(Boolean).join(' · ');
   return { empty: !live.length, allYears: all, fellBack, year, yearLabel, customers: named.length, count: sum.count, baht: sum.satang / 100, say, note, more, bars };
 }
 
