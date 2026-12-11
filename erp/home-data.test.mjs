@@ -303,5 +303,106 @@ eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, p
   eq('dialog: no options for an empty list', dialogGroups([], row => row.co).size, 0);
 }
 
+{
+  const { workflowPeek, workflowPeekFacts, workflowTotals, workflowReceivables, importIncomingCount } = await import('./home-data.js');
+  const today = '2026-12-11';
+  // the top of the dialog repeats the tile's own sum
+  eq('peek facts: every row valued', workflowPeekFacts({ count: 2, baht: 1500, valued: 2 }, { unit: 'ใบ', amountLabel: 'วงเงินค้ำ' }), [['วงเงินค้ำ', '1,500.00 บาท']]);
+  eq('peek facts: rows without a value are named', workflowPeekFacts({ count: 5, baht: 1500.5, valued: 3 }, { unit: 'ใบ' }),
+    [['รวมที่ทราบ', '1,500.50 บาท'], ['ไม่ทราบยอด (ไม่รวม)', '2 ใบ']]);
+  eq('peek facts: no sum on the tile, nothing to say', [workflowPeekFacts({ count: 3, note: 'x' }), workflowPeekFacts(undefined), workflowPeekFacts({ count: 0, baht: null, valued: 0 })], [[], [], []]);
+
+  const drafts = Array.from({ length: 11 }, (_, i) => ({ id: i + 1, doc_no: 'TEST-Q' + String(i + 1).padStart(2, '0'), doc_date: '2026-12-' + String(11 - i).padStart(2, '0'),
+    total: i === 3 ? null : 1000 * (i + 1), customer: { name: 'ลูกค้า ' + (i + 1) } }));
+  drafts.push({ id: 12, doc_no: 'TEST-Q12', doc_date: '2026-10-01', total: 500, customer: null, customer_text: 'พิมพ์เอง' });
+  const dv = workflowPeek('drafts', drafts, { today, unit: 'ใบ', money: true, partyOf: (r) => r.customer?.name || r.customer_text });
+  eq('peek drafts: count is the tile count, oldest first, eight shown', [dv.count, workflowTotals(drafts, (r) => r.total).count, dv.items.length, dv.more, dv.items[0].title, dv.items[0].party, dv.items[0].when, dv.items[1].title],
+    [12, 12, 8, 4, 'TEST-Q12', 'พิมพ์เอง', 'ค้างมา 71 วัน', 'TEST-Q11']);
+  eq('peek drafts: split', dv.lines, [['เก่าสุด', 'ค้างมา 71 วัน'], ['ค้างเกิน 30 วัน', '1 ใบ'], ['ยังไม่ใส่ยอด', '1 ใบ']]);
+  const hidden = workflowPeek('drafts', drafts, { today, unit: 'ใบ', money: false, partyOf: () => '' });
+  eq('peek drafts: no sum on the tile, no amount on any row', [hidden.items.every((x) => x.baht === null), hidden.items[0].party], [true, '—']);
+  eq('peek: nothing pending', [workflowPeek('drafts', [], { today, unit: 'ใบ', partyOf: () => '' }).count, workflowPeek('guarantees', null, { today }).items], [0, []]);
+
+  const pos = [
+    { id: 1, doc_no: 'TEST-PO1', doc_date: '2026-12-01', expected_date: '2026-12-20', status: 'sent', total: 100, currency: 'USD', exchange_rate: 35, supplier: { name: 'ผู้ขาย ก' } },
+    { id: 2, doc_no: 'TEST-PO2', doc_date: '2026-11-01', expected_date: '2026-12-01', status: 'partial', total: 2000, currency: 'THB', vendor_name: 'ผู้ขาย ข' },
+    { id: 3, doc_no: 'TEST-PO3', doc_date: '2026-12-05', expected_date: null, status: 'sent', total: null, currency: 'USD' },
+    { id: 4, doc_no: 'TEST-PO4', doc_date: '2026-12-06', expected_date: '2026-12-11', status: 'issued', total: 5000, currency: 'JPY', exchange_rate: null },
+  ];
+  const pd = workflowPeek('poDrafts', pos, { today, money: true });
+  eq('peek PO drafts: oldest first with baht and own currency', pd.items.map((x) => [x.title, x.party, x.baht, x.foreign, x.when]),
+    [['TEST-PO2', 'ผู้ขาย ข', 2000, '', 'ค้างมา 40 วัน'], ['TEST-PO1', 'ผู้ขาย ก', 3500, '100.00 USD', 'ค้างมา 10 วัน'], ['TEST-PO3', '—', null, '', 'ค้างมา 6 วัน'], ['TEST-PO4', '—', null, '5,000 JPY', 'ค้างมา 5 วัน']]);
+  eq('peek PO drafts: by currency', pd.lines, [['USD', '2 ใบ · 100.00 USD · ไม่ทราบยอด 1 ใบ'], ['JPY', '1 ใบ · 5,000 JPY'], ['บาท (THB)', '1 ใบ · 2,000.00 THB']]);
+  eq('peek PO drafts: amounts stay out when the tile has no sum', workflowPeek('poDrafts', pos, { today, money: false }).lines, [['USD', '2 ใบ'], ['JPY', '1 ใบ'], ['บาท (THB)', '1 ใบ']]);
+  const pw = workflowPeek('poWaiting', pos, { today, money: true });
+  eq('peek PO waiting: past the expected day first, no date last', pw.items.map((x) => [x.title, x.when, x.late]),
+    [['TEST-PO2', 'เลยกำหนดรับ 10 วัน', true], ['TEST-PO4', 'ครบกำหนดวันนี้', false], ['TEST-PO1', 'อีก 9 วัน', false], ['TEST-PO3', 'ไม่กำหนดวันรับของ', false]]);
+  eq('peek PO waiting: by status', pw.lines, [['ออกแล้ว · รอส่งผู้ขาย', '1 ใบ'], ['ส่งผู้ขายแล้ว · รอของ', '2 ใบ'], ['รับของบางส่วน', '1 ใบ'], ['เลยกำหนดรับของ', '1 ใบ'], ['ไม่กำหนดวันรับของ', '1 ใบ']]);
+
+  const jobs = [
+    { id: 1, product: 'TEST ก', step: 2, state: 'open', next_date: '2026-12-20' },
+    { id: 2, product: 'TEST ข', maker: 'ผู้ผลิต ข', ref_no: 'R-2', step: 9, state: 'open', next_date: '2026-12-15' },
+    { id: 3, product: 'TEST ค', step: 5, state: 'open', next_date: '2026-12-01' },
+    { id: 4, product: 'TEST ง', step: 11, state: 'open' },
+    { id: 5, product: 'TEST จ', step: 6, state: 'cancelled' },
+    { id: 6, product: 'TEST ฉ', step: null, state: 'unconfirmed' },
+    { id: 7, product: 'TEST ช', step: 5, state: 'open' },
+  ];
+  const jv = workflowPeek('importJobs', jobs, { today, money: false });
+  eq('peek import jobs: the jobs the tile counts, late first', [jv.count, importIncomingCount(jobs), ...jv.items.map((x) => [x.id, x.note, x.when, x.late, x.party, x.code])],
+    [3, 3, [3, 'ขั้น 5/11 ชำระมัดจำ (Deposit)', 'เลยวันนัด 10 วัน', true, '—', ''], [2, 'ขั้น 9/11 จัดส่งสินค้า', 'อีก 4 วัน', false, 'ผู้ผลิต ข', 'R-2'], [7, 'ขั้น 5/11 ชำระมัดจำ (Deposit)', 'ไม่มีวันนัดถัดไป', false, '—', '']]);
+  eq('peek import jobs: by step', jv.lines, [['ขั้น 5 ชำระมัดจำ (Deposit)', '2 งาน'], ['ขั้น 9 จัดส่งสินค้า', '1 งาน'], ['เลยวันนัดถัดไป', '1 งาน']]);
+
+  const lg = [
+    { id: 'a', subject: 'TEST LG ก', letter_no: 'L1', company_code: 'SEI', end_date: '2027-06-01', guarantee_amount: 1000 },
+    { id: 'b', subject: 'TEST LG ข', end_date: '2026-11-30', guarantee_amount: 2500.5 },
+    { id: 'c', subject: '', letter_no: 'L3', end_date: null, guarantee_amount: null },
+    { id: 'd', subject: 'TEST LG ง', end_date: '2027-01-10', guarantee_amount: 400 },
+  ];
+  const gv = workflowPeek('guarantees', lg, { today, money: true });
+  eq('peek LG: past the end date first, no date last', gv.items.map((x) => [x.id, x.title, x.when, x.late]),
+    [['b', 'TEST LG ข', 'เลยกำหนดรับคืน 11 วัน', true], ['d', 'TEST LG ง', 'อีก 30 วัน', false], ['a', 'TEST LG ก', 'อีก 172 วัน', false], ['c', 'L3', 'ไม่ระบุวันสิ้นสุด', false]]);
+  eq('peek LG: by end date', gv.lines, [['เลยกำหนดรับคืน', '1 ฉบับ · 2,500.50 บาท'], ['ครบกำหนดใน 90 วัน', '1 ฉบับ · 400.00 บาท'], ['ยังไม่ถึงกำหนด', '1 ฉบับ · 1,000.00 บาท'], ['ไม่ระบุวันสิ้นสุด', '1 ฉบับ']]);
+  eq('peek LG: without money only counts', workflowPeek('guarantees', lg, { today, money: false }).lines.map((l) => l[1]), ['1 ฉบับ', '1 ฉบับ', '1 ฉบับ', '1 ฉบับ']);
+
+  const income = [
+    { id: 1, item: 'TEST งาน ก', job_no: '69-001', agency: 'หน่วยงาน ก', total: 1000, paid_amount: 1000 },
+    { id: 2, item: 'TEST งาน ข', agency: '', division: 'กอง ข', total: 5000, paid_amount: 1000, project_id: 'p2' },
+    { id: 3, item: 'TEST งาน ค', total: 9000, paid_amount: 0 },
+    { id: 4, item: 'TEST งาน ง', total: 100, paid_amount: 250 },
+  ];
+  const rv = workflowPeek('receivables', income, { money: true });
+  eq('peek receivables: the jobs the tile counts, largest balance first', [rv.count, workflowReceivables(income).count, ...rv.items.map((x) => [x.id, x.baht, x.when, x.party, x.projectId])],
+    [2, 2, [3, 9000, 'ยังไม่ได้รับเงิน', '—', null], [2, 4000, 'รับบางส่วนแล้ว', 'กอง ข', 'p2']]);
+  eq('peek receivables: split', rv.lines, [['ค้างมากสุด', 'TEST งาน ค · 9,000.00 บาท'], ['ยังไม่ได้รับเงินเลย', '1 งาน · 9,000.00 บาท'], ['รับบางส่วนแล้ว', '1 งาน · 4,000.00 บาท']]);
+
+  const projects = [
+    { id: 1, name: 'TEST โครงการ ก', job_no: '70-01', status: 'active', bid_result: 'won', contract_value: 100, end_date: '2026-12-01', customer: { name: 'ลูกค้า ก' } },
+    { id: 2, name: 'TEST โครงการ ข', code: 'P-2', status: 'planning', bid_result: null, contract_value: null, end_date: null, dept_name: 'กอง ข' },
+    { id: 3, name: 'TEST โครงการ ค', status: 'planning', bid_result: 'won', contract_value: 900, end_date: '2027-01-01' },
+  ];
+  const pv = workflowPeek('projects', projects, { today, money: true });
+  eq('peek projects: nearest end date first', pv.items.map((x) => [x.id, x.code, x.party, x.when, x.late]),
+    [[1, 'งาน 70-01', 'ลูกค้า ก', 'เลยวันสิ้นสุด 10 วัน', true], [3, '', '—', 'อีก 21 วัน', false], [2, 'P-2', 'กอง ข', 'ไม่ระบุวันสิ้นสุด', false]]);
+  eq('peek projects: tail of the split', pv.lines.slice(-2), [['เลยวันสิ้นสุด', '1 โครงการ · 100.00 บาท'], ['ไม่ระบุวันสิ้นสุด', '1 โครงการ']]);
+  eq('peek won projects: largest value', workflowPeek('projects', projects, { today, money: true, won: true }).lines.at(-1), ['มูลค่าสูงสุด', 'TEST โครงการ ค · 900.00 บาท']);
+
+  const reqs = [
+    { id: 'r1', product: 'TEST กล้อง', customer: 'ลูกค้า ก', sheet_received_at: '2026-12-09T03:00:00Z', due: '2026-12-05' },
+    { id: 'r2', product: '', customer: '', sheet_received_at: '2026-11-11T03:00:00Z', due: '' },
+    { id: 'r3', product: 'TEST ขาตั้ง', customer: 'ลูกค้า ค', sheet_received_at: null },
+  ];
+  const qv = workflowPeek('requests', reqs, { today, money: false });
+  eq('peek requests: longest wait first', qv.items.map((x) => [x.id, x.title, x.party, x.when, x.late]),
+    [['r2', '—', '—', 'รอ 30 วัน', false], ['r1', 'TEST กล้อง', 'ลูกค้า ก', 'รอ 2 วัน · กำหนด 2026-12-05', true], ['r3', 'TEST ขาตั้ง', 'ลูกค้า ค', '', false]]);
+  eq('peek requests: split', qv.lines, [['รอนานสุด', '30 วัน'], ['เลยกำหนดที่ขอไว้', '1 รายการ'], ['ไม่ทราบวันที่ขอ', '1 รายการ']]);
+
+  const ms = [{ id: 1, seq: 2, title: 'ส่งเครื่อง', due_date: '2026-12-20', amount: 300, project_id: 'p1', project: { code: 'P-1', name: 'TEST' } }, { id: 2, seq: 1, due_date: '2026-12-01', amount: 200, project_id: 'p1' }];
+  const mv = workflowPeek('milestones', ms, { today, money: true });
+  eq('peek milestones', [mv.items.map((x) => [x.title, x.party, x.when, x.projectId]), mv.lines],
+    [[['งวดที่ 1', '—', 'เลยกำหนดส่งมอบ 10 วัน', 'p1'], ['งวดที่ 2 · ส่งเครื่อง', 'P-1 · TEST', 'อีก 9 วัน', 'p1']],
+      [['เลยกำหนดส่งมอบ', '1 งวด · 200.00 บาท'], ['ต้องส่งมอบใน 14 วัน', '1 งวด · 300.00 บาท'], ['ไม่กำหนดวันส่งมอบ', '0 งวด']]]);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
