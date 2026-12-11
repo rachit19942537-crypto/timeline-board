@@ -3,7 +3,6 @@ import { user, h, icon, fmt, pageHeader } from '../core.js';
 import { routeAllowed } from '../nav.js';
 import { staffName } from '../access-log.js';
 import { mountExec, hasExecMenu } from './home-exec.js';
-import { mountFollow } from './home-follow.js';
 import { mountWorkflow } from './home-workflow.js';
 
 import { homeInteractions } from './home-motion.js';
@@ -29,8 +28,6 @@ function mount(el, ctx) {
 
   const workflow = mountWorkflow(el, visible);
 
-  /* --- 3. to follow up today */
-  const follow = mountFollow(el, { today, visible });
 
   /* --- 4. the charts */
   if (exec.charts) el.append(exec.charts);
@@ -38,7 +35,7 @@ function mount(el, ctx) {
   if (exec.topics) el.append(exec.topics);
 
   // Every block above belongs to a hidden menu group: say so instead of leaving an empty page.
-  if (!workflow.shown && !follow.shown && !exec.topics && !hasExecMenu(visible)) {
+  if (!workflow.shown && !exec.topics && !hasExecMenu(visible)) {
     el.append(h('div', { class: 'card empty' }, h('div', { class: 'big' }, icon('home')),
       h('div', { class: 't' }, 'ยังไม่มีข้อมูลสรุปสำหรับบัญชีนี้'), h('div', null, 'เลือกเมนูหลักเพื่อเริ่มทำงาน')));
   }
@@ -47,7 +44,6 @@ function mount(el, ctx) {
   return () => {
     stopMotion();
     exec.stop();
-    follow.stop();
     workflow.stop();
   };
 }
