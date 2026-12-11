@@ -75,35 +75,8 @@
 .pho-chart .ph-year-tip {margin:0}
 .pho-toggle {border-radius:2rem;padding:3px;background:var(--bg-2)}
 .pho-toggle > button {border-radius:2rem}
-/* ---- 3D bars and wheel ---- */
-.pho-bars {display:grid;gap:4px;list-style:none;margin:0;padding:0;min-width:0}
-.pho-bar {display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,auto);align-items:center;gap:4px 8px;padding:9px 8px;color:var(--text);text-decoration:none;border-radius:8px;position:relative;transition:transform .15s ease,box-shadow .15s ease}
-.pho-bar:hover,.pho-bar:focus-visible {background:var(--primary-soft);transform:translateY(-1px);box-shadow:0 2px 8px rgba(15,23,42,.12)}
-:root[data-theme="dark"] .pho-bar:hover,:root[data-theme="dark"] .pho-bar:focus-visible {box-shadow:0 2px 8px rgba(0,0,0,.25)}
-.pho-bar-no {grid-row:span 2;display:grid;place-items:center;border-radius:8px;background:var(--bg-2);width:26px;height:26px;border-bottom:3px solid var(--series);font-size:var(--fs-xs);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35)}
-.pho-bars li:nth-child(-n+3) .pho-bar-no {background:#284775;color:white}
-.pho-bar-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.pho-bar-val {text-align:end;font-size:var(--fs-sm)}
-.pho-bar-val small,.pho-bar-more {display:block;color:var(--muted);font-size:var(--fs-xs)}
-.pho-bar-track {grid-column:2/-1;height:9px;overflow:hidden;border-radius:1rem;background:var(--bg-2)}
-.pho-bar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.12)}
-.pho-buyers {display:grid;gap:14px;align-items:center}
-.pho-wheel {position:relative;width:min(165px,100%);margin:auto}
-.pho-wheel svg {width:100%;display:block;filter:drop-shadow(0 3px 6px rgba(15,23,42,.18))}
-:root[data-theme="dark"] .pho-wheel svg {filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
-.pho-wheel>div {position:absolute;inset:22%;display:grid;align-content:center;justify-items:center;pointer-events:none}
-.pho-wheel small {font-size:var(--fs-xs);color:var(--muted)}
-.pho-wheel a circle {transition:stroke-width .18s ease,filter .18s ease}
-.pho-wheel a:is(:hover,:focus) circle {stroke-width:16;filter:brightness(1.1)}
 .pho-answers [data-direction=up] {color:var(--primary-text)}
 .pho-answers [data-direction=down] {color:var(--warning-text)}
-@container(min-width:430px){.pho-buyers:has(.pho-wheel){grid-template-columns:minmax(110px,1fr) minmax(0,2fr)}}
-@media(prefers-reduced-motion:no-preference){
- .pho-bar-track i {animation:pho-widen 320ms ease-out var(--delay) backwards}
- .pho-wheel svg {animation:pho-reveal 380ms ease-out}
-}
-@keyframes pho-widen {from{transform:scaleX(0)}}
-@keyframes pho-reveal {from{opacity:.1;transform:rotate(-12deg)}}
 
 /* ---- empty, links ---- */
 .pho-empty { display: grid; justify-items: center; gap: 6px; padding: 36px 16px; text-align: center; color: var(--muted); font-size: var(--fs-md); }
@@ -124,13 +97,12 @@
   .pho-answers .kpi { min-height: 0; }
   .pho-answer-main, .pho-answers > :last-child:nth-child(even) { grid-column: 1 / -1; }
   .pho .btn, .pho-seg > button, .pho-toggle > button { min-height: 40px; }
-  .pho-bar { padding-block: 9px; }
 }
 @media print {
-  .pho .pho-kind:not([aria-pressed="true"]), .pho .pho-scope, .pho .pho-links, .pho .pho-toggle, .pho .pho-bar > .icon, .pho .page-head .actions { display: none !important; }
+  .pho .pho-kind:not([aria-pressed="true"]),.pho .pho-scope,.pho .pho-links,.pho .pho-toggle,.pho .page-head .actions { display: none !important; }
   .pho, .pho-body { display: block; }
   .pho > *, .pho-body > * { margin-bottom: 12px; }
-  .pho .card, .pho-bar { break-inside: avoid; }
+  .pho .card { break-inside: avoid; }
   .pho-notice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
@@ -140,6 +112,4 @@
 .pho-chart-nav .btn {border-radius:var(--radius-full);color:var(--primary-text)}
 .pho-chart {scroll-margin-top:5rem}
 .pho-chart:focus-within {border-color:var(--primary)}
-.pho-bar.hi {background:var(--primary-soft)}
-.pho-bar:focus-visible {outline-offset:-2px}
 @media print { .pho-chart-nav {display:none} }

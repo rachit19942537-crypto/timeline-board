@@ -566,44 +566,6 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
 .exec-how > p { margin: 2px 0 4px; line-height: 1.6; }
 .exec-more > summary { display: inline-flex; align-items: center; min-height: 36px; cursor: pointer; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); border-radius: var(--radius-sm); }
 .exec-more[open] > summary { margin-bottom: var(--sp-3); }
-/* horizontal bars: name · bar · value */
-.hbars { display: grid; grid-template-columns: minmax(0, max-content) minmax(72px, 1fr) max-content; gap: 12px 12px; align-items: center; }
-.hbar { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
-.hbar-name { max-width: 240px; font-size: var(--fs-md); line-height: 1.4; overflow-wrap: anywhere; }
-.hbar-track, .mbar-track { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.hbar-track { height: 22px; border-radius: var(--radius-sm); background: var(--bg-2); overflow: hidden; }
-.hbar-track i, .mbar-track i { display: block; height: 100%; background: color-mix(in srgb, var(--primary) 55%, var(--panel)); }
-.hbar-track i { border-radius: var(--radius-sm); }
-.hbar.hi .hbar-track i, .mbar.hi .mbar-track i { background: var(--primary); }
-.hbar.neg .hbar-track i, .hbar.hi.danger .hbar-track i { background: var(--danger); }
-.hbar.hi.warn .hbar-track i { background: var(--warning); }
-.hbar.hi.warn .hbar-val { color: var(--warning-text); }
-.hbar-val { text-align: right; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.hbar-val small { display: block; font-size: var(--fs-xs); font-weight: var(--fw-normal); color: var(--dim); }
-.hbar.hi .hbar-name { font-weight: var(--fw-semibold); }
-.hbar.neg .hbar-val, .hbar.hi.danger .hbar-val { color: var(--danger-text); }
-/* twelve months: columns on a wide card, rows on a narrow one */
-.mbars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; }
-.mbar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-.mbar-val { font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mbar-track { width: 100%; max-width: 46px; height: calc(var(--p) * 1.3px); min-height: 1px; border-bottom: 1px solid var(--border-strong); }
-.mbar-track i { border-radius: 5px 5px 0 0; }
-.mbar-name { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
-.mbar.hi .mbar-val, .mbar.hi .mbar-name { color: var(--primary-text); font-weight: var(--fw-bold); }
-.mbar.future { opacity: .45; }
-@container (max-width: 620px) {
-  .mbars { grid-template-columns: max-content minmax(60px, 1fr) max-content; gap: 6px 10px; align-items: center; }
-  .mbar { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
-  .mbar-name { order: -1; font-size: var(--fs-sm); }
-  .mbar-track { max-width: none; height: 16px; border-bottom: 0; border-radius: var(--radius-sm); background: var(--bg-2); overflow: hidden; }
-  .mbar-track i { width: calc(var(--p) * 1%); border-radius: var(--radius-sm); }
-  .mbar-val { order: 1; text-align: right; font-size: var(--fs-sm); }   /* rows read name, bar, value */
-}
-@container (max-width: 400px) {
-  .hbars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; }
-  .hbar-name { grid-column: 1 / -1; max-width: none; margin-top: 8px; }
-  .hbar:first-child .hbar-name { margin-top: 0; }
-}
 @media (max-width: 900px) { .exec-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   .exec-card { padding: 16px 14px; }
@@ -618,7 +580,7 @@ a.stat:hover, a.kpi:hover { border-color: var(--border-strong); box-shadow: var(
   .exec-period-now { margin-left: 0; font-weight: var(--fw-semibold); color: #000; }
   .exec-card, .kpi { break-inside: avoid; box-shadow: none; }
   /* bars and tinted boxes are backgrounds: without this a printer leaves them out and the charts come out empty */
-  .exec-say, .hbar-track, .hbar-track i, .mbar-track, .mbar-track i, .kpi-ico, .badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .exec-say,.kpi-ico,.badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   /* A4: number cards in one row, the question cards two abreast (the first stays wide) */
   .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .kpi-grid .kpi { padding: 10px; }
@@ -1367,21 +1329,6 @@ button.ov-co-pill.ov-pick:focus-visible { outline: 2px solid var(--primary); out
 }
 .ov-ratio-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
 .ov-ratio-say { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
-.ov-ratio-row {
-  display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
-}
-.ov-ratio-name { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); white-space: nowrap; }
-.ov-ratio-track {
-  height: 16px; border-radius: var(--radius-full); background: var(--bg-2); overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border-strong) 30%, var(--border));
-}
-.ov-ratio-track i { display: block; height: 100%; border-radius: var(--radius-full); }
-.ov-ratio-row.is-in .ov-ratio-track i { background: var(--success); }
-.ov-ratio-row.is-out .ov-ratio-track i { background: var(--warning); }
-.ov-ratio-val {
-  font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--text);
-  font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right;
-}
 
 @media (max-width: 600px) {
   .modal.ov-modal { max-width: none; width: 100%; }
@@ -1415,8 +1362,6 @@ button.ov-co-pill.ov-pick:focus-visible { outline: 2px solid var(--primary); out
   .ov-eq-meta { grid-column: 1; margin-top: 0; }
   .ov-eq-op { justify-self: center; width: 24px; height: 24px; font-size: var(--fs-base); }
   .ov-ratio { padding: var(--sp-3); gap: var(--sp-2); }
-  .ov-ratio-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--sp-2); }
-  .ov-ratio-val { font-size: var(--fs-xs); }
 }
 @media (max-height: 500px) {
   .modal-body.ov-modal-body { overflow-y: auto; }

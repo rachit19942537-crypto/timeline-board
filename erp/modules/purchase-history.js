@@ -1,13 +1,12 @@
 import { cardPeek } from '../card-peek.js';
-import { reliefRing } from '../chart-depth.js';
-import { prepareChartPrint, counted, chartColumns, svg } from './purchase-history-charts.js';
-import { coloursFor } from '../chart-palette.js';
+import { columnChart } from '../charts.js';
+import { prepareChartPrint, counted, chartColumns } from './purchase-history-charts.js';
 import { h, sb, can, user, fmt, icon, openForm, openModal, toast, dbError } from '../core.js';
 import { heading, loadFailed } from './module-layout.js';
 import { companyChip } from '../company-colour.js';
 import { routeAllowed } from '../nav.js';
 import { historyTable, historyDocHref, docNeighbours, historyListFields, filterHistory, historyHref, overviewHref, missingLabels,
-  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, shortBaht, annualChange, hasNegative, signedAmountsNote, donutParts, matchSegments } from '../purchase-history-data.js';
+  historyKinds, historyKind, kindArg, netState, historySorts, orderHistory, withoutHistoryFilter, registerSummary, rankSuppliers, shortBaht, annualChange, hasNegative, signedAmountsNote, matchSegments } from '../purchase-history-data.js';
 
 document.head.append(h('link',{rel:'stylesheet',href:new URL('./purchase-history.css',import.meta.url).href}));
 const historyBase=q=>q.get('kind')==='import'?'#/quotation-purchase/import-history':historyHref();
@@ -68,77 +67,33 @@ function yearChart(years,q,open) {
 
 function supplierChart(summary,q,previous) {
   const group=h('div',{class:'ph-supplier-mode',role:'group','aria-label':'จัดอันดับผู้ขายตาม'});
-  const list=h('ol',{class:'ph-ranking','aria-label':'อันดับผู้ขาย'});
-  const wheel=h('div',{class:'ph-wheel'});
-  const centerName=h('span',null),centerValue=h('strong',null);
+  const body=h('div',{class:'ph-supplier-body'});
   const heading=chartHeading('users','ยอดซื้อแยกตามผู้ขาย','');
   const note=h('p',{class:'ph-supplier-note'});
   const chart=h('details',{class:'ph-trend ph-suppliers',open:previous?.open ?? matchMedia('(min-width:681px)').matches},
-    heading,group,h('div',{class:'ph-supplier-body'},wheel,list),note);
+    heading,group,body,note);
   cardPeek(heading,()=>({title:'ยอดซื้อแยกตามผู้ขาย',value:heading.querySelector('small').textContent,
     original:true,actionLabel:chart.open?'ย่อกราฟ':'เปิดกราฟ',rows:rankSuppliers(summary.suppliers,chart.dataset.mode).top.map(r=>[r.vendor,chart.dataset.mode==='count'?fmt.num(r.count)+' ใบ':amount(r.net)+' บาท'])}));
   function draw(mode) {
     chart.dataset.mode=mode;
     for(const button of group.children)button.setAttribute('aria-pressed',String(button.value===mode));
     const byCount=mode==='count';
-    const {top,other,unnamed}=rankSuppliers(summary.suppliers,mode);
+    const {top,other,unnamed}=rankSuppliers(summary.suppliers,mode,8);
     const metric=g=>byCount?g.count:g.net;
     const rows=top.map(g=>({...g,label:g.vendor}));
-    if(other)rows.push({...other,label:'อื่น ๆ ('+fmt.num(other.suppliers)+' ราย)'});
+    if(other)rows.push({...other,label:'อื่น ๆ'});
     if(unnamed)rows.push({...unnamed,label:'ไม่ระบุชื่อผู้ขาย'});
-    const max=Math.max(0,...top.map(g=>Math.abs(metric(g)??0)));
     const total=byCount?summary.count:summary.net;
     const signed=!byCount && hasNegative(summary.suppliers.map(metric));
-    const parts=signed?[]:donutParts(rows.map(metric));
-    wheel.hidden=signed;
     const coverage=top.reduce((n,g)=>n+(metric(g)??0),0);
     heading.querySelector('small').textContent=signed?signedAmountsNote:top.length && total ? 'ผู้ขาย '+top.length+' อันดับแรกคิดเป็น '+percent(coverage/total*100)+' ของ'+(byCount?'จำนวนใบ':'ยอดซื้อรวม'):'ยังไม่มีสัดส่วนให้เปรียบเทียบ';
-    const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนผู้ขาย'});
-    graph.append(svg('circle',{cx:60,cy:60,r:48,fill:'none',stroke:'var(--bg-2)','stroke-width':14}));
-    wheel.replaceChildren(graph,h('div',{class:'ph-wheel-center'},centerName,centerValue));
-    list.replaceChildren();
-    const slices=[],entries=[];
-    const rowInks=coloursFor(rows.map((g)=>g.vendor||g.label));
-    function activate(i) {
-      const row=rows[i];
-      const label=row?row.label:(byCount?'จำนวนใบทั้งหมด':'ยอดซื้อรวม');
-      const value=row?metric(row):total;
-      centerName.textContent=label;centerName.title=label;
-      centerValue.textContent=byCount?fmt.num(value)+' ใบ':shortBaht(value)+' บาท';
-      entries.forEach((node,k)=>node.classList.toggle('active',k===i));
-      slices.forEach((node,k)=>node?.classList.toggle('active',k===i));
-      graph.classList.toggle('highlight',Boolean(slices[i]));
-    }
-    rows.forEach((g,i)=>{
-      const colour=rowInks[i];
-      const href=g.vendor?historyHref({...Object.fromEntries(q),vendor:'',vendor_is:g.vendor,page:''}):null;
-      const share=!signed && total && metric(g)!==null?percent(metric(g)/total*100):'—';
-      const description=g.label+' · '+amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ'+(signed?'':' · '+share+(byCount?' ของจำนวนใบ':' ของยอดซื้อรวม'));
-      const attrs={class:'ph-rank-row'+(g.vendor?'':' remainder'),title:description,
-        onpointerenter:()=>activate(i),onfocus:()=>activate(i)};
-      if(href)Object.assign(attrs,{href,'aria-label':'กรองผู้ขาย '+description});
-      const row=h(href?'a':'div',attrs,
-        h('span',{class:'ph-rank-no','aria-hidden':'true'},g.vendor?i+1:'·'),
-        h('span',{class:'ph-rank-name',title:g.label},g.label),
-        h('strong',{class:'ph-rank-amount'},(signed?amount(g.net):shortBaht(g.net))+' บาท'),
-        g.vendor && !signed?h('span',{class:'ph-rank-track'},h('i',{style:{width:(max?Math.abs(metric(g)??0)/max*100:0)+'%',animationDelay:Math.min(i*18,180)+'ms'}})):null,
-        h('small',null,fmt.num(g.count)+' ใบ'+(signed?'':' · '+share)));
-      row.style.setProperty('--series',colour);
-      entries.push(row);list.append(h('li',null,row));
-      const part=parts[i];
-      if(!part?.size)return;
-      const slice=svg('circle',{class:'ph-slice',cx:60,cy:60,r:48,pathLength:100,fill:'none',stroke:colour,
-        'stroke-width':14,'stroke-dasharray':part.size+' '+(100-part.size),transform:'rotate('+(-90+part.start*3.6)+' 60 60)'});
-      slice.style.setProperty('--arc',part.size);slice.style.animationDelay=Math.min(i*18,180)+'ms';
-      slice.addEventListener('pointerenter',()=>activate(i));
-      if(href){const target=svg('a',{href,tabindex:0,'aria-label':'กรองผู้ขาย '+description});target.onfocus=()=>activate(i);target.onblur=()=>activate(-1);target.append(slice);graph.append(target);}else {slice.setAttribute('role','img');slice.setAttribute('aria-label',description);graph.append(slice);}
-      slices[i]=slice;
-    });
-    reliefRing(graph);
-    const restore=()=>activate(entries.indexOf(document.activeElement));
-    wheel.onpointerleave=list.onpointerleave=restore;
-    list.onfocusout=e=>{if(!list.contains(e.relatedTarget))activate(-1);};
-    activate(-1);
+    // eight ranked columns; on a narrow screen the shared chart keeps five and adds the rest to "อื่น ๆ"
+    body.replaceChildren(columnChart(rows.map(g=>{
+      const share=!signed && total && metric(g)!==null?percent(metric(g)/total*100):'';
+      return {label:g.label,value:metric(g),key:g.vendor||g.label,other:g===rows[top.length] && Boolean(other),count:g.suppliers,note:g.suppliers?'':share,
+        href:g.vendor?historyHref({...Object.fromEntries(q),vendor:'',vendor_is:g.vendor,page:''}):undefined,hint:'กดเพื่อกรองผู้ขายนี้',
+        exact:g.suppliers?undefined:g.label+' · '+amount(g.net)+' บาท · '+fmt.num(g.count)+' ใบ'+(share?' · '+share+(byCount?' ของจำนวนใบ':' ของยอดซื้อรวม'):'')};
+    }),{ranked:true,unit:byCount?'ใบ':'บาท',label:'อันดับผู้ขาย'}));
     note.textContent=(signed?signedAmountsNote:(byCount?'สัดส่วนตามจำนวนใบ':'สัดส่วนตามยอดบาท')+' · เปอร์เซ็นต์ปัดเศษ')+' · ไม่ระบุชื่อผู้ขาย '+fmt.num(unnamed?.count||0)+' ใบ · ไม่มียอดบาท '+fmt.num(summary.missing)+' ใบ (นับเฉพาะจำนวนใบ)';
   }
   for(const [mode,label] of [['net','ยอดบาท'],['count','จำนวนใบ']])

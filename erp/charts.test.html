@@ -70,7 +70,8 @@
           second = { name: 'ชุดตัวอย่าง ข', values: [-600, 1100, null, 1750] };
         for (const [type, title] of Object.entries({
           bar: 'แท่งแนวตั้ง',
-          horizontal: 'แท่งแนวนอน',
+          ranked: 'จัดอันดับ (แท่งแนวตั้ง)',
+          ordered: 'ช่วงตามลำดับ (แท่งแนวตั้ง)',
           grouped: 'แท่งกลุ่ม',
           stacked: 'แท่งซ้อน',
           line: 'เส้น',
@@ -86,7 +87,7 @@
             labels,
             unit: 'บาท',
             type,
-            series: ['donut', 'sparkline', 'bar', 'horizontal'].includes(type) ? [first] : [first, second],
+            series: ['donut', 'sparkline', 'bar', 'ranked', 'ordered'].includes(type) ? [first] : [first, second],
           });
         }
         chartCard(host, 'ตัวอย่างที่ไม่มีข้อมูล')({});

@@ -770,8 +770,7 @@ h1,h2,h3,.top .logo,.kpi .v,.facts .fa.big .v,.lead b,.quick .q b,.steps>span,.e
   .fx-on #app[data-fx-in] .main tbody tr:nth-child(13){animation-delay:calc(var(--fx-step) * 13)}
   .fx-on #app[data-fx-in] .main tbody tr:nth-child(14){animation-delay:calc(var(--fx-step) * 14)}
   /* Charts and bars draw themselves */
-  .fx-on #app[data-fx-in] .viz svg :is(rect.mk,path.mk:not([fill="none"]):not(.vz-horizontal)){transform-box:fill-box;transform-origin:50% 100%;animation:fx-grow 520ms var(--fx-ease) 120ms backwards}
-  .fx-on #app[data-fx-in] .viz svg path.mk.vz-horizontal{transform-box:fill-box;transform-origin:0 50%;animation:fx-growx 520ms var(--fx-ease) 120ms backwards}
+  .fx-on #app[data-fx-in] .viz svg :is(rect.mk,path.mk:not([fill="none"])){transform-box:fill-box;transform-origin:50% 100%;animation:fx-grow 520ms var(--fx-ease) 120ms backwards}
   .fx-on #app[data-fx-in] .viz svg path.mk[fill="none"]{animation:fx-draw 700ms var(--fx-ease) 120ms backwards}
   .fx-on #app[data-fx-in] .bar>i{transform-origin:0 50%;animation:fx-growx 520ms var(--fx-ease) 160ms backwards}
 
@@ -1363,7 +1362,7 @@ const VZ = (() => {
     const bars=root.querySelectorAll('.viz .mk[fill]:not([fill="none"])');
     if (bars.length) import('./erp/chart-depth.js').then(({barSurface}) => {
       for (const node of bars) {
-        node.style.setProperty('--chart-paint',barSurface(node.ownerSVGElement,node.getAttribute('fill'),node.classList.contains('vz-horizontal')));
+        node.style.setProperty('--chart-paint',barSurface(node.ownerSVGElement,node.getAttribute('fill')));
         node.classList.add('chart-solid');
       }
     });
@@ -1427,19 +1426,11 @@ const VZ = (() => {
     });
     return `<svg viewBox="0 0 ${W} ${H}">${m}</svg>` + legend(series, true);
   }
-  // แท่งนอน 1 ชุด
-  function hbars(cats, opt = {}) {
-    const max = Math.max(...cats.map(c => c.value), 1), rowH = 30, h = cats.length * rowH + 8, L = 150, R = 70;
-    let m = '';
-    cats.forEach((c, i) => { const y = 4 + i * rowH, w = (W - L - R) * c.value / max;
-      m += `<text class="ax" x="${L - 8}" y="${y + 17}" text-anchor="end" style="font-size:12px;fill:var(--text)">${esc(c.label)}</text><rect class="hit" x="${L}" y="${y}" width="${W - L - R}" height="${rowH}" data-tip="${esc(c.label)}${c.full ? ' ' + esc(c.full) : ''}&#10;${fmt0(c.value)} บาท${c.sub ? ' · ' + esc(c.sub) : ''}"/><path class="mk vz-horizontal" fill="${opt.color || inksOf(cats.map(row => row.label))[i]}" d="M${L},${y + 6} h${Math.max(w - 4, 0)} q4,0 4,4 v10 q0,4 -4,4 h${-Math.max(w - 4, 0)} z"/><text class="dl" x="${L + w + 6}" y="${y + 19}" style="font-weight:500">${fmt0(c.value)}</text>`; });
-    return `<svg viewBox="0 0 ${W} ${h}">${m}</svg>`;
-  }
   const legend = (series, line) => `<div class="vlegend">${series.map((r, k) => `<span><i class="${line ? 'ln' : ''}" style="background:${r.color || inkOf(r.name, k)}"></i>${esc(r.name)}</span>`).join('')}</div>`;
   // การ์ดกราฟ + สลับดูเป็นตาราง (ทางเลือกสำหรับคนอ่านสีไม่ชัด/พิมพ์)
   const card = (id, title, sub, svg, table) => `<div class="card" id="${id}"><div class="vhead"><h2>${esc(title)}</h2><span class="sub">${esc(sub)}</span><span class="sp"></span><button class="btn sm" data-vt="${id}">ตาราง</button></div><div class="viz">${svg}</div><div class="vtable tw">${table}</div></div>`;
   const bindAll = () => { bind(document); document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { const c = $('#' + b.dataset.vt); c.classList.toggle('tbl'); b.textContent = c.classList.contains('tbl') ? 'กราฟ' : 'ตาราง'; }); };
-  return { columns, stacked, lines, hbars, card, bindAll, SER };
+  return { columns, stacked, lines, card, bindAll, SER };
 })();
 
 /* =========================================================== dashboard */
@@ -1545,7 +1536,7 @@ function dashCharts(sold, years, byYear, byProd, byCo) {
   const c3 = lseries.length ? VZ.card('vz-avg', 'ราคาขายเฉลี่ยต่อชุด', 'บาท/ชุด รายปี · ดูแนวโน้มราคาแต่ละสินค้า', VZ.lines(yrs, lseries, { unit: 'เฉลี่ย' }),
     `<table><thead><tr><th>สินค้า</th>${yrs.map(y => `<th class="num">${esc(y)}</th>`).join('')}</tr></thead><tbody>${lseries.map(r => `<tr><td>${esc(r.name)}</td>${r.values.map(v => `<td class="num">${v != null ? fmt0(v) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table>`) : '';
   // 4) แยกบริษัทที่ขาย
-  const c4 = VZ.card('vz-co', 'แยกตามบริษัทที่ขาย', 'บาท · ส่วนแบ่งของแต่ละบริษัท', VZ.hbars(byCo.sort((a, b) => b.v - a.v).map(x => ({ label: x.co, full: label('company', x.co), value: x.v, sub: x.n + ' งาน' }))),
+  const c4 = VZ.card('vz-co', 'แยกตามบริษัทที่ขาย', 'บาท · ส่วนแบ่งของแต่ละบริษัท', VZ.columns(byCo.sort((a, b) => b.v - a.v).map(x => ({ label: x.co, value: x.v, sub: [label('company', x.co), x.n + ' งาน'].filter(Boolean).join(' · ') }))),
     `<table><thead><tr><th>บริษัท</th><th class="num">งาน</th><th class="num">ยอดขาย</th></tr></thead><tbody>${byCo.map(x => `<tr><td><b>${esc(x.co)}</b> <span class="small muted">${esc(label('company', x.co))}</span></td><td class="num">${x.n}</td><td class="num">${fmt0(x.v)}</td></tr>`).join('')}</tbody></table>`);
   return `<div class="grid g2">${c1}${c2}</div><div class="grid g2">${c3}${c4}</div>`;
 }
