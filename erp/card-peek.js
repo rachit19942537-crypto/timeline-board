@@ -48,9 +48,11 @@ export function cardPeek(card, read, composite = false) {
   function open() {
     const data = read();
     trigger.focus({preventScroll:true});
-    peekDialog({ ...data,
+    const modal = peekDialog({ ...data,
       href: data.href || (card.matches('a[href]') ? card.getAttribute('href') : null),
       onAll: data.onAll || (data.original ? () => { replay = true; try { card.click(); } finally { replay = false; } } : null) });
+    // onOpen lets one card add its own content to the dialog (rows loaded on demand); the other cards do not set it
+    if (data.onOpen) data.onOpen(modal);
   }
   card.addEventListener('click', e => {
     const inner = e.target.closest(controls + ',details,erp-chart-graphic');

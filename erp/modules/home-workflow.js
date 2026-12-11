@@ -4,7 +4,7 @@ import { sb, h, icon, fmt } from '../core.js';
 import { STATIONS } from '../project-stations.js';
 import { documentPages } from '../document-year.js';
 import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
-import { workflowReceivables, workflowTotals, importIncomingCount } from '../home-data.js';
+import { workflowReceivables, workflowTotals, importIncomingCount, workflowPeek, workflowPeekFacts } from '../home-data.js';
 import { purchaseHref } from '../purchase-scope.js';
 import { poBaht } from '../report-values.js';
 import { animateWorkers } from './workflow-motion.js';
@@ -26,36 +26,49 @@ function countRows(query) {
   };
 }
 
-function readRows(query, summarize) {
-  return async (signal) => summarize(await documentPages(() => query().order('id').abortSignal(signal)));
-}
+const pages = (query, signal) => documentPages(() => query().order('id').abortSignal(signal));
 
-const readTotals = (query, getAmount) => readRows(query, (rows) => workflowTotals(rows, getAmount));
-const poFields = 'id,total,currency,exchange_rate';
-
-function poDraft(type, label) {
+// One selector per tile: the tile counts with it and its dialog lists with it, so both always hold the same records.
+// from(fields) → the query; card: the fields the tile sums; peek.fields: the fields the dialog shows.
+function tile({ from, card, amountOf, summarize, peek, ...metric }) {
   return {
-    route: 'quotation-purchase/' + type, href: purchaseHref(type, 'all', { status: 'draft' }),
-    label, unit: 'ใบ',
-    read: readTotals(() => selectPurchaseOrderList(type, poFields).eq('status', 'draft'), poBaht),
+    ...metric,
+    read: async (signal) => (summarize || ((rows) => workflowTotals(rows, amountOf)))(await pages(() => from(card), signal)),
+    peek: { ...peek, rows: (signal) => pages(() => from(peek.fields), signal) },
   };
 }
 
+const poFields = 'id,total,currency,exchange_rate';
+const poPeekFields = 'id,doc_no,doc_date,expected_date,status,total,currency,exchange_rate,supplier:erp_suppliers(name),vendor_name:form_data->>vendorName';
+const projectPeekFields = 'id,code,job_no,name,status,bid_result,contract_value,end_date,dept_name,customer:erp_customers(name)';
 const TRACKING_ROUTE = 'purchase/tracking';
 
-// "รอรับต่างประเทศ" has one source when the account sees the overseas tracker: its jobs already ordered
-// (steps 4-10) whose goods are not at the company yet. Purchase orders are not mixed in.
-function importIncoming(poMetric) {
-  return {
-    route: TRACKING_ROUTE, label: poMetric.label, unit: 'งาน', title: poMetric.title,
-    read: async (signal) => {
-      const jobs = await documentPages(() => sb.from('erp_import_jobs').select('id,step,state').is('deleted_at', null).order('id').abortSignal(signal));
-      return { count: importIncomingCount(jobs), note: 'สั่งซื้อแล้ว ของยังไม่ถึงบริษัท' };
-    },
-  };
-}
-
 function workflowStages(visible) {
+  const link = (route, path = route) => (visible(route) ? (id) => (id == null ? null : '#/' + path + '/' + encodeURIComponent(id)) : () => null);
+  const project = link('projects/list'), order = link('quotation-purchase/list');
+  const quoteEdit = link('quotation/create', 'quotation/create/edit'), quoteView = link('sales/quotations');
+
+  const poDraft = (type, label) => tile({
+    route: 'quotation-purchase/' + type, href: purchaseHref(type, 'all', { status: 'draft' }),
+    label, unit: 'ใบ',
+    from: (fields) => selectPurchaseOrderList(type, fields).eq('status', 'draft'), card: poFields, amountOf: poBaht,
+    peek: { kind: 'poDrafts', fields: poPeekFields, href: (x) => order(x.id) },
+  });
+  const poWaiting = (kind, label) => tile({
+    route: 'quotation-purchase/' + kind + '-receive', href: '#/quotation-purchase/' + kind + '-receive/waiting/year/all',
+    label, unit: 'ใบ', title: stationNames.receive,
+    from: (fields) => selectPurchaseOrderList(kind + '-receive', fields), card: poFields, amountOf: poBaht,
+    peek: { kind: 'poWaiting', fields: poPeekFields, href: (x) => order(x.id) },
+  });
+  // "รอรับต่างประเทศ" has one source when the account sees the overseas tracker: its jobs already ordered
+  // (steps 4-10) whose goods are not at the company yet. Purchase orders are not mixed in.
+  const importIncoming = (label) => tile({
+    route: TRACKING_ROUTE, label, unit: 'งาน', title: stationNames.receive,
+    from: (fields) => sb.from('erp_import_jobs').select(fields).is('deleted_at', null), card: 'id,step,state',
+    summarize: (jobs) => ({ count: importIncomingCount(jobs), note: 'สั่งซื้อแล้ว ของยังไม่ถึงบริษัท' }),
+    peek: { kind: 'importJobs', fields: 'id,ref_no,maker,product,job_no,state,step,next_action,next_date', href: (x) => '#/' + TRACKING_ROUTE + '/' + encodeURIComponent(x.id) },
+  });
+
   // The quotation comes first, then the project. LG is a separate register alongside delivery.
   return [
     {
@@ -65,28 +78,35 @@ function workflowStages(visible) {
         {
           route: 'quotation/requests', label: 'คำขอรอทำ', unit: 'รายการ',
           read: countRows(() => selectWaitingQuotationRequests(exact)),
+          // a request has no page of its own: its rows are read here and the list is one click away
+          peek: { kind: 'requests', href: () => null,
+            rows: (signal) => pages(() => selectWaitingQuotationRequests(undefined, 'id,sheet_row,customer,contact,product,due,channel,sheet_received_at'), signal) },
         },
-        {
+        tile({
           route: 'quotation/drafts', href: '#/quotation/drafts/year/all', label: 'ใบเสนอราคาฉบับร่าง', unit: 'ใบ',
-          read: readTotals(() => selectQuotationList('drafts', 'id,total'), (row) => row.total),
-        },
+          from: (fields) => selectQuotationList('drafts', fields), card: 'id,total', amountOf: (row) => row.total,
+          peek: { kind: 'drafts', fields: 'id,doc_no,doc_date,date_label,created_at,title,total,customer:erp_customers(name),customer_text:form_data->>customer',
+            options: { partyOf: (r) => r.customer?.name || String(r.customer_text || '').trim() }, href: (x) => quoteEdit(x.id) || quoteView(x.id) },
+        }),
       ],
     },
     {
       key: 'projects', title: 'โครงการ',
       alt: 'เจ้าหน้าที่โครงการตรวจแบบสำรวจบนโต๊ะ',
       metrics: [
-        {
+        tile({
           route: 'projects/list', label: 'งานที่ยังเดิน', unit: 'โครงการ', title: 'โครงการ',
-          read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
-            .in('status', ['planning', 'active']), (row) => row.contract_value),
-        },
-        {
+          from: (fields) => sb.from('erp_projects').select(fields).in('status', ['planning', 'active']),
+          card: 'id,contract_value', amountOf: (row) => row.contract_value,
+          peek: { kind: 'projects', fields: projectPeekFields, href: (x) => project(x.id) },
+        }),
+        tile({
           // a bidding job is a project (migration 0017): the jobs we got that nobody has started yet
           route: 'projects/analysis', label: 'ได้งานแล้ว ยังไม่เริ่ม', unit: 'งาน', title: 'โครงการ',
-          read: readTotals(() => sb.from('erp_projects').select('id,contract_value')
-            .eq('bid_result', 'won').eq('status', 'planning'), (row) => row.contract_value),
-        },
+          from: (fields) => sb.from('erp_projects').select(fields).eq('bid_result', 'won').eq('status', 'planning'),
+          card: 'id,contract_value', amountOf: (row) => row.contract_value,
+          peek: { kind: 'projects', fields: projectPeekFields, options: { won: true }, href: (x) => project(x.id) },
+        }),
       ],
     },
     {
@@ -98,45 +118,110 @@ function workflowStages(visible) {
       key: 'delivery', title: 'รับของและส่งมอบ',
       alt: 'เจ้าหน้าที่รับของสแกนบาร์โค้ดบนกล่อง',
       metrics: [
-        ...[['domestic','รอรับในประเทศ'],['import','รอรับต่างประเทศ']].map(([kind,label]) => ({
-          route: 'quotation-purchase/'+kind+'-receive', href: '#/quotation-purchase/'+kind+'-receive/waiting/year/all',
-          label, unit: 'ใบ', title: stationNames.receive,
-          read: readTotals(() => selectPurchaseOrderList(kind+'-receive', poFields), poBaht),
-        })).map((metric) => (metric.label === 'รอรับต่างประเทศ' && visible(TRACKING_ROUTE) ? importIncoming(metric) : metric)),
+        poWaiting('domestic', 'รอรับในประเทศ'),
+        visible(TRACKING_ROUTE) ? importIncoming('รอรับต่างประเทศ') : poWaiting('import', 'รอรับต่างประเทศ'),
         // The only true count was pending milestones. With the feature off there is nothing honest to count here,
         // so the tile is left out. The strip still shows goods waiting to be received, and the invoice tiles stay.
-        ...(MILESTONES_ON ? [{
+        ...(MILESTONES_ON ? [tile({
           route: 'projects/milestones', label: 'งวดรอส่งมอบ', unit: 'งวด', title: stationNames.deliver,
-          read: readTotals(() => sb.from('erp_milestones').select('id,amount').eq('status', 'pending'), (row) => row.amount),
-        }] : []),
+          from: (fields) => sb.from('erp_milestones').select(fields).eq('status', 'pending'), card: 'id,amount', amountOf: (row) => row.amount,
+          peek: { kind: 'milestones', fields: 'id,seq,title,due_date,amount,project_id,project:erp_projects(code,name)', href: (x) => project(x.projectId) },
+        })] : []),
       ],
     },
     {
       key: 'guarantee', title: 'หนังสือค้ำประกัน',
       alt: 'เจ้าหน้าที่ประทับตราบนหนังสือค้ำประกัน',
-      metrics: [{
+      metrics: [tile({
         route: 'finance/guarantees/list', label: 'LG ยังไม่คืน', unit: 'ฉบับ', amountLabel: 'วงเงินค้ำ',
-        read: readTotals(() => sb.from('erp_guarantees').select('id,guarantee_amount')
-          .is('deleted_at', null).eq('returned', false), (row) => row.guarantee_amount),
-      }],
+        from: (fields) => sb.from('erp_guarantees').select(fields).is('deleted_at', null).eq('returned', false),
+        card: 'id,guarantee_amount', amountOf: (row) => row.guarantee_amount,
+        peek: { kind: 'guarantees', fields: 'id,company_code,subject,letter_no,end_date,guarantee_amount', href: (x) => '#/finance/guarantees/' + encodeURIComponent(x.id) },
+      })],
     },
     {
       key: 'finance', title: 'วางบิลและรับเงิน',
       alt: 'เจ้าหน้าที่บัญชีจัดเอกสารรับเงินข้างเครื่องคิดเลข',
       metrics: [
-        {
+        tile({
           route: 'finance/invoices', label: 'ใบแจ้งหนี้ฉบับร่าง', unit: 'ใบ', title: stationNames.invoice,
-          read: readTotals(() => sb.from('erp_invoices').select('id,total').eq('status', 'draft'), (row) => row.total),
-        },
-        {
+          from: (fields) => sb.from('erp_invoices').select(fields).eq('status', 'draft'), card: 'id,total', amountOf: (row) => row.total,
+          peek: { kind: 'drafts', fields: 'id,doc_no,doc_date,created_at,total,customer:erp_customers(name)',
+            options: { partyOf: (r) => r.customer?.name }, href: (x) => '#/finance/invoices/' + encodeURIComponent(x.id) },
+        }),
+        tile({
           route: 'finance/income-register', href: '#/finance/income-register/outstanding', label: 'งานรอรับเงิน', unit: 'งาน', title: 'รับเงิน',
           amountLabel: 'ยอดค้างชำระ',
-          read: readRows(() => sb.from('erp_income_jobs').select('id,total,paid_amount:received').is('deleted_at',null), workflowReceivables),
-        },
+          from: (fields) => sb.from('erp_income_jobs').select(fields).is('deleted_at', null), card: 'id,total,paid_amount:received',
+          summarize: workflowReceivables,
+          // the register has no page per job: a row opens the job's project when it is linked to one
+          peek: { kind: 'receivables', fields: 'id,total,paid_amount:received,job_no,item,agency,division,project_id', href: (x) => project(x.projectId) },
+        }),
       ],
     },
   ].map((stage) => ({ ...stage, metrics: stage.metrics.filter((metric) => metric && visible(metric.route)) }))
     .filter(({ metrics }) => metrics.length);
+}
+
+const PEEK_LIMIT = 8;
+
+// The dialog of one tile: its rows are read when it opens (the overview itself only counts) and the request is
+// dropped when it closes. Read only: a row is a link to its document, or plain text when the account has no page for it.
+function fillPeek(modal, metric, summary) {
+  const controller = new AbortController(), { signal } = controller;
+  const close = modal.close;
+  modal.close = () => { controller.abort(); close(); };
+  modal.box.classList.add('wf-peek-dialog');
+  const host = h('div', { class: 'wf-peek', 'aria-live': 'polite' });
+  modal.body.append(host);
+  // the tile shows a sum only when the account may read the amounts; without it the rows carry no money either
+  const money = summary?.baht != null;
+
+  function row(item, index) {
+    const href = metric.peek.href(item);
+    const under = [item.code && item.code !== item.title ? item.code : '', item.party, item.note].filter(Boolean).join(' · ');
+    const when = [item.date ? fmt.date(item.date) : '', item.when].filter(Boolean).join(' · ') || '—';
+    const cells = [
+      h('span', { class: 'wf-peek-main' }, h('strong', null, item.title), h('small', null, under || '—')),
+      h('span', { class: 'wf-peek-side' },
+        money ? h('b', null, item.baht != null ? fmt.money(item.baht) + ' บาท' : item.foreign || '—') : null,
+        money && item.baht != null && item.foreign ? h('small', null, item.foreign) : null,
+        h('small', { class: item.late ? 'wf-peek-late' : null }, when)),
+    ];
+    return h('li', { style: '--wf-i:' + index }, href
+      ? h('a', { class: 'wf-peek-row', href, onclick: () => modal.close() }, cells, icon('arrow', 'sm'))
+      : h('div', { class: 'wf-peek-row' }, cells));
+  }
+
+  function draw(view) {
+    host.replaceChildren();
+    if (summary && view.count !== summary.count) {
+      host.append(h('p', { class: 'wf-peek-note' }, `ตอนนี้มี ${fmt.num(view.count)} ${metric.unit} · ตัวเลขบนการ์ดนับไว้ตอนเปิดหน้า โหลดหน้าใหม่เพื่อให้ตรงกัน`));
+    }
+    if (!view.count) { host.append(h('p', { class: 'wf-peek-state' }, 'ไม่มีรายการค้างในขั้นนี้')); return; }
+    host.append(h('h4', null, view.more ? `ควรดูก่อน ${fmt.num(view.items.length)} รายการแรก` : 'รายการทั้งหมด'),
+      h('ul', { class: 'wf-peek-rows' }, view.items.map(row)));
+    if (view.more) host.append(h('p', { class: 'wf-peek-more' }, `และอีก ${fmt.num(view.more)} รายการ`));
+    if (view.lines.length) {
+      host.append(h('h4', null, view.heading), h('dl', { class: 'peek-lines' },
+        view.lines.map(([name, text]) => h('div', null, h('dt', null, name), h('dd', null, text || '—')))));
+    }
+  }
+
+  async function load() {
+    host.replaceChildren(h('p', { class: 'wf-peek-state wf-peek-loading', role: 'status' }, 'กำลังโหลดรายการ…'));
+    try {
+      const rows = await metric.peek.rows(signal);
+      if (signal.aborted) return;
+      draw(workflowPeek(metric.peek.kind, rows, { ...metric.peek.options, today: fmt.today(), money, unit: metric.unit, limit: PEEK_LIMIT }));
+    } catch (error) {
+      if (signal.aborted) return;
+      console.warn('home workflow dialog:', metric.route, error);
+      host.replaceChildren(h('p', { class: 'wf-peek-state', role: 'alert' }, 'โหลดรายการไม่สำเร็จ ตัวเลขด้านบนยังเป็นของการ์ด'),
+        h('button', { class: 'btn small', type: 'button', onclick: load }, 'ลองใหม่'));
+    }
+  }
+  load();
 }
 
 function metricLink(metric, signal) {
@@ -145,11 +230,13 @@ function metricLink(metric, signal) {
   const link = h('a', { class: 'workflow-metric', href: metric.href || '#/' + metric.route },
     h('span', { class: 'workflow-metric-name' }, metric.label), count, value,
     icon('arrow', 'sm'));
-  let finalCount;
-  cardPeek(link, () => ({ title:metric.label, value:finalCount || count.textContent, detail:metric.title,
-    facts:value.hidden ? [] : [['ยอดของสถานี',value.textContent]] }));
+  let finalCount, answer;
+  cardPeek(link, () => ({ title: metric.label, value: finalCount || count.textContent,
+    detail: [metric.title, answer?.note].filter(Boolean).join(' · '),
+    facts: workflowPeekFacts(answer, metric), onOpen: (modal) => fillPeek(modal, metric, answer) }));
   metric.read(signal).then((summary) => {
     if (signal.aborted) return;
+    answer = summary;
     finalCount = fmt.num(summary.count)+' '+metric.unit;
     count.replaceChildren(countValue(summary.count,v=>fmt.num(Math.round(v))+' '+metric.unit,0,signal));
     const station = link.closest('.workflow-step');
