@@ -1,3 +1,4 @@
+import { pageControls } from '../pagination.js';
 import { cardPeek } from '../card-peek.js';
 import { columnChart } from '../charts.js';
 import { prepareChartPrint, counted, chartColumns } from './purchase-history-charts.js';
@@ -204,7 +205,13 @@ function list(root,rows,summary,facets,q,page,search) {
       perKind[other]?link('ดูประวัติ'+historyKinds[other],historyHref({kind:other})):null)
     : h('div',{class:'ph-empty'},icon('search'),h('b',null,'ไม่พบประวัติที่ตรงกับตัวกรอง'),
       h('span',null,filtered?'ลองลดตัวกรอง หรือค้นด้วยคำที่สั้นลง':'ไม่มีรายการในหน้านี้'),filtered?link('ล้างตัวกรอง',reset):link('กลับหน้าแรกของทะเบียน',reset));
-  const pageLink=(name,n)=>{const next=new URLSearchParams(q);next.set('page',n);return link(name,base+backQuery(next));};
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  const pageLink=(name,target,disabled)=>{
+    if(disabled)return h('button',{class:'btn',type:'button',disabled:true},name);
+    const next=new URLSearchParams(q);
+    next.set('page',target+1);
+    return link(name,base+backQuery(next));
+  };
   const sortInput=h('select',{'aria-label':'เรียงรายการ',onchange:e=>{
     const next=withoutHistoryFilter(q,'sort');
     if(e.target.value!=='report')next.set('sort',e.target.value);
@@ -240,8 +247,8 @@ function list(root,rows,summary,facets,q,page,search) {
       routeAllowed(user(),current[1]) ? link('📎 ใบเสนอราคาของใบสั่งซื้อ ERP','#/'+current[1]+'/attached/year/all') : null);
   const panel=summaryPanel(summary,q,root.querySelector('.ph-trend')?.open ?? matchMedia('(min-width:681px)').matches,root.querySelector('.ph-suppliers'));
   const results=h('section',{class:'card ph-card'},facets.years.length?header:null,chips.length?h('div',{class:'ph-applied'},chips):null,rows.length?h('div',{class:'ph-table-wrap'},table):none,
-      rows.length ? h('nav',{class:'ph-pages','aria-label':'หน้าประวัติ'},page>1 && pageLink('ก่อนหน้า',page-1),
-        h('span',null,'หน้า '+page+' จาก '+Math.max(1,Math.ceil(total/pageSize))),page*pageSize<total&&pageLink('ถัดไป',page+1)) : null);
+      rows.length ? h('nav',{class:'ph-pages erp-pager','aria-label':'เปลี่ยนหน้าประวัติการสั่งซื้อ'},
+        pages>1 ? pageControls(page-1,pages,h('span',null,`หน้า ${page} จาก ${pages}`),pageLink) : h('span',null,'หน้า 1 จาก 1')) : null);
   if(filters.isConnected){
     root.firstElementChild.replaceWith(title);root.querySelector('.ph-result-summary').replaceWith(panel);
     root.lastElementChild.replaceWith(results);

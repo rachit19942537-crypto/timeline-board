@@ -1,3 +1,4 @@
+import { pageControls } from '../pagination.js';
 import { cardPeek } from '../card-peek.js';
 import { sb, user, can, h, fmt, dbError, toast, openForm, pageHeader, loadingBox } from '../core.js';
 import { routeAllowed } from '../nav.js';
@@ -726,20 +727,12 @@ export function mountGuarantees(el, ctx) {
           visible.length ? h('div', { class: 'lg-print' }) : null,
           visible.length > 25
             ? h(
-                'div',
-                { class: 'lg-pages' },
-                btn('ก่อนหน้า', () => {
-                  if (page > 0) {
-                    page--;
-                    drawBody();
-                  }
-                }),
-                h('span', null, 'หน้า ' + (page + 1) + ' / ' + totalPages),
-                btn('ถัดไป', () => {
-                  if (page + 1 < totalPages) {
-                    page++;
-                    drawBody();
-                  }
+                'nav',
+                { class: 'lg-pages erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการหนังสือค้ำประกัน' },
+                pageControls(page, totalPages, h('span', null, `หน้า ${page + 1} จาก ${totalPages}`), (text, target, disabled) => {
+                  const control = btn(text, () => { page = target; drawBody(); });
+                  control.disabled = disabled;
+                  return control;
                 }),
               )
             : null,
