@@ -1,3 +1,4 @@
+import { pageControls } from './pagination.js';
 // ERP Survey — shared core: Supabase client, session, permissions, UI kit.
 // This file is the only shared API for modules. The contract is documented in ERP-DEV.md.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -590,7 +591,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
   const countEl = h('div', { class: 'dt-count' });
   const thead = h('thead');
   const tbody = h('tbody');
-  const pager = h('div', { class: 'dt-pager' });
+  const pager = h('nav', { class: 'dt-pager erp-pager', 'aria-label': 'เปลี่ยนหน้าตาราง' });
   const wrap = h('div', { class: 'dt' },
     searchInput ? h('div', { class: 'dt-tools' }, searchInput, countEl) : null,
     h('div', { class: 'dt-scroll' }, h('table', { class: 'dt' }, thead, tbody)), pager);
@@ -610,7 +611,7 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     drawHead();
     if (all == null) {
       tbody.replaceChildren(h('tr', null, h('td', { colspan: columns.length || 1 }, loadingNode('กำลังโหลด…'))));
-      countEl.textContent = ''; pager.replaceChildren();
+      countEl.textContent = ''; pager.hidden = true; pager.replaceChildren();
       return;
     }
     let list = all;
@@ -653,11 +654,11 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     }
     arrive = false; changed = null;
     pager.replaceChildren();
+    pager.hidden = pages <= 1;
     if (pages > 1) {
-      pager.append(
-        h('button', { class: 'btn small', type: 'button', disabled: page === 0, onclick: () => { page--; arrive = true; draw(); } }, '‹ ก่อนหน้า'),
-        h('span', null, `หน้า ${page + 1} / ${pages}`),
-        h('button', { class: 'btn small', type: 'button', disabled: page >= pages - 1, onclick: () => { page++; arrive = true; draw(); } }, 'ถัดไป ›'));
+      const go = (target) => { page = target; arrive = true; draw(); };
+      pager.append(...pageControls(page, pages, h('span', null, `หน้า ${page + 1} จาก ${pages}`),
+        (text, target, disabled) => h('button', { class: 'btn small', type: 'button', disabled, onclick: () => go(target) }, text)));
     }
   }
 

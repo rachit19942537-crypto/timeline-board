@@ -1,3 +1,4 @@
+import { pageControls } from '../pagination.js';
 import { cardPeek } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewPeriod, periodChip } from '../overview-period.js';
@@ -115,21 +116,17 @@ function grid(headers, rows, empty, companies = []) {
 function paged(host, headers, rows, empty, renderRow, companiesOf) {
   let page = 0;
   const size = 25;
+  const pages = Math.ceil(rows.length / size);
   function draw() {
     const pageRows = rows.slice(page * size, (page + 1) * size);
     host.replaceChildren(grid(headers, pageRows.map(renderRow), empty, companiesOf ? pageRows.map(companiesOf) : []));
-    if (rows.length > size) {
-      const prev = btn('หน้าก่อน', () => {
-          page--;
-          draw();
-        }),
-        next = btn('หน้าถัดไป', () => {
-          page++;
-          draw();
-        });
-      prev.disabled = page === 0;
-      next.disabled = (page + 1) * size >= rows.length;
-      host.append(box('qw-pager', prev, note('หน้า ' + (page + 1) + ' / ' + Math.ceil(rows.length / size)), next));
+    if (pages > 1) {
+      host.append(h('nav', { class: 'qw-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบเสนอราคา' },
+        pageControls(page, pages, note(`หน้า ${page + 1} จาก ${pages}`), (text, target, disabled) => {
+          const control = btn(text, () => { page = target; draw(); });
+          control.disabled = disabled;
+          return control;
+        })));
     }
   }
   draw();
