@@ -4,7 +4,7 @@
 // No DOM and no database, so every sentence can be checked with Node: node erp/home-data.test.mjs
 import { MONTH_SHORT, plainMoney, count, decimal, satang, sumRange } from './exec-data.js';
 import { amount, dateKey, documentDate, poBaht } from './report-values.js';
-import { jobStatus, isOverdue } from './import-tracking.js';
+import { jobStatus, isOverdue, STEPS, LAST_STEP } from './import-tracking.js';
 import { poStations, projectStage, projectYear, stageRoute, customerOf, STAGE_GROUPS, PROJECT_STAGES, STATIONS } from './project-stations.js';
 import { visibleFlowKey, flowChoiceLabel } from './project-status.js';
 
@@ -391,6 +391,172 @@ export function importIncomingCount(jobs) {
     if (st.kind === 'step' && !st.done && st.step >= 4) n++;
   }
   return n;
+}
+
+/* ---------------------------------------------------------------- the dialog of one "การไหลของงาน" tile */
+const peekText = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'th', { numeric: true });
+const peekDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || peekText(a.code || a.title, b.code || b.title);
+const said = (...parts) => parts.map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+const ageDays = (ymd, today) => (ymd && ymd <= today ? daysDiff(ymd, today) : null);
+const ageWords = (days) => (days == null ? '' : days === 0 ? 'วันนี้' : `ค้างมา ${count(days)} วัน`);
+function dueWords(ymd, today, lateWord = 'เลยกำหนด', none = '') {
+  if (!ymd) return { text: none, late: false, days: null };
+  const days = daysDiff(today, ymd);
+  if (days < 0) return { text: `${lateWord} ${count(-days)} วัน`, late: true, days };
+  return { text: days === 0 ? 'ครบกำหนดวันนี้' : `อีก ${count(days)} วัน`, late: false, days };
+}
+const oldest = (items, unit) => {
+  const ages = items.map((x) => x.days).filter((d) => d != null);
+  const max = ages.length ? Math.max(...ages) : null;
+  return [['เก่าสุด', max == null ? '—' : ageWords(max)], ['ค้างเกิน 30 วัน', `${count(ages.filter((d) => d > 30).length)} ${unit}`]];
+};
+const sumOf = (items) => {
+  let cents = 0, valued = 0;
+  for (const x of items) if (x.baht != null) { cents += satang(x.baht); valued++; }
+  return valued ? exactMoney(cents / 100) + ' บาท' : '';
+};
+const tallyLine = (label, items, unit, money) => [label, said(`${count(items.length)} ${unit}`, money && items.length ? sumOf(items) : '')];
+
+const PEEK_KINDS = {
+  // quotation requests nobody has answered yet: the longest wait first (the order of todoQuotesOverview)
+  requests(rows, { today }) {
+    const items = todoQuotesOverview({ requests: rows, showDrafts: false, today }).requestRows.map((x) => ({
+      id: x.row.id, title: String(x.row.product || '').trim() || '—', party: String(x.row.customer || '').trim() || '—',
+      baht: null, date: x.askedOn, when: said(x.waitText, x.dueRaw ? 'กำหนด ' + x.dueRaw : ''), late: x.dueLate, days: x.askedOn ? x.waitDays : null,
+    }));
+    const waits = items.map((x) => x.days).filter((d) => d != null);
+    return { items, heading: 'ค้างนานแค่ไหน', lines: [
+      ['รอนานสุด', waits.length ? `${count(Math.max(...waits))} วัน` : '—'],
+      ['เลยกำหนดที่ขอไว้', `${count(items.filter((x) => x.late).length)} รายการ`],
+      ['ไม่ทราบวันที่ขอ', `${count(items.length - waits.length)} รายการ`]] };
+  },
+  drafts(rows, { today, unit, partyOf }) {
+    const items = rows.map((r) => {
+      const date = documentDate(r) || bangkokDate(r?.created_at) || '', days = ageDays(date, today);
+      return { id: r.id, title: r.doc_no || 'ยังไม่มีเลขที่', code: r.doc_no || '', party: partyOf(r) || '—', note: String(r.title || '').trim(),
+        baht: amount(r?.total), date, when: ageWords(days), late: false, days };
+    }).sort(peekDate);
+    return { items, heading: 'ค้างนานแค่ไหน', lines: [...oldest(items, unit), ['ยังไม่ใส่ยอด', `${count(items.filter((x) => x.baht == null).length)} ${unit}`]] };
+  },
+  projects(rows, { today, money, won }) {
+    const items = rows.map((r) => {
+      const date = dateKey(r?.end_date) || '', due = dueWords(date, today, 'เลยวันสิ้นสุด', 'ไม่ระบุวันสิ้นสุด');
+      return { id: r.id, title: String(r.name || '').trim() || '—', code: r.job_no ? 'งาน ' + r.job_no : r.code || '',
+        party: r.customer?.name || r.dept_name || '—', baht: amount(r?.contract_value), date, when: due.text, late: due.late, face: flowFace(r).label };
+    }).sort(peekDate);
+    const tail = [tallyLine('เลยวันสิ้นสุด', items.filter((x) => x.late), 'โครงการ', money), ['ไม่ระบุวันสิ้นสุด', `${count(items.filter((x) => !x.date).length)} โครงการ`]];
+    if (won) {
+      const top = items.filter((x) => x.baht != null).sort((a, b) => b.baht - a.baht)[0];
+      return { items, heading: 'ควรรู้', lines: [...tail, ...(money ? [['มูลค่าสูงสุด', top ? said(top.title, exactMoney(top.baht) + ' บาท') : '—']] : [])] };
+    }
+    const faces = dialogGroups(items, (x) => x.face);
+    return { items, heading: 'แยกตามสถานะ', lines: [...[...faces].map(([face, list]) => tallyLine(face || '—', list, 'โครงการ', money)), ...tail] };
+  },
+  // draft purchase orders, split by the currency they are written in
+  poDrafts(rows, { today, money }) {
+    const items = rows.map((r) => poItem(r, today, documentDate(r) || '', null));
+    items.sort(peekDate);
+    return { items, heading: 'แยกตามสกุลเงิน', lines: currencyLines(rows, money) };
+  },
+  // purchase orders whose goods have not all arrived: past the expected day first
+  poWaiting(rows, { today }) {
+    const items = rows.map((r) => poItem(r, today, dateKey(r?.expected_date) || '', 'เลยกำหนดรับ')).sort(peekDate);
+    const by = dialogGroups(rows, (r) => r.status);
+    return { items, heading: 'แยกตามสถานะ', lines: [
+      ...Object.keys(PO_STATUS_LABEL).filter((k) => by.has(k)).map((k) => [PO_STATUS_LABEL[k], `${count(by.get(k).length)} ใบ`]),
+      ['เลยกำหนดรับของ', `${count(items.filter((x) => x.late).length)} ใบ`],
+      ['ไม่กำหนดวันรับของ', `${count(items.filter((x) => !x.date).length)} ใบ`]] };
+  },
+  // the tracker's jobs already ordered (steps 4-10), the same jobs importIncomingCount() counts
+  importJobs(rows, { today }) {
+    const items = importJobRows({ jobs: rows, today }).filter((x) => x.status.kind === 'step' && x.status.step >= 4).map((x) => ({
+      id: x.row.id, title: String(x.row.product || '').trim() || '—', code: x.row.ref_no || (x.row.job_no ? 'งาน ' + x.row.job_no : ''),
+      party: String(x.row.maker || '').trim() || '—', baht: null, date: x.nextDate, step: x.status.step,
+      note: `ขั้น ${x.status.step}/${LAST_STEP} ${STEPS[x.status.step - 1].name}`,
+      when: x.late ? `เลยวันนัด ${count(x.lateDays)} วัน` : dueWords(x.nextDate, today, '', 'ไม่มีวันนัดถัดไป').text.replace('ครบกำหนดวันนี้', 'นัดวันนี้'), late: x.late,
+    }));
+    const by = dialogGroups(items, (x) => x.step);
+    return { items, heading: 'แยกตามขั้น', lines: [
+      ...STEPS.filter((s) => by.has(s.no)).map((s) => [`ขั้น ${s.no} ${s.name}`, `${count(by.get(s.no).length)} งาน`]),
+      ['เลยวันนัดถัดไป', `${count(items.filter((x) => x.late).length)} งาน`]] };
+  },
+  milestones(rows, { today, money }) {
+    const items = rows.map((r) => {
+      const date = dateKey(r?.due_date) || '', due = dueWords(date, today, 'เลยกำหนดส่งมอบ', 'ไม่กำหนดวันส่งมอบ');
+      return { id: r.id, projectId: r.project_id, title: said(r.seq != null ? 'งวดที่ ' + r.seq : '', r.title) || '—', party: said(r.project?.code, r.project?.name) || '—',
+        baht: amount(r?.amount), date, when: due.text, late: due.late, days: due.days };
+    }).sort(peekDate);
+    return { items, heading: 'กำหนดส่งมอบ', lines: [
+      tallyLine('เลยกำหนดส่งมอบ', items.filter((x) => x.late), 'งวด', money),
+      tallyLine('ต้องส่งมอบใน 14 วัน', items.filter((x) => !x.late && x.days != null && x.days <= 14), 'งวด', money),
+      ['ไม่กำหนดวันส่งมอบ', `${count(items.filter((x) => !x.date).length)} งวด`]] };
+  },
+  // bank guarantees not returned yet: the letters past their end date first, then the ones ending soonest
+  guarantees(rows, { today, money }) {
+    const items = rows.map((r) => {
+      const date = dateKey(r?.end_date) || '', due = dueWords(date, today, 'เลยกำหนดรับคืน', 'ไม่ระบุวันสิ้นสุด');
+      return { id: r.id, title: String(r.subject || '').trim() || r.letter_no || '—', code: r.letter_no || '', party: r.company_code || '—',
+        baht: amount(r?.guarantee_amount), date, when: due.text, late: due.late, days: due.days };
+    }).sort(peekDate);
+    const soon = (x) => !x.late && x.days != null && x.days <= 90;
+    return { items, heading: 'แยกตามวันสิ้นสุด', lines: [
+      tallyLine('เลยกำหนดรับคืน', items.filter((x) => x.late), 'ฉบับ', money),
+      tallyLine('ครบกำหนดใน 90 วัน', items.filter(soon), 'ฉบับ', money),
+      tallyLine('ยังไม่ถึงกำหนด', items.filter((x) => x.days != null && x.days > 90), 'ฉบับ', money),
+      tallyLine('ไม่ระบุวันสิ้นสุด', items.filter((x) => !x.date), 'ฉบับ', money)] };
+  },
+  // payment register: the jobs workflowReceivables() counts (a balance above zero), the largest balance first
+  receivables(rows, { money }) {
+    const items = rows.map((r) => {
+      const left = satang(r.total) - satang(r.paid_amount), part = satang(r.paid_amount) > 0;
+      return { id: r.id, projectId: r.project_id || null, title: String(r.item || '').trim() || '—', code: r.job_no ? 'งาน ' + r.job_no : '',
+        party: String(r.agency || r.division || '').trim() || '—', baht: left / 100, date: '', when: part ? 'รับบางส่วนแล้ว' : 'ยังไม่ได้รับเงิน', late: false, part };
+    }).filter((x) => x.baht > 0).sort((a, b) => b.baht - a.baht || peekText(a.code || a.title, b.code || b.title));
+    const top = items[0];
+    return { items, heading: 'ควรรู้', lines: [
+      ...(money ? [['ค้างมากสุด', top ? said(top.title, exactMoney(top.baht) + ' บาท') : '—']] : []),
+      tallyLine('ยังไม่ได้รับเงินเลย', items.filter((x) => !x.part), 'งาน', money),
+      tallyLine('รับบางส่วนแล้ว', items.filter((x) => x.part), 'งาน', money)] };
+  },
+};
+
+function poItem(r, today, date, lateWord) {
+  const currency = String(r?.currency || 'THB').trim().toUpperCase() || 'THB';
+  const due = lateWord ? dueWords(date, today, lateWord, 'ไม่กำหนดวันรับของ') : null, days = lateWord ? null : ageDays(date, today);
+  return { id: r.id, title: r.doc_no || 'ยังไม่มีเลขที่', code: r.doc_no || '', party: r.supplier?.name || String(r.vendor_name || '').trim() || '—',
+    baht: poBaht(r), foreign: currency === 'THB' ? '' : formatForeignMoney(r?.total, currency),
+    date, when: due ? due.text : ageWords(days), late: due ? due.late : false, days };
+}
+
+function currencyLines(rows, money) {
+  const by = dialogGroups(rows, (r) => String(r?.currency || 'THB').trim().toUpperCase() || 'THB');
+  return [...by].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([currency, list]) => {
+    const known = list.map((r) => amount(r?.total)).filter((v) => v !== null);
+    const sum = known.reduce((s, v) => s + satang(v), 0) / 100;
+    return [currency === 'THB' ? 'บาท (THB)' : currency, said(`${count(list.length)} ใบ`, money && known.length ? formatForeignMoney(sum, currency) : '',
+      money && known.length < list.length ? `ไม่ทราบยอด ${count(list.length - known.length)} ใบ` : '')];
+  });
+}
+
+/**
+ * The rows and the split a workflow tile shows when it is opened. kind: a key of PEEK_KINDS; rows: what the tile's own
+ * selector returned, with the fields to show. options: { today, money, limit, … }. money false (the tile shows no sum)
+ * keeps every amount out of the answer.
+ * → { count, items: [{ id, title, code, party, note, baht, foreign, date, when, late }], more, heading, lines: [[label, text]] }
+ *   items: the first `limit` to look at (oldest or overdue first); more: how many are left out.
+ */
+export function workflowPeek(kind, rows, { limit = 8, ...options } = {}) {
+  const made = PEEK_KINDS[kind](rows || [], options);
+  const items = options.money === false ? made.items.map((x) => ({ ...x, baht: null, foreign: '' })) : made.items;
+  return { count: items.length, items: items.slice(0, limit), more: Math.max(0, items.length - limit), heading: made.heading, lines: made.lines };
+}
+
+/** The top of that dialog, from the tile's own answer: the sum it shows and how many rows that sum leaves out. */
+export function workflowPeekFacts(summary, { unit, amountLabel } = {}) {
+  if (!summary || summary.baht == null) return [];
+  const missing = summary.count - summary.valued;
+  return [[missing > 0 ? 'รวมที่ทราบ' : amountLabel || 'รวม', exactMoney(summary.baht) + ' บาท'],
+    ...(missing > 0 ? [['ไม่ทราบยอด (ไม่รวม)', `${count(missing)} ${unit}`]] : [])];
 }
 
 // Empty elapsed months are zero; a future month has no observation or comparison.
