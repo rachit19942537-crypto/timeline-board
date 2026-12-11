@@ -858,6 +858,8 @@ table.dt tbody tr.click:hover, table.dt tbody tr.click:focus-visible { backgroun
 table.dt tbody tr.click:focus-visible td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
 table.dt .right, table.table .right { text-align: right; font-variant-numeric: tabular-nums; }
 table.dt .center, table.table .center { text-align: center; }
+.erp-pager { flex-wrap: wrap; }
+.erp-pager[hidden], .erp-pager > [hidden] { display: none; }
 .dt-pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; color: var(--muted); font-size: var(--fs-sm); }
 
 /* ============================================================ 11. dialogs and forms */

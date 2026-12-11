@@ -1,3 +1,4 @@
+import { pageControl } from '../pagination.js';
 import { activeMenu, flashStatus } from '../status-menu.js';
 import {documentYear,documentPages,documentSummary} from '../document-year.js';
 import { documentListsChanged, selectLegacyQuotations, selectQuotationArchives } from '../document-lists.js';
@@ -706,6 +707,15 @@ function mountLegacy(root) {
   const archiveBody = h('div'), yearBox=h('div', { style: 'min-height:85px' }); // the year control arrives with the rows: keep its place
   const count = h('p', { class: 'ql-note' }, 'กำลังโหลดข้อมูลเดิม…');
   const pageLabel = h('span');
+  let pages = 1;
+  const pagerButton = (key, target) => pageControl(key, (text) => h('button', {
+    type: 'button', class: 'btn ghost small', disabled: true, onclick: () => { view.page = target(); drawLegacy(); },
+  }, text));
+  const first = pagerButton('first', () => 1);
+  const prev = pagerButton('previous', () => view.page - 1);
+  const next = pagerButton('next', () => view.page + 1);
+  const last = pagerButton('last', () => pages);
+  first.hidden = last.hidden = true;
   const result = h('small', { class: 'ql-note' }, 'แสดงเอกสารทั้งหมด');
   const queueHost = h('div', { class: 'ql-queue' });
   const search = input({ class: 'ql-search', type: 'search', 'aria-label': 'ค้นหาข้อมูลเดิม', placeholder: 'เลขที่ ลูกค้า บริษัท หรือรหัสเดิม', oninput: (event) => { view.query = event.target.value; view.page = 1; drawLegacy(); } });
@@ -740,7 +750,8 @@ function mountLegacy(root) {
     const projected = projectLegacy(view.rows, view.query, view.company, view.page);
     view.page = projected.page;
     count.textContent = projected.summary;
-    pageLabel.textContent = `หน้า ${projected.page} / ${projected.pages} · หน้าละ 25 แถว`;
+    pages = projected.pages;
+    pageLabel.textContent = `หน้า ${view.page} จาก ${pages} · หน้าละ 25 แถว`;
     legacyBody.replaceChildren(table(['ลำดับข้อมูล', 'เลขที่ / รหัสเดิม', 'บริษัท', 'ลูกค้า', 'ยอดสุทธิตามชีต', 'หมายเหตุ'], projected.entries.map(({ row, index, repeated }) => colourCompanyRow(h('tr', null,
       h('td', null, String(index + 1)),
       h('td', null, row.no || 'ไม่ระบุ', h('br'), h('small', { class: 'ql-note' }, 'รหัสเดิม: ' + (row.id || 'ไม่ระบุ'))),
@@ -748,8 +759,9 @@ function mountLegacy(root) {
       h('td', null, row.customer || 'ไม่ระบุ'),
       h('td', { class: 'ql-num' }, legacyAmount(row.total)),
       h('td', null, repeated > 1 ? h('span', { class: 'ql-dup' }, `เลขที่เดียวกัน ${repeated} แถว · ยังไม่รวมข้อมูล`) : 'ดูอย่างเดียว')), [companyByCode(row.company)])), view.rows.length ? 'ไม่พบข้อมูลที่ตรงกับการค้นหา' : 'ยังไม่มีประวัติที่นำเข้า'));
-    root.querySelector('[data-prev]')?.toggleAttribute('disabled', projected.page <= 1);
-    root.querySelector('[data-next]')?.toggleAttribute('disabled', projected.page >= projected.pages);
+    first.hidden = last.hidden = pages <= 1;
+    first.disabled = prev.disabled = view.page <= 1;
+    last.disabled = next.disabled = view.page >= pages;
   }
   function drawArchives() {
     const term = text(archiveSearch.value).toLocaleLowerCase('th');
@@ -912,14 +924,12 @@ function mountLegacy(root) {
       }
     }
   });
-  const prev = h('button', { type: 'button', class: 'btn ghost small', 'data-prev': '1', onclick: () => { view.page -= 1; drawLegacy(); } }, 'หน้าก่อน');
-  const next = h('button', { type: 'button', class: 'btn ghost small', 'data-next': '1', onclick: () => { view.page += 1; drawLegacy(); } }, 'หน้าถัดไป');
   root.replaceChildren(h('div', { class: 'ql-stack' },
     heading('ข้อมูลเก่า', 'ค้นประวัติ เปิดไฟล์ต้นฉบับ หรือนำเข้าเอกสารเพื่อใช้ทำใบเสนอราคาใหม่'), yearBox,
     h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'ประวัติใบเสนอราคาที่นำเข้า'), h('p', { class: 'ql-note' }, 'แสดงทุกแถวแยกกัน ไม่รวมเลขที่ซ้ำ และไม่นับรวมกับยอดใบเสนอราคาปัจจุบัน'))),
       h('div', { class: 'ql-row' }, field('ค้นหาข้อมูลเดิม', search), field('บริษัท', companyPick.select)),
-      count, legacyBody, h('div', { class: 'ql-pager' }, prev, pageLabel, next),
+      count, legacyBody, h('nav', { class: 'ql-pager erp-pager', 'aria-label': 'เปลี่ยนหน้าประวัติใบเสนอราคา' }, first, prev, pageLabel, next, last),
       h('p', { class: 'ql-note' }, 'ประวัติที่นำเข้ามีเฉพาะเลขที่ บริษัท ลูกค้า ยอดสุทธิ และรหัสเดิม จึงดูอย่างเดียว ไม่สร้างใบเสนอราคาจากแถวเหล่านี้')),
     write() ? h('section', { class: 'card ql-card' },
       h('div', { class: 'ql-head' }, h('div', null, h('h2', null, 'นำเข้าใบเสนอราคาเก่า'), h('p', { class: 'ql-note' }, 'เลือกไฟล์ Excel หรือ PDF เพื่อตรวจข้อมูลก่อนนำเข้า'))),

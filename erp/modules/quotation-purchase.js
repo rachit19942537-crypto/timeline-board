@@ -1,3 +1,4 @@
+import { pageControls } from '../pagination.js';
 import { peekTotals } from '../card-peek.js';
 import { statusMenu, flashStatus } from '../status-menu.js';
 import { overviewChip } from '../overview-period.js';
@@ -222,6 +223,7 @@ function formInfo(o) {
 function table(headers, rows, render, empty, companyOf) {
   const host = h('div', { class: 'qpo-tablewrap' });
   let page = 0;
+  const pages = Math.ceil(rows.length / 40);
   function draw() {
     const start = page * 40;
     host.replaceChildren(
@@ -252,24 +254,14 @@ function table(headers, rows, render, empty, companyOf) {
           )
         : pad(hint(empty)),
     );
-    if (rows.length > 40)
-      host.append(
-        group(
-          start
-            ? button('ก่อนหน้า', () => {
-                page--;
-                draw();
-              })
-            : null,
-          hint(start + 1 + '–' + Math.min(start + 40, rows.length) + ' / ' + rows.length),
-          start + 40 < rows.length
-            ? button('ถัดไป', () => {
-                page++;
-                draw();
-              })
-            : null,
-        ),
-      );
+    if (pages > 1)
+      host.append(h('nav', { class: 'qpo-group erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบสั่งซื้อ' },
+        pageControls(page, pages, hint(`หน้า ${page + 1} จาก ${pages} · ${start + 1}–${Math.min(start + 40, rows.length)} / ${rows.length}`),
+          (text, target, disabled) => {
+            const control = button(text, () => { page = target; draw(); });
+            control.disabled = disabled;
+            return control;
+          })));
   }
   draw();
   return host;
