@@ -23,11 +23,8 @@
 .bid-chart[hidden] { display: none; }
 .bid-chart > .chart-card { flex: 1; min-width: 0; }
 /* a bar that narrows the table below */
-.bid-bar { cursor: pointer; border-radius: var(--radius-sm); }
-.bid-bar:hover .hbar-name { color: var(--primary-text); text-decoration: underline; }
-.bid-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 /* company colours are chosen for a white page: lift them on the dark one */
-:root[data-theme="dark"] .bid-chart[data-chart="company"] .hbar-track i { filter: brightness(1.45) saturate(.85); }
+:root[data-theme="dark"] .bid-chart[data-chart="company"] .vcol-bar { filter: brightness(1.45) saturate(.85); }
 
 .bid-matrix-card, .bid-table-card { margin-bottom: var(--sp-4); }
 .bid-matrix-card .card-head { flex-wrap: wrap; }

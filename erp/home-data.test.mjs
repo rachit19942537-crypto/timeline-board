@@ -262,7 +262,7 @@ eq('stage donut: sentence', [pso.say, pso.empty, projectStageOverview([]).say, p
     [['customer:7', 'บริษัท ก', 750.5, 2], ['dept:RID', 'RID', 350, 2], ['division:กองแผนงาน', 'กองแผนงาน', 40, 1], ['dept:ABC', 'ABC', 20, 1], ['none:', 'ไม่ระบุลูกค้า', 30, 2]]);
   eq('customers: totals and words', [s.empty, s.allYears, s.fellBack, s.yearLabel, s.customers, s.count, s.baht, s.say, s.note, s.more],
     [false, false, false, 'ปีงบ 69', 4, 8, 1190.5, 'ปีงบ 69 ลูกค้ามูลค่าสูงสุดคือ บริษัท ก 751 บาท (2 โครงการ) · รวม 4 ราย 8 โครงการ 1,191 บาท', '',
-      'ไม่นับงานที่ไม่ได้หรือยกเลิก 1 โครงการ (ทุกปีงบ) · มี 2 โครงการที่ไม่ระบุลูกค้า อยู่แถบท้ายสุด']);
+      'ไม่นับงานที่ไม่ได้หรือยกเลิก 1 โครงการ (ทุกปีงบ) · มี 2 โครงการที่ไม่ระบุลูกค้า อยู่แท่งท้ายสุด']);
   eq('customers: the split of a bar', [s.bars[0].groups, s.bars[0].sub, s.bars[1].sub, s.bars[2].sub, s.bars[1].description],
     [{ pipeline: { count: 0, baht: 0 }, won: { count: 1, baht: 500 }, done: { count: 1, baht: 250.5 } }, '2 งาน · ได้งาน 1 · รับเงิน/ปิด 1', '2 งาน · ยังไม่ได้ 1 · ได้งาน 1', '1 งาน · ได้งานแล้ว',
       'RID · ปีงบ 69 · 2 โครงการ · 350.00 บาท · ยังไม่ได้งาน 50.00 บาท (1) · ได้งาน รอส่ง/รอเก็บเงิน 300.00 บาท (1)']);

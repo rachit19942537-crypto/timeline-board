@@ -58,7 +58,7 @@ export function emptyArt() {
 /** Animate each new chart when it first enters the scrollable home page. */
 export function homeInteractions(root) {
   const effects = new AbortController();
-  const chart = '.ht-months,.ht-bars,.ov-ring,.ov-customers .hbars,.workflow-steps,.ov-follow-list';
+  const chart = '.ht-months,.workflow-steps,.ov-follow-list';
   const seen = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -70,7 +70,7 @@ export function homeInteractions(root) {
     if (node.nodeType !== 1) return;
     const charts = node.matches(chart) ? [node] : node.querySelectorAll(chart);
     for (const item of charts) {
-      if (item.matches('.ht-months,.ht-bars,.hbars'))
+      if (item.matches('.ht-months'))
         Array.from(item.children).forEach((row,i) => row.style.setProperty('--home-step',Math.min(i,11)));
       item.classList.add('home-await-view');
       seen.observe(item);

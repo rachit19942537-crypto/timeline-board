@@ -194,14 +194,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .exec-card .exec-say { background: var(--area-wash); border-color: var(--area); }
 .exec-card .exec-say.warn {background:var(--warning-soft);border-color:var(--warning);}
 .exec-card .exec-say.danger {background:var(--danger-soft);border-color:var(--danger);}
-.hbar-track { height:20px; border-radius: 5px; }
-.hbar:not(.neg):not(.danger):not(.warn) .hbar-track i, .mbar-track i {
-  background:color-mix(in srgb,var(--area) 80%,var(--panel));
-}
-.hbar.hi:not(.neg):not(.danger):not(.warn) .hbar-track i,.mbar.hi .mbar-track i {background:var(--area);}
-.mbar.hi .mbar-val,.mbar.hi .mbar-name {color:var(--area);}
-.mbar.future {opacity:1;color:var(--dim);}
-.hbar-val,.mbar-val { font-weight:var(--fw-bold); }
 .erp-chart-grid .chart-card {border-top:3px solid var(--area);}
 .page .chart-say {background:var(--area-wash); border-color:var(--area);}
 :focus-visible {outline:3px solid var(--focus);outline-offset:2px;}
@@ -329,7 +321,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
     transform-origin:left center;animation:login-wait 2.2s linear backwards;}
 }
 
-
 /* Use one identity per module, echoed in its rail tile, banner and form actions. */
 .shell:not([data-area="home"]) .page-head {
   --banner:var(--survey-hero-bg);
@@ -373,13 +364,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .exec-grid {grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);}
   .exec-grid > .exec-card:first-child,.exec-grid > .exec-card:last-child:nth-child(even) {grid-column:auto;}
   .exec-grid > .exec-card:last-child:nth-child(odd):not(:only-child) {grid-column:1/-1;}
-  .exec-card .mbars {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;gap:3px;min-height:164px;
-    background:repeating-linear-gradient(to top,transparent 0 36px,var(--border) 37px,transparent 38px);background-clip:content-box;}
-  .exec-card .mbar {display:flex;flex-direction:column;grid-column:auto;align-items:center;justify-content:flex-end;gap:4px;}
-  .exec-card .mbar-val {font-size:var(--fs-xs);order:0;}
-  .exec-card .mbar-track {width:65%;max-width:38px;height:calc(var(--p) * 1.18px);min-height:1px;border:0;background:transparent;order:0;}
-  .exec-card .mbar-track i {width:100%;height:100%;border-radius:4px 4px 0 0;}
-  .exec-card .mbar-name {order:0;font-size:var(--fs-xs);}
 }
 @media(max-width:600px) {
   .shell:not([data-area="home"]) .page .page-head {display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;padding:16px;}
@@ -409,7 +393,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 .page .pj-progress-fill:not(.over) {background:linear-gradient(90deg,var(--area),color-mix(in srgb,var(--area) 60%,var(--sky)));}
 @media(prefers-reduced-motion:reduce) { .page .pj-progress-fill {transition:none;} }
 
-
 .page .fin-mini.a,.page .fin-legend .a::before {background:var(--navy);}
 .page .fin-mini.b,.page .fin-legend .b::before {background:var(--sky);}
 .page .fin-mini.c,.page .fin-legend .c::before {background:var(--blue-grey);}
@@ -419,7 +402,6 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .page table.dt.fin-report:has(.fin-legend) th:not(:first-child) {text-align:right;}
   .page table.dt.fin-report td.fin-legend {white-space:normal; min-width:5em;}
 }
-
 
 :is(.survey-login,.page,.modal,dialog) :is(input,select,textarea):focus-visible {
   outline:2px solid var(--focus); outline-offset:1px; border-color:var(--focus);

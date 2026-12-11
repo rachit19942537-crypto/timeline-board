@@ -37,13 +37,14 @@ export async function render(host, ctx = {}) {
     cards.push(
       [
         'งานที่มีอัตรากำไรสุทธิสูงสุด',
-        '10 อันดับ · กำไรสุทธิเทียบกับยอดขาย',
-        async () => ranked((await margins()).slice(0, 10), '%', 'อัตรากำไรสุทธิ'),
+        '8 อันดับ · กำไรสุทธิเทียบกับยอดขาย',
+        async () => ranked((await margins()).slice(0, 8), '%', 'อัตรากำไรสุทธิ'),
       ],
       [
         'งานที่มีอัตรากำไรสุทธิต่ำสุด',
-        '10 อันดับ · รวมงานที่มียอดขายมากกว่าศูนย์',
-        async () => ranked((await margins()).reverse().slice(0, 10), '%', 'อัตรากำไรสุทธิ'),
+        '8 อันดับ เรียงจากต่ำสุด · รวมงานที่มียอดขายมากกว่าศูนย์',
+        // the lowest rate stands first: a fixed order, not a ranking from high to low
+        async () => ranked((await margins()).reverse().slice(0, 8), '%', 'อัตรากำไรสุทธิ', 'ordered'),
       ],
     );
   }

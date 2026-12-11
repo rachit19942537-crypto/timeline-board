@@ -1,11 +1,14 @@
 import { cardPeek } from './card-peek.js';
 // Lightweight charts. Specs use categories and series in the same order.
 // Every card reads without a legend lesson: a sentence computed from the data on top, one stated unit,
-// and the value written on or beside the bars. One-series charts ('horizontal', 'donut') are plain HTML bars
-// (the .hbars styles of core.css); months and multi-series charts stay SVG with the total above each column.
+// and the value written on the columns. One-series charts are HTML from chart-columns.js: 'ranked' (high to low,
+// eight columns and "อื่น ๆ"), 'ordered' (a fixed range in its given order) and 'donut' (a ring, up to six groups).
+// Months and multi-series charts stay SVG with the total above each column. No chart has horizontal bars.
 import { barSurface } from './chart-depth.js';
-import { chartShade, chartTheme, coloursFor, seriesColour } from './chart-palette.js';
+import { columnChart, ringChart } from './chart-columns.js';
+import { chartTheme, coloursFor, seriesColour } from './chart-palette.js';
 import { chartUnit, plainMoney, count, decimal, scaleNote } from './exec-data.js';
+export { exactRow, barTips, columnChart, ringChart, valueWords } from './chart-columns.js';
 const NS = 'http://www.w3.org/2000/svg';
 let patternSerial = 0;
 const style = document.createElement('link');
@@ -116,7 +119,7 @@ function table(spec) {
   return reader;
 }
 const sum = (list) => list.reduce((s, v) => s + (numeric(v) ? v : 0), 0);
-const single = (spec) => spec.series.length === 1 && (spec.type === 'horizontal' || spec.type === 'donut');
+const single = (spec) => spec.series.length === 1 && ['ranked', 'ordered', 'donut'].includes(spec.type);
 /** A value in words: '1.2 ล้านบาท', '12 ใบ', '8.5%'. */
 function worded(value, unit) {
   if (unit === 'บาท') return (value < 0 ? '−' : '') + plainMoney(Math.abs(value));
@@ -152,92 +155,21 @@ export function summary(spec) {
   if (live.filter(([v]) => v !== 0).length > 1 && top[0] > 0) text += ' · ' + extreme('มากที่สุด', live, top[0], labels, unit);
   return text;
 }
-/** Marks a bar row whose full value is shown by barTips(). */
-export function exactRow(row, text) {
-  row.dataset.exact = text;
-  row.tabIndex = 0;
-  row.setAttribute('aria-label', text);
-  return row;
-}
-/** Rows marked by exactRow() show their full value on hover, on tap and on keyboard focus (Esc hides it). */
-export function barTips(wrap) {
-  const tip = element('div', null, 'chart-tip');
-  tip.hidden = true;
-  tip.setAttribute('aria-hidden', 'true');
-  wrap.classList.add('chart-tips');
-  wrap.append(tip);
-  const hide = () => {
-    tip.hidden = true;
-  };
-  const show = (row) => {
-    if (!row || !wrap.contains(row)) return;
-    tip.textContent = row.dataset.exact;
-    tip.hidden = false;
-    const b = row.getBoundingClientRect(), p = wrap.getBoundingClientRect();
-    const above = b.top - p.top - tip.offsetHeight - 4;
-    const x = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2));
-    const y = above >= 0 ? above : b.bottom - p.top + 4;
-    if (wrap.closest('.ht-section,.ov-charts,.bid-chart')) {
-      tip.style.left = tip.style.top = '0';
-      tip.style.transform = 'translate('+x+'px,'+y+'px)';
-    } else {
-      tip.style.left = x+'px';
-      tip.style.top = y+'px';
-    }
-  };
-  const at = (ev) => show(ev.target.closest?.('[data-exact]'));
-  wrap.addEventListener('focusin', at);
-  wrap.addEventListener('pointerover', at);
-  wrap.addEventListener('click', at);
-  wrap.addEventListener('focusout', hide);
-  wrap.addEventListener('pointerleave', () => {
-    const focused = wrap.querySelector('[data-exact]:focus');
-    if (focused) show(focused);
-    else hide();
-  });
-  wrap.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') hide();
-  });
-  return wrap;
-}
-/** One series as plain bars: name, bar, value. A 'donut' spec becomes bars too, with each part's share. */
-function plainBars(spec) {
+/**
+ * One series as HTML: 'ranked' and 'ordered' are vertical columns, 'donut' a ring (columns when it has more than
+ * six groups). spec.open(index, label) makes each column or key row a button; spec.colors are status colour tokens.
+ */
+function plainChart(spec) {
   const { labels, unit = '' } = spec, values = spec.series[0].values, parts = spec.type === 'donut';
-  const keep = labels.map((_, i) => i).filter((i) => numeric(values[i]) && (!parts || values[i] > 0));
-  const itemInks = spec.colors ? null : coloursFor(labels, chartTheme());
-  const max = Math.max(...keep.map((i) => Math.abs(values[i])), 0) || 1, total = sum(keep.map((i) => values[i]));
-  const scale = unit === 'บาท' ? chartUnit(max) : null;
-  const text = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : worded(v, unit));
-  const lead = keep.reduce((a, i) => (a < 0 || values[i] > values[a] ? i : a), -1);
-  const top = keep.filter((i) => same(values[i], values[lead])).length === 1 ? lead : -1; // a tie has no leader
-  const wrap = element('div', null, 'chart-plain');
-  if (scale) wrap.append(element('div', 'หน่วย: ' + scale.label, 'exec-unit'));
-  const list = element('div', null, 'hbars');
-  list.setAttribute('role', 'list');
-  for (const i of keep) {
-    const v = values[i], row = element('div', null, 'hbar' + (v < 0 ? ' neg' : '') + (!spec.colors && i === top && keep.length > 1 ? ' hi' : ''));
-    row.setAttribute('role', 'listitem');
-    const track = element('span', null, 'hbar-track'), fill = element('i');
-    track.setAttribute('aria-hidden', 'true');
-    fill.style.width = (v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0).toFixed(2) + '%';
-    if (spec.colors?.[i]) fill.style.background = 'var(' + spec.colors[i] + ')';
-    else if (!(v < 0)) {
-      const ink = itemInks[i];
-      row.style.setProperty('--series', ink);
-      fill.style.background = 'linear-gradient(90deg,' + ink + ',' + chartShade(ink, '#ffffff', chartTheme() === 'dark' ? 0.18 : 0.28) + ')';
-    }
-    track.append(fill);
-    const val = element('span', text(v), 'hbar-val');
-    if (parts && total > 0) val.append(element('small', count(Math.round((v / total) * 100)) + '%'));
-    else if (spec.notes?.[i]) val.append(element('small', spec.notes[i]));
-    row.append(element('span', labels[i], 'hbar-name'), track, val);
-    // the bar shows a rounded amount: the full one (with satang) opens from the row
-    if (scale && v) exactRow(row, labels[i] + ' · ' + format(v, unit) + ' ' + unit);
-    list.append(row);
-  }
-  wrap.append(list);
-  if (scale) barTips(wrap);
-  return wrap;
+  const rows = labels.map((label, i) => ({
+    label, value: values[i], note: spec.notes?.[i], key: spec.keys?.[i],
+    colour: spec.colors?.[i] ? 'var(' + spec.colors[i] + ')' : undefined,
+    open: spec.open ? () => spec.open(i, label) : undefined, hint: spec.hint,
+  })).filter((row) => numeric(row.value) && (!parts || row.value > 0));
+  const options = { unit, label: spec.title, hi: !spec.colors };
+  if (parts) return ringChart(rows, options);
+  // rates and shares cannot be added up into "อื่น ๆ": a long list of them is cut instead
+  return columnChart(rows, { ...options, ranked: spec.type === 'ranked', merge: unit !== '%' });
 }
 function labelCompanySeries(canvas, ends, series, palette, right, top, bottom) {
   const gap = 15;
@@ -260,10 +192,9 @@ function labelCompanySeries(canvas, ends, series, palette, right, top, bottom) {
 function chartPicture(host, spec, width) {
   const { labels, series, type, unit = '' } = spec;
   const palette = colors(host, series.length > 1 ? spec.colors : null),
-    horizontal = type === 'horizontal',
     spark = type === 'sparkline',
     donut = type === 'donut';
-  const height = spark ? 48 : horizontal ? Math.max(228, labels.length * 22 + 38) : 220;
+  const height = spark ? 48 : 220;
   const canvas = svg('svg', {
     viewBox: '0 0 ' + width + ' ' + height,
     width: '100%',
@@ -331,7 +262,7 @@ function chartPicture(host, spec, width) {
   }
   const barFills = series.map((s, i) => {
     if (donut || ['line','area','sparkline'].includes(type)) return color(i);
-    if (s.pattern !== 'stripe') return barSurface(canvas,color(i),horizontal);
+    if (s.pattern !== 'stripe') return barSurface(canvas,color(i));
     const id = 'chart-stripe-' + (++patternSerial);
     const defs = svg('defs', {});
     const pattern = svg('pattern', {id, width: 6, height: 6, patternUnits: 'userSpaceOnUse'});
@@ -395,34 +326,23 @@ function chartPicture(host, spec, width) {
     const scale = unit === 'บาท' ? chartUnit(Math.max(Math.abs(lo), Math.abs(hi))) : null;
     const short = (v) => (scale ? (v < 0 ? '−' : '') + scale.text(Math.abs(v)) : axis(v));
     if (!spark && (scale || unit)) host.append(element('div', 'หน่วย: ' + (scale ? scale.label : unit), 'exec-unit'));
-    const left = spark ? 8 : horizontal ? Math.min(155, width * 0.34) : Math.min(56, width / 5);
-    const right = width - (companyChart ? 43 : horizontal ? 28 : 12),
+    const left = spark ? 8 : Math.min(56, width / 5);
+    const right = width - (companyChart ? 43 : 12),
       top = spark ? 14 : 24,
       bottom = height - (spark ? 12 : 32);
-    const pos = (v) =>
-      horizontal
-        ? left + ((v - lo) / (hi - lo)) * (right - left)
-        : bottom - ((v - lo) / (hi - lo)) * (bottom - top);
-    const band = (horizontal ? bottom - top : right - left) / labels.length;
-    const middle = (i) => (horizontal ? top : left) + band * (i + 0.5);
+    const pos = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+    const band = (right - left) / labels.length;
+    const middle = (i) => left + band * (i + 0.5);
     if (!spark) {
       for (let i = 0; i <= Math.round((hi - lo) / step); i++) {
         const v = lo + i * step,
           p = pos(v);
-        if (horizontal) {
-          line(p, top, p, bottom);
-          text(p, bottom + 19, short(v));
-        } else {
-          line(left, p, right, p);
-          text(left - 7, p + 4, short(v), 'end');
-        }
+        line(left, p, right, p);
+        text(left - 7, p + 4, short(v), 'end');
       }
       const stride = Math.max(1, Math.ceil(48 / band));
       labels.forEach((s, i) => {
-        if (horizontal) {
-          const n = Math.max(6, Math.floor((left - 10) / 7));
-          text(left - 8, middle(i) + 4, s.length > n ? s.slice(0, n - 1) + '…' : s, 'end');
-        } else if (i % stride === 0) text(middle(i), bottom + 20, s);
+        if (i % stride === 0) text(middle(i), bottom + 20, s);
       });
     }
     if (['line', 'area', 'sparkline'].includes(type)) {
@@ -491,21 +411,19 @@ function chartPicture(host, spec, width) {
             else up += v;
           }
           // one or two categories must not become a slab: a column group is at most 64 px wide
-          const group = Math.min(band * 0.72, horizontal ? 36 : 64);
+          const group = Math.min(band * 0.72, 64);
           const thickness = group / (stack ? 1 : series.length);
           const offset = middle(i) - group / 2 + (stack ? 0 : j * thickness);
           const p = Math.min(pos(start), pos(start + v)),
             length = Math.abs(pos(start) - pos(start + v));
           // a value far below the largest one still gets a visible sliver
           const hit = v === 0 ? 3 : Math.max(length, 2);
-          const attrs = horizontal
-            ? { x: p, y: offset, width: hit, height: thickness }
-            : { x: offset, y: p, width: thickness, height: hit };
+          const attrs = { x: offset, y: p, width: thickness, height: hit };
           mark(
             svg('rect', {
               ...attrs,
-              fill: v === 0 ? 'transparent' : (series[j].pattern==='stripe' && !itemInks ? barFills[j] : barSurface(canvas, paintOf(i, j), horizontal)),
-              ...(v!==0 ? {class:'chart-solid','style':'--chart-paint:'+barSurface(canvas, paintOf(i, j), horizontal)} : {}),
+              fill: v === 0 ? 'transparent' : (series[j].pattern==='stripe' && !itemInks ? barFills[j] : barSurface(canvas, paintOf(i, j))),
+              ...(v!==0 ? {class:'chart-solid','style':'--chart-paint:'+barSurface(canvas, paintOf(i, j))} : {}),
               ...(v !== 0 && series[j].companyColour ? { stroke: palette.axis, 'stroke-width': .6 } : {}),
               rx: Math.min(2, thickness / 3),
             }),
@@ -516,7 +434,7 @@ function chartPicture(host, spec, width) {
         });
       });
       // the value above each column (stacks: the total); where columns are narrow only every n-th and always the largest
-      if (!horizontal && (type === 'stacked' || series.length === 1)) {
+      if (type === 'stacked' || series.length === 1) {
         const totals = rows.map((row) => sum(row));
         const best = totals.indexOf(Math.max(...totals)), every = Math.max(1, Math.ceil(34 / band));
         totals.forEach((v, i) => {
@@ -596,10 +514,6 @@ export function chartCard(host, title, caption = '') {
   host.append(card);
   return (spec) => {
     current = undefined;
-    const project = host.classList.contains('bid-chart');
-    const previous = project ? new Map([...box.querySelectorAll('.hbar')].map(row=>[
-      row.querySelector('.hbar-name').textContent, parseFloat(row.querySelector('.hbar-track i').style.width)
-    ])) : null;
     box.replaceChildren();
     box.setAttribute('aria-busy', 'false');
     card.classList.remove('chart-card-empty');
@@ -616,14 +530,10 @@ export function chartCard(host, title, caption = '') {
     const say = summary(full);
     if (say && spec.type !== 'sparkline') box.append(element('p', say, 'chart-say'));
     if (single(spec)) {
-      const bars = plainBars(full);
-      if (previous) for (const row of bars.querySelectorAll('.hbar')) {
-        const fill=row.querySelector('.hbar-track i'), width=parseFloat(fill.style.width);
-        fill.style.setProperty('--bar-from',String(width ? (previous.get(row.querySelector('.hbar-name').textContent)||0)/width : 0));
-      }
-      box.append(bars);
+      box.append(plainChart(full));
       const note = scaleNote(spec.series[0].values.map((v) => (numeric(v) ? v : 0)), spec.labels.map((l) => `“${l}”`), 'รายการ');
-      if (note && spec.unit !== '%') box.append(element('p', note, 'chart-note'));
+      // a ring shows shares, so no bar looks short there
+      if (note && spec.unit !== '%' && !box.querySelector('.vdonut')) box.append(element('p', note, 'chart-note'));
       return;
     }
     const graphic = element('erp-chart-graphic');

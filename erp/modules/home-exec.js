@@ -1,7 +1,6 @@
 import { cardPeek } from '../card-peek.js';
 import { homeTopics } from './home-topics.js';
 import { homePeriod, reportYears } from '../home-topic-data.js';
-import { reliefRing } from '../chart-depth.js';
 import { periodRoute } from '../overview-period.js';
 // Current work, project charts and the shared reporting period on the home page.
 import { sb, h, icon, fmt, dbError, openModal } from '../core.js';
@@ -14,12 +13,12 @@ import {
   dialogGroups, periodWords, netAnswer, payables, splitSay, thaiDate,
   projectStatusOverview, todoQuotesOverview, importOrdersOverview, importJobsOverview, importJobRows, projectStageOverview, fiscalYearOf, projectCustomerSummary,
 } from '../home-data.js';
-import { exactRow, barTips } from '../charts.js';
+import { columnChart } from '../charts.js';
+import { shares, RANK_LIMIT, RANK_LIMIT_NARROW } from '../chart-shape.js';
 
 import { countValue, emptyArt, slidePick } from './home-motion.js';
-import { chartColour, svg } from './purchase-history-charts.js';
-import { chartShade, coloursFor, stageColour } from '../chart-palette.js';
-import { donutParts } from '../purchase-history-data.js';
+import { chartColour } from './purchase-history-charts.js';
+import { stageColour } from '../chart-palette.js';
 
 const PERIOD_KEY = 'erp-home-period';
 const PO_WAITING = ['issued', 'sent', 'ordered', 'partial'];
@@ -85,68 +84,32 @@ const shortThaiDate = (ymd) => {
 const trendIcon = (dir) => icon(dir === 'up' || dir === 'new' ? 'trend-up' : dir === 'down' ? 'trend-down' : 'minus');
 const wait = (w, hgt) => h('span', { class: 'skeleton', style: `display:inline-block;width:${w};height:${hgt}px` });
 
-/** Horizontal bars: name, bar, value. values may be negative (drawn as a loss). */
-function hbars(labels, values, { text, sub, hi = -1, tone = '', full, swatches }) {
-  const max = Math.max(...values.map((v) => Math.abs(v)), 0) || 1;
-  const paints = swatches || coloursFor(labels);
-  const list = h('div', { class: 'hbars', role: 'list' }, labels.map((name, i) => {
-    const v = values[i] || 0;
-    const pct = v ? Math.max((Math.abs(v) / max) * 100, 1.5) : 0;
-    const ink = paints[i];
-    const row = h('div', { class: 'hbar' + (i === hi ? ' hi' : '') + (v < 0 ? ' neg' : '') + (i === hi && tone ? ' ' + tone : ''), role: 'listitem', style: '--series:' + ink },
-      h('span', { class: 'hbar-name' }, name),
-      h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('i', { style: v < 0 ? `width:${pct.toFixed(2)}%` : `width:${pct.toFixed(2)}%;background:${swatches ? ink : 'linear-gradient(90deg,' + ink + ',' + chartShade(ink, '#ffffff', 0.28) + ')'}` })),
-      h('span', { class: 'hbar-val' }, (v < 0 ? 'ขาดทุน ' : '') + text(Math.abs(v)), sub && sub(i) ? h('small', null, sub(i)) : null));
-    // money bars are rounded: the full amount opens from the row by hover, tap or keyboard
-    return full && v ? exactRow(row, [name, (v < 0 ? 'ขาดทุน ' : '') + full(Math.abs(v)), sub && sub(i)].filter(Boolean).join(' · ')) : row;
-  }));
-  return full ? barTips(list) : list;
-}
-
 /**
- * Projects per customer as horizontal bars (names are long), with the choice "ปีงบ NN | ทุกปีงบ" above them. A bar
- * opens the project list with the same projects. The sentence of the card is rewritten when the choice changes.
+ * Projects per customer as ranked columns (8 and "อื่น ๆ", 5 and "อื่น ๆ" on a narrow screen), with the choice
+ * "ปีงบ NN | ทุกปีงบ" above them. A column opens the project list with the same projects, also "อื่น ๆ": the summary
+ * is folded once per width, so each remainder knows its own projects. The sentence of the card follows the choice.
  */
-function barWidths(host) {
-  return new Map([...host.querySelectorAll('.hbar')].map(row => [
-    row.dataset.k, parseFloat(row.querySelector('.hbar-track > i').style.width),
-  ]));
-}
-function customerBars(rows, fy, previous) {
+function customerBars(rows, fy) {
   const host = h('div', { class: 'ov-customers' });
+  const folded = (top) => {
+    const scope = { focusYear: fy, allYears: customerScope === 'all' };
+    const story = projectCustomerSummary(rows, { ...scope, top });
+    // the column of projects without a customer takes one of the places
+    return story.bars.some((b) => b.kind === 'none') && top > 1 ? projectCustomerSummary(rows, { ...scope, top: top - 1 }) : story;
+  };
+  const columns = (story) => story.bars.map((b) => ({
+    label: b.label, value: b.baht, key: b.key || b.label, other: b.kind === 'others', exact: b.description, note: X.count(b.count) + ' งาน',
+    hint: 'เปิดรายการโครงการ', open: () => { location.hash = '#/' + b.route; },
+    parts: ['pipeline', 'won', 'done'].map((key) => ({ value: b.groups[key].baht, cls: 'customer-' + key })),
+  }));
   const draw = (first) => {
-    const story = projectCustomerSummary(rows, { focusYear: fy, allYears: customerScope === 'all' });
+    const story = folded(RANK_LIMIT), small = folded(RANK_LIMIT_NARROW);
     const pick = (scope, label) => h('button', { type: 'button', 'aria-pressed': String((story.allYears ? 'all' : 'year') === scope),
       onclick: () => { if (customerScope !== scope) { customerScope = scope; draw(false); } } }, label);
-    const bars = hbars(story.bars.map((b) => b.label), story.bars.map((b) => b.baht), { text: X.plainMoney, hi: story.bars[0]?.kind === 'others' || story.bars[0]?.kind === 'none' ? -1 : 0, sub: (i) => story.bars[i].sub });
-    const old = first ? previous : barWidths(host);
-    const inks = coloursFor(story.bars.map((b) => b.key || b.label));
-    bars.querySelectorAll('.hbar').forEach((row, i) => {
-      const b = story.bars[i];
-      if (!b) return;
-      const fill=row.querySelector('.hbar-track > i');
-      fill.classList.add('customer-stack');
-      const width=parseFloat(fill.style.width);
-      fill.style.setProperty('--bar-from',String(width ? (old.get(String(b.key || b.label)) || 0)/width : 0));
-      for (const key of ['pipeline','won','done']) {
-        const value=b.groups[key].baht;
-        if (value>0) fill.append(h('span',{class:'customer-'+key,style:{flexGrow:value}}));
-      }
-      const open = () => { location.hash = '#/' + b.route; };
-      row.style.setProperty('--series', inks[i]);
-      row.dataset.k = b.key || b.label;
-      row.dataset.exact = b.description;
-      row.setAttribute('role', 'link');
-      row.setAttribute('aria-label', b.description + ' · เปิดรายการโครงการ');
-      row.tabIndex = 0;
-      row.style.cursor = 'pointer';
-      row.addEventListener('click', open);
-      row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
-    });
     host.replaceChildren(...[
       h('div', { class: 'seg', role: 'group', 'aria-label': 'ปีงบที่นับ', style: 'margin-bottom:12px' }, pick('year', `ปีงบ ${fy}`), pick('all', 'ทุกปีงบ')),
-      h('div',{class:'customer-key'},h('span',null,'แต่ละลูกค้าคนละสี · ในแถบเดียวกัน สีเข้มคือยังไม่ได้งาน สีกลางคือได้งานแล้วรอส่งหรือรอเก็บเงิน สีอ่อนคือรับเงินแล้วหรือปิดงาน')),
-      barTips(bars),
+      h('div',{class:'customer-key'},h('span',null,'แต่ละลูกค้าคนละสี · ในแท่งเดียวกัน สีเข้มคือยังไม่ได้งาน สีกลางคือได้งานแล้วรอส่งหรือรอเก็บเงิน สีอ่อนคือรับเงินแล้วหรือปิดงาน')),
+      columnChart(columns(story), { unit: 'บาท', hi: story.bars[0]?.kind !== 'none', narrowRows: columns(small), label: 'มูลค่าโครงการแยกลูกค้า' }),
       story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, story.note)) : null,
       story.more ? h('p', { class: 'exec-note' }, h('span', null, story.more)) : null,
     ].filter(Boolean));
@@ -160,31 +123,15 @@ function customerBars(rows, fy, previous) {
   return { story: { say: story.say, empty: story.empty }, chart: host };
 }
 
+/** Projects per work status: columns in the order of the work (not ranked), each opens its projects. */
 function projectDistribution(pills) {
-  const parts=donutParts(pills.map(p=>p.count));
-  const total=pills.reduce((n,p)=>n+p.count,0);
-  const ring=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนจำนวนโครงการตามสถานะ'});
-  const open=p=>p.route?{onclick:()=>{location.hash='#/'+p.route;}}:{};
-  const ranked=pills.map((p,i)=>{
-    const colour=chartColour(stageColour(p.key));
-    const percent=fmt.num(parts[i]?.size||0,1)+'%';
-    const description=p.label+' · '+X.count(p.count)+' โครงการ · '+percent;
-    if(parts[i]?.size){
-      const slice=svg('circle',{cx:60,cy:60,r:48,pathLength:100,fill:'none',stroke:colour,'stroke-width':14,
-        role:'img','aria-label':description,'data-exact':description,tabindex:0,'stroke-dasharray':parts[i].size+' '+(100-parts[i].size),
-        transform:'rotate('+(-90+parts[i].start*3.6)+' 60 60)',...(p.route?{style:'cursor:pointer'}:{})});
-      if(p.route)slice.addEventListener('click',open(p).onclick);
-      const title=svg('title',{});title.textContent=description;slice.append(title);ring.append(slice);
-    }
-    return {...p,percent,colour,description};
-  }).sort((a,b)=>b.count-a.count);
-  return barTips(h('div',{class:'ov-distribution'},h('div',{class:'ov-ring'},reliefRing(ring),h('div',null,countValue(total,v=>X.count(Math.round(v))),h('small',null,'โครงการทั้งหมด'))),
-    h('ol',{class:'ov-status-ranks'},ranked.map((r,i)=>h('li',{'data-exact':r.description,style:'--series:'+r.colour+(r.route?';cursor:pointer':''),
-      ...(r.route?{role:'link',tabindex:0,...open(r),onkeydown:e=>{if(e.key==='Enter')open(r).onclick();}}:{})},
-      h('span',{class:'ov-rank-no'},i+1),h('span',null,r.label),h('b',null,X.count(r.count)),
-      h('span',{class:'ov-rank-track','aria-hidden':'true'},h('i',{style:{width:(ranked[0].count?r.count/ranked[0].count*100:0)+'%'}})),h('small',null,r.percent))))));
+  const total = pills.reduce((n, p) => n + p.count, 0), percent = shares(pills.map((p) => p.count));
+  return h('div', { class: 'ov-distribution' }, columnChart(pills.map((p, i) => ({
+    label: p.label, value: p.count, key: p.key, colour: chartColour(stageColour(p.key)), note: X.decimal(percent[i]) + '%',
+    exact: p.label + ' · ' + X.count(p.count) + ' โครงการ · ' + X.decimal(percent[i]) + '%',
+    hint: 'เปิดรายการโครงการ', ...(p.route ? { open: () => { location.hash = '#/' + p.route; } } : {}),
+  })), { unit: 'โครงการ', unitLabel: 'โครงการทั้งหมด ' + X.count(total) + ' โครงการ', label: 'จำนวนโครงการตามสถานะ' }));
 }
-
 // Card "สถานะของต่างประเทศ" follows this page when the account sees it; otherwise it counts import POs as before.
 const TRACKING_ROUTE = 'purchase/tracking';
 const executiveMenus = {
@@ -930,11 +877,8 @@ export function mountExec({ today, visible }) {
 
           let ratioBlock;
           if (!inSum.count && !outSum.count) {
-            ratioBlock = emptyState('เมื่อมีรายการรับเงินหรือจ่ายค่าใช้จ่ายในช่วงนี้ แถบสัดส่วนเปรียบเทียบจะแสดงที่นี่');
+            ratioBlock = emptyState('เมื่อมีรายการรับเงินหรือจ่ายค่าใช้จ่ายในช่วงนี้ กราฟเปรียบเทียบจะแสดงที่นี่');
           } else {
-            const maxBaht = Math.max(inSum.baht, outSum.baht, 0) || 1;
-            const inPct = inSum.baht > 0 ? Math.max((inSum.baht / maxBaht) * 100, 2) : 0;
-            const outPct = outSum.baht > 0 ? Math.max((outSum.baht / maxBaht) * 100, 2) : 0;
             let ratioSay;
             if (inSum.baht > 0 && outSum.baht > 0) {
               const pctOfIn = (outSum.baht / inSum.baht) * 100;
@@ -948,16 +892,13 @@ export function mountExec({ today, visible }) {
             } else {
               ratioSay = 'ยอดเงินเข้าและเงินออกเป็น 0.00 บาท';
             }
-            const ratioRow = (cls, name, pct, val) => h('div', { class: 'ov-ratio-row ' + cls },
-              h('span', { class: 'ov-ratio-name' }, name),
-              h('span', { class: 'ov-ratio-track', 'aria-hidden': 'true' }, h('i', { style: `width:${pct.toFixed(2)}%` })),
-              h('span', { class: 'ov-ratio-val' }, exact(val)));
             ratioBlock = h('div', { class: 'ov-ratio' },
               h('div', { class: 'ov-ratio-head' },
                 h('strong', { class: 'ov-ratio-title' }, 'สัดส่วนเงินเข้าเทียบเงินออก'),
                 h('span', { class: 'ov-ratio-say' }, ratioSay)),
-              ratioRow('is-in', 'เงินเข้า', inPct, inSum.baht),
-              ratioRow('is-out', 'เงินออก', outPct, outSum.baht));
+              columnChart([{ label: 'เงินเข้า', value: inSum.baht, colour: 'var(--success)', note: X.count(inSum.count) + ' รายการ' },
+                { label: 'เงินออก', value: outSum.baht, colour: 'var(--warning)', note: X.count(outSum.count) + ' รายการ' }],
+              { unit: 'บาท', compact: true, label: 'เงินเข้าเทียบเงินออก' }));
           }
 
           const scroll = h('div', { class: 'ov-modal-scroll ov-modal-padded' });
@@ -1075,7 +1016,7 @@ export function mountExec({ today, visible }) {
       title, sub, body, h('div', { class: 'exec-foot' }, links(list)));
     if (!current) cardPeek(box, () => ({
       title:topic, value:title.textContent, detail:sub.textContent || caption, href:box.querySelector('.exec-foot a')?.getAttribute('href'),
-      rows:[...body.querySelectorAll('.hbar')].map(row=>[row.querySelector('.hbar-name').textContent,row.querySelector('.hbar-val').textContent])
+      rows:[...body.querySelectorAll('.vcol:not(.vcol-narrow-only)')].map(row=>[row.querySelector('.vcol-name').textContent,row.dataset.exact.split(' · ').slice(1).join(' · ')])
     }), true);
     const revision = box.homeRevision = (box.homeRevision || 0) + 1;
     body.setAttribute('aria-busy','true');
@@ -1264,16 +1205,15 @@ export function mountExec({ today, visible }) {
     how.hidden = !shown.length;
 
     // The customer chart follows the selected fiscal year; the status chart spans every year.
-    const previous = barWidths(chartGrid);
     const list = [];
     const fy = period.kind === 'month' ? fiscalYearOf(today) : (period.year + 543) % 100;
     if (show.projects) list.push(chart({
       area: 'projects', symbol: 'folder', topic: 'โครงการตามลูกค้า · มูลค่าสัญญา/งบประมาณ',
-      caption: 'แต่ละแถบคือมูลค่ารวมของโครงการของลูกค้ารายนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · ลูกค้าคือชื่อลูกค้าที่ผูกกับโครงการ ถ้าไม่ได้ผูกไว้ใช้กรม ถ้าไม่มีกรมใช้กอง/สำนัก · แสดง 10 รายแรกตามมูลค่า ที่เหลือรวมเป็น “อื่น ๆ” · แตะแถบเพื่อเปิดรายการโครงการของรายนั้น',
+      caption: 'แต่ละแท่งคือมูลค่ารวมของโครงการของลูกค้ารายนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · ลูกค้าคือชื่อลูกค้าที่ผูกกับโครงการ ถ้าไม่ได้ผูกไว้ใช้กรม ถ้าไม่มีกรมใช้กอง/สำนัก · แสดงไม่เกิน 8 รายแรกตามมูลค่า (จอแคบ 5 ราย) ที่เหลือรวมเป็น “อื่น ๆ” · แตะแท่งเพื่อเปิดรายการโครงการของรายนั้น',
       list: [['เปิดรายการโครงการ', 'projects/list'], ['ภาพรวมโครงการ', 'projects/analysis']],
       emptyText: 'ยังไม่มีโครงการ เมื่อเพิ่มหรือนำเข้าโครงการแล้ว กราฟจะแสดงที่นี่',
       load: async () => {
-        return customerBars(await src.projectRows(), fy, previous);
+        return customerBars(await src.projectRows(), fy);
       },
     }, period, chartGrid.children[0]));
     if (show.projects) list.push(statusSource===src && chartGrid.children[1]?.querySelector('.ov-distribution') ? chartGrid.children[1] : chart({

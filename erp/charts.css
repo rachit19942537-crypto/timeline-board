@@ -43,13 +43,6 @@
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
-.chart-plain {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: auto 0;
-  container-type: inline-size;
-}
 .chart-key .chart-line-key {
   flex: none;
 }
@@ -290,11 +283,9 @@ erp-chart-graphic {
 }
 
 @media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .bid-chart .hbar-track i { transform-origin:left;animation:bid-bar .6s ease-out; }
   html:not(.fx-off) :is(.bid-chart,.home-charts,.ht-section) .chart-plot :is(.chart-lit-line,.chart-wash) { animation:chart-reveal .6s ease-out; }
   html:not(.fx-off) :is(.bid-chart,.home-charts,.ht-section) .chart-plot circle[data-point]:is(:hover,:focus-visible) { filter:brightness(1.15);stroke-width:3; }
   html:not(.fx-off) .bid-chart .chart-tip { transition:transform var(--fx-fast,160ms) ease-out; }
 }
-@keyframes bid-bar { from { transform:scaleX(var(--bar-from,0)); } }
 @keyframes chart-reveal { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
 html.fx-off :is(.bid-chart,.chart-plot) * { animation:none!important;transition:none!important; }

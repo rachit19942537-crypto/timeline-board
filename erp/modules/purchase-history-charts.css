@@ -66,46 +66,6 @@
 @media(prefers-reduced-motion:no-preference){.ph-year-space i{animation:ph-rise 330ms ease-out backwards}}
 @keyframes ph-rise {from{transform:scaleY(0)}}
 
-/* ---- 3D donut: extruded ring with depth, lighting, and animated sweep ---- */
-.cc-ring svg,.ov-ring svg,.ph-wheel svg {
-  filter:drop-shadow(0 3px 6px var(--floor-shadow));
-}
-.cc-ring circle[stroke-width],.ov-ring circle[stroke-width],.ph-wheel circle[stroke-width] {
-  transition:stroke-width .18s ease,filter .18s ease;
-}
-.cc-ring circle[stroke-width]:hover,.cc-ring circle[stroke-width]:focus-visible,
-.ov-ring circle[stroke-width]:hover,.ov-ring circle[stroke-width]:focus-visible,
-.ph-wheel circle[stroke-width]:hover,.ph-wheel circle[stroke-width]:focus-visible {
-  stroke-width:17;filter:brightness(1.1);
-}
-.cc-ring g,.ov-ring g,.ph-wheel g {cursor:pointer}
-.cc-ring g:hover circle,.cc-ring g:focus-visible circle,
-.ov-ring g:hover circle,.ov-ring g:focus-visible circle,
-.ph-wheel g:hover circle,.ph-wheel g:focus-visible circle {stroke-width:17}
-
-/* ---- 3D ranking rows: numbered chip with depth, track with gradient ---- */
-.cc-share-row,.ph-rank-row,.pho-bar {
-  position:relative;transition:transform .15s ease,box-shadow .15s ease;
-}
-.cc-share-row:hover,.cc-share-row:focus-visible,
-.ph-rank-row:hover,.ph-rank-row:focus-visible,
-.pho-bar:hover,.pho-bar:focus-visible {
-  transform:translateY(-1px);
-  box-shadow:0 2px 8px var(--floor-shadow);
-}
-.cc-position,.ph-rank-no,.pho-bar-no,.ov-rank-no {
-  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 var(--specular);
-}
-.cc-share-track i,.ph-rank-track i,.pho-bar-track i,.ov-rank-track i {
-  box-shadow:inset 0 1px 0 var(--specular),inset 0 -1px 0 rgba(0,0,0,.12);
-}
-
-@media screen and (max-width:600px) {
-  :is(.ph-ranking .ph-rank-name,.pho-bars .pho-bar-name,.cc-bars .cc-group-name) {
-    white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;
-  }
-}
-
 /* ---- print: flat, legible, no dark backgrounds ---- */
 @media print {
   .ph .ph-chart-pair,.pho .pho-charts,.cc .cc-charts,.ov-top .ov-chart-grid {
@@ -127,10 +87,5 @@
   .ph-year-space i::before,.ph-year-space i::after {display:none}
   .ph-year-space::after {display:none}
   .ph-year-space i.has-value {outline:1px solid #284c88;outline-offset:-1px}
-  .ph .ph-ranking {max-height:none;overflow:visible}
   .ph .ph-trend,.pho .pho-chart,.cc .cc-chart {container-type:normal;break-inside:avoid}
-  .cc-ring svg,.ov-ring svg,.ph-wheel svg {filter:none}
-  .cc-share-row:hover,.cc-share-row:focus-visible,
-  .ph-rank-row:hover,.ph-rank-row:focus-visible,
-  .pho-bar:hover,.pho-bar:focus-visible {transform:none;box-shadow:none}
 }

@@ -251,12 +251,12 @@ export function registerSummary(rows) {
 }
 
 // Rank named suppliers only. The unnamed group still owns its orders and baht.
-export function rankSuppliers(groups,mode='net') {
+export function rankSuppliers(groups,mode='net',limit=10) {
   const named=groups.filter(g=>g.vendor);
   const metric=g=>mode==='count'?g.count:g.net;
   const ranked=named.filter(g=>metric(g)!==null).sort((a,b)=>
     metric(b)-metric(a) || (a.vendor<b.vendor?-1:a.vendor>b.vendor?1:0));
-  const top=ranked.slice(0,10);
+  const top=ranked.slice(0,limit);
   const shown=new Set(top.map(g=>g.vendor));
   const rest=named.filter(g=>!shown.has(g.vendor));
   const other=rest.length?{suppliers:rest.length,count:rest.reduce((n,g)=>n+g.count,0),
