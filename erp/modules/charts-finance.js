@@ -58,7 +58,7 @@ export async function render(host, ctx = {}) {
   if (include('profit'))
     cards.push([
       'โครงการที่มีกำไรขั้นต้นสูงสุด',
-      '10 อันดับ · ยอดวางบิลก่อน VAT หักต้นทุนใบสั่งซื้อ ค่านำเข้า และค่าใช้จ่ายโครงการ',
+      '8 อันดับ · ยอดวางบิลก่อน VAT หักต้นทุนใบสั่งซื้อ ค่านำเข้า และค่าใช้จ่ายโครงการ',
       async () => {
         const rows = await env.rows(
           'erp_project_summary',
@@ -77,7 +77,7 @@ export async function render(host, ctx = {}) {
               100,
           ]);
         return ranked(
-          pairs.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th')).slice(0, 10),
+          pairs.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th')).slice(0, 8),
           'บาท',
           'กำไรขั้นต้น',
         );

@@ -27,20 +27,19 @@ export function reliefRing(ring) {
 
 let nextSurface = 0;
 const surfaces = new WeakMap();
-export function barSurface(canvas, ink, horizontal = false) {
+export function barSurface(canvas, ink) {
   let paints = surfaces.get(canvas);
   if (!paints) {
     paints = new Map();
     surfaces.set(canvas, paints);
   }
-  const key = horizontal + ':' + ink;
-  if (paints.has(key)) return paints.get(key);
+  if (paints.has(ink)) return paints.get(ink);
   const ns = canvas.namespaceURI;
   const defs = document.createElementNS(ns, 'defs');
   const ramp = document.createElementNS(ns, 'linearGradient');
   ramp.id = 'erp-bar-surface-' + (++nextSurface);
-  ramp.setAttribute('x2', horizontal ? '0%' : '100%');
-  ramp.setAttribute('y2', horizontal ? '100%' : '0%');
+  ramp.setAttribute('x2', '100%');
+  ramp.setAttribute('y2', '0%');
   for (const [offset, color] of [['0%',ink],['14%',`color-mix(in srgb, ${ink} 78%, white)`],['76%',ink],['77%',`color-mix(in srgb, ${ink} 80%, black)`],['100%',ink]]) {
     const stop = document.createElementNS(ns,'stop');
     stop.setAttribute('offset',offset);
@@ -49,6 +48,6 @@ export function barSurface(canvas, ink, horizontal = false) {
   }
   defs.append(ramp); canvas.prepend(defs);
   const paint = 'url(#' + ramp.id + ')';
-  paints.set(key,paint);
+  paints.set(ink,paint);
   return paint;
 }

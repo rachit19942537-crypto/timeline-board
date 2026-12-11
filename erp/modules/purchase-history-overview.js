@@ -1,5 +1,5 @@
 import { cardPeek, peekKpis } from '../card-peek.js';
-import { reliefRing } from '../chart-depth.js';
+import { columnChart, ringChart } from '../charts.js';
 // ภาพรวมประวัติการจัดซื้อ (จัดซื้อและนำเข้า → รายการแรก): what the company bought in past years, read from the
 // imported reports (erp_purchase_history, report years 2558–2569). Every sum comes from one database call,
 // erp_po_history_overview(year, buyer, kind) of migration 0022; the page never downloads the orders or their lines.
@@ -14,11 +14,10 @@ import { plainMoney } from '../exec-data.js';
 import { routeAllowed } from '../nav.js';
 import {
   HISTORY_OVERVIEW_ROUTE, historyHref, overviewHref, overviewScope, share, highest, yearCompare, monthSeries, completeness,
-  historyKinds, kindArg, hasNegative, signedAmountsNote, currencySummary, annualChange, donutParts, shortBaht,
+  historyKinds, kindArg, hasNegative, signedAmountsNote, currencySummary, annualChange,
 } from '../purchase-history-data.js';
 
-import { chartColour, chartColumns, counted, svg } from './purchase-history-charts.js';
-import { coloursFor } from '../chart-palette.js';
+import { chartColour, chartColumns, counted } from './purchase-history-charts.js';
 import { companyColours, companyChip } from '../company-colour.js';
 
 const style = new URL('./purchase-history-overview.css', import.meta.url).href;
@@ -91,43 +90,21 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         : (() => { const el = h('select', { class: 'input', 'aria-labelledby': id, 'data-k': name, onchange: (e) => change(e.target.value) },
           pairs.map(([v, text, none]) => h('option', { value: v }, text + (none ? ' (ไม่มีใบ)' : '')))); el.value = value; return el; })());
   }
-  /** Ranked horizontal bars. rows = [{ k, name, value, text, sub, href }]; the first row is the one the conclusion names. */
-  function rowInks(rows) {
-    const inks = coloursFor(rows.map((r) => r.k || r.label || r.name));
-    return rows.map((r, i) => r.color || inks[i]);
+  /** What the shared chart needs from a row { k, label|name, value, text, sub, href, color }. */
+  const asRow = (word) => (r) => ({
+    label: r.label || r.name, value: r.value, href: r.href, key: r.k, colour: r.color || undefined, note: r.sub, hint: word,
+    text: r.top, exact: [r.label || r.name, r.amountText || r.text, r.sub].filter(Boolean).join(' · ') });
+  /** Ranked columns, high to low. The server sends a top list, so nothing is merged into "อื่น ๆ"; `of` names the whole. */
+  function columns(rows, word, options = {}) {
+    const signed = hasNegative(rows.map((r) => r.value));
+    return h('div', null, signed ? note(signedAmountsNote) : null,
+      columnChart(rows.map(asRow(word)), { ranked: true, merge: false, unit: 'บาท', ...options }));
   }
-  function bars(rows, word, marked = 0) {
-    const signed = hasNegative(rows.map(r => r.value));
-    const max = Math.max(1, ...rows.map((r) => r.value || 0));
-    const inks = rowInks(rows);
-    return h('div',null,signed?note(signedAmountsNote):null,h('ol', { class:'pho-bars' }, rows.map((r,i) => {
-      const description = [r.label || r.name,r.text,r.sub,word].filter(Boolean).join(' · ');
-      return h('li',null,h('a',{
-        class:'pho-bar'+(i===marked?' hi':''), href:r.href, title:description,
-        'aria-label':description,'data-k':r.k,
-        style:'--series:'+chartColour(inks[i])+';--delay:'+Math.min(i*18,180)+'ms'
-      }, h('span',{class:'pho-bar-no','aria-hidden':'true'},String(i+1)),
-        h('span',{class:'pho-bar-name'},r.name),
-        h('span',{class:'pho-bar-val'},h('b',null,signed && r.amountText ? r.amountText : r.text),h('small',null,r.sub)),
-        signed?null:h('span',{class:'pho-bar-track','aria-hidden':'true'},h('i',{style:{width:Math.max(0,r.value)/max*100+'%'}}))));
-    })));
-  }
-  function buyerWheel(rows,total) {
-    const parts=donutParts(rows.map(r=>r.value));
-    if(!parts.length)return null;
-    const graph=svg('svg',{viewBox:'0 0 120 120',role:'group','aria-label':'สัดส่วนยอดซื้อของบริษัท'});
-    const inks=rowInks(rows);
-    rows.forEach((row,i)=>{
-      const {start,size}=parts[i];
-      if(!size)return;
-      const description=[row.label,row.text,row.sub].join(' · ');
-      const link=svg('a',{href:row.href,'aria-label':description});
-      const title=svg('title',{});title.textContent=description;
-      link.append(title,svg('circle',{cx:60,cy:60,r:49,fill:'none',pathLength:100,stroke:chartColour(inks[i]),
-        'stroke-width':12,'stroke-dasharray':size+' '+(100-size),transform:'rotate('+(-90+start*3.6)+' 60 60)'}));
-      graph.append(link);
-    });
-    return h('div',{class:'pho-wheel'},reliefRing(graph),h('div',null,h('small',null,'รวมทุกบริษัท'),h('strong',null,shortBaht(total)),h('small',null,'บาท')));
+  /** Each company's share of the purchases: a ring up to six companies, columns past that or when an amount is negative. */
+  function shareOf(rows, word, label) {
+    if (hasNegative(rows.map((r) => r.value))) return columns(rows, word, { label });
+    return ringChart(rows.map(asRow(word)), { unit: 'บาท', totalLabel: 'รวมทุกบริษัท', label,
+      short: (v) => words(v), full: (v) => exactBaht(v) });
   }
   const symbols={years:'chart',months:'calendar',buyers:'users',currencies:'money',vendors:'truck',items:'inbox'};
   const card = (k, question, say, data, ...kids) => cardPeek(h('section', { class:'card exec-card pho-chart','data-chart':k },
@@ -296,7 +273,7 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
           ? `${mine.buyer} ซื้อ ${words(mine.net)} หรือ ${percent(share(mine.net, allBuyers), mine.net)} ${ofWhen} (อันดับ ${d.buyers.indexOf(mine) + 1} จาก ${d.buyers.length} บริษัท) · มากที่สุดคือ ${topBuyer.buyer} ${words(topBuyer.net)}`
           : `${topBuyer.buyer} ซื้อมากที่สุด: ${words(topBuyer.net)} หรือ ${percent(share(topBuyer.net, allBuyers), topBuyer.net)} ${ofWhen}`;
     const chart2 = card('buyers', `บริษัทไหนซื้อเท่าไร${state.year ? ' · ปี ' + state.year : ''}`, say2,buyerRows,
-      h('div',{class:'pho-buyers'},buyerWheel(buyerRows,allBuyers),bars(buyerRows,'เปิดรายการของบริษัทนี้ในทะเบียน',mine?d.buyers.indexOf(mine):0)),
+      shareOf(buyerRows, 'เปิดรายการของบริษัทนี้ในทะเบียน', 'ยอดซื้อของแต่ละบริษัท'),
       note('กดที่บริษัทเพื่อเปิดรายการในทะเบียน · เปอร์เซ็นต์ที่แสดงปัดเศษจากยอดสุทธิของทุกบริษัท' + (state.year ? `ในปี ${state.year}` : '')));
 
     /* --- the currencies of the foreign orders: one sum per currency, never added together */
@@ -310,12 +287,12 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         + `${foreignText(top)} จาก ${count(top.orders)}`
         + (top.net === null ? ' · ไม่มีอัตราแลกเปลี่ยน จึงยังไม่รวมเป็นบาท' : ` · เท่ากับ ${words(top.net)}` + (top.noRate || top.noForeign ? ` (เฉพาะ ${count(top.withBaht)}ที่แปลงเป็นบาทได้)` : ''));
       chartMoney = card('currencies', 'ซื้อเป็นเงินสกุลไหนเท่าไร', sayMoney,cur.rows.map(r=>({label:r.currency,text:foreignText(r),sub:count(r.orders)})),
-        bars(cur.rows.map((r) => ({
-          k: 'currency-bar-' + r.currency, label:r.currency, name: h('span', null, r.currency, currencyNames[r.currency] ? h('small', { class: 'pho-bar-more' }, currencyNames[r.currency]) : null),
-          value: r.net || 0, text: foreignText(r),
+        columns(cur.rows.map((r) => ({
+          k: 'currency-bar-' + r.currency, label: r.currency + (currencyNames[r.currency] ? ' ' + currencyNames[r.currency] : ''),
+          value: r.net || 0, text: foreignText(r), top: r.net === null ? 'ไม่มีอัตรา' : undefined,
           sub: count(r.orders) + (r.net === null ? ' · รวมเป็นบาทไม่ได้' : ' · ' + exactBaht(r.net)) + (r.noRate ? ` · ${count(r.noRate)}ไม่มีอัตรา` : ''),
-          href: register({ currency: r.currency }) })), 'เปิดรายการของสกุลเงินนี้ในทะเบียน'),
-        note('ยอดของแต่ละสกุลเงินไม่บวกรวมกัน · ความยาวแท่งเทียบจากยอดที่แปลงเป็นบาทได้ (อัตราแลกเปลี่ยนตามที่บันทึกในใบ)'
+          href: register({ currency: r.currency }) })), 'เปิดรายการของสกุลเงินนี้ในทะเบียน', { label: 'ยอดซื้อของแต่ละสกุลเงิน เทียบเป็นบาท' }),
+        note('ยอดของแต่ละสกุลเงินไม่บวกรวมกัน · ความสูงแท่งและตัวเลขบนแท่งคือยอดที่แปลงเป็นบาทได้ (อัตราแลกเปลี่ยนตามที่บันทึกในใบ)'
           + (cur.noRate ? ` · ${count(cur.noRate)}ไม่มีอัตราแลกเปลี่ยน: อยู่ในยอดของสกุลเงิน แต่ไม่อยู่ในยอดบาท` : '')
           + (cur.noForeign ? ` · ${count(cur.noForeign)}ระบุสกุลเงินแต่ไม่มียอด` : '')
           + (bahtOrders > 0 ? ` · อีก ${count(bahtOrders)}เป็นเงินบาทหรือไม่ระบุสกุล` : '')));
@@ -351,9 +328,9 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         : `“${v0.vendor}” คือผู้ขายที่สั่งซื้อบ่อยที่สุด: ${count(v0.orders)}` + (v0.net === null ? '' : ` รวม ${words(v0.net)}`);
     const chart4 = card('vendors', 'ซื้อจากผู้ขายรายไหนมากที่สุด', say4,vendorRows,
       toggle('จัดอันดับผู้ขายตาม', [['value', 'มูลค่าสูงสุด'], ['orders', 'จำนวนใบมากที่สุด']], state.vendorBy, (v) => { state.vendorBy = v; draw(); }, 'vendor-by'),
-      vendorRows.length ? bars(vendorRows, 'เปิดรายการของผู้ขายนี้ในทะเบียน') : null,
-      note(`แสดง ${vendorRows.length} อันดับแรกจากผู้ขาย ${fmt.num(t.vendors)} ราย` + (t.no_vendor ? ` · ${count(t.no_vendor)}ไม่ระบุผู้ขาย` : '')
-        + ' · ชื่อผู้ขายนับตามที่พิมพ์ในรายงานเก่า ชื่อที่สะกดต่างกันนับแยกกัน'));
+      vendorRows.length ? columns(vendorRows, 'เปิดรายการของผู้ขายนี้ในทะเบียน', { unit: byValue ? 'บาท' : 'ใบ', of: `ผู้ขาย ${fmt.num(t.vendors)} ราย`, label: 'อันดับผู้ขาย' }) : null,
+      note((t.no_vendor ? `${count(t.no_vendor)}ไม่ระบุผู้ขาย · ` : '')
+        + 'ชื่อผู้ขายนับตามที่พิมพ์ในรายงานเก่า ชื่อที่สะกดต่างกันนับแยกกัน'));
 
     /* --- chart 5: items */
     const byOrders = state.itemBy === 'orders';
@@ -368,8 +345,8 @@ export function mountHistoryOverview(root, params = [], fixedType = null) {
         : `“${i0.name}” มีมูลค่าสูงที่สุด: ${words(i0.amount)} จาก ${count(i0.orders)}`;
     const chart5 = card('items', 'สินค้าอะไรซื้อบ่อย อะไรมูลค่าสูง', say5,itemRows,
       toggle('จัดอันดับสินค้าตาม', [['orders', 'ซื้อบ่อยที่สุด'], ['value', 'มูลค่าสูงสุด']], state.itemBy, (v) => { state.itemBy = v; draw(); }, 'item-by'),
-      itemRows.length ? bars(itemRows, 'เปิดใบสั่งซื้อที่มีสินค้านี้ในทะเบียน') : null,
-      note(`แสดง ${itemRows.length} อันดับแรกจากชื่อสินค้า ${fmt.num(il.names)} ชื่อ · มูลค่าสินค้าคือจำนวนเงินตามบรรทัดรายการ (ก่อนภาษีและส่วนลดท้ายใบ) จึงไม่เท่ายอดสุทธิของใบ`
+      itemRows.length ? columns(itemRows, 'เปิดใบสั่งซื้อที่มีสินค้านี้ในทะเบียน', { unit: byOrders ? 'ใบ' : 'บาท', of: `ชื่อสินค้า ${fmt.num(il.names)} ชื่อ`, label: 'อันดับสินค้า' }) : null,
+      note(`มูลค่าสินค้าคือจำนวนเงินตามบรรทัดรายการ (ก่อนภาษีและส่วนลดท้ายใบ) จึงไม่เท่ายอดสุทธิของใบ`
         + (t.foreign ? ' · ใบที่เป็นเงินต่างประเทศแปลงเป็นบาทด้วยอัตราของใบนั้น ใบที่ไม่มีอัตราจึงไม่มีมูลค่า' : '')
         + (il.no_amount ? ` · ${fmt.num(il.no_amount)} จาก ${fmt.num(il.lines)} บรรทัดไม่มีจำนวนเงิน${t.foreign ? 'เป็นบาท' : ''}` : '')
         + ' · ชื่อที่สะกดต่างกันนับแยกกัน'));

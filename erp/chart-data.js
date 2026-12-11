@@ -175,7 +175,7 @@ export function byName(rows, label, value) {
     .map(([k, n]) => [k, n / 100])
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th'));
 }
-export function ranked(pairs, unit = 'บาท', name = 'มูลค่า', type = 'horizontal') {
+export function ranked(pairs, unit = 'บาท', name = 'มูลค่า', type = 'ranked') {
   return one(
     type,
     unit,
@@ -198,7 +198,7 @@ export function aging(rows, today) {
   }
   return n
     ? {
-        ...one('horizontal', 'บาท', 'ยอดค้างชำระ', labels, totals.map((v) => v / 100)),
+        ...one('ordered', 'บาท', 'ยอดค้างชำระ', labels, totals.map((v) => v / 100)),
         colors: ['--info', '--warning', '--warning', '--danger', '--danger', '--dim'],
       }
     : null;

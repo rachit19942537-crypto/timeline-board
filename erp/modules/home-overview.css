@@ -21,41 +21,14 @@
 .ov-columns .ph-column {grid-template-rows:auto 150px auto auto}
 .ov-columns .ph-column small {color:var(--muted);font-size:var(--fs-xs)}
 .ov-chart .ov-chart-topic .question-symbol,.ov-detail .question-symbol {border-radius:12px;background:var(--primary-soft);color:var(--primary-text)}
-/* ---- 3D ring and ranks ---- */
-.ov-distribution {display:grid;gap:14px;align-items:center;min-width:0}
-.ov-ring {position:relative;width:min(100%,170px);margin:auto}
-.ov-ring svg {width:100%;display:block;filter:drop-shadow(0 3px 6px rgba(15,23,42,.18))}
-:root[data-theme="dark"] .ov-ring svg {filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
-.ov-ring circle {transition:stroke-width .18s ease,filter .18s ease}
-.ov-ring circle:is(:hover,:focus-visible) {stroke-width:17;filter:brightness(1.1)}
-.ov-ring>div {position:absolute;inset:24%;display:grid;align-content:center;justify-items:center;pointer-events:none}
-.ov-ring .home-count {font-size:var(--fs-2xl)}
-.ov-ring small,.ov-status-ranks small {font-size:var(--fs-xs);color:var(--muted)}
-.ov-status-ranks {padding:0;margin:0;list-style:none;display:grid;gap:9px}
-.ov-status-ranks li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-variant-numeric:tabular-nums}
-.ov-status-ranks b,.ov-status-ranks small {text-align:end}
-.ov-rank-no {grid-row:span 2;text-align:center;padding:3px;border-radius:7px;background:var(--bg-2);border-bottom:3px solid var(--series);font-size:var(--fs-xs);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35)}
-.ov-status-ranks li:first-child .ov-rank-no {background:#284775;color:#fff}
-.ov-rank-track {border-radius:8px;height:9px;background:var(--bg-2);overflow:hidden}
-.ov-rank-track i,.ov-detail .hbar .hbar-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--series),color-mix(in srgb,var(--series) 70%,white));transform-origin:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.12)}
+.ov-distribution {min-width:0}
 .home-charts .card-head h3 {border-inline-start:4px solid var(--primary);padding-inline-start:9px}
 .home-charts .chart-say {background:var(--primary-soft);border-radius:var(--radius-sm);padding:8px 12px}
-@container(min-width:430px){.ov-distribution {grid-template-columns:minmax(125px,.85fr) minmax(0,1.15fr)}}
 @media(max-width:1000px){.ov-chart-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){
-  .ov-rank-track i,.ov-detail .hbar-track i {animation:ov-expand 320ms ease-out backwards}
-  .ov-ring svg,.home-charts .chart-plot {animation:ov-appear 360ms ease-out}
+  .home-charts .chart-plot {animation:ov-appear 360ms ease-out}
 }
-@keyframes ov-expand {from{transform:scaleX(0)}}
 @keyframes ov-appear {from{opacity:.2}}
-
-.home-charts .chart-plain {counter-reset:home-rank}
-.home-charts .chart-plain .hbar {counter-increment:home-rank}
-.home-charts .chart-plain .hbar-name::before {content:counter(home-rank);display:inline-grid;place-items:center;min-width:1.4em;margin-inline-end:6px;border-radius:6px;background:var(--primary-soft);color:var(--primary-text);font-size:var(--fs-xs)}
-.home-charts .chart-plain .hbar-track i {border-radius:inherit;background:linear-gradient(90deg,var(--series, var(--chart-item-1)),color-mix(in srgb,var(--series, var(--chart-item-1)) 72%,white))}
-.home-charts .chart-plain .hi .hbar-track i {background:linear-gradient(90deg,var(--series, var(--chart-item-3)),color-mix(in srgb,var(--series, var(--chart-item-3)) 72%,white))}
-.home-charts .chart-plain .neg .hbar-track i {background:var(--danger)}
-@media(prefers-reduced-motion:no-preference){.home-charts .chart-plain .hbar-track i {transform-origin:left;animation:ov-expand 320ms ease-out backwards}}
 
 .ht-section { margin: 1.25rem 0; }
 .ht-section h3 { margin: 0 0 .65rem; }
@@ -67,19 +40,10 @@
 .ht-notice { margin:0; padding:.7rem 0; line-height:1.65; }
 .ht-block { display:flex; flex-direction:column; min-width:0; padding:clamp(.9rem,1.6vw,1.4rem); overflow-wrap:anywhere; }
 .ht-block h4 { font:inherit; font-size:1.12rem; font-weight:700; line-height:1.45; margin:.32rem 0; }
-.ht-range,.ht-bars small,.ht-month small { color:var(--muted); }
+.ht-range,.ht-month small { color:var(--muted); }
 .ht-say { margin:.35rem 0 1rem; color:var(--text); }
 .ht-link { display:inline-block; align-self:flex-start; margin-top:auto; padding-top:.65rem; font-weight:600; }
 .ht-panel { --ht-blue:var(--primary); --ht-green:var(--success,#168457); --ht-red:var(--danger,#bf3445); }
-.ht-bars { list-style:none; padding:0; margin:.6rem 0 1rem; display:grid; gap:.55rem; }
-.ht-bars li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.15rem .6rem; align-items:baseline; }
-.ht-track { grid-column:1/-1; height:6px; background:var(--bg-2); border-radius:9px; }
-.ht-track i { display:block; height:100%; background:var(--ht-blue); border-radius:inherit; }
-.ht-bars .good i { background:var(--ht-green); }
-.ht-bars .warn i { background:var(--warning,#ae7717); }
-.ht-bars .late i { background:var(--ht-red); }
-.ht-bars .muted i { background:var(--muted); }
-.ht-bars small { grid-column:1/-1; }
 .ht-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.25rem; margin:.85rem 0 2.15rem; }
 .ht-month { min-width:0; height:7rem; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; border-bottom:1px solid var(--border); }
 .ht-month i { width:74%; border-radius:4px 4px 0 0; background:color-mix(in srgb,var(--primary) 62%,var(--panel)); }
@@ -131,10 +95,7 @@
   html:not(.fx-off) :is(.ov-card,.ht-block):nth-child(3) { animation-delay:calc(2 * var(--fx-step,28ms)); }
   html:not(.fx-off) :is(.ov-card,.ht-block):is(:hover,:focus-within) { translate:0 var(--fx-lift,-2px); }
   html:not(.fx-off) .ov-card:is(:hover,:focus-visible) .ov-card-ico { animation:home-nod .4s ease-out; }
-  html:not(.fx-off) .ht-track i { width:100%!important; transform-origin:left; transform:scaleX(var(--bar-end)); animation:home-width .6s ease-out; }
   html:not(.fx-off) .ht-month i { height:100%!important; transform-origin:bottom; transform:scaleY(var(--bar-end)); animation:home-height .6s ease-out; }
-  html:not(.fx-off) .ov-customers .hbar-track > i { transform-origin:left;animation:home-customer .6s ease-out; }
-  html:not(.fx-off) .ov-ring svg { mask-image:conic-gradient(#000 var(--home-sweep),transparent 0); animation:home-sweep .65s ease-out; }
   html:not(.fx-off) .ht-section [data-exact]:is(:hover,:focus-visible) i { filter:brightness(1.18); }
   html:not(.fx-off) :is(.ht-section,.ov-charts) .chart-tip { transition:transform var(--fx-fast,160ms) ease-out; }
   html:not(.fx-off) .home-empty-art path:last-child { animation:home-draw .9s ease-out,home-float 1.8s ease-in-out 2 alternate; }
@@ -144,9 +105,7 @@
   }
 }
 @keyframes home-pick { from { transform:translate(var(--pick-x,0px),var(--pick-y,0px)) scaleX(var(--pick-scale,1)); } }
-@keyframes home-width { from { transform:scaleX(var(--bar-start,0)); } }
 @keyframes home-height { from { transform:scaleY(var(--bar-start,0)); } }
-@keyframes home-customer { from { transform:scaleX(var(--bar-from,0)); } }
 @keyframes home-sweep { from { --home-sweep:0deg; } to { --home-sweep:360deg; } }
 @keyframes home-nod { 45% { transform:rotate(-7deg) scale(1.06); } }
 @keyframes home-arrive { from { opacity:.4;transform:translateY(4px); } }
@@ -190,11 +149,11 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
     background:var(--primary-text); box-shadow:0 0 5px var(--primary); opacity:0;
     animation:home-transfer .65s ease-in-out calc(var(--home-step,0) * .48s) 1;
   }
-  html:not(.fx-off) .home-dashboard :is(.ht-track i,.ht-month i,.hbar-track > i) { animation-delay:calc(var(--home-step,0) * 32ms); animation-fill-mode:backwards; }
+  html:not(.fx-off) .home-dashboard .ht-month i { animation-delay:calc(var(--home-step,0) * 32ms); animation-fill-mode:backwards; }
   html:not(.fx-off) .home-dashboard .home-await-view :is(i,svg,.ov-item),
   html:not(.fx-off) .home-dashboard .home-await-view .workflow-stop::after { animation-play-state:paused; }
-  html:not(.fx-off) .home-dashboard :is(.ht-month,.ht-bars li,.hbar,.ov-status-ranks li) { transition:opacity var(--fx-fast,140ms) ease; }
-  html:not(.fx-off) .home-dashboard :is(.ht-months,.ht-bars,.hbars,.ov-status-ranks):has(:focus-visible) > :not(:focus-within) { opacity:.64; }
+  html:not(.fx-off) .home-dashboard .ht-month { transition:opacity var(--fx-fast,140ms) ease; }
+  html:not(.fx-off) .home-dashboard .ht-months:has(:focus-visible) > :not(:focus-within) { opacity:.64; }
 }
 @media screen and (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
   html:not(.fx-off) .home-dashboard .ov-card:hover { transform:perspective(700px) rotateX(var(--home-rx,0deg)) rotateY(var(--home-ry,0deg)); box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 19%,transparent); }
@@ -203,7 +162,7 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
     background:linear-gradient(110deg,transparent 30%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 68%) 110% 0/260% 100%;
     animation:home-card-light .58s ease-out both;
   }
-  html:not(.fx-off) .home-dashboard :is(.ht-months,.ht-bars,.hbars,.ov-status-ranks):has(> :hover) > :not(:hover):not(:focus-within) { opacity:.64; }
+  html:not(.fx-off) .home-dashboard .ht-months:has(> :hover) > :not(:hover):not(:focus-within) { opacity:.64; }
   html:not(.fx-off) .home-dashboard .ov-item summary { transition:translate var(--fx-fast,140ms) ease; }
   html:not(.fx-off) .home-dashboard .ov-item summary:hover { translate:3px 0; }
 }

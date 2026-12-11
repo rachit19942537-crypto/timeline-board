@@ -71,7 +71,6 @@ a.cc-crumb { color: var(--primary-text); }
 .cc-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
 .cc-strip { display: flex; gap: 2px; height: 14px; border-radius: var(--radius-full); overflow: hidden; }
 .cc-strip i { flex: 1 1 0; min-width: 3px; background: var(--cc-hue); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.cc-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .cc-bar {
   position: relative; width: 100%; display: grid; grid-template-columns: auto minmax(0, 10.5rem) minmax(40px, 1fr) max-content auto; align-items: center; gap: 4px 10px;
   padding: 7px 8px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text); font: inherit; text-align: start; cursor: pointer;
@@ -247,8 +246,7 @@ a.cc-crumb { color: var(--primary-text); }
 
 .cc-print-all, .cc-print-title { display: none; }
 @media print {
-  .cc > .tabs, .cc .cc-scope, .cc button:not(.cc-share-row):not(.cc-cat-pick), .cc .cc-actions, .cc .cc-filters, .cc .cc-links, .cc .cc-pager, .cc .cc-trash,
-  .cc .cc-card-note, .cc .cc-bar > .icon, .cc .exec-link, .cc .cc-focus > a.btn, .cc-screen-only { display: none !important; }
+  .cc > .tabs, .cc .cc-scope, .cc button:not(.cc-cat-pick), .cc .cc-actions,.cc .cc-filters,.cc .cc-links,.cc .cc-pager,.cc .cc-trash,.cc .cc-card-note,.cc .cc-bar > .icon,.cc .exec-link,.cc .cc-focus > a.btn,.cc-screen-only { display: none !important; }
   .cc-print-all, .cc-print-title { display: block; }
   .cc-print-title { font-weight: var(--fw-bold); }
   .cc, .cc-body { display: block; }
@@ -267,43 +265,13 @@ a.cc-crumb { color: var(--primary-text); }
 .cc-chart summary::-webkit-details-marker {display:none}
 .cc-chart summary strong,.cc-chart summary small {display:block}
 .cc-chart summary strong {font-size:var(--fs-lg)}
-.cc-chart summary small,.cc-chart .cc-share-row small {color:var(--muted);font-size:var(--fs-sm)}
+.cc-chart summary small {color:var(--muted);font-size:var(--fs-sm)}
 .cc-chevron {margin-inline-start:auto;color:var(--muted)}
 .cc-chart[open] .cc-chevron {transform:rotate(180deg)}
 .cc-chart-body {display:grid;gap:12px;margin-top:16px;min-width:0}
 .cc-chart .ph-columns {width:auto}
-.cc-breakdown {display:grid;align-items:center;gap:14px}
-.cc-ring {position:relative;justify-self:center;width:min(100%,168px)}
-/* ---- 3D donut ring: extruded look with depth and lighting ---- */
-.cc-ring svg {
-  width:100%;display:block;
-  filter:drop-shadow(0 3px 6px rgba(15,23,42,.18));
-}
-:root[data-theme="dark"] .cc-ring svg {
-  filter:drop-shadow(0 3px 6px rgba(0,0,0,.35));
-}
-.cc-ring>span {position:absolute;inset:22%;display:grid;align-content:center;justify-items:center;pointer-events:none}
-.cc-ring small {color:var(--muted);font-size:var(--fs-xs)}
-.cc-ring g {cursor:pointer}
-.cc-ring g circle {transition:stroke-width .18s ease,filter .18s ease}
-.cc-ring g:is(:hover,:focus-visible) circle {stroke-width:17;filter:brightness(1.1)}
+.cc-breakdown {display:grid;gap:14px;min-width:0}
 
-/* ---- 3D share rows: lift on hover, depth on chips and tracks ---- */
-.cc-share-row {width:100%;padding:8px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:3px 8px;color:var(--text);font:inherit;border:none;border-radius:9px;background:none;cursor:pointer;text-align:start;position:relative;transition:transform .15s ease,box-shadow .15s ease}
-.cc-share-row:is(:hover,:focus-visible) {background:var(--primary-soft);transform:translateY(-1px);box-shadow:0 2px 8px rgba(15,23,42,.12)}
-:root[data-theme="dark"] .cc-share-row:is(:hover,:focus-visible) {box-shadow:0 2px 8px rgba(0,0,0,.25)}
-.cc-position {grid-row:span 2;display:grid;place-items:center;border-radius:7px;background:#284775;color:white;border-bottom:3px solid var(--ink);font-size:var(--fs-xs);height:24px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35)}
-.cc-group-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cc-share-row b,.cc-share-row small{text-align:end;font-size:var(--fs-sm)}
-.cc-share-track {height:9px;background:var(--bg-2);border-radius:8px;overflow:hidden}
-.cc-share-track i {display:block;height:100%;transform-origin:left;border-radius:inherit;background:linear-gradient(90deg,var(--ink),color-mix(in srgb,var(--ink) 70%,white));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.12)}
 .cc .cc-share i b {background:linear-gradient(90deg,var(--cc-hue),color-mix(in srgb,var(--cc-hue) 70%,white))}
-@container(min-width:465px){.cc-breakdown:has(.cc-ring){grid-template-columns:minmax(115px,1fr) minmax(0,2.2fr)}}
-@media(prefers-reduced-motion:no-preference){
- .cc-share-track i {animation:cc-grow 330ms ease-out var(--delay) backwards}
- .cc-ring svg {animation:cc-ring-in 350ms ease-out}
-}
-@keyframes cc-grow {from{transform:scaleX(0)}}
-@keyframes cc-ring-in {from{opacity:0;transform:rotate(-12deg)}}
 
 .cc-chart summary > span:has(strong) {min-width:0;overflow-wrap:anywhere}
