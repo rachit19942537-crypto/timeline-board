@@ -70,6 +70,9 @@
   }
 }
 
+@media screen {
+  .shell .page.sh-report .page-head, .sh-report .page-head { background: var(--viz-hero); }
+}
 .sh-summary {
   display: grid;
   gap: 1rem;
@@ -82,12 +85,12 @@
   gap: 0.7rem;
 }
 .sh-kpis > .ins-kpi:first-child {
-  background: linear-gradient(125deg, #123352, #194d70);
-  color: #fff;
+  background: var(--viz-hero);
+  color: var(--viz-hero-ink);
   border-color: transparent;
 }
 .sh-kpis > .ins-kpi:first-child :is(.viz-klabel, .viz-spark, .viz-count) {
-  color: #b6e9ef;
+  color: var(--viz-hero-detail);
 }
 .sh-kpis .ins-kpi strong {
   font-size: clamp(1.07rem, 1.55vw, 1.8rem);
@@ -102,7 +105,7 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
-  box-shadow: 0 3px 14px #19355909;
+  box-shadow: 0 3px 14px var(--viz-shadow);
 }
 .sh-filters label {
   font-size: 0.84rem;
@@ -153,17 +156,17 @@
   background: var(--surface-2);
 }
 .sh-status[data-tone='paid'] {
-  background: color-mix(in srgb, #30b59b 22%, var(--surface));
+  background: color-mix(in srgb, var(--viz-positive) 22%, var(--surface));
 }
 .sh-status[data-tone='credit'] {
-  background: color-mix(in srgb, #e5617e 20%, var(--surface));
+  background: color-mix(in srgb, var(--viz-negative) 20%, var(--surface));
 }
 .sh-status[data-tone='open'] {
-  background: color-mix(in srgb, #ecaf4b 22%, var(--surface));
+  background: color-mix(in srgb, var(--viz-warning) 22%, var(--surface));
 }
 .sh-drawer h4 {
   padding: 0.5rem 0.75rem;
-  border-inline-start: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--viz-light);
   background: var(--surface-2);
   border-radius: 0.25rem;
 }
@@ -171,7 +174,7 @@
   background: linear-gradient(115deg, var(--surface), var(--surface-2));
 }
 .sh-drawer .modal {
-  box-shadow: -12px 0 40px #15274326;
+  box-shadow: -12px 0 40px var(--viz-shadow);
 }
 @keyframes sh-slide {
   from {
