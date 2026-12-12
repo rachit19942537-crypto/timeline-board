@@ -79,11 +79,18 @@ function yearly(rows, dimension, names) {
       'details',
       {},
       h('summary', {}, 'ดูตัวเลขรายปี'),
-      columns.map((c) =>
-        h(
-          'p',
-          {},
-          String(c.year) + ' · ' + c.parts.map((p) => p.label + ' ' + money(p.amount) + ' บาท').join(' / '),
+      h('div', { class: 'sp-scroll', tabindex: 0, 'aria-label': 'ตารางยอดขายรายปี' },
+        h('table', { class: 'sp-rank sp-annual' },
+          h('caption', {}, 'ยอดก่อน VAT (ล้านบาท)'),
+          h('thead', {}, h('tr', {}, ['ปีวางบิล', ...names].map(n => h('th', { scope: 'col' }, n)))),
+          h('tbody', {}, columns.map(c => h('tr', {},
+            h('th', { scope: 'row' }, c.year),
+            names.map(n => {
+              const part = c.parts.find(p => p.label === n);
+              return h('td', { title: part ? money(part.amount) + ' บาท' : 'ไม่มีรายการที่ระบุยอด' },
+                part ? fmt.format(part.value / 1000000) : '—');
+            }),
+          ))),
         ),
       ),
     ),
@@ -94,8 +101,9 @@ export function productPanel(rows, dimension, switchTo, filterTo) {
   const ranked = productRanking(rows, dimension);
   const fallback = dimension === 'brand' ? missingBrand : unclassified;
   const unknown = ranked.find((g) => g.label === fallback);
-  const top = ranked.slice(0, 8),
-    rest = ranked.slice(8),
+  const groups = ranked.filter(g => g.label !== fallback);
+  const top = groups.slice(0, 8),
+    rest = groups.slice(8),
     restNames = rest.map((g) => g.label);
   const bars = top.map((g) => ({ ...g, open: () => filterTo(g.label) }));
   if (rest.length) {
@@ -110,6 +118,7 @@ export function productPanel(rows, dimension, switchTo, filterTo) {
       open: () => filterTo(null, restNames),
     });
   }
+  if (unknown) bars.push({ ...unknown, colour: 'var(--muted)', open: () => filterTo(fallback) });
   return section(
     'แยกตามสินค้า',
     h(
@@ -119,7 +128,7 @@ export function productPanel(rows, dimension, switchTo, filterTo) {
         button(label, { 'aria-pressed': String(key === dimension), onclick: () => switchTo(key) }),
       ),
     ),
-    h('p', {}, 'แต่ละบิลนับเต็มยอดในหมวดเดียวตามกฎแรกที่ตรง รายการหลายสินค้าในบิลเดียวไม่ได้แบ่งยอดตามชิ้น'),
+    h('p', {}, 'หนึ่งบิลอยู่ในกลุ่มเดียว แม้ในบิลจะมีสินค้าหลายอย่าง'),
     h(
       'p',
       { class: 'sp-preview' },
@@ -153,11 +162,11 @@ export function productPanel(rows, dimension, switchTo, filterTo) {
         h(
           'tbody',
           {},
-          ranked.map((g) =>
+          [...groups, ...(unknown ? [unknown] : [])].map((g, index) =>
             h(
               'tr',
-              {},
-              h('th', { scope: 'row' }, button(g.label, { onclick: () => filterTo(g.label) })),
+              { class: g === unknown ? 'sp-unknown' : '' },
+              h('th', { scope: 'row' }, g === unknown ? null : h('small', { class: 'sp-position' }, index + 1), button(g.label, { onclick: () => filterTo(g.label) })),
               h('td', {}, money(g.amount)),
               h('td', {}, g.share != null ? fmt.format(g.share) + '%' : '—'),
               h('td', {}, String(g.count)),
@@ -170,13 +179,13 @@ export function productPanel(rows, dimension, switchTo, filterTo) {
     h(
       'p',
       { class: 'dim' },
-      'สัดส่วนเทียบยอดสุทธิของรายการที่กรองก่อน VAT รวมใบลดหนี้ ค่าเฉลี่ยใช้เฉพาะบิลที่ระบุยอด',
+      'สัดส่วนคิดจากยอดก่อน VAT หลังหักใบลดหนี้ เฉลี่ยเฉพาะบิลที่มียอด',
     ),
     h('h3', {}, 'ยอดก่อน VAT รายปี · 5 อันดับแรก'),
     yearly(
       rows,
       dimension,
-      ranked.slice(0, 5).map((g) => g.label),
+      groups.slice(0, 5).map((g) => g.label),
     ),
   );
 }
