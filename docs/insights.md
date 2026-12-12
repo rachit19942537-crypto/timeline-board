@@ -1,0 +1,6 @@
+# ERP insights tabs
+Each lazy module erp/modules/insights-KEY.js exports meta = {key,label,needs:[sourceRoute]} (match erp/insights-tabs.js), async mount(host,ctx) returning {stop()}, and optionally async summary(ctx) returning {label,value,confidence,count,from,to}. Format value for display. from and to are Buddhist years, count counts source records. Missing summaries show ยังไม่พร้อม. Route is #/insights/KEY.
+
+ctx contains the shell navigate(path), params, today (local YYYY-MM-DD), signal (AbortSignal), allowed(sourceRoute), kit. Load data with existing source-page readers and the signed-in ERP client. Check further source rights before using joined sources or money. Never use elevated clients. Scope caches to the current mount and user. Stop subscriptions on cleanup.
+
+kit exports section(title,...nodes), kpi(label,formattedValue), empty(text?), badge(confidence,count,fromBE,toBE), method(text), forecastChart(past,future). Past rows are {month:'YYYY-MM',value}; future rows {month,low,mid,high}. forecast.js exports monthlySeries([{month,value}]), confidence(series,asOfMonth), forecast(series,asOfMonth) returning {confidence,periods,outliers,months,yearly}. Monthly inputs must distinguish absent from confirmed zero. Use existing vertical columns or ringChart for at most six nonnegative groups. Never infer amounts from inaccessible sources.
