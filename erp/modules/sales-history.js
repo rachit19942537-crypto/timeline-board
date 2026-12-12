@@ -146,6 +146,31 @@ function showValue(key, value) {
     );
   return String(value);
 }
+function amountCard(label, amount, spark, note) {
+  const exact = amount == null ? '—' : money(amount) + ' บาท';
+  const value = Math.abs(Number(amount)) >= 1000000 ? money(Number(amount) / 1000000) + ' ล้านบาท' : exact;
+  const card = heroKpi({ label, value, spark, sub: exact });
+  card.title = exact;
+  if (note) card.append(h('small', {}, note));
+  return card;
+}
+
+function foldPanel(key, title, content) {
+  const storageKey = 'sales-history.fold.' + key;
+  let open = false;
+  try { open = localStorage.getItem(storageKey) === 'open'; } catch {}
+  const panel = h('details', { class: 'ins-section sh-fold', open }, h('summary', {}, title), content);
+  panel.ontoggle = () => {
+    if (panel.isConnected) try { localStorage.setItem(storageKey, panel.open ? 'open' : 'closed'); } catch {}
+  };
+  return panel;
+}
+
+function blankBill(row) {
+  const amounts = [...amountKeys, 'vat', 'wht'].map(k => row[k]).filter(v => v != null && v !== '');
+  return !row.item?.trim() && !row.job_no?.trim() && amounts.length > 0 && amounts.every(v => Number(v) === 0);
+}
+
 export async function mountSalesHistory(root) {
   root.classList.add('sh-report');
   const style = new URL('./sales-history.css', import.meta.url).href;
@@ -156,7 +181,7 @@ export async function mountSalesHistory(root) {
     controls = {},
     optionsHost = h('div', { class: 'sh-filters' }),
     notes = h('p', { class: 'dim', 'aria-live': 'polite' });
-  const list = h('div'),
+  const list = h('div', { id: 'sh-register' }),
     exclude = h('input', { type: 'checkbox', checked: true, onchange: draw });
   let rows = [],
     active = true,
@@ -193,6 +218,25 @@ export async function mountSalesHistory(root) {
       draw();
     },
   });
+  const extra = h('div', { class: 'sh-extra', id: 'sh-more', hidden: true });
+  const more = button('ตัวกรองเพิ่ม', () => {
+    extra.hidden = !extra.hidden;
+    more.setAttribute('aria-expanded', String(!extra.hidden));
+  });
+  more.setAttribute('aria-controls', extra.id);
+  more.setAttribute('aria-expanded', 'false');
+  const chips = h('div', { class: 'sh-filter-chips' });
+  const clear = button('ล้างตัวกรอง', () => {
+    for (const key of Object.keys({ ...filters, ...remainder })) resetFilter(key);
+    draw();
+    search.focus();
+  });
+  function resetFilter(key) {
+    delete filters[key];
+    delete remainder[key];
+    const input = controls[key] || productInputs[key] || search;
+    input.value = '';
+  }
   optionsHost.append(h('label', {}, 'ค้นหา', search));
   for (const key of ['bill_year_be', 'company_code', 'dept', 'status']) {
     controls[key] = h('select', {
@@ -202,7 +246,7 @@ export async function mountSalesHistory(root) {
         draw();
       },
     });
-    optionsHost.append(h('label', {}, labels[key], controls[key]));
+    (key === 'dept' ? extra : optionsHost).append(h('label', {}, labels[key], controls[key]));
   }
   for (const [key, label] of Object.entries(dimensions)) {
     const id = 'sales-product-filter-' + key;
@@ -224,13 +268,24 @@ export async function mountSalesHistory(root) {
     });
     productInputs[key] = box;
     productLists[key] = choices;
-    optionsHost.append(h('label', {}, label, box, choices));
+    extra.append(h('label', {}, label, box, choices));
   }
+  optionsHost.append(h('div', { class: 'sh-tools' }, more, clear), extra, chips);
+  const showBlank = h('input', { type: 'checkbox', onchange: draw });
+  const blankCount = h('span');
+  const registerTitle = h('h2', { tabindex: -1 }, 'ตารางบิล');
+  const jump = button('ไปที่ตารางบิล ↓', () => {
+    registerTitle.scrollIntoView({ block: 'start' });
+    registerTitle.focus({ preventScroll: true });
+  });
   root.append(
     optionsHost,
     h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'),
-    notes,
+    jump,
     summary,
+    registerTitle,
+    h('label', { class: 'sh-toggle' }, showBlank, 'แสดงแถวว่าง', blankCount),
+    notes,
     list,
   );
   const columns = ['bill_year_be', 'company_code', 'dept', 'job_no', 'item', 'status', ...amountKeys].map(
@@ -238,6 +293,7 @@ export async function mountSalesHistory(root) {
       key,
       label: labels[key],
       ...(amountKeys.includes(key) ? { align: 'right', format: money } : {}),
+      ...(key === 'item' ? { format: v => h('span', { class: 'sh-item', title: v }, v || '—') } : {}),
       ...(key === 'status'
         ? {
             format: (v) =>
@@ -269,7 +325,7 @@ export async function mountSalesHistory(root) {
         : {}),
     }),
   );
-  const grid = dataTable(list, { columns, rows: null, onRow: detail, pageSize: 25 });
+  const grid = dataTable(list, { columns, rows: null, onRow: detail, pageSize: 25, empty: 'ไม่พบบิลที่จะแสดง ลองปรับตัวกรองหรือเปิดแสดงแถวว่าง' });
   const foot = h('tfoot');
   grid.el.querySelector('table').append(foot);
   function draw() {
@@ -282,7 +338,20 @@ export async function mountSalesHistory(root) {
             : !filters[k] || r.product[k].toLowerCase() === filters[k].toLowerCase(),
         ),
     );
-    grid.update(selected);
+    const nonblank = selected.filter(r => !blankBill(r));
+    const visible = showBlank.checked ? selected : nonblank;
+    grid.update(visible);
+    blankCount.textContent = showBlank.checked ? '(มี ' + (selected.length - nonblank.length) + ' แถว)' :
+      '(ซ่อน ' + (selected.length - nonblank.length) + ' แถว)';
+    const keys = Object.keys({ ...filters, ...remainder }).filter(k => filters[k] || remainder[k]);
+    more.textContent = 'ตัวกรองเพิ่ม (' + keys.filter(k => k === 'dept' || k in dimensions).length + ')';
+    clear.disabled = !keys.length;
+    chips.replaceChildren(...keys.map(key => {
+      const label = (labels[key] || dimensions[key] || 'ค้นหา') + ' · ' + (remainder[key] ? productInputs[key].value : filters[key]);
+      const chip = button(label + ' ×', () => { resetFilter(key); draw(); more.focus(); });
+      chip.setAttribute('aria-label', 'ลบตัวกรอง ' + label);
+      return chip;
+    }));
     const { count, totals } = registerTotals(selected, exclude.checked);
     const counted = exclude.checked ? selected.filter((row) => !row.intercompany) : selected;
     const { known, years, months, companies, statuses } = salesBreakdown(counted);
@@ -313,23 +382,20 @@ export async function mountSalesHistory(root) {
               count: sorted.slice(5).reduce((s, r) => s + r.count, 0),
             },
           ];
+    for (const slice of slices) {
+      if (controls.company_code.value === slice.label || [...controls.company_code.options].some(o => o.value === slice.label))
+        slice.open = () => setFilter('company_code', slice.label);
+    }
     summary.replaceChildren(
       h(
         'div',
         { class: 'sh-kpis' },
-        heroKpi({
-          label: 'ยอดขายก่อน VAT',
-          value: baht(totals.amount_before_vat),
-          spark: years.length > 1 ? years.map((r) => r.value) : null,
-        }),
-        heroKpi({ label: 'ยอดรวม VAT', value: baht(totals.amount_total) }),
-        heroKpi({ label: 'ยอดสุทธิ', value: baht(totals.amount_net) }),
-        heroKpi({ label: 'จำนวนบิล', value: fmt.num(count) + ' บิล' }),
-        heroKpi({
-          label: 'เฉลี่ยต่อบิลก่อน VAT',
-          value: baht(meanBill(totals.amount_before_vat, known)),
-          sub: 'จาก ' + fmt.num(known) + ' บิลที่ระบุยอด',
-        }),
+        amountCard('ยอดขายก่อน VAT', totals.amount_before_vat, years.length > 1 ? years.map(r => r.value) : null),
+        amountCard('ยอดรวม VAT', totals.amount_total),
+        amountCard('ยอดสุทธิ', totals.amount_net),
+        Object.assign(heroKpi({ label: 'จำนวนบิล', value: fmt.num(count) + ' บิล', sub: 'นับในยอดรวม ' + fmt.num(count) + ' บิล' }), { title: fmt.num(count) + ' บิล' }),
+        amountCard('เฉลี่ยต่อบิลก่อน VAT', meanBill(totals.amount_before_vat, known), null,
+          'จาก ' + fmt.num(known) + ' บิลที่ระบุยอด'),
       ),
       h(
         'div',
@@ -361,11 +427,11 @@ export async function mountSalesHistory(root) {
             productInputs[dimension].value = filters[dimension];
           }
           draw();
-          productInputs[dimension].focus();
+          (extra.hidden ? more : productInputs[dimension]).focus();
         },
       ),
-      section('ยอดก่อน VAT รายเดือน', heatmap(months, { unit: 'บาท' })),
-      section(
+      foldPanel('month', 'ยอดก่อน VAT รายเดือน', heatmap(months, { unit: 'บาท' })),
+      foldPanel('status',
         'ยอดก่อน VAT ตามสถานะ',
         statuses.length
           ? h(
@@ -385,7 +451,7 @@ export async function mountSalesHistory(root) {
       ),
     );
     notes.textContent =
-      'แสดง ' + fmt.num(selected.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
+      'แสดง ' + fmt.num(visible.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
     foot.replaceChildren(
       h(
         'tr',
