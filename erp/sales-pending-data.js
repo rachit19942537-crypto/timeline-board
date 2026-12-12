@@ -1,3 +1,4 @@
+import { incomeCents, decimalBaht } from './income-register-data.js';
 import { registerTotals } from './sales-history-data.js';
 
 const key = value => String(value ?? '').trim().toUpperCase();
@@ -19,4 +20,31 @@ export function duplicateCheck(history) {
 
 export function invoiceTotal(rows) {
   return registerTotals(rows.map(row => ({amount_total: row.total})), false).totals.amount_total ?? '0';
+}
+
+const jobKey = value => key(value).replace(/\s+/gu,'');
+export function relatedSales(history) {
+  const jobs = new Map(), numbers = new Map();
+  function add(map, id, row) {
+    if (!id) return;
+    if (!map.has(id)) map.set(id,[]);
+    map.get(id).push(row);
+  }
+  for (const row of history) {
+    add(jobs,jobKey(row.job_no),row);
+    add(numbers,key(row.invoice_no),row);
+  }
+  return source => {
+    const found = new Set(numbers.get(key(source.invoice_no)));
+    for (const row of jobs.get(jobKey(source.job_no)) || []) {
+      if (row.amount_total == null || source.total == null) continue;
+      if (Math.abs(Number(row.amount_total)-Number(source.total)) <= 1) found.add(row);
+    }
+    return [...found];
+  };
+}
+export function splitIncludedVat(total) {
+  const cents = incomeCents(total);
+  const before = (cents * 100n + 53n) / 107n;
+  return {amount_before_vat:decimalBaht(before),vat:decimalBaht(cents-before)};
 }
