@@ -14,6 +14,7 @@ import {
 import { columnChart, ringChart } from '../charts.js';
 import { heroKpi, section, heatmap, empty, skeleton } from '../insights-kit.js';
 import {
+  classify,
   meanBill,
   salesBreakdown,
   matches,
@@ -21,6 +22,9 @@ import {
   partsDate,
   amountKeys,
 } from '../sales-history-data.js';
+
+import { dimensions, productPanel } from './sales-product.js';
+import { configTables, openProductSettings } from './sales-product-settings.js';
 
 const tableName = 'erp_sales_history',
   title = 'ยอดขายย้อนหลัง';
@@ -106,7 +110,8 @@ const fields = Object.entries(labels).map(([key, label]) => {
   if (decimals.has(key))
     return {
       ...field,
-      validate: (v) => (v == null || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? '' : 'กรอกจำนวนเต็มหรือทศนิยม'),
+      validate: (v) =>
+        v == null || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? '' : 'กรอกจำนวนเต็มหรือทศนิยม',
     };
   if (integers.has(key))
     return {
@@ -114,7 +119,9 @@ const fields = Object.entries(labels).map(([key, label]) => {
       type: 'number',
       step: 1,
       validate: (v) =>
-        v == null || (Number.isInteger(v) && v >= -2147483648 && v <= 2147483647) ? '' : 'กรอกจำนวนเต็มที่ถูกต้อง',
+        v == null || (Number.isInteger(v) && v >= -2147483648 && v <= 2147483647)
+          ? ''
+          : 'กรอกจำนวนเต็มที่ถูกต้อง',
     };
   return field;
 });
@@ -123,6 +130,8 @@ const currencyFormat = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2
 const money = (v) => (v == null ? '—' : currencyFormat.format(v));
 const selectFields = [
   ...Object.keys(audit),
+  'product_group_override',
+  'work_kind_override',
   ...Object.keys(labels).map((k) => (decimals.has(k) ? k + '::text' : k)),
 ].join(',');
 function showValue(key, value) {
@@ -152,10 +161,27 @@ export async function mountSalesHistory(root) {
   let rows = [],
     active = true,
     serial = 0;
+  let rules = [],
+    aliases = [],
+    dimension = 'group',
+    ready = false;
+  const productInputs = {},
+    productLists = {},
+    remainder = {};
+  function settings() {
+    if (!admin) return;
+    if (!ready) return toast('กรุณารอให้ทะเบียนโหลดสำเร็จก่อน');
+    openProductSettings({ rows, rules, aliases, exclude: exclude.checked }, refresh);
+  }
   pageHeader(root, {
     title,
     subtitle: 'ทะเบียนยอดขายตามเอกสารต้นทาง',
-    actions: admin ? [{ label: 'เพิ่มรายการ', primary: true, onClick: () => edit() }] : [],
+    actions: admin
+      ? [
+          { label: 'ตั้งค่าการแยกสินค้า', onClick: settings },
+          { label: 'เพิ่มรายการ', primary: true, onClick: () => edit() },
+        ]
+      : [],
   });
   const summary = h('div', { class: 'sh-summary' }, skeleton());
   const search = h('input', {
@@ -178,6 +204,28 @@ export async function mountSalesHistory(root) {
     });
     optionsHost.append(h('label', {}, labels[key], controls[key]));
   }
+  for (const [key, label] of Object.entries(dimensions)) {
+    const id = 'sales-product-filter-' + key;
+    const choices = h('datalist', { id });
+    const change = () => {
+      filters[key] = productInputs[key].value.trim();
+      delete remainder[key];
+      draw();
+    };
+    const box = h('input', {
+      type: 'search',
+      class: 'input',
+      list: id,
+      placeholder: 'ทั้งหมด · พิมพ์เพื่อค้นหา',
+      onchange: change,
+      oninput: (e) => {
+        if (!e.target.value || [...choices.options].some((o) => o.value === e.target.value)) change();
+      },
+    });
+    productInputs[key] = box;
+    productLists[key] = choices;
+    optionsHost.append(h('label', {}, label, box, choices));
+  }
   root.append(
     optionsHost,
     h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'),
@@ -198,7 +246,11 @@ export async function mountSalesHistory(root) {
                 {
                   class: 'sh-status',
                   'data-tone':
-                    v === 'รับเงินแล้ว' ? 'paid' : v === 'ยกเลิกบิล' || v === 'ออกใบลดหนี้' ? 'credit' : 'open',
+                    v === 'รับเงินแล้ว'
+                      ? 'paid'
+                      : v === 'ยกเลิกบิล' || v === 'ออกใบลดหนี้'
+                        ? 'credit'
+                        : 'open',
                 },
                 v || 'ไม่ระบุ',
               ),
@@ -207,7 +259,12 @@ export async function mountSalesHistory(root) {
       ...(key === 'dept'
         ? {
             format: (v, r) =>
-              h('span', {}, v || '—', r.intercompany ? h('small', { class: 'badge amber' }, 'ขายระหว่างกัน') : null),
+              h(
+                'span',
+                {},
+                v || '—',
+                r.intercompany ? h('small', { class: 'badge amber' }, 'ขายระหว่างกัน') : null,
+              ),
           }
         : {}),
     }),
@@ -216,7 +273,15 @@ export async function mountSalesHistory(root) {
   const foot = h('tfoot');
   grid.el.querySelector('table').append(foot);
   function draw() {
-    const selected = rows.filter((r) => matches(r, filters));
+    const selected = rows.filter(
+      (r) =>
+        matches(r, filters) &&
+        Object.keys(dimensions).every((k) =>
+          remainder[k]
+            ? remainder[k].has(r.product[k])
+            : !filters[k] || r.product[k].toLowerCase() === filters[k].toLowerCase(),
+        ),
+    );
     grid.update(selected);
     const { count, totals } = registerTotals(selected, exclude.checked);
     const counted = exclude.checked ? selected.filter((row) => !row.intercompany) : selected;
@@ -269,11 +334,35 @@ export async function mountSalesHistory(root) {
       h(
         'div',
         { class: 'sh-panels' },
-        section('ยอดก่อน VAT ตามปีวางบิล', columnChart(yearly, { unit: 'บาท', label: 'ยอดก่อน VAT ตามปีวางบิล' })),
+        section(
+          'ยอดก่อน VAT ตามปีวางบิล',
+          columnChart(yearly, { unit: 'บาท', label: 'ยอดก่อน VAT ตามปีวางบิล' }),
+        ),
         section(
           'ยอดก่อน VAT ตามบริษัท',
           signed ? columnChart(slices, { unit: 'บาท' }) : ringChart(slices, { unit: 'บาท' }),
         ),
+      ),
+      productPanel(
+        counted,
+        dimension,
+        (key) => {
+          dimension = key;
+          draw();
+          summary.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        },
+        (label, others) => {
+          if (others) {
+            remainder[dimension] = new Set(others);
+            productInputs[dimension].value = 'อันดับที่เหลือ (' + others.length + ' กลุ่ม)';
+          } else {
+            delete remainder[dimension];
+            filters[dimension] = filters[dimension] === label ? '' : label;
+            productInputs[dimension].value = filters[dimension];
+          }
+          draw();
+          productInputs[dimension].focus();
+        },
       ),
       section('ยอดก่อน VAT รายเดือน', heatmap(months, { unit: 'บาท' })),
       section(
@@ -295,7 +384,8 @@ export async function mountSalesHistory(root) {
           : empty(),
       ),
     );
-    notes.textContent = 'แสดง ' + fmt.num(selected.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
+    notes.textContent =
+      'แสดง ' + fmt.num(selected.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
     foot.replaceChildren(
       h(
         'tr',
@@ -306,6 +396,7 @@ export async function mountSalesHistory(root) {
     );
   }
   async function refresh() {
+    ready = false;
     const token = ++serial;
     try {
       const loaded = [];
@@ -322,7 +413,28 @@ export async function mountSalesHistory(root) {
         loaded.push(...data);
         if (data.length < 500) break;
       }
-      rows = loaded;
+      async function loadConfig(name) {
+        const result = [];
+        for (let start = 0; ; start += 500) {
+          const { data, error } = await sb
+            .from(name)
+            .select('*')
+            .order('id')
+            .range(start, start + 499);
+          if (error) throw error;
+          result.push(...data);
+          if (data.length < 500) return result;
+        }
+      }
+      const config = await Promise.all([loadConfig(configTables.rules), loadConfig(configTables.aliases)]);
+      if (!active || token !== serial) return;
+      [rules, aliases] = config;
+      rows = loaded.map((r) => ({ ...r, product: classify(r, rules, aliases) }));
+      ready = true;
+      for (const key of Object.keys(dimensions)) {
+        const values = [...new Set(rows.map((r) => r.product[key]))].sort((a, b) => a.localeCompare(b, 'th'));
+        productLists[key].replaceChildren(...values.map((value) => h('option', { value }, value)));
+      }
       for (const [key, select] of Object.entries(controls)) {
         const values = [
           ...new Set(
@@ -342,6 +454,9 @@ export async function mountSalesHistory(root) {
       draw();
     } catch (e) {
       if (active && token === serial) {
+        rows = [];
+        grid.update([]);
+        foot.replaceChildren();
         summary.replaceChildren();
         notes.replaceChildren('โหลดทะเบียนไม่สำเร็จ · ' + dbError(e) + ' ', button('ลองใหม่', refresh));
       }
@@ -350,6 +465,45 @@ export async function mountSalesHistory(root) {
   function detail(row) {
     const modal = openModal({ title: row.job_no || 'รายละเอียดยอดขายย้อนหลัง' });
     modal.backdrop.classList.add('sh-drawer');
+    const product = row.product;
+    modal.body.append(
+      h('h4', {}, 'แยกตามสินค้า'),
+      h(
+        'dl',
+        {},
+        Object.entries(dimensions).map(([key, label]) => [
+          h('dt', {}, label),
+          h('dd', {}, product[key], product.manual[key] ? h('small', { class: 'badge' }, 'กำหนดเอง') : null),
+        ]),
+      ),
+    );
+    if (admin)
+      modal.body.append(
+        button('กำหนดกลุ่มและลักษณะงาน', async () => {
+          modal.close();
+          const saved = await openForm({
+            title: 'กำหนดเฉพาะบิลนี้',
+            fields: [
+              { key: 'product_group_override', label: 'กลุ่มสินค้า (เว้นว่างเพื่อใช้กฎ)', nullable: true },
+              { key: 'work_kind_override', label: 'ลักษณะงาน (เว้นว่างเพื่อใช้กฎ)', nullable: true },
+            ],
+            values: row,
+            onSubmit: async (values) => {
+              const changes = {};
+              for (const key of ['product_group_override', 'work_kind_override']) {
+                const value = values[key]?.trim() || null;
+                if (value !== (row[key] ?? null)) changes[key] = value;
+              }
+              if (Object.keys(changes).length) await write(row, changes);
+            },
+          });
+          if (saved && active) await refresh();
+          if (active) {
+            const current = rows.find((r) => r.id === row.id);
+            if (current) detail(current);
+          }
+        }),
+      );
     for (const [caption, cols] of [...groups, ['ข้อมูลทะเบียน', audit]]) {
       modal.body.append(
         h('h4', {}, caption),
@@ -373,7 +527,12 @@ export async function mountSalesHistory(root) {
   }
   async function write(row, values) {
     let q = row
-      ? sb.from(tableName).update(values).eq('id', row.id).eq('updated_at', row.updated_at).is('deleted_at', null)
+      ? sb
+          .from(tableName)
+          .update(values)
+          .eq('id', row.id)
+          .eq('updated_at', row.updated_at)
+          .is('deleted_at', null)
       : sb.from(tableName).insert(values);
     const { data, error } = await q.select('id');
     if (error) throw new Error(dbError(error));
@@ -395,7 +554,8 @@ export async function mountSalesHistory(root) {
           const dateChanged = (row?.[date] ?? null) !== values[date];
           if (partsChanged) {
             const computed = partsDate(...parts.map((k) => values[k]));
-            if (dateChanged && values[date] !== computed) throw new Error('วันที่และส่วนวัน เดือน ปีต้องตรงกัน');
+            if (dateChanged && values[date] !== computed)
+              throw new Error('วันที่และส่วนวัน เดือน ปีต้องตรงกัน');
             values[date] = computed;
           } else if (dateChanged) {
             const [y, m, d] = values[date] ? values[date].split('-').map(Number) : [];
