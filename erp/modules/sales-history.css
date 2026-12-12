@@ -1,3 +1,4 @@
+@import url('./insights.css');
 .sh-filters {
   display: flex;
   flex-wrap: wrap;
@@ -66,5 +67,193 @@
   }
   .sh-filters ~ div tfoot td:before {
     content: attr(data-label);
+  }
+}
+
+.sh-summary {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 1em 0 1.5em;
+}
+.sh-kpis {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.sh-kpis > .ins-kpi:first-child {
+  background: linear-gradient(125deg, #123352, #194d70);
+  color: #fff;
+  border-color: transparent;
+}
+.sh-kpis > .ins-kpi:first-child :is(.viz-klabel, .viz-spark, .viz-count) {
+  color: #b6e9ef;
+}
+.sh-kpis .ins-kpi strong {
+  font-size: clamp(1.07rem, 1.55vw, 1.8rem);
+}
+.sh-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+.sh-report .sh-filters {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 3px 14px #19355909;
+}
+.sh-filters label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sh-report .dt-scroll {
+  max-height: 68vh;
+  overflow: auto;
+  border-radius: 0.8rem;
+}
+.sh-report thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
+}
+.sh-report tbody tr:nth-child(even) {
+  background: var(--surface-2);
+}
+.sh-report tbody tr:hover {
+  background: var(--row-hover);
+}
+.sh-report td.right,
+.sh-report tfoot {
+  font-variant-numeric: tabular-nums;
+}
+.sh-chips {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.sh-stat-chip {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.2rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.8rem;
+  background: var(--surface-2);
+}
+.sh-stat-chip small {
+  color: var(--muted);
+}
+.sh-status {
+  display: inline-block;
+  white-space: nowrap;
+  background: var(--surface-2);
+}
+.sh-status[data-tone='paid'] {
+  background: color-mix(in srgb, #30b59b 22%, var(--surface));
+}
+.sh-status[data-tone='credit'] {
+  background: color-mix(in srgb, #e5617e 20%, var(--surface));
+}
+.sh-status[data-tone='open'] {
+  background: color-mix(in srgb, #ecaf4b 22%, var(--surface));
+}
+.sh-drawer h4 {
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0.25rem;
+}
+.sh-drawer .modal-head {
+  background: linear-gradient(115deg, var(--surface), var(--surface-2));
+}
+.sh-drawer .modal {
+  box-shadow: -12px 0 40px #15274326;
+}
+@keyframes sh-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off) .sh-drawer .modal {
+    animation: sh-slide 0.22s ease-out;
+  }
+}
+@media (max-width: 1100px) {
+  .sh-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sh-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .sh-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sh-kpis > .ins-kpi:first-child {
+    grid-column: 1/-1;
+  }
+  .sh-report .dt-scroll {
+    max-height: none;
+  }
+  .sh-chips {
+    display: grid;
+  }
+  .sh-report .sh-panels .vchart {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+@media print {
+  .sh-report .dt-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .sh-report thead th {
+    position: static;
+  }
+  .sh-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sh-kpis > .ins-kpi:first-child {
+    background: white;
+    color: black;
+  }
+  .sh-kpis > .ins-kpi:first-child .viz-klabel {
+    color: black;
+  }
+  .sh-report .sh-filters,
+  .sh-toggle {
+    display: none;
+  }
+  .sh-panels {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.sh-summary {
+  container-type: inline-size;
+  container-name: sh-summary;
+}
+@container sh-summary (min-width:601px) and (max-width:1090px) {
+  .sh-kpis {
+    grid-template-columns: 1.2fr 1fr 1fr;
+  }
+  .sh-kpis > .ins-kpi:first-child {
+    grid-row: span 2;
+    align-content: center;
+  }
+  .sh-kpis > .ins-kpi:first-child strong {
+    font-size: clamp(1.35rem, 2vw, 1.9rem);
+  }
+  .sh-kpis > .ins-kpi:first-child .viz-spark {
+    width: 90%;
+    height: 40px;
   }
 }
