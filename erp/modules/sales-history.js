@@ -149,7 +149,7 @@ function showValue(key, value) {
 function amountCard(label, amount, spark, note) {
   const exact = amount == null ? '—' : money(amount) + ' บาท';
   const value = Math.abs(Number(amount)) >= 1000000 ? money(Number(amount) / 1000000) + ' ล้านบาท' : exact;
-  const card = heroKpi({ label, value, spark, sub: exact });
+  const card = heroKpi({ label, value, spark, sub: value === exact ? null : exact });
   card.title = exact;
   if (note) card.append(h('small', {}, note));
   return card;
