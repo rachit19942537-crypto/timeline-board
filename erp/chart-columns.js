@@ -26,7 +26,9 @@ function node(name, cls, text) {
 const money = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numeric = (v) => typeof v === 'number' && Number.isFinite(v);
 const minus = (v) => (v < 0 ? '−' : '');
-const TONES = { good: 'var(--success)', warn: 'var(--warning)', late: 'var(--danger)', neg: 'var(--danger)', muted: 'var(--dim)' };
+// The reporting pages supply these tokens. Other charts keep their existing palette.
+const reportInk = (index, fallback) => 'var(--viz-s' + (1 + index % 7) + ',' + fallback + ')';
+const TONES = { good: 'var(--viz-positive,var(--success))', warn: 'var(--viz-warning,var(--warning))', late: 'var(--viz-negative,var(--danger))', neg: 'var(--viz-negative,var(--danger))', muted: 'var(--dim)' };
 
 /** Marks a column or row whose full value is shown by barTips(). */
 export function exactRow(row, text) {
@@ -139,7 +141,7 @@ export function columnChart(rows, options = {}) {
   const unitLabel = options.unitLabel ?? words.label;
   if (unitLabel) wrap.append(node('div', 'exec-unit', unitLabel));
   const inks = coloursFor(live.map((r) => String(r.key ?? r.label)), chartTheme());
-  const inkOf = new Map(live.map((r, i) => [r.key ?? r.label, inks[i]]));
+  const inkOf = new Map(live.map((r, i) => [r.key ?? r.label, reportInk(i, inks[i])]));
   const wideHeights = columnHeights(wideRows.map((r) => r.value)), smallHeights = columnHeights(smallRows.map((r) => r.value));
   const leader = (ranked ? options.hi !== false : options.hi === true) && wide.shown.length > 1 && !wide.shown[0].other
     && wide.shown[0].value > 0 && wide.shown[0].value > wide.shown[1].value ? wide.shown[0] : null;
@@ -235,7 +237,7 @@ export function ringChart(rows, options = {}) {
   const key = node('ul', 'vdonut-key');
   if (label) key.setAttribute('aria-label', label);
   live.forEach((row, i) => {
-    const colour = row.colour || inks[i], share = decimal(percent[i]) + '%';
+    const colour = row.colour || reportInk(i, inks[i]), share = decimal(percent[i]) + '%';
     const said = row.exact || [row.label, full(row.value), share, Number.isFinite(row.count) ? count(row.count)+' รายการ' : ''].filter(Boolean).join(' · ');
     const gap = live.length > 1 ? Math.min(0.7, arcs[i].size / 3) : 0;
     const slice = document.createElementNS(NS, 'circle');
@@ -246,7 +248,7 @@ export function ringChart(rows, options = {}) {
     gradient.id='erp-ring-paint-'+(++paintId);
     gradient.setAttribute('x2','0%');
     gradient.setAttribute('y2','100%');
-    for(const [offset,ink] of [['0%', 'color-mix(in srgb,'+colour+' 75%,white)'],['100%',colour]]) {
+    for(const [offset,ink] of [['0%', 'color-mix(in srgb,'+colour+' var(--viz-ring-weight,75%),white)'],['100%',colour]]) {
       const stop=document.createElementNS(NS,'stop');
       stop.setAttribute('offset',offset);
       stop.setAttribute('stop-color',ink);
