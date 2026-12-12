@@ -11,7 +11,16 @@ import {
   dbError,
   toast,
 } from '../core.js';
-import { matches, registerTotals, partsDate, amountKeys } from '../sales-history-data.js';
+import { columnChart, ringChart } from '../charts.js';
+import { heroKpi, section, heatmap, empty, skeleton } from '../insights-kit.js';
+import {
+  meanBill,
+  salesBreakdown,
+  matches,
+  registerTotals,
+  partsDate,
+  amountKeys,
+} from '../sales-history-data.js';
 
 const tableName = 'erp_sales_history',
   title = 'ยอดขายย้อนหลัง';
@@ -121,9 +130,15 @@ function showValue(key, value) {
   if (key === 'intercompany') return value ? 'ใช่' : 'ไม่ใช่';
   if (key.endsWith('_date')) return fmt.date(value);
   if (key.endsWith('_at')) return fmt.dateTime(value);
+  if (decimals.has(key))
+    return String(value).replace(
+      /^([+-]?)(\d+)/,
+      (_, sign, int) => sign + int.replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+    );
   return String(value);
 }
 export async function mountSalesHistory(root) {
+  root.classList.add('sh-report');
   const style = new URL('./sales-history.css', import.meta.url).href;
   if (!document.querySelector('link[href="' + style + '"]'))
     document.head.append(h('link', { rel: 'stylesheet', href: style }));
@@ -142,6 +157,7 @@ export async function mountSalesHistory(root) {
     subtitle: 'ทะเบียนยอดขายตามเอกสารต้นทาง',
     actions: admin ? [{ label: 'เพิ่มรายการ', primary: true, onClick: () => edit() }] : [],
   });
+  const summary = h('div', { class: 'sh-summary' }, skeleton());
   const search = h('input', {
     class: 'input',
     type: 'search',
@@ -162,18 +178,40 @@ export async function mountSalesHistory(root) {
     });
     optionsHost.append(h('label', {}, labels[key], controls[key]));
   }
-  root.append(optionsHost, h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'), notes, list);
-  const columns = ['bill_year_be', 'company_code', 'dept', 'job_no', 'item', ...amountKeys].map((key) => ({
-    key,
-    label: labels[key],
-    ...(amountKeys.includes(key) ? { align: 'right', format: money } : {}),
-    ...(key === 'dept'
-      ? {
-          format: (v, r) =>
-            h('span', {}, v || '—', r.intercompany ? h('small', { class: 'badge amber' }, 'ขายระหว่างกัน') : null),
-        }
-      : {}),
-  }));
+  root.append(
+    optionsHost,
+    h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'),
+    notes,
+    summary,
+    list,
+  );
+  const columns = ['bill_year_be', 'company_code', 'dept', 'job_no', 'item', 'status', ...amountKeys].map(
+    (key) => ({
+      key,
+      label: labels[key],
+      ...(amountKeys.includes(key) ? { align: 'right', format: money } : {}),
+      ...(key === 'status'
+        ? {
+            format: (v) =>
+              h(
+                'span',
+                {
+                  class: 'sh-status',
+                  'data-tone':
+                    v === 'รับเงินแล้ว' ? 'paid' : v === 'ยกเลิกบิล' || v === 'ออกใบลดหนี้' ? 'credit' : 'open',
+                },
+                v || 'ไม่ระบุ',
+              ),
+          }
+        : {}),
+      ...(key === 'dept'
+        ? {
+            format: (v, r) =>
+              h('span', {}, v || '—', r.intercompany ? h('small', { class: 'badge amber' }, 'ขายระหว่างกัน') : null),
+          }
+        : {}),
+    }),
+  );
   const grid = dataTable(list, { columns, rows: null, onRow: detail, pageSize: 25 });
   const foot = h('tfoot');
   grid.el.querySelector('table').append(foot);
@@ -181,12 +219,88 @@ export async function mountSalesHistory(root) {
     const selected = rows.filter((r) => matches(r, filters));
     grid.update(selected);
     const { count, totals } = registerTotals(selected, exclude.checked);
+    const counted = exclude.checked ? selected.filter((row) => !row.intercompany) : selected;
+    const { known, years, months, companies, statuses } = salesBreakdown(counted);
+    const baht = (amount) => (amount == null ? '—' : money(amount) + ' บาท');
+    function setFilter(key, value) {
+      filters[key] = controls[key].value === value ? '' : value;
+      controls[key].value = filters[key];
+      draw();
+      controls[key].focus();
+    }
+    const yearly = years.map((row) => ({
+      ...row,
+      colour: 'var(--viz-blue)',
+      key: row.label,
+      hint: 'กดเพื่อกรองปีนี้',
+      open: () => setFilter('bill_year_be', row.label),
+    }));
+    const sorted = companies.filter((c) => c.value != null).sort((a, b) => b.value - a.value);
+    const signed = sorted.some((r) => r.value < 0);
+    const slices =
+      sorted.length <= 6 || signed
+        ? sorted
+        : [
+            ...sorted.slice(0, 5),
+            {
+              label: 'บริษัทอื่น',
+              value: sorted.slice(5).reduce((s, r) => s + r.value, 0),
+              count: sorted.slice(5).reduce((s, r) => s + r.count, 0),
+            },
+          ];
+    summary.replaceChildren(
+      h(
+        'div',
+        { class: 'sh-kpis' },
+        heroKpi({
+          label: 'ยอดขายก่อน VAT',
+          value: baht(totals.amount_before_vat),
+          spark: years.length > 1 ? years.map((r) => r.value) : null,
+        }),
+        heroKpi({ label: 'ยอดรวม VAT', value: baht(totals.amount_total) }),
+        heroKpi({ label: 'ยอดสุทธิ', value: baht(totals.amount_net) }),
+        heroKpi({ label: 'จำนวนบิล', value: fmt.num(count) + ' บิล' }),
+        heroKpi({
+          label: 'เฉลี่ยต่อบิลก่อน VAT',
+          value: baht(meanBill(totals.amount_before_vat, known)),
+          sub: 'จาก ' + fmt.num(known) + ' บิลที่ระบุยอด',
+        }),
+      ),
+      h(
+        'div',
+        { class: 'sh-panels' },
+        section('ยอดก่อน VAT ตามปีวางบิล', columnChart(yearly, { unit: 'บาท', label: 'ยอดก่อน VAT ตามปีวางบิล' })),
+        section(
+          'ยอดก่อน VAT ตามบริษัท',
+          signed ? columnChart(slices, { unit: 'บาท' }) : ringChart(slices, { unit: 'บาท' }),
+        ),
+      ),
+      section('ยอดก่อน VAT รายเดือน', heatmap(months, { unit: 'บาท' })),
+      section(
+        'ยอดก่อน VAT ตามสถานะ',
+        statuses.length
+          ? h(
+              'div',
+              { class: 'sh-chips' },
+              statuses.map((row) =>
+                h(
+                  'div',
+                  { class: 'sh-stat-chip' },
+                  h('span', {}, row.label),
+                  h('b', {}, baht(row.amount)),
+                  h('small', {}, fmt.num(row.count) + ' บิล'),
+                ),
+              ),
+            )
+          : empty(),
+      ),
+    );
     notes.textContent = 'แสดง ' + fmt.num(selected.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
     foot.replaceChildren(
       h(
         'tr',
         {},
-        h('th', { colspan: 5, scope: 'row' }, 'รวมตามตัวกรอง (บาท)'),
+        h('th', { colspan: 6, scope: 'row' }, 'รวมตามตัวกรอง (บาท)'),
         amountKeys.map((k) => h('td', { class: 'right', 'data-label': labels[k] }, money(totals[k]))),
       ),
     );
@@ -228,6 +342,7 @@ export async function mountSalesHistory(root) {
       draw();
     } catch (e) {
       if (active && token === serial) {
+        summary.replaceChildren();
         notes.replaceChildren('โหลดทะเบียนไม่สำเร็จ · ' + dbError(e) + ' ', button('ลองใหม่', refresh));
       }
     }
