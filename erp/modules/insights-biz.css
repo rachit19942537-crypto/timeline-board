@@ -1,4 +1,9 @@
 .ins-biz{display:grid;gap:.75rem;min-width:0}
+.ins-biz>*{min-width:0}
+.ins-biz .vchart,.ins-biz .ins-plot{overflow-x:auto;max-width:100%}
+.ins-biz .vcols{width:max(100%,calc(var(--nw, 1) * 4.5rem))}
+.ins-year{display:grid;gap:.2rem;max-width:16rem}
+.ins-year select{min-height:44px}
 .ins-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem}
 .ins-list{list-style:none;margin:0;padding:0;display:grid;gap:.2rem}
 .ins-list li{display:flex;justify-content:space-between;gap:.75rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
