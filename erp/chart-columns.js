@@ -8,6 +8,7 @@ import { chartTheme, coloursFor } from './chart-palette.js';
 import { foldRanked, shares, ringArcs, columnHeights, RANK_LIMIT, RANK_LIMIT_NARROW, RING_GROUPS } from './chart-shape.js';
 import { chartUnit, count, decimal } from './exec-data.js';
 
+let paintId = 0;
 const NS = 'http://www.w3.org/2000/svg';
 const sheet = new URL('./chart-columns.css', import.meta.url).href;
 if (typeof document !== 'undefined' && !document.querySelector('link[href="' + sheet + '"]')) {
@@ -142,6 +143,7 @@ export function columnChart(rows, options = {}) {
   const wideHeights = columnHeights(wideRows.map((r) => r.value)), smallHeights = columnHeights(smallRows.map((r) => r.value));
   const leader = (ranked ? options.hi !== false : options.hi === true) && wide.shown.length > 1 && !wide.shown[0].other
     && wide.shown[0].value > 0 && wide.shown[0].value > wide.shown[1].value ? wide.shown[0] : null;
+  const sumPositive = live.every(r=>r.value>=0) ? live.reduce((sum,r)=>sum+r.value,0) : 0;
   const list = node('div', 'vcols' + (options.compact ? ' compact' : ''));
   list.setAttribute('role', 'group');
   if (label) list.setAttribute('aria-label', label);
@@ -154,7 +156,7 @@ export function columnChart(rows, options = {}) {
   list.style.setProperty('--zn', smallHeights[0].zero.toFixed(2));
   const column = (row, wideAt, smallAt, at) => {
     const v = row.value, other = Boolean(row.other);
-    const said = row.exact || [row.label + (other && row.count ? ` (${count(row.count)} รายการ)` : ''), full(v), row.note, row.detail].filter(Boolean).join(' · ');
+    const said = row.exact || [row.label + (other && row.count ? ` (${count(row.count)} รายการ)` : ''), full(v), options.share && sumPositive ? decimal(v*100/sumPositive)+'%' : '', Number.isFinite(row.count) && !row.other ? count(row.count)+' รายการ' : '', row.note, row.detail].filter(Boolean).join(' · ');
     const col = mark(row, 'vcol' + (row === leader || (leader && same(row, leader)) ? ' hi' : '') + (v < 0 ? ' neg' : '') + (other ? ' vcol-other' : '') + (row.tone ? ' ' + row.tone : ''), said);
     if (wideAt < 0) col.classList.add('vcol-narrow-only');
     else if (smallAt < 0) col.classList.add('vcol-wide-only');
@@ -228,17 +230,32 @@ export function ringChart(rows, options = {}) {
   const ring = document.createElementNS(NS, 'svg');
   ring.setAttribute('viewBox', '0 0 120 120');
   ring.setAttribute('aria-hidden', 'true');
+  const paints = document.createElementNS(NS,'defs');
+  ring.append(paints);
   const key = node('ul', 'vdonut-key');
   if (label) key.setAttribute('aria-label', label);
   live.forEach((row, i) => {
     const colour = row.colour || inks[i], share = decimal(percent[i]) + '%';
-    const said = row.exact || [row.label, full(row.value), share].join(' · ');
+    const said = row.exact || [row.label, full(row.value), share, Number.isFinite(row.count) ? count(row.count)+' รายการ' : ''].filter(Boolean).join(' · ');
     const gap = live.length > 1 ? Math.min(0.7, arcs[i].size / 3) : 0;
     const slice = document.createElementNS(NS, 'circle');
     for (const [name, value] of Object.entries({ cx: 60, cy: 60, r: 46, pathLength: 100, fill: 'none', stroke: colour, 'stroke-width': 17,
       'stroke-dasharray': (arcs[i].size - gap) + ' ' + (100 - arcs[i].size + gap), transform: 'rotate(' + (-90 + arcs[i].start * 3.6) + ' 60 60)' }))
       slice.setAttribute(name, value);
+    const gradient = document.createElementNS(NS,'linearGradient');
+    gradient.id='erp-ring-paint-'+(++paintId);
+    gradient.setAttribute('x2','0%');
+    gradient.setAttribute('y2','100%');
+    for(const [offset,ink] of [['0%', 'color-mix(in srgb,'+colour+' 75%,white)'],['100%',colour]]) {
+      const stop=document.createElementNS(NS,'stop');
+      stop.setAttribute('offset',offset);
+      stop.setAttribute('stop-color',ink);
+      gradient.append(stop);
+    }
+    paints.append(gradient);
+    slice.style.setProperty('--ring-paint','url(#'+gradient.id+')');
     slice.dataset.exact = said;
+    slice.style.setProperty('--arc-length', String(arcs[i].size-gap));
     const item = mark(row, 'vdonut-row', said), swatch = node('i');
     swatch.style.background = colour;
     swatch.setAttribute('aria-hidden', 'true');

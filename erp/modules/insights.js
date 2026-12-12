@@ -1,4 +1,4 @@
-import { h, user, fmt } from '../core.js';
+import { h, user, fmt, icon } from '../core.js';
 import { routeAllowed } from '../nav.js';
 import { tabs } from '../insights-tabs.js';
 import * as kit from '../insights-kit.js';
@@ -30,7 +30,7 @@ function setup(host, ctx, key) {
     h(
       'div',
       { class: 'insights' },
-      h('h1', null, title),
+      h('h1', {class:'viz-heading'}, icon('chart'), title),
       h(
         'nav',
         { 'aria-label': 'หัวข้อวิเคราะห์' },
@@ -48,7 +48,7 @@ function setup(host, ctx, key) {
       panel.append(grid);
       await Promise.all(
         visible.map(async (t) => {
-          const body = h('div', {}, kit.empty('กำลังอ่านข้อมูล'));
+          const body = h('div', {}, kit.skeleton());
           grid.append(h('a', { class: 'ins-section', href: href(t) }, h('h2', null, t.label), body));
           try {
             const mod = await load(t);
@@ -66,11 +66,10 @@ function setup(host, ctx, key) {
         }),
       );
     } else {
-      panel.append(kit.empty('กำลังอ่านข้อมูล'));
+      panel.append(kit.skeleton());
       const mod = await load(tab);
       if (controller.signal.aborted) return;
       if (!mod.meta.needs.every(context.allowed)) throw Error();
-      panel.replaceChildren();
       mounted = await mod.mount(panel, context);
       if (controller.signal.aborted) mounted?.stop?.();
     }

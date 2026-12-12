@@ -43,3 +43,54 @@ export function registerTotals(rows, excludeInternal) {
   );
   return { count: selected.length, totals };
 }
+
+/** Group the same visible records used in the footer; a missing amount is distinct from zero. */
+export function salesBreakdown(rows) {
+  const byYear = new Map(),
+    byMonth = new Map(),
+    byCompany = new Map(),
+    byStatus = new Map();
+  let known = 0;
+  function add(map, key, row) {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(row);
+  }
+  for (const row of rows) {
+    if (row.amount_before_vat != null) known++;
+    const y = Number(row.bill_year_be),
+      m = Number(row.bill_month);
+    if (Number.isInteger(y) && y > 0) {
+      add(byYear, y, row);
+      if (Number.isInteger(m) && m >= 1 && m <= 12) add(byMonth, y + '-' + m, row);
+    }
+    add(byCompany, row.company_code || 'ไม่ระบุบริษัท', row);
+    add(byStatus, row.status || 'ไม่ระบุสถานะ', row);
+  }
+  function values(map) {
+    return [...map].map(([label, group]) => {
+      const amount = registerTotals(group, false).totals.amount_before_vat;
+      return { label: String(label), amount, value: amount == null ? null : Number(amount), count: group.length };
+    });
+  }
+  return {
+    known,
+    years: values(byYear).sort((a, b) => Number(a.label) - Number(b.label)),
+    companies: values(byCompany),
+    statuses: values(byStatus),
+    months: values(byMonth).map(({ label, value }) => {
+      const [year, month] = label.split('-').map(Number);
+      return { year, month, value };
+    }),
+  };
+}
+
+/** Divide a PostgreSQL numeric string by a bill count, rounding only the displayed two decimals. */
+export function meanBill(amount, count) {
+  if (amount == null || !Number.isSafeInteger(count) || count < 1) return null;
+  const [integer, frac = ''] = String(amount).replace(/^[-+]/, '').split('.');
+  const value = BigInt(integer + frac) * 100n,
+    divisor = 10n ** BigInt(frac.length) * BigInt(count);
+  const cents = (value + divisor / 2n) / divisor;
+  const digits = cents.toString().padStart(3, '0');
+  return (String(amount).startsWith('-') && cents ? '-' : '') + digits.slice(0, -2) + '.' + digits.slice(-2);
+}

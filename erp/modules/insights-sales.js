@@ -1,6 +1,6 @@
 import { h, sb, fmt } from '../core.js';
 import { columnChart, ringChart } from '../chart-columns.js';
-import { salesPack, readPages, shareTop, SCENARIOS, chanceFor, yearLabel, billedSalesPack } from '../insights-biz-data.js';
+import { salesPack, readPages, shareTop, SCENARIOS, chanceFor, yearLabel, billedSalesPack, BILL_MONTHS } from '../insights-biz-data.js';
 
 export const meta = { key: 'sales', label: 'ยอดขายและงานในมือ', needs: ['projects/analysis'] };
 const PROJECTS = 'id,code,name,job_no,status,bid_result,sheet_stage,fiscal_year,fiscal_year_label,contract_value,product,dept_code,dept_name';
@@ -40,40 +40,171 @@ async function readBilled(ctx) {
   }
 }
 
+const NS = 'http://www.w3.org/2000/svg';
+function svg(name, attrs, kids) {
+  const el = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, String(v));
+  for (const kid of kids || []) if (kid) el.append(kid);
+  return el;
+}
+function scaleOf(values) {
+  const nums = values.filter((v) => Number.isFinite(v));
+  if (!nums.length) return null;
+  const min = Math.min(0, ...nums);
+  const max = Math.max(0, ...nums);
+  return { min, max: max === min ? min + 1 : max };
+}
+export function bizFace(kit) {
+  const face = {
+    hero(spec) {
+      if (typeof kit.heroKpi === 'function') return kit.heroKpi(spec);
+      return h('article', { class: 'insb-hero' },
+        h('span', null, spec.label),
+        h('strong', null, spec.value == null ? '—' : spec.value),
+        spec.sub ? h('small', null, spec.sub) : null,
+        spec.trend != null ? face.trend(spec.trend) : null,
+        spec.spark ? face.spark(spec.spark, spec.label) : null);
+    },
+    trend(pct) {
+      if (typeof kit.trend === 'function') return kit.trend(pct);
+      if (pct == null || !Number.isFinite(Number(pct))) return h('span', { class: 'insb-trend' }, 'ไม่มีปีก่อนให้เทียบ');
+      const n = Number(pct);
+      const tone = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
+      return h('span', { class: 'insb-trend ' + tone }, (n > 0 ? '▲ +' : n < 0 ? '▼ ' : '') + fmt.num(n, 2) + '%');
+    },
+    spark(values, label) {
+      if (typeof kit.sparkline === 'function') return kit.sparkline(values, { label });
+      const nums = (values || []).filter((v) => Number.isFinite(v));
+      if (nums.length < 2) return null;
+      const min = Math.min(...nums), max = Math.max(...nums);
+      const pts = nums.map((v, i) => {
+        const x = (i / (nums.length - 1)) * 120;
+        const y = max === min ? 16 : 30 - ((v - min) / (max - min)) * 26;
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+      const node = svg('svg', { class: 'insb-spark', viewBox: '0 0 120 32', role: 'img', 'aria-label': label || 'แนวโน้ม' }, [
+        svg('polyline', { points: pts, fill: 'none' }),
+      ]);
+      return node;
+    },
+    heat(cells, opts = {}) {
+      if (typeof kit.heatmap === 'function') return kit.heatmap(cells, opts);
+      const years = [...new Set((cells || []).map((c) => c.year))];
+      const abs = (cells || []).map((c) => c.value).filter((v) => Number.isFinite(v)).map(Math.abs);
+      const max = Math.max(1, ...abs);
+      const wrap = h('div', { class: 'insb-heat-wrap' });
+      const grid = h('div', { class: 'insb-heat', role: 'img', 'aria-label': opts.label || 'ตารางเดือน' });
+      grid.style.gridTemplateColumns = '2.4rem repeat(' + years.length + ', 1.7rem)';
+      grid.append(h('span', null, ''));
+      for (const y of years) grid.append(h('span', { class: 'insb-heat-year' }, String(y).slice(-2)));
+      for (let month = 1; month <= 12; month++) {
+        grid.append(h('span', { class: 'insb-heat-month' }, BILL_MONTHS[month - 1]));
+        for (const y of years) {
+          const hit = (cells || []).find((c) => c.year === y && c.month === month);
+          const value = hit ? hit.value : null;
+          const cell = h('span', { class: 'insb-cell' + (value == null ? ' empty' : value < 0 ? ' neg' : '') });
+          if (value != null) {
+            const ink = Math.max(0.16, Math.min(1, Math.abs(value) / max));
+            cell.style.setProperty('--ink', ink.toFixed(3));
+            cell.title = y + ' ' + BILL_MONTHS[month - 1] + ' ' + fmt.money(value) + ' ' + (opts.unit || '');
+          }
+          grid.append(cell);
+        }
+      }
+      wrap.append(grid);
+      return wrap;
+    },
+    combo(rows, opts = {}) {
+      if (typeof kit.comboChart === 'function') return kit.comboChart(rows, opts);
+      const list = rows || [];
+      const band = scaleOf(list.flatMap((r) => [r.value, r.line]));
+      if (!band) return h('p', { role: 'status' }, 'ยังไม่มีตัวเลขสำหรับกราฟนี้');
+      const plot = h('div', { class: 'insb-combo', role: 'img', 'aria-label': opts.label || 'กราฟ' });
+      const span = band.max - band.min;
+      const yOf = (v) => 100 - ((v - band.min) / span) * 100;
+      const wide = String(Math.max(list.length, 1));
+      const stage = h('div', { class: 'insb-combo-stage' });
+      const bars = h('div', { class: 'insb-combo-bars' });
+      const names = h('div', { class: 'insb-combo-names' });
+      stage.style.setProperty('--n', wide);
+      bars.style.setProperty('--n', wide);
+      names.style.setProperty('--n', wide);
+      list.forEach((row) => {
+        const col = h('div', { class: 'insb-combo-col' });
+        if (Number.isFinite(row.value)) {
+          const top = Math.min(yOf(0), yOf(row.value));
+          const height = Math.max(Math.abs(yOf(row.value) - yOf(0)), 1.5);
+          const bar = h('i', { title: (opts.barLabel || 'แท่ง') + ' ' + row.label + ' ' + fmt.money(row.value) });
+          bar.style.bottom = (100 - top - height) + '%';
+          bar.style.height = height + '%';
+          col.append(bar);
+        }
+        bars.append(col);
+        names.append(h('small', null, row.label));
+      });
+      const linePts = list.map((row, i) => Number.isFinite(row.line) ? ((i + 0.5) / list.length) * 100 + ',' + yOf(row.line) : null).filter(Boolean).join(' ');
+      const zero = yOf(0);
+      const board = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [
+        svg('line', { x1: 0, x2: 100, y1: zero, y2: zero, class: 'insb-zero' }),
+        linePts ? svg('polyline', { points: linePts, class: 'insb-line' }) : null,
+      ]);
+      stage.append(bars, board);
+      plot.append(stage, names, h('p', { class: 'insb-key' }, (opts.barLabel || 'แท่ง') + ' เป็นแท่ง · ' + (opts.lineLabel || 'เส้น') + ' เป็นเส้น'));
+      return plot;
+    },
+  };
+  return face;
+}
+
 function billedBlock(kit, full, view, note, year, onYear) {
   if (!full) return kit.empty(BILLED_NOTE[note] || BILLED_NOTE.missing);
-  const change = full.changePct == null ? 'ไม่มีปีก่อนให้เทียบ' : (full.changePct > 0 ? '+' : '') + fmt.num(full.changePct, 2) + '%';
-  const cast = full.forecast.confidence === 'none'
-    ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่พยากรณ์รายเดือน เพราะรายการที่มีทั้งปีและเดือนมี ' + fmt.num(full.usedRows) + ' รายการ และยังไม่ครบทุกเดือนของปี')
-    : kit.forecastChart(full.forecast.series, full.forecast.months);
-  const thinPay = view.pay.filter((r) => !r.enough);
-  const readyPay = view.pay.filter((r) => r.enough);
-  const payBody = !view.pay.length
-    ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่เดาว่าเก็บเงินได้ในกี่วัน เพราะยังไม่มีจำนวนวันที่บันทึกไว้')
-    : h('div', null,
-      readyPay.length ? columnChart(readyPay.map((r) => ({
-        key: String(r.year), label: String(r.year), value: r.median, note: fmt.num(r.count) + ' บิล',
-      })), { unit: 'วัน', label: 'ค่ากลางของวันที่รอรับเงิน', ranked: false, hi: false, short: (v) => fmt.num(v, 1), full: (v) => fmt.num(v, 1) + ' วัน' }) : null,
-      thinPay.length ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอในปี ' + thinPay.map((r) => r.year + ' (' + fmt.num(r.count) + ' บิล)').join(', ') + ' เพราะยังไม่ถึง 10 บิล จึงยังไม่แสดงค่ากลาง') : null);
+  const face = bizFace(kit);
+  const story = view.story;
+  const strong = story.season.filter((r) => r.index != null && r.index >= 110).map((r) => r.label);
+  const next = full.story.next12;
+  const tale = !next
+    ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่บอกยอด 12 เดือนข้างหน้า เพราะยังไม่มีช่วงที่ครบทุกเดือนของปี รายการที่ไม่มีปีหรือเดือนถูกพักไว้ ' + fmt.num(full.leftOut) + ' รายการ')
+    : h('p', null, (full.forecast.confidence === 'good' ? 'ข้อมูลพอ จึงใช้ฤดูกาลของบิลจริง' : 'ข้อมูลยังน้อย จึงเป็นแนวโน้มคร่าว ๆ') + ' อีก 12 เดือน น่าจะมียอดก่อนภาษีประมาณ ' + money(next.mid) + ' ช่วงต่ำ ' + money(next.low) + ' สูง ' + money(next.high));
+  const thinPay = full.payTrend.filter((r) => !r.enough && r.count);
+  const readyPay = full.payTrend.filter((r) => r.enough);
   return h('div', { class: 'ins-billed' },
-    h('p', null, 'ยอดก่อนภาษีมูลค่าเพิ่ม และไม่รวมบิลที่ขายระหว่างบริษัทในเครือเดียวกัน'),
-    h('div', { class: 'ins-kpis' },
-      kit.kpi('ก่อนภาษีปี ' + full.thisYear, money(full.thisTotal)),
-      kit.kpi('ก่อนภาษีปี ' + full.lastYear, money(full.lastTotal)),
-      kit.kpi('เปลี่ยนจากปีก่อน', change),
-      kit.kpi('จำนวนบิลปีนี้', fmt.num(full.thisBills) + ' บิล')),
+    h('p', { class: 'insb-lede' }, 'ยอดก่อนภาษีมูลค่าเพิ่ม จากบิลที่วางจริง ไม่รวมบิลที่ขายระหว่างบริษัทในเครือ และไม่เอามาบวกกับยอดสัญญา'),
+    h('div', { class: 'insb-hero-grid' },
+      face.hero({ label: 'ก่อนภาษีปี ' + full.thisYear, value: money(full.thisTotal), sub: 'เทียบกับปี ' + full.lastYear, trend: full.changePct, spark: full.byYear.map((r) => r.total) }),
+      face.hero({ label: 'ก่อนภาษีปี ' + full.lastYear, value: money(full.lastTotal), sub: fmt.num(full.lastBills) + ' บิล' }),
+      face.hero({ label: 'บิลปีนี้', value: fmt.num(full.thisBills) + ' บิล', sub: full.story.avgBill == null ? 'ยังไม่มีบิลที่มียอด' : 'เฉลี่ยบิลละ ' + money(full.story.avgBill) }),
+      face.hero({ label: 'ปีที่สูงสุด', value: full.story.bestYear ? String(full.story.bestYear.year) : '—', sub: full.story.bestYear ? money(full.story.bestYear.total) : '' }),
+      face.hero({ label: 'เดือนที่สูงสุด', value: full.story.bestMonth ? full.story.bestMonth.label + ' ' + String(full.story.bestMonth.year).slice(-2) : '—', sub: full.story.bestMonth ? money(full.story.bestMonth.total) : '' })),
     kit.badge(full.forecast.confidence, full.usedRows, full.from, full.to),
     kit.section('ยอดวางบิลแต่ละปี', full.byYear.length ? billCols(full.byYear, 'ยอดวางบิลแต่ละปีปฏิทิน') : kit.empty('ยังไม่มีบิลที่ระบุปี')),
-    kit.section('พยากรณ์จากบิลรายเดือน', cast, h('p', null, 'ไม่ได้ใช้ ' + fmt.num(full.leftOut) + ' รายการ เพราะไม่มีปีหรือเดือนที่วางบิล')),
-    h('label', { class: 'ins-year' }, 'ดูแยกตามปี', h('select', { 'aria-label': 'เลือกปีของยอดวางบิล', onchange: (e) => onYear(e.target.value) },
-      h('option', { value: 'all', selected: year === 'all' }, 'ทุกปี'),
-      ...full.years.map((y) => h('option', { value: String(y), selected: String(y) === year }, String(y))))),
-    kit.section('ตามบริษัท', view.byCompany.length ? shareOrCols(view.byCompany, 'ยอดวางบิลตามบริษัท') : kit.empty()),
-    kit.section('ตามหน่วยงาน', view.byDept.length ? billCols(view.byDept, 'ยอดวางบิลตามหน่วยงาน') : kit.empty()),
-    kit.section('ตามยี่ห้อ', view.byBrand.length ? shareOrCols(view.byBrand, 'ยอดวางบิลตามยี่ห้อ') : kit.empty()),
-    kit.section('ตามวิธีซื้อ', view.byMethod.length ? shareOrCols(view.byMethod, 'ยอดวางบิลตามวิธีซื้อ') : kit.empty()),
-    kit.section('ตามประเภทการซื้อ', view.byKind.length ? shareOrCols(view.byKind, 'ยอดวางบิลตามประเภท') : kit.empty()),
-    kit.section('กี่วันถึงได้เงิน', payBody),
+    kit.section('12 เดือนข้างหน้า', tale, next ? kit.forecastChart(full.forecast.series, full.forecast.months) : null),
+    h('div', { class: 'insb-stage', dataset: { year: String(year) } },
+      h('label', { class: 'ins-year' }, 'เลือกปีที่จะเทียบ', h('select', { 'aria-label': 'เลือกปีของยอดวางบิล', onchange: (e) => onYear(e.target.value) },
+        h('option', { value: 'all', selected: year === 'all' }, 'ปีล่าสุดที่มีบิล'),
+        ...full.years.map((y) => h('option', { value: String(y), selected: String(y) === year }, String(y))))),
+      kit.section('เทียบรายเดือน ' + (story.compareYear || '') + ' กับ ' + (story.comparePrev || ''),
+        face.combo(story.yoy.map((r) => ({ label: r.label, value: r.current, line: r.previous })), {
+          label: 'เทียบยอดรายเดือน', barLabel: 'ปี ' + story.compareYear, lineLabel: 'ปี ' + story.comparePrev, unit: 'บาท', lineUnit: 'บาท',
+        })),
+      kit.section('สะสมตั้งแต่ต้นปี',
+        face.combo(story.cumulative.map((r) => ({ label: r.label, value: r.current, line: r.previous })), {
+          label: 'ยอดสะสม', barLabel: 'สะสมปี ' + story.compareYear, lineLabel: 'สะสมปี ' + story.comparePrev, unit: 'บาท', lineUnit: 'บาท',
+        }),
+        h('p', null, 'เดือนที่ไม่มีบิลไม่ถูกนับเป็นศูนย์ เส้นสะสมคงยอดเดือนล่าสุดที่มีบิล')),
+      kit.section('ตามบริษัท', view.byCompany.length ? shareOrCols(view.byCompany, 'ยอดวางบิลตามบริษัท') : kit.empty()),
+      kit.section('ตามหน่วยงาน', view.byDept.length ? billCols(view.byDept, 'ยอดวางบิลตามหน่วยงาน') : kit.empty()),
+      kit.section('ตามยี่ห้อ', view.byBrand.length ? shareOrCols(view.byBrand, 'ยอดวางบิลตามยี่ห้อ') : kit.empty()),
+      kit.section('ตามวิธีซื้อ', view.byMethod.length ? shareOrCols(view.byMethod, 'ยอดวางบิลตามวิธีซื้อ') : kit.empty()),
+      kit.section('ตามประเภทการซื้อ', view.byKind.length ? shareOrCols(view.byKind, 'ยอดวางบิลตามประเภท') : kit.empty())),
+    kit.section('เดือนที่มักขายดี',
+      face.heat(full.story.heat, { label: 'ยอดก่อนภาษีแต่ละเดือนของแต่ละปี', unit: 'บาท' }),
+      h('p', null, strong.length ? 'เดือนที่สูงกว่าค่าเฉลี่ยของตัวเอง: ' + strong.join(' ') : 'ยังไม่เห็นเดือนที่สูงกว่าปกติชัด ๆ')),
+    kit.section('ความเร็วในการรับเงิน',
+      readyPay.length ? face.spark(full.story.paySpark, 'ค่ากลางของวันที่รอรับเงิน') : null,
+      readyPay.length ? columnChart(readyPay.map((r) => ({
+        key: String(r.year), label: String(r.year), value: r.median, note: fmt.num(r.count) + ' บิล',
+      })), { unit: 'วัน', label: 'ค่ากลางของวันที่รอรับเงิน', ranked: false, hi: false, short: (v) => fmt.num(v, 1), full: (v) => fmt.num(v, 1) + ' วัน' }) : h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่แสดงแนวโน้มวันรับเงิน เพราะยังไม่มีปีที่ครบ 10 บิล'),
+      thinPay.length ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอในปี ' + thinPay.map((r) => r.year + ' (' + fmt.num(r.count) + ' บิล)').join(', ')) : null),
     kit.method(full.yearNote + ' ' + full.rule + ' บิลขายระหว่างบริษัทในเครือ ' + fmt.num(full.intercompany) + ' รายการไม่ถูกนับ บิลที่ไม่ได้ใส่ยอดก่อนภาษี ' + fmt.num(full.missingAmount) + ' รายการถูกนับเป็นจำนวนบิล แต่ไม่ถูกเดาเป็นเงิน'));
 }
 
@@ -156,7 +287,7 @@ export async function mount(host, ctx) {
       const view = full && billYear !== 'all' ? billedSalesPack(billed.rows, { today: ctx.today, asOf: ctx.today.slice(0, 7), year: Number(billYear) }) : full;
       host.replaceChildren(h('div', { class: 'ins-biz' },
         kit.section('ยอดขายจริงจากการวางบิล', billedBlock(kit, full, view, billed.note, billYear, (value) => { billYear = value; paint(); })),
-        h('h2', null, 'ยอดขายจากสัญญาและงานในมือ'),
+        h('section', { class: 'insb-source' }, h('h2', null, 'ยอดขายจากสัญญาและงานในมือ'), h('p', { class: 'insb-lede' }, 'คนละแหล่งกับยอดวางบิลด้านบน ห้ามนำสองยอดมาบวกกัน'),
         loaded.note ? h('p', { role: 'status' }, loaded.note) : null,
         h('div', { class: 'ins-kpis' }, kit.kpi('ยอดขายจากสัญญา', money(pack.wonTotal)), kit.kpi('งานในมือ', money(pack.inHandTotal)), kit.kpi('มูลค่าที่คาดจากงานในมือ', figure)),
         kit.badge(pack.forecast.confidence, pack.wonCount, pack.from, pack.to),
@@ -172,7 +303,7 @@ export async function mount(host, ctx) {
           sliders,
           h('p', null, pack.winRateReason)),
         kit.section('พยากรณ์ยอดขายจากประวัติสัญญา', forecastNote, pack.forecast.outliers?.length ? h('p', null, 'มีปีที่ผิดปกติ ' + pack.forecast.outliers.length + ' ปี ระบบไม่ใช้ปีนั้นเป็นฐานคนเดียว') : null),
-        kit.method(pack.rule + ' สัญญาที่ไม่ได้ใส่ยอดขาย ' + fmt.num(pack.missingSale) + ' รายการ ไม่ถูกเดาจากงบประมาณ งานที่ตรงกับสัญญา ' + fmt.num(pack.overlap.pairs.length) + ' งาน ไม่ถูกนับซ้ำ')));
+        kit.method(pack.rule + ' สัญญาที่ไม่ได้ใส่ยอดขาย ' + fmt.num(pack.missingSale) + ' รายการ ไม่ถูกเดาจากงบประมาณ งานที่ตรงกับสัญญา ' + fmt.num(pack.overlap.pairs.length) + ' งาน ไม่ถูกนับซ้ำ'))));
     };
     paint();
   } catch {
