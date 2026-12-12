@@ -1,3 +1,4 @@
+import { salesInsights } from './sales-insights.js';
 import {
   sb,
   h,
@@ -190,6 +191,10 @@ export async function mountSalesHistory(root) {
     aliases = [],
     dimension = 'group',
     ready = false;
+  const insightState = {};
+  let departments = null, departmentLabel = '';
+  let currentRows = [];
+  const toolsHost = h('div', {class:'si-tools'});
   const productInputs = {},
     productLists = {},
     remainder = {};
@@ -232,6 +237,7 @@ export async function mountSalesHistory(root) {
     search.focus();
   });
   function resetFilter(key) {
+    if (key === 'dept') { departments = null; departmentLabel = ''; }
     delete filters[key];
     delete remainder[key];
     const input = controls[key] || productInputs[key] || search;
@@ -242,6 +248,7 @@ export async function mountSalesHistory(root) {
     controls[key] = h('select', {
       class: 'input',
       onchange: (e) => {
+        if (key === 'dept') { departments = null; departmentLabel = ''; }
         filters[key] = e.target.value;
         draw();
       },
@@ -280,6 +287,7 @@ export async function mountSalesHistory(root) {
   });
   root.append(
     optionsHost,
+    toolsHost,
     h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'),
     jump,
     summary,
@@ -331,13 +339,15 @@ export async function mountSalesHistory(root) {
   function draw() {
     const selected = rows.filter(
       (r) =>
-        matches(r, filters) &&
+        matches(r, departments ? {...filters, dept: ''} : filters) &&
+        (!departments || departments.has(String(r.dept ?? ''))) &&
         Object.keys(dimensions).every((k) =>
           remainder[k]
             ? remainder[k].has(r.product[k])
             : !filters[k] || r.product[k].toLowerCase() === filters[k].toLowerCase(),
         ),
     );
+    currentRows = selected;
     const nonblank = selected.filter(r => !blankBill(r));
     const visible = showBlank.checked ? selected : nonblank;
     grid.update(visible);
@@ -397,6 +407,13 @@ export async function mountSalesHistory(root) {
         amountCard('เฉลี่ยต่อบิลก่อน VAT', meanBill(totals.amount_before_vat, known), null,
           'จาก ' + fmt.num(known) + ' บิลที่ระบุยอด'),
       ),
+      salesInsights(counted, {rules, aliases}, insightState, (agencies,label) => {
+        departments = new Set(agencies);
+        departmentLabel = filters.dept = label;
+        controls.dept.value = agencies.length === 1 ? agencies[0] : '';
+        draw();
+        jump.click();
+      }, detail),
       h(
         'div',
         { class: 'sh-panels' },
@@ -451,7 +468,10 @@ export async function mountSalesHistory(root) {
       ),
     );
     notes.textContent =
-      'แสดง ' + fmt.num(visible.length) + ' รายการ · นับในยอดรวม ' + fmt.num(count) + ' รายการ';
+      'ทั้งหมด ' + fmt.num(selected.length) + ' รายการ · แสดง ' + fmt.num(visible.length) +
+      ' · ซ่อนแถวว่าง ' + fmt.num(selected.length-visible.length) +
+      ' · คิดยอดจาก ' + fmt.num(count) + ' บิล' +
+      (exclude.checked ? ' (ไม่นับขายระหว่างกัน ' + fmt.num(selected.length-count) + ' บิล)' : ' (รวมขายระหว่างกัน)');
     foot.replaceChildren(
       h(
         'tr',
@@ -515,7 +535,8 @@ export async function mountSalesHistory(root) {
           ...values.map((v) => h('option', { value: v }, v)),
         );
         select.value = values.includes(filters[key]) ? filters[key] : '';
-        filters[key] = select.value;
+        if (key === 'dept' && departments) filters.dept = departmentLabel;
+        else filters[key] = select.value;
       }
       draw();
     } catch (e) {
@@ -652,8 +673,71 @@ export async function mountSalesHistory(root) {
       toast(e.message, 'err');
     }
   }
-  refresh();
+  const toolApi = {
+    getRows: () => currentRows.slice(),
+    getTotals: () => {
+      const result = registerTotals(currentRows, exclude.checked);
+      return {...result.totals, ...result};
+    },
+    classify: row => row.product || classify(row, rules, aliases),
+    getFilters: () => [
+      ...[...chips.children].map(chip => chip.textContent.replace(/ ×$/, '')),
+      exclude.checked ? 'ไม่นับขายระหว่างกันในยอดรวม' : 'รวมขายระหว่างกัน',
+    ].join(' · '),
+    getState: () => ({
+      filters: {...filters}, excludeInternal: exclude.checked, showBlank: showBlank.checked, dimension,
+      remainder: Object.fromEntries(Object.entries(remainder).map(([key,set]) => [key,[...set]])),
+      departments: departments ? [...departments] : null, departmentLabel,
+    }),
+    applyState: state => {
+      if (!state || typeof state !== 'object') return;
+      for (const [key, input] of Object.entries({search, ...controls, ...productInputs})) {
+        resetFilter(key);
+        const value = state.filters?.[key];
+        if (typeof value === 'string') filters[key] = input.value = value;
+        const values = state.remainder?.[key];
+        if (key in dimensions && Array.isArray(values) && values.every(v=>typeof v==='string')) {
+          remainder[key] = new Set(values);
+          input.value = 'อันดับที่เหลือ (' + values.length + ' กลุ่ม)';
+        }
+      }
+      if (Array.isArray(state.departments) && state.departments.every(v=>typeof v==='string')) {
+        departments = new Set(state.departments);
+        departmentLabel = filters.dept = String(state.departmentLabel || filters.dept || '');
+        controls.dept.value = departments.size === 1 ? state.departments[0] : '';
+      }
+      exclude.checked = state.excludeInternal !== false;
+      showBlank.checked = state.showBlank === true;
+      dimension = Object.hasOwn(dimensions,state.dimension) ? state.dimension : 'group';
+      draw();
+    },
+  };
+  const cleanups = [];
+  async function optional(file, names) {
+    let module;
+    try { module = await import('./' + file + '.js'); } catch { return; }
+    if (!active) return;
+    const css = new URL('./sales-tools.css', import.meta.url).href;
+    if (!document.querySelector('link[href="'+css+'"]')) document.head.append(h('link',{rel:'stylesheet',href:css}));
+    for (const name of names) {
+      if (!active || typeof module[name] !== 'function') continue;
+      const host = h('div');
+      toolsHost.append(host);
+      try {
+        const mounted = await module[name](host, toolApi);
+        const stop = typeof mounted === 'function' ? mounted : mounted?.stop?.bind(mounted);
+        if (stop) { if (active) cleanups.push(stop); else stop(); }
+      } catch { host.remove(); }
+    }
+  }
+  refresh().then(() => {
+    if (active) {
+      optional('sales-export',['mountExportButton','mountPrintButton']);
+      optional('sales-views',['mountSavedViews']);
+    }
+  });
   return () => {
+    cleanups.forEach(stop => stop());
     active = false;
   };
 }
