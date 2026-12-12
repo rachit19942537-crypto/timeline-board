@@ -269,7 +269,7 @@ export function ringChart(rows, options = {}) {
   const values = live.map((r) => r.value), total = values.reduce((a, b) => a + b, 0);
   const words = valueWords(unit, total), full = options.full || words.full;
   const short = options.short || (unit === 'บาท' ? (v) => words.short(v) : full);
-  const percent = shares(values), arcs = ringArcs(values);
+  const percent = shares(values), arcs = ringArcs(values, 0);
   const inks = coloursFor(live.map((r) => String(r.key ?? r.label)), chartTheme());
   const ring = document.createElementNS(NS, 'svg');
   ring.setAttribute('viewBox', '0 0 120 120');
@@ -286,7 +286,7 @@ export function ringChart(rows, options = {}) {
   live.forEach((row, i) => {
     const colour = row.colour || reportInk(i, inks[i]), share = decimal(percent[i]) + '%';
     const said = row.exact || [row.label, full(row.value), share, Number.isFinite(row.count) ? count(row.count)+' รายการ' : ''].filter(Boolean).join(' · ');
-    const gap = live.length > 1 ? Math.min(1.8, arcs[i].size / 3) : 0;
+    const gap = live.length > 1 ? Math.min(1.8, arcs[i].size * 0.08) : 0;
     const slice = document.createElementNS(NS, 'circle');
     for (const [name, value] of Object.entries({ cx: 60, cy: 60, r: 46, pathLength: 100, fill: 'none', stroke: colour, 'stroke-width': 17,
       'stroke-dasharray': (arcs[i].size - gap) + ' ' + (100 - arcs[i].size + gap), transform: 'rotate(' + (-90 + arcs[i].start * 3.6) + ' 60 60)' }))

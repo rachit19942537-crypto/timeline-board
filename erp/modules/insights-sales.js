@@ -54,16 +54,46 @@ function scaleOf(values) {
   const max = Math.max(0, ...nums);
   return { min, max: max === min ? min + 1 : max };
 }
+function axisText(n) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return fmt.num(n / 1e6, a >= 1e7 ? 0 : 1) + ' ล.';
+  if (a >= 1e4) return fmt.num(n / 1e3, 0) + ' พ.';
+  return fmt.num(n, a >= 100 ? 0 : 1);
+}
+function smoothD(pts) {
+  if (pts.length < 2) return '';
+  let d = 'M ' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ' C ' + [c1x, c1y, c2x, c2y, p2.x, p2.y].map((n) => n.toFixed(2)).join(' ');
+  }
+  return d;
+}
+let sparkSeq = 0;
+function quiet(text) {
+  return h('div', { class: 'insb-empty', role: 'status' },
+    svg('svg', { class: 'insb-quiet', viewBox: '0 0 80 24', 'aria-hidden': 'true' }, [
+      svg('path', { d: 'M2 16 C 16 16 20 7 32 7 S 48 18 58 12 70 6 78 8', fill: 'none' }),
+    ]),
+    h('p', null, text));
+}
 export function bizFace(kit) {
   const face = {
     hero(spec) {
       if (typeof kit.heroKpi === 'function') return kit.heroKpi(spec);
       return h('article', { class: 'insb-hero' },
-        h('span', null, spec.label),
+        h('span', { class: 'insb-k' }, spec.label),
         h('strong', null, spec.value == null ? '—' : spec.value),
-        spec.sub ? h('small', null, spec.sub) : null,
-        spec.trend != null ? face.trend(spec.trend) : null,
-        spec.spark ? face.spark(spec.spark, spec.label) : null);
+        h('small', null, spec.sub || '\u00a0'),
+        spec.trend != null ? face.trend(spec.trend) : h('span', { class: 'insb-trend flat' }, '\u00a0'),
+        spec.spark ? face.spark(spec.spark, spec.label) : h('span', { class: 'insb-spark insb-spark-gap' }));
     },
     trend(pct) {
       if (typeof kit.trend === 'function') return kit.trend(pct);
@@ -77,24 +107,61 @@ export function bizFace(kit) {
       const nums = (values || []).filter((v) => Number.isFinite(v));
       if (nums.length < 2) return null;
       const min = Math.min(...nums), max = Math.max(...nums);
-      const pts = nums.map((v, i) => {
-        const x = (i / (nums.length - 1)) * 120;
-        const y = max === min ? 16 : 30 - ((v - min) / (max - min)) * 26;
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      const node = svg('svg', { class: 'insb-spark', viewBox: '0 0 120 32', role: 'img', 'aria-label': label || 'แนวโน้ม' }, [
-        svg('polyline', { points: pts, fill: 'none' }),
+      const pts = nums.map((v, i) => ({
+        x: (i / (nums.length - 1)) * 120,
+        y: max === min ? 16 : 30 - ((v - min) / (max - min)) * 26,
+      }));
+      const line = smoothD(pts);
+      const area = line + ' L ' + pts[pts.length - 1].x.toFixed(2) + ' 32 L ' + pts[0].x.toFixed(2) + ' 32 Z';
+      const id = 'insb-sg-' + (++sparkSeq);
+      return svg('svg', { class: 'insb-spark', viewBox: '0 0 120 32', role: 'img', 'aria-label': label || 'แนวโน้ม' }, [
+        svg('defs', null, [
+          svg('linearGradient', { id, x1: '0', y1: '0', x2: '0', y2: '1' }, [
+            svg('stop', { offset: '0', 'stop-color': 'var(--viz-blue)', 'stop-opacity': '0.35' }),
+            svg('stop', { offset: '1', 'stop-color': 'var(--viz-blue)', 'stop-opacity': '0' }),
+          ]),
+        ]),
+        svg('path', { d: area, fill: 'url(#' + id + ')' }),
+        svg('path', { d: line, class: 'insb-spark-line', fill: 'none' }),
       ]);
-      return node;
     },
     heat(cells, opts = {}) {
       if (typeof kit.heatmap === 'function') return kit.heatmap(cells, opts);
       const years = [...new Set((cells || []).map((c) => c.year))];
-      const abs = (cells || []).map((c) => c.value).filter((v) => Number.isFinite(v)).map(Math.abs);
-      const max = Math.max(1, ...abs);
+      const finite = (cells || []).filter((c) => Number.isFinite(c.value));
+      if (!years.length || !finite.length) return quiet('ยังไม่มีเดือนที่มียอดให้เทียบ');
+      const max = Math.max(1, ...finite.map((c) => Math.abs(c.value)));
+      const yearSum = new Map();
+      for (const cell of finite) if (cell.value > 0) yearSum.set(cell.year, (yearSum.get(cell.year) || 0) + cell.value);
       const wrap = h('div', { class: 'insb-heat-wrap' });
-      const grid = h('div', { class: 'insb-heat', role: 'img', 'aria-label': opts.label || 'ตารางเดือน' });
+      const grid = h('div', { class: 'insb-heat', role: 'group', 'aria-label': opts.label || 'ตารางเดือน' });
       grid.style.gridTemplateColumns = '2.4rem repeat(' + years.length + ', 1.7rem)';
+      const tip = h('div', { class: 'insb-tip', hidden: true, role: 'tooltip' });
+      const buttons = [];
+      const close = () => {
+        if (wrap.contains(document.activeElement)) return;
+        wrap.classList.remove('is-on');
+        tip.hidden = true;
+      };
+      const open = (cell, y, month, value) => {
+        wrap.classList.add('is-on');
+        buttons.forEach((el) => el.classList.toggle('is-hot', el === cell));
+        const prev = (cells || []).find((c) => c.year === y - 1 && c.month === month);
+        const sum = yearSum.get(y) || 0;
+        const share = value > 0 && sum > 0 ? (value / sum) * 100 : null;
+        const vs = value != null && prev && Number.isFinite(prev.value) && prev.value !== 0
+          ? ((value - prev.value) / Math.abs(prev.value)) * 100 : null;
+        tip.replaceChildren(
+          h('b', null, y + ' ' + BILL_MONTHS[month - 1]),
+          h('span', null, value == null ? 'ไม่มีบิล' : fmt.money(value) + ' ' + (opts.unit || 'บาท')),
+          share != null ? h('span', null, 'สัดส่วนในปี ' + fmt.num(share, 1) + '%') : null,
+          vs != null ? h('span', null, 'เทียบเดือนเดียวกันปีก่อน ' + (vs > 0 ? '▲ +' : vs < 0 ? '▼ ' : '') + fmt.num(vs, 1) + '%') : h('span', null, 'ไม่มีเดือนเดียวกันปีก่อน'));
+        tip.hidden = false;
+        const box = wrap.getBoundingClientRect();
+        const r = cell.getBoundingClientRect();
+        tip.style.left = Math.max(0, Math.min(r.left - box.left, box.width - 168)) + 'px';
+        tip.style.top = (r.bottom - box.top + 4) + 'px';
+      };
       grid.append(h('span', null, ''));
       for (const y of years) grid.append(h('span', { class: 'insb-heat-year' }, String(y).slice(-2)));
       for (let month = 1; month <= 12; month++) {
@@ -102,54 +169,158 @@ export function bizFace(kit) {
         for (const y of years) {
           const hit = (cells || []).find((c) => c.year === y && c.month === month);
           const value = hit ? hit.value : null;
-          const cell = h('span', { class: 'insb-cell' + (value == null ? ' empty' : value < 0 ? ' neg' : '') });
-          if (value != null) {
-            const ink = Math.max(0.16, Math.min(1, Math.abs(value) / max));
-            cell.style.setProperty('--ink', ink.toFixed(3));
-            cell.title = y + ' ' + BILL_MONTHS[month - 1] + ' ' + fmt.money(value) + ' ' + (opts.unit || '');
-          }
+          const cell = h('button', { type: 'button', class: 'insb-cell' + (value == null ? ' empty' : value < 0 ? ' neg' : ''), 'aria-label': y + ' ' + BILL_MONTHS[month - 1] });
+          if (value != null) cell.style.setProperty('--ink', Math.max(0.16, Math.min(1, Math.abs(value) / max)).toFixed(3));
+          cell.addEventListener('pointerenter', () => open(cell, y, month, value));
+          cell.addEventListener('focus', () => open(cell, y, month, value));
+          cell.addEventListener('blur', () => setTimeout(close, 0));
+          cell.addEventListener('keydown', (e) => {
+            const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? years.length : e.key === 'ArrowUp' ? -years.length : 0;
+            if (!step) return;
+            e.preventDefault();
+            const next = buttons[buttons.indexOf(cell) + step];
+            if (next) next.focus();
+          });
+          buttons.push(cell);
           grid.append(cell);
         }
       }
-      wrap.append(grid);
+      wrap.addEventListener('pointerleave', close);
+      wrap.append(grid, tip);
       return wrap;
     },
     combo(rows, opts = {}) {
       if (typeof kit.comboChart === 'function') return kit.comboChart(rows, opts);
       const list = rows || [];
       const band = scaleOf(list.flatMap((r) => [r.value, r.line]));
-      if (!band) return h('p', { role: 'status' }, 'ยังไม่มีตัวเลขสำหรับกราฟนี้');
-      const plot = h('div', { class: 'insb-combo', role: 'img', 'aria-label': opts.label || 'กราฟ' });
-      const span = band.max - band.min;
-      const yOf = (v) => 100 - ((v - band.min) / span) * 100;
+      if (!band) return quiet('ยังไม่มีตัวเลขสำหรับกราฟนี้');
+      const yOf = (v) => 100 - ((v - band.min) / (band.max - band.min)) * 100;
       const wide = String(Math.max(list.length, 1));
+      const plot = h('div', { class: 'insb-combo', role: 'group', 'aria-label': opts.label || 'กราฟ' });
+      const gutter = h('div', { class: 'insb-y', 'aria-hidden': 'true' });
+      for (let i = 0; i < 4; i++) {
+        const value = band.min + ((band.max - band.min) * i) / 3;
+        const tick = h('span', null, axisText(value));
+        tick.style.top = yOf(value) + '%';
+        gutter.append(tick);
+      }
       const stage = h('div', { class: 'insb-combo-stage' });
       const bars = h('div', { class: 'insb-combo-bars' });
       const names = h('div', { class: 'insb-combo-names' });
       stage.style.setProperty('--n', wide);
       bars.style.setProperty('--n', wide);
       names.style.setProperty('--n', wide);
-      list.forEach((row) => {
-        const col = h('div', { class: 'insb-combo-col' });
+      const sum = list.reduce((s, r) => s + (Number.isFinite(r.value) && r.value > 0 ? r.value : 0), 0);
+      let peak = -1, peakVal = -Infinity, latest = -1;
+      list.forEach((row, i) => {
+        if (!Number.isFinite(row.value)) return;
+        latest = i;
+        if (row.value > peakVal) { peakVal = row.value; peak = i; }
+      });
+      const cols = [];
+      const dots = [];
+      list.forEach((row, i) => {
+        const col = h('button', {
+          type: 'button',
+          class: 'insb-combo-col' + (i === peak ? ' is-peak' : '') + (i === latest ? ' is-latest' : ''),
+          'aria-label': row.label,
+        });
         if (Number.isFinite(row.value)) {
           const top = Math.min(yOf(0), yOf(row.value));
           const height = Math.max(Math.abs(yOf(row.value) - yOf(0)), 1.5);
-          const bar = h('i', { title: (opts.barLabel || 'แท่ง') + ' ' + row.label + ' ' + fmt.money(row.value) });
+          const bar = h('i');
+          bar.style.animationDelay = Math.min(i * 18, 200) + 'ms';
           bar.style.bottom = (100 - top - height) + '%';
           bar.style.height = height + '%';
           col.append(bar);
         }
         bars.append(col);
+        cols.push(col);
         names.append(h('small', null, row.label));
+        if (Number.isFinite(row.line)) {
+          const dot = h('i', { class: 'insb-dot' });
+          dot.style.left = (((i + 0.5) / list.length) * 100) + '%';
+          dot.style.top = yOf(row.line) + '%';
+          dots[i] = dot;
+          stage.append(dot);
+        }
       });
-      const linePts = list.map((row, i) => Number.isFinite(row.line) ? ((i + 0.5) / list.length) * 100 + ',' + yOf(row.line) : null).filter(Boolean).join(' ');
+      const groups = [];
+      let cur = [];
+      list.forEach((row, i) => {
+        if (!Number.isFinite(row.line)) { if (cur.length) groups.push(cur); cur = []; return; }
+        cur.push({ x: ((i + 0.5) / list.length) * 100, y: yOf(row.line) });
+      });
+      if (cur.length) groups.push(cur);
       const zero = yOf(0);
+      const barVals = list.map((r) => r.value).filter((v) => Number.isFinite(v));
+      const avg = barVals.length ? barVals.reduce((s, v) => s + v, 0) / barVals.length : null;
+      const avgY = avg == null ? null : yOf(avg);
+      const gid = 'insb-cg-' + (++sparkSeq);
       const board = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [
+        svg('defs', null, [
+          svg('linearGradient', { id: gid, x1: '0', y1: '0', x2: '0', y2: '1' }, [
+            svg('stop', { offset: '0', 'stop-color': 'var(--viz-warning)', 'stop-opacity': '0.28' }),
+            svg('stop', { offset: '1', 'stop-color': 'var(--viz-warning)', 'stop-opacity': '0' }),
+          ]),
+        ]),
+        ...[0, 1, 2, 3].map((i) => svg('line', { x1: 0, x2: 100, y1: yOf(band.min + ((band.max - band.min) * i) / 3), y2: yOf(band.min + ((band.max - band.min) * i) / 3), class: 'insb-grid' })),
         svg('line', { x1: 0, x2: 100, y1: zero, y2: zero, class: 'insb-zero' }),
-        linePts ? svg('polyline', { points: linePts, class: 'insb-line' }) : null,
+        avgY == null ? null : svg('line', { x1: 0, x2: 100, y1: avgY, y2: avgY, class: 'insb-avg' }),
+        ...groups.filter((g) => g.length > 1).map((g) => svg('path', { d: smoothD(g) + ' L ' + g[g.length - 1].x.toFixed(2) + ' ' + zero.toFixed(2) + ' L ' + g[0].x.toFixed(2) + ' ' + zero.toFixed(2) + ' Z', class: 'insb-area', fill: 'url(#' + gid + ')' })),
+        ...groups.filter((g) => g.length > 1).map((g) => svg('path', { d: smoothD(g), class: 'insb-line' })),
       ]);
-      stage.append(bars, board);
-      plot.append(stage, names, h('p', { class: 'insb-key' }, (opts.barLabel || 'แท่ง') + ' เป็นแท่ง · ' + (opts.lineLabel || 'เส้น') + ' เป็นเส้น'));
+      if (avgY != null) {
+        const lab = h('span', { class: 'insb-avg-label' }, 'เฉลี่ย');
+        lab.style.top = avgY + '%';
+        stage.append(lab);
+      }
+      const guide = h('i', { class: 'insb-guide', hidden: true });
+      stage.append(board, bars, guide);
+      const scroll = h('div', { class: 'insb-scroll' }, stage, names);
+      const tip = h('div', { class: 'insb-tip', hidden: true, role: 'tooltip' });
+      const show = (i) => {
+        plot.classList.add('is-on');
+        cols.forEach((c, j) => c.classList.toggle('is-hot', j === i));
+        dots.forEach((d, j) => { if (d) d.classList.toggle('is-hot', j === i); });
+        const row = list[i];
+        const share = Number.isFinite(row.value) && row.value > 0 && sum > 0 ? (row.value / sum) * 100 : null;
+        const prev = Number.isFinite(row.value) && Number.isFinite(row.line) && row.line !== 0 ? ((row.value - row.line) / Math.abs(row.line)) * 100 : null;
+        tip.replaceChildren(
+          h('b', null, row.label),
+          h('span', null, (opts.barLabel || 'ยอด') + ' ' + (Number.isFinite(row.value) ? fmt.money(row.value) + ' ' + (opts.unit || 'บาท') : 'ไม่มี')),
+          Number.isFinite(row.line) ? h('span', null, (opts.lineLabel || 'งวดก่อน') + ' ' + fmt.money(row.line)) : null,
+          share != null ? h('span', null, 'สัดส่วน ' + fmt.num(share, 1) + '%') : null,
+          prev != null ? h('span', null, 'เทียบงวดก่อน ' + (prev > 0 ? '▲ +' : prev < 0 ? '▼ ' : '') + fmt.num(prev, 1) + '%') : h('span', null, 'ไม่มีงวดก่อนให้เทียบ'));
+        tip.hidden = false;
+        const box = plot.getBoundingClientRect();
+        const r = cols[i].getBoundingClientRect();
+        const width = Math.min(210, Math.max(120, box.width - 8));
+        tip.style.width = width + 'px';
+        tip.style.left = Math.max(4, Math.min(r.left - box.left + r.width / 2 - width / 2, box.width - width - 4)) + 'px';
+        tip.style.top = Math.max(0, r.top - box.top) + 'px';
+        guide.hidden = false;
+        const stageBox = stage.getBoundingClientRect();
+        guide.style.left = (r.left - stageBox.left + r.width / 2) + 'px';
+      };
+      const hide = () => {
+        if (plot.contains(document.activeElement)) return;
+        plot.classList.remove('is-on');
+        tip.hidden = true;
+        guide.hidden = true;
+      };
+      cols.forEach((col, i) => {
+        col.addEventListener('pointerenter', () => show(i));
+        col.addEventListener('focus', () => show(i));
+        col.addEventListener('blur', () => setTimeout(hide, 0));
+        col.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          cols[e.key === 'ArrowRight' ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)].focus();
+        });
+      });
+      plot.addEventListener('pointerleave', hide);
+      plot.append(gutter, scroll, tip, h('p', { class: 'insb-key' }, (opts.barLabel || 'แท่ง') + ' เป็นแท่ง · ' + (opts.lineLabel || 'เส้น') + ' เป็นเส้น · เส้นประคือค่าเฉลี่ยของแท่ง'));
       return plot;
     },
   };
@@ -163,7 +334,7 @@ function billedBlock(kit, full, view, note, year, onYear) {
   const strong = story.season.filter((r) => r.index != null && r.index >= 110).map((r) => r.label);
   const next = full.story.next12;
   const tale = !next
-    ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่บอกยอด 12 เดือนข้างหน้า เพราะยังไม่มีช่วงที่ครบทุกเดือนของปี รายการที่ไม่มีปีหรือเดือนถูกพักไว้ ' + fmt.num(full.leftOut) + ' รายการ')
+    ? quiet('ข้อมูลยังไม่พอ จะไม่บอกยอด 12 เดือนข้างหน้า เพราะยังไม่มีช่วงที่ครบทุกเดือนของปี รายการที่ไม่มีปีหรือเดือนถูกพักไว้ ' + fmt.num(full.leftOut) + ' รายการ')
     : h('p', null, (full.forecast.confidence === 'good' ? 'ข้อมูลพอ จึงใช้ฤดูกาลของบิลจริง' : 'ข้อมูลยังน้อย จึงเป็นแนวโน้มคร่าว ๆ') + ' อีก 12 เดือน น่าจะมียอดก่อนภาษีประมาณ ' + money(next.mid) + ' ช่วงต่ำ ' + money(next.low) + ' สูง ' + money(next.high));
   const thinPay = full.payTrend.filter((r) => !r.enough && r.count);
   const readyPay = full.payTrend.filter((r) => r.enough);
@@ -177,7 +348,7 @@ function billedBlock(kit, full, view, note, year, onYear) {
       face.hero({ label: 'เดือนที่สูงสุด', value: full.story.bestMonth ? full.story.bestMonth.label + ' ' + String(full.story.bestMonth.year).slice(-2) : '—', sub: full.story.bestMonth ? money(full.story.bestMonth.total) : '' })),
     kit.badge(full.forecast.confidence, full.usedRows, full.from, full.to),
     kit.section('ยอดวางบิลแต่ละปี', full.byYear.length ? billCols(full.byYear, 'ยอดวางบิลแต่ละปีปฏิทิน') : kit.empty('ยังไม่มีบิลที่ระบุปี')),
-    kit.section('12 เดือนข้างหน้า', tale, next ? kit.forecastChart(full.forecast.series, full.forecast.months) : null),
+    kit.section('12 เดือนข้างหน้า', tale, next ? h('div', { class: 'insb-forecast' }, h('p', { class: 'insb-forecast-tag' }, 'พยากรณ์'), kit.forecastChart(full.forecast.series, full.forecast.months)) : null),
     h('div', { class: 'insb-stage', dataset: { year: String(year) } },
       h('label', { class: 'ins-year' }, 'เลือกปีที่จะเทียบ', h('select', { 'aria-label': 'เลือกปีของยอดวางบิล', onchange: (e) => onYear(e.target.value) },
         h('option', { value: 'all', selected: year === 'all' }, 'ปีล่าสุดที่มีบิล'),
@@ -203,7 +374,7 @@ function billedBlock(kit, full, view, note, year, onYear) {
       readyPay.length ? face.spark(full.story.paySpark, 'ค่ากลางของวันที่รอรับเงิน') : null,
       readyPay.length ? columnChart(readyPay.map((r) => ({
         key: String(r.year), label: String(r.year), value: r.median, note: fmt.num(r.count) + ' บิล',
-      })), { unit: 'วัน', label: 'ค่ากลางของวันที่รอรับเงิน', ranked: false, hi: false, short: (v) => fmt.num(v, 1), full: (v) => fmt.num(v, 1) + ' วัน' }) : h('p', { role: 'status' }, 'ข้อมูลยังไม่พอ จะไม่แสดงแนวโน้มวันรับเงิน เพราะยังไม่มีปีที่ครบ 10 บิล'),
+      })), { unit: 'วัน', label: 'ค่ากลางของวันที่รอรับเงิน', ranked: false, hi: false, short: (v) => fmt.num(v, 1), full: (v) => fmt.num(v, 1) + ' วัน' }) : quiet('ข้อมูลยังไม่พอ จะไม่แสดงแนวโน้มวันรับเงิน เพราะยังไม่มีปีที่ครบ 10 บิล'),
       thinPay.length ? h('p', { role: 'status' }, 'ข้อมูลยังไม่พอในปี ' + thinPay.map((r) => r.year + ' (' + fmt.num(r.count) + ' บิล)').join(', ')) : null),
     kit.method(full.yearNote + ' ' + full.rule + ' บิลขายระหว่างบริษัทในเครือ ' + fmt.num(full.intercompany) + ' รายการไม่ถูกนับ บิลที่ไม่ได้ใส่ยอดก่อนภาษี ' + fmt.num(full.missingAmount) + ' รายการถูกนับเป็นจำนวนบิล แต่ไม่ถูกเดาเป็นเงิน'));
 }
