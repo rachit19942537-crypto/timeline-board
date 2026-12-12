@@ -1,5 +1,5 @@
 // Hand-worked cases for erp/insights-biz-data.js. Run: node erp/insights-biz-data.test.mjs
-import { salesPack, profitPack, receivablePack, guaranteePack, importPack, billedSalesPack, yearOf, beYear, WIN_RATE_REASON, DOUBLE_COUNT_RULE, MIN_STEP_SAMPLES, MIN_PAY_SAMPLES, TOP_DEPT } from './insights-biz-data.js';
+import { salesPack, profitPack, receivablePack, guaranteePack, importPack, billedSalesPack, yearOf, beYear, WIN_RATE_REASON, DOUBLE_COUNT_RULE, MIN_STEP_SAMPLES, MIN_PAY_SAMPLES, TOP_DEPT, BILL_MONTHS } from './insights-biz-data.js';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -164,6 +164,36 @@ eq('a long department list keeps the biggest and folds the rest', [
 ], [
   TOP_DEPT + 1, 'ฝ่าย0', { key: 'other', label: 'อื่น ๆ', total: 10, count: 1 }, TOP_DEPT,
 ]);
+
+const storyRows = [
+  { amount_before_vat: 100, bill_month: 1, bill_year_be: 2567 },
+  { amount_before_vat: 300, bill_month: 2, bill_year_be: 2567 },
+  { amount_before_vat: 100, bill_month: 6, bill_year_be: 2567 },
+  { amount_before_vat: 200, bill_month: 1, bill_year_be: 2568 },
+  { amount_before_vat: 100, bill_month: 2, bill_year_be: 2568 },
+  { amount_before_vat: 50, bill_month: 6, bill_year_be: 2568 },
+  { amount_before_vat: 999, bill_month: 2, bill_year_be: 2568, intercompany: true },
+];
+const told = billedSalesPack(storyRows, { today: '2025-06-01', asOf: '2025-06' });
+eq('story keeps the best month, average bill and a gap in the running total', [
+  told.story.avgBill, told.story.bestYear, told.story.bestMonth, told.story.compareYear,
+  told.story.yoy.filter((r) => r.current != null || r.previous != null).map((r) => [r.label, r.current, r.previous]),
+  told.story.cumulative.filter((r) => [1, 2, 3, 6].includes(r.month)).map((r) => [r.month, r.current, r.previous]),
+  told.story.season.filter((r) => r.index != null).map((r) => [r.label, r.index]),
+], [
+  116.67, { year: 2567, total: 500 }, { year: 2567, month: 2, label: 'ก.พ.', total: 300 }, 2568,
+  [['ม.ค.', 200, 100], ['ก.พ.', 100, 300], ['มิ.ย.', 50, 100]],
+  [[1, 200, 100], [2, 300, 400], [3, 300, 400], [6, 350, 500]],
+  [['ม.ค.', 105.88], ['ก.พ.', 141.18], ['มิ.ย.', 52.94]],
+]);
+eq('a blank month stays null on the heat grid', told.story.heat.find((c) => c.year === 2568 && c.month === 3).value, null);
+eq('month names stay in calendar order', BILL_MONTHS[0] + BILL_MONTHS[11], 'ม.ค.ธ.ค.');
+const fullYears = [];
+for (const be of [2565, 2566, 2567]) {
+  for (let month = 1; month <= 12; month++) fullYears.push({ amount_before_vat: 100, bill_month: month, bill_year_be: be, amount_before_vat_note: 0 });
+}
+const ahead = billedSalesPack(fullYears, { today: '2025-01-15', asOf: '2025-01' });
+eq('twelve forecast months add up when every month exists', [ahead.forecast.confidence, ahead.story.next12], ['good', { low: 1200, mid: 1200, high: 1200 }]);
 
 if (fail) { console.log(fail + ' failed, ' + pass + ' passed'); process.exit(1); }
 console.log(pass + ' passed');

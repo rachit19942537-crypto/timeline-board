@@ -13,6 +13,7 @@ export const BILLED_YEAR_NOTE =
   'ปีในชีตคือปีปฏิทิน พ.ศ. ของวันที่วางบิล ไม่ใช่ปีงบประมาณ';
 export const MIN_PAY_SAMPLES = 10;
 export const TOP_DEPT = 8;
+export const BILL_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 export const WIN_RATE_REASON =
   'บันทึกเฉพาะงานที่ได้ ไม่มีรายการที่ไม่ได้งาน จึงคำนวณอัตราได้งานจริงไม่ได้ ตัวเลขด้านล่างเป็นสมมติฐาน ไม่ใช่สถิติ';
 export const WON_STATUS = ['ได้งาน', 'ส่งมอบแล้ว'];
@@ -346,6 +347,67 @@ export function billedSalesPack(rows, { asOf, today, year = null } = {}) {
     year: g.year, count: g.days.length, enough: g.days.length >= MIN_PAY_SAMPLES,
     median: g.days.length >= MIN_PAY_SAMPLES ? payMedian(g.days) : null,
   }));
+  const payAll = new Map();
+  for (const row of withYear) {
+    if (row.days == null) continue;
+    const g = payAll.get(row.year) || [];
+    g.push(row.days);
+    payAll.set(row.year, g);
+  }
+  const payTrend = [...payAll.entries()].sort((a, b) => a[0] - b[0]).map(([year, days]) => ({
+    year, count: days.length, enough: days.length >= MIN_PAY_SAMPLES,
+    median: days.length >= MIN_PAY_SAMPLES ? payMedian(days) : null,
+  }));
+  const cell = new Map();
+  for (const row of dated) {
+    const key = row.year + '-' + row.month;
+    const g = cell.get(key) || { year: row.year, month: row.month, cents: 0 };
+    g.cents += row.cents;
+    cell.set(key, g);
+  }
+  const at = (y, m) => (cell.has(y + '-' + m) ? baht(cell.get(y + '-' + m).cents) : null);
+  const yearList = [...new Set(known)].sort((a, b) => a - b);
+  const compareYear = focusYear ?? (yearList.includes(now) ? now : (yearList.length ? yearList.at(-1) : null));
+  const walk = (year) => {
+    let sum = 0;
+    let seen = false;
+    return BILL_MONTHS.map((label, i) => {
+      const value = year == null ? null : at(year, i + 1);
+      if (value != null) { sum += value; seen = true; }
+      return { month: i + 1, label, value, ytd: seen ? round2(sum) : null };
+    });
+  };
+  const currentWalk = walk(compareYear);
+  const previousWalk = walk(compareYear == null ? null : compareYear - 1);
+  const yoy = currentWalk.map((row, i) => ({
+    month: row.month, label: row.label, current: row.value, previous: previousWalk[i].value,
+  }));
+  const cumulative = currentWalk.map((row, i) => ({
+    month: row.month, label: row.label, current: row.ytd, previous: previousWalk[i].ytd,
+  }));
+  const means = BILL_MONTHS.map((label, i) => {
+    const values = yearList.map((y) => at(y, i + 1)).filter((v) => v != null);
+    return { month: i + 1, label, years: values.length, mean: values.length ? values.reduce((s, v) => s + v, 0) / values.length : null };
+  });
+  const presentMeans = means.filter((row) => row.mean != null);
+  const overall = presentMeans.length ? presentMeans.reduce((s, row) => s + row.mean, 0) / presentMeans.length : null;
+  const season = means.map((row) => ({
+    month: row.month, label: row.label, years: row.years,
+    index: row.mean == null || !overall ? null : round2((row.mean / overall) * 100),
+  }));
+  const heat = yearList.flatMap((y) => BILL_MONTHS.map((_, i) => ({ year: y, month: i + 1, value: at(y, i + 1) })));
+  const bestCell = [...cell.values()].sort((a, b) => b.cents - a.cents || b.year - a.year || a.month - b.month)[0] || null;
+  const pricedThis = now == null ? [] : withYear.filter((r) => r.year === now && r.cents != null);
+  let bestYear = null;
+  for (const y of yearList) {
+    const total = yearTotal(y);
+    if (!bestYear || total > bestYear.total || (total === bestYear.total && y > bestYear.year)) bestYear = { year: y, total };
+  }
+  const next12 = outlook.confidence === 'none' || !outlook.months.length ? null : {
+    low: round2(outlook.months.reduce((s, m) => s + m.low, 0)),
+    mid: round2(outlook.months.reduce((s, m) => s + m.mid, 0)),
+    high: round2(outlook.months.reduce((s, m) => s + m.high, 0)),
+  };
   const thisTotal = now == null ? 0 : yearTotal(now);
   const lastTotal = now == null ? 0 : yearTotal(now - 1);
   return {
@@ -375,8 +437,23 @@ export function billedSalesPack(rows, { asOf, today, year = null } = {}) {
     byBrand: groupBy(moneyRows(focus), (r) => r.brand),
     byMethod: groupBy(moneyRows(focus), (r) => r.method),
     byKind: groupBy(moneyRows(focus), (r) => r.kind),
-    years: [...new Set(known)].sort((a, b) => a - b),
+    years: yearList,
     pay,
+    payTrend,
+    story: {
+      avgBill: pricedThis.length ? round2(baht(sumCents(pricedThis, (r) => r.cents)) / pricedThis.length) : null,
+      avgBills: pricedThis.length,
+      bestYear,
+      bestMonth: bestCell ? { year: bestCell.year, month: bestCell.month, label: BILL_MONTHS[bestCell.month - 1], total: baht(bestCell.cents) } : null,
+      compareYear,
+      comparePrev: compareYear == null ? null : compareYear - 1,
+      yoy,
+      cumulative,
+      season,
+      heat,
+      next12,
+      paySpark: payTrend.filter((row) => row.enough).map((row) => row.median),
+    },
     forecast: {
       confidence: outlook.confidence,
       series,
