@@ -355,3 +355,13 @@
 .si-status[data-status=down],.si-status[data-status=gone] {color:var(--viz-negative)}
 
 .sh-report .si-tabs .btn[aria-pressed=true]:is(:hover,:focus) {background:var(--viz-blue);color:var(--viz-on-accent)}
+
+.sh-pending:empty {display:none}
+.sh-pending,.sp-controls,.sp-invoice header {display:flex; flex-wrap:wrap; gap:.6rem; align-items:center}
+.sh-pending .btn {white-space:normal;text-align:start}
+.sp-invoices {display:grid;gap:.65rem}
+.sp-invoice {padding:.85rem;border:1px solid var(--line);border-radius:.7rem;overflow-wrap:anywhere}
+.sp-invoice dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:.5rem}
+.sp-invoice dt {font-size:.85em;color:var(--muted)}
+.sp-invoice dd {margin:0;font-variant-numeric:tabular-nums}
+.sp-controls + .sp-controls {margin-top:.8rem}
