@@ -6,12 +6,57 @@
 .ins-year select{min-height:44px}
 .ins-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem}
 .ins-list{list-style:none;margin:0;padding:0;display:grid;gap:.2rem}
-.ins-list li{display:flex;justify-content:space-between;gap:.75rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.ins-list li{display:flex;justify-content:space-between;gap:.75rem;padding:.35rem 0;border-bottom:1px solid var(--border)}
 .ins-list span{min-width:0}
 .ins-sliders{display:grid;gap:.65rem}
 .ins-sliders label{display:grid;gap:.2rem}
 .ins-sliders input[type=range]{width:100%;max-width:28rem}
 .ins-biz select,.ins-biz input[type=number]{min-height:44px}
+.insb-lede{margin:0;color:var(--muted);max-width:46rem}
+.insb-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem}
+.insb-hero{position:relative;overflow:hidden;min-width:0;display:grid;gap:.2rem;align-content:start;padding:1rem;border-radius:1rem;border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border));background:linear-gradient(165deg,color-mix(in srgb,var(--accent) 16%,var(--surface)),var(--surface));box-shadow:0 16px 36px -24px color-mix(in srgb,var(--accent) 80%,transparent);animation:insb-rise .5s ease both}
+.insb-hero:nth-child(2){animation-delay:.06s}
+.insb-hero:nth-child(3){animation-delay:.12s}
+.insb-hero:nth-child(4){animation-delay:.18s}
+.insb-hero:nth-child(5){animation-delay:.24s}
+.insb-hero span{color:var(--muted);font-size:.82rem}
+.insb-hero strong{font-size:clamp(1.2rem,2vw,1.65rem);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.insb-hero small{color:var(--muted)}
+.insb-trend{font-weight:700;font-variant-numeric:tabular-nums}
+.insb-trend.up{color:var(--success-text)}
+.insb-trend.down{color:var(--danger-text)}
+.insb-trend.flat{color:var(--muted)}
+.insb-spark{display:block;width:100%;height:32px;margin-top:.25rem}
+.insb-spark polyline{stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.insb-stage{display:grid;gap:.75rem;animation:insb-rise .45s ease}
+.insb-source{display:grid;gap:.75rem;min-width:0;margin-top:.4rem;padding:1rem;border-radius:1rem;border:1px dashed var(--border);background:color-mix(in srgb,var(--surface-2) 70%,transparent)}
+.insb-source h2{margin:0}
+.insb-heat-wrap,.insb-combo{max-width:100%;overflow-x:auto}
+.insb-heat{display:grid;gap:3px;width:max-content;align-items:center}
+.insb-heat-year,.insb-heat-month{font-size:11px;color:var(--muted)}
+.insb-cell{display:block;width:1.7rem;height:1.15rem;border-radius:4px;background:var(--surface-2)}
+.insb-cell:not(.empty){background:color-mix(in srgb,var(--accent) calc(var(--ink) * 100%),var(--surface-2))}
+.insb-cell.neg{background:color-mix(in srgb,var(--danger) calc(var(--ink) * 100%),var(--surface-2))}
+.insb-combo{position:relative;min-width:0;display:grid;gap:.2rem}
+.insb-combo-stage{position:relative;height:150px;min-width:max(100%,calc(var(--n,12) * 32px))}
+.insb-combo-bars,.insb-combo-names{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(28px,1fr);min-width:max(100%,calc(var(--n,12) * 32px))}
+.insb-combo-bars{height:150px;align-items:end}
+.insb-combo-col{position:relative;height:100%;min-width:0}
+.insb-combo-col i{position:absolute;left:22%;right:22%;border-radius:6px 6px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 70%,white),var(--accent))}
+.insb-combo-names small{display:block;text-align:center;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insb-combo svg{position:absolute;inset:0;height:150px;width:100%;overflow:visible}
+.insb-line{fill:none;stroke:var(--warning-text,var(--accent));stroke-width:1.6;vector-effect:non-scaling-stroke}
+.insb-zero{stroke:var(--border);stroke-width:.4}
+.insb-key{margin:.35rem 0 0;color:var(--muted);font-size:.82rem}
+@keyframes insb-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .insb-stage,.insb-hero{animation:none}
+}
+@media print{
+  .insb-hero,.insb-source{box-shadow:none;background:none}
+  .insb-stage{animation:none}
+  .insb-heat-wrap,.insb-combo{overflow:visible}
+}
 @media (max-width:400px){
   .ins-list li{flex-direction:column;align-items:flex-start}
 }
