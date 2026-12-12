@@ -1,6 +1,7 @@
 // ERP Survey — the one place that defines the menu.
 // Groups, labels, routes, role rules and per-user menu visibility.
 // Modules do not describe the menu any more: add or move an entry here, nowhere else.
+import { tabs as insightsTabs } from './insights-tabs.js';
 import { MILESTONES_ON } from './features.js';
 
 /* ============================================================ menu groups (stable keys) */
@@ -18,6 +19,7 @@ export const NAV_GROUPS = [
   { key: 'purchase-import', label: 'สั่งซื้อต่างประเทศ', permissionGroup: 'purchase' },
   { key: 'projects', label: 'โครงการ' },
   { key: 'finance', label: 'การเงิน' },
+  { key: 'insights', label: 'วิเคราะห์และพยากรณ์' },
   { key: 'cost', label: 'คิดต้นทุนนำเข้า' },
   { key: 'master', label: 'ข้อมูลหลัก' },
   { key: 'settings', label: 'ตั้งค่า' },
@@ -29,7 +31,7 @@ const LEGACY_VISIBLE_GROUPS = ['home', 'help'];
 
 const GROUP_ICON = {
   home: 'home', timeline: 'calendar', quotation: 'quote', price: 'chart', purchase: 'cart', 'purchase-import': 'truck', projects: 'folder',
-  finance: 'money', cost: 'calculator', master: 'database', settings: 'settings', help: 'help',
+  finance: 'money', insights: 'chart', cost: 'calculator', master: 'database', settings: 'settings', help: 'help',
 };
 
 /* ============================================================ menu entries */
@@ -83,6 +85,7 @@ const MENU = {
     { route: 'finance/profit', label: 'รายงานกำไร' },
     { route: 'finance/guarantees', label: 'หนังสือค้ำประกัน (LG)' },
   ],
+  insights: [{ route: 'insights/overview', label: 'วิเคราะห์และพยากรณ์' }],
   cost: [{ route: 'cost/calc', label: 'คิดต้นทุนนำเข้า' }],
   master: [
     { route: 'sales/customers', label: 'ลูกค้า' },
@@ -102,6 +105,7 @@ const MENU = {
 // Pages that left the menu. They still open by URL and from links inside pages (old bookmarks keep working).
 // group = the menu group they belong to (null = always allowed); under = the menu entry to highlight while they are open.
 const OFF_MENU = {
+  ...Object.fromEntries(insightsTabs.map(({key,label}) => ['insights/' + key, {group:'insights',under:'insights/overview',label}])),
   'quotation-purchase/receive': { group: 'purchase', under: 'quotation-purchase/domestic-receive', label: 'รอรับของทุกประเภท' },
   'quotation/dashboard': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคาทั้งหมด' },
   'sales/quotations': { group: 'quotation', under: 'quotation/quotes', label: 'ใบเสนอราคา (รายการเดิม)' },
@@ -161,7 +165,7 @@ export function roleCan(profile, action) {
  */
 export function menuCatalog() {
   // Both sidebars use the original purchase grant. Keep one editable set of stored rights.
-  return NAV_GROUPS.filter(g => !g.permissionGroup).map((g) => {
+  return NAV_GROUPS.filter(g => !g.permissionGroup && g.key !== 'insights').map((g) => {
     const purchase = g.key === 'purchase';
     const entries = purchase ? [...shownMenu('purchase'), ...shownMenu('purchase-import'),
       { route: 'quotation-purchase/receive', label: 'รอรับของ (ทั้งสองประเภท)' }]
@@ -180,6 +184,10 @@ function groupEnabled(profile, key) {
 /** Visibility preference alone, so ticks can be retained if the account's role changes. */
 export function menuItemEnabled(profile, route) {
   if (!profile) return false;
+  if (route.startsWith('insights/')) {
+    const key = route.split('/')[1];
+    return insightsTabs.some(tab => (key === 'overview' || tab.key === key) && tab.needs.every(source => routeAllowed(profile, source)));
+  }
   const { group, under } = routeInfo(route);
   if (profile.role === 'admin' || !group) return true;
   // A moved menu may keep the group key under which accounts originally granted it.
