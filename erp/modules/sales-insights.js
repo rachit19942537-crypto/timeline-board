@@ -313,7 +313,7 @@ export function salesInsights(rows, options, state, filterCustomer, detail) {
           )
         : table(
             [d.level === 'group' ? 'กลุ่มสินค้า' : 'ยี่ห้อ', 'บิล', 'ก่อน VAT (บาท)'],
-            d.items.map((r) => [
+            [...d.items].sort((a,b) => Number(a.label === 'ยังไม่จัดกลุ่ม') - Number(b.label === 'ยังไม่จัดกลุ่ม')).map((r) => [
               button(r.label, () => (d.level === 'group' ? path(r.label) : path(state.group, r.label))),
               r.count,
               amount(r.amount),
