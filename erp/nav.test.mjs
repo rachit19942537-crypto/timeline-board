@@ -8,7 +8,7 @@ const staff = { role: 'staff', active: true, menu_groups: null, menu_hidden: nul
 const fallback = { ...staff, menu_groups: ['finance'], menu_hidden: undefined };
 
 test('existing 0009 group choices still allow home, help and PIN', () => {
-  assert.deepEqual(buildMenu(fallback).map(({ key }) => key), ['home', 'finance', 'help']);
+  assert.deepEqual(buildMenu(fallback).map(({ key }) => key), ['home', 'finance', 'insights', 'help']);
   assert.equal(routeAllowed(fallback, 'admin/pin'), true);
   assert.equal(routeAllowed(fallback, 'projects/list/123'), false);
 });

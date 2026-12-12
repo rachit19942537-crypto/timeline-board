@@ -126,6 +126,13 @@ function tableOf(columns, rows, { foot = null, stack = false, cls = '', label = 
 // refresh button or another account reads again. reference / access / users are read when their tab first opens.
 let cache = null;
 
+export function readCostEntries() {
+  return loadRows('erp_cost_entries', 'id,category_code,year_be,month,company_code,item,supplier,amount,note,updated_at', 'id', q => q.is('deleted_at',null));
+}
+export function readCostCategories() {
+  return loadRows('erp_cost_categories','*','code');
+}
+
 export async function mountCompanyCosts(root, ctx) {
   if (!document.querySelector('link[href="' + style + '"]')) document.head.append(h('link', { rel: 'stylesheet', href: style }));
   const me = user();
@@ -171,8 +178,8 @@ export async function mountCompanyCosts(root, ctx) {
   async function read() {
     const [groups, cats, entries, donations] = await Promise.all([
       loadRows('erp_cost_groups', '*', 'code'),
-      loadRows('erp_cost_categories', '*', 'code'),
-      loadRows('erp_cost_entries', 'id,category_code,year_be,month,company_code,item,supplier,amount,note,updated_at', 'id', (q) => q.is('deleted_at', null)),
+      readCostCategories(),
+      readCostEntries(),
       loadRows('erp_cost_donations', 'id,year_be,company_code,estimate,general,education,reported_remaining,note,updated_at', 'id', (q) => q.is('deleted_at', null)),
     ]);
     return { userId: me.id, at: new Date(), groups: sorted(groups), cats: sorted(cats), entries, donations, reference: null, access: null, users: null };

@@ -256,10 +256,10 @@ function list(root,rows,summary,facets,q,page,search) {
 }
 
 // Fetch headers only. A receipt's item array is loaded when its preview opens.
-async function matchingHeaders(q,kind,signal) {
+export async function matchingHeaders(q,kind,signal,includeLines=false) {
   const batch=500;
   const read=async(from,size,count)=>{
-    const select=sb.from(historyTable).select(historyListFields,count?{count:'exact'}:{});
+    const select=sb.from(historyTable).select(includeLines ? historyListFields+',lines' : historyListFields,count?{count:'exact'}:{});
     const query=filterHistory(select,{...Object.fromEntries(q),kind});
     const result=await orderHistory(query,q.get('sort')).range(from,from+size-1).abortSignal(signal);
     if(result.error)throw result.error;

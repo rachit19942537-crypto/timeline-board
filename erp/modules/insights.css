@@ -1,0 +1,132 @@
+.insights {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  color: var(--text);
+}
+.ins-section > * {
+  min-width: 0;
+}
+.ins-body,
+.insights,
+.ins-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+.insights h1,
+.insights h2 {
+  margin: 0;
+}
+.insights h2 {
+  font-size: 1.1rem;
+}
+.insights nav,
+.ins-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.insights nav a {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.6rem;
+  color: inherit;
+}
+.insights nav [aria-current='page'] {
+  font-weight: 700;
+  background: var(--surface-2);
+  border-color: currentColor;
+}
+.ins-body,
+.ins-section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.ins-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0.8rem;
+}
+.ins-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: 0.8rem;
+  color: inherit;
+  align-content: start;
+}
+.ins-kpi,
+.ins-confidence {
+  display: grid;
+  gap: 0.15rem;
+}
+.ins-kpi strong {
+  font-size: 1.4rem;
+}
+.ins-confidence small {
+  color: var(--muted);
+}
+.insights details > summary {
+  cursor: pointer;
+}
+.ins-plot {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.35rem;
+  padding: 0.5rem;
+}
+.ins-column {
+  flex: 1 0 36px;
+  text-align: center;
+}
+.ins-track {
+  height: 130px;
+  position: relative;
+  border-bottom: 1px solid currentColor;
+}
+.ins-track i {
+  position: absolute;
+  left: 12%;
+  width: 76%;
+  background: var(--accent, #368ba4);
+}
+.ins-track i.est {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--accent, #368ba4) 3px 5px);
+  border: 1px solid var(--accent, #368ba4);
+}
+.ins-track b {
+  position: absolute;
+  left: 36%;
+  width: 28%;
+  border-block: 2px solid currentColor;
+  min-height: 2px;
+  background: linear-gradient(to right, transparent 45%, currentColor 45% 55%, transparent 55%);
+}
+.insights p {
+  margin: 0.25rem 0;
+}
+.insights select,
+.insights input {
+  max-width: 100%;
+}
+@media print {
+  .insights nav,
+  .ins-filters {
+    display: none;
+  }
+  .ins-section {
+    break-inside: avoid;
+  }
+  .ins-plot {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .ins-column {
+    min-width: 0;
+    font-size: 8pt;
+  }
+  .ins-track {
+    print-color-adjust: exact;
+  }
+}

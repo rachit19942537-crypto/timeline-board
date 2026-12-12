@@ -7,7 +7,8 @@ import { companyColours } from './company-colour.js';
 
 import { months, digits, dateKey, documentDate, amount, poBaht } from './report-values.js';
 export { dateKey, documentDate, amount, poBaht };
-export const fiscalYear = (iso) => Number(iso.slice(0, 4)) + (Number(iso.slice(5, 7)) >= 10 ? 1 : 0) + 543;
+export { fiscalYear } from './forecast.js';
+import { fiscalYear } from './forecast.js';
 export function costYear(row) {
   const yr = digits(row.fiscal_year);
   if (/^\d{4}$/.test(yr)) return String(+yr >= 2400 ? +yr : +yr + 543);
