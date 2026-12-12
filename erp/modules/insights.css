@@ -702,3 +702,58 @@ html.fx-off :is(.insights, .sh-report, .sh-drawer) * {
  html[data-theme] :is(.insights,.sh-report){--viz-pale:#ddd}
  .viz-long details{break-inside:auto}.viz-long details p{break-inside:avoid}
 }
+
+/* The axis shares the column plot's height and its wide/narrow scale. */
+:is(.insights,.sh-report) .chart-track-scroll {overflow-x:auto;min-width:0;padding-block:2px}
+:is(.insights,.sh-report) .chart-frame {--plot:150px;position:relative;padding-inline:3.05rem .4rem;min-width:fit-content}
+:is(.insights,.sh-report) .chart-frame:has(.compact) {--plot:92px}
+:is(.insights,.sh-report) .chart-frame .vcols {--plot:inherit;grid-template-columns:repeat(var(--n),minmax(2.4rem,1fr));gap:5px}
+:is(.insights,.sh-report) .chart-axis {position:absolute;inset:24px .4rem auto 3.05rem;height:var(--plot);pointer-events:none}
+:is(.insights,.sh-report) .axis-wide,:is(.insights,.sh-report) .chart-single {display:block!important}
+.chart-tick,.chart-average {position:absolute;inset-inline:0;border-block-end:1px solid var(--border);height:0}
+.chart-tick {font-size:.68rem;line-height:1;color:var(--muted);text-indent:-2.95rem;font-variant-numeric:tabular-nums}
+.chart-average {border-block-end:1px dashed var(--muted);z-index:1;text-align:left;font-size:0}
+.chart-average::before {content:'เฉลี่ย';position:absolute;right:100%;margin-right:.14rem;bottom:-.6em;font-size:.64rem;line-height:1;background:var(--surface);color:var(--text)}
+.chart-single {font-size:.8rem;color:var(--muted);margin-top:.5rem}
+:is(.insights,.sh-report) .vcol-plot::before {background:transparent}
+:is(.insights,.sh-report) .vcol-bar:not(.vcol-stack) {
+  background:linear-gradient(150deg,color-mix(in srgb,var(--series) 70%,var(--viz-light)),var(--series) 50%,color-mix(in srgb,var(--series) 83%,var(--viz-hero-start,var(--text))));
+  border-radius:.48rem .48rem .1rem .1rem;box-shadow:inset 0 1px 0 var(--viz-pale),0 2px 6px var(--viz-shadow)}
+:is(.insights,.sh-report) .vcol.neg .vcol-bar {border-radius:.1rem .1rem .48rem .48rem}
+.chart-peak .vcol-val,.vcol-latest-year .vcol-name {font-weight:800}
+.vcol-latest-year .vcol-name {text-decoration:underline;text-decoration-color:var(--viz-blue);text-underline-offset:3px}
+:is(.insights,.sh-report) .vcols:has(.vcol:is(:hover,:focus-visible)) .vcol:not(:hover,:focus-visible) .vcol-bar {opacity:.52}
+:is(.insights,.sh-report) .chart-tips>.chart-tip:not([hidden]) {display:grid;gap:.2rem;padding:.6rem .85rem;border:1px solid var(--border);border-inline-start:3px solid var(--viz-blue);border-radius:.65rem;background:var(--surface);color:var(--text);box-shadow:0 6px 20px var(--viz-shadow);text-align:start;font-size:.8rem;line-height:1.45;pointer-events:none}
+.chart-tip strong {font-weight:750}
+:is(.insights,.sh-report) .vdonut-total small {max-width:11ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.insights,.sh-report) .vdonut-ring .ring-wall {opacity:.22}
+:is(.insights,.sh-report) .vdonut-ring circle.on {stroke-width:19.5}
+.viz-line path.viz-area {stroke:none}
+.viz-line path.viz-curve {stroke-linecap:round;stroke-linejoin:round}
+.viz-point {fill:var(--viz-gold);stroke:var(--surface);stroke-width:2;opacity:0}
+.viz-chart:not(.mute-line) .viz-mark:is(:hover,:focus) .viz-point {opacity:1}
+.viz-mean {stroke:var(--muted);stroke-dasharray:5 4;opacity:.7}
+.heat-scale {display:flex;gap:.5rem;align-items:center;color:var(--muted);margin-top:.45rem}
+.heat-scale i {width:4.7rem;height:.5rem;border-radius:1rem;background:linear-gradient(90deg,var(--viz-heat-low),var(--viz-heat-high))}
+.viz-cell {border-radius:5px}
+:is(.insights,.sh-report) :is(.chart-state,.ins-empty)::before {content:'';display:block;margin:0 auto .55rem;width:2.8rem;height:1.65rem;border-inline-start:1px solid var(--muted);border-bottom:1px solid var(--muted);background:linear-gradient(var(--border),var(--border)) 20% 100%/15% 38% no-repeat,linear-gradient(var(--border),var(--border)) 50% 100%/15% 76% no-repeat,linear-gradient(var(--border),var(--border)) 80% 100%/15% 55% no-repeat}
+@container (max-width:339px) {
+  :is(.insights,.sh-report) .chart-frame {--plot:132px}
+  :is(.insights,.sh-report) .chart-frame .vcols {--n:var(--small-bars)}
+  :is(.insights,.sh-report) .axis-wide {display:none!important}
+  :is(.insights,.sh-report) .axis-small {display:block!important}
+}
+@media(max-width:479px) {
+  :is(.insights,.sh-report) .chart-frame {--plot:132px}
+  :is(.insights,.sh-report) .chart-frame .vcols {--n:var(--small-bars)}
+  :is(.insights,.sh-report) .axis-wide {display:none!important}
+  :is(.insights,.sh-report) .axis-small {display:block!important}
+}
+@keyframes viz-trace {from {stroke-dashoffset:1} to {stroke-dashoffset:0}}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.fx-off) .viz-enter .viz-curve {stroke-dasharray:1;animation:viz-trace .6s ease-out}
+  html:not(.fx-off) .viz-enter .viz-hatch {animation-duration:.6s}
+}
+
+html[data-theme='dark'] :is(.insights,.sh-report) .vcol-bar:not(.vcol-stack) {box-shadow:0 0 8px color-mix(in srgb,var(--series) 22%,transparent)}
+html[data-theme='dark'] .viz-curve {filter:drop-shadow(0 0 2px color-mix(in srgb,var(--viz-gold) 28%,transparent))}
