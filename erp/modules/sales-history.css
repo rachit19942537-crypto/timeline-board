@@ -335,3 +335,23 @@
 .sp-plot {position:relative}
 .sp-plot .sp-track i {border-radius:3px;background-image:linear-gradient(130deg,transparent,color-mix(in srgb,var(--text) 12%,transparent))!important}
 .sp-plot .sp-track i:is(:hover,:focus-visible) {outline:2px solid var(--text);outline-offset:-2px}
+
+.si-analysis {min-width:0}
+.si-summary ul {margin:.45rem 0 0;padding-inline-start:1.4rem;line-height:1.65}
+.si-summary li::marker {color:var(--viz-blue)}
+.si-more {margin-top:1rem;border-top:1px solid var(--border);padding-top:.7rem}
+.si-more summary {cursor:pointer;font-weight:700}
+.si-tabs,.si-crumb,.si-tools,.si-inputs,.si-metrics {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.si-tools:not(:empty),.si-tabs,.si-inputs,.si-crumb {margin-block:.65rem}
+.si-tabs button[aria-pressed=true] {background:var(--viz-blue);color:var(--viz-on-accent);border-color:transparent}
+.si-inputs label,.si-metric {display:grid;gap:.3rem}
+.si-metric {flex:1 1 9rem;padding:.65rem .8rem;background:var(--surface-2);border-inline-start:3px solid var(--viz-blue);border-radius:.4rem;font-variant-numeric:tabular-nums}
+.si-callout {color:var(--text);font-weight:650}
+.si-scroll {max-height:26rem;overflow:auto;min-width:0}
+.si-scroll .sp-rank th:first-child {min-width:8rem}
+.si-scroll .viz-spark {width:6rem;height:1.7rem;color:var(--viz-blue)}
+.si-status {padding:.1em .45em;border-radius:.4rem;background:var(--surface-2)}
+.si-status[data-status=up],.si-status[data-status=new] {color:var(--viz-positive)}
+.si-status[data-status=down],.si-status[data-status=gone] {color:var(--viz-negative)}
+
+.sh-report .si-tabs .btn[aria-pressed=true]:is(:hover,:focus) {background:var(--viz-blue);color:var(--viz-on-accent)}
