@@ -1,3 +1,4 @@
+import { pendingInvoices } from './sales-pending.js';
 import { salesInsights } from './sales-insights.js';
 import {
   sb,
@@ -285,7 +286,9 @@ export async function mountSalesHistory(root) {
     registerTitle.scrollIntoView({ block: 'start' });
     registerTitle.focus({ preventScroll: true });
   });
+  const pending = pendingInvoices({admin, history: () => rows, refresh});
   root.append(
+    pending.host,
     optionsHost,
     toolsHost,
     h('label', { class: 'sh-toggle' }, exclude, ' ไม่นับขายระหว่างกันในยอดรวม'),
@@ -732,11 +735,13 @@ export async function mountSalesHistory(root) {
   }
   refresh().then(() => {
     if (active) {
+      pending.load();
       optional('sales-export',['mountExportButton','mountPrintButton']);
       optional('sales-views',['mountSavedViews']);
     }
   });
   return () => {
+    pending.stop();
     cleanups.forEach(stop => stop());
     active = false;
   };
