@@ -1,6 +1,7 @@
 import { h, sb, fmt } from '../core.js';
 import { columnChart } from '../chart-columns.js';
 import { guaranteePack, readPages } from '../insights-biz-data.js';
+import { bizFace } from './insights-sales.js';
 
 export const meta = { key: 'guarantees', label: 'หนังสือค้ำประกัน', needs: ['finance/guarantees'] };
 
@@ -33,12 +34,14 @@ export async function mount(host, ctx) {
   try {
     const pack = await read(ctx);
     if (ctx.signal.aborted) return { stop() {} };
-    const list = (rows) => rows.length ? h('ul', { class: 'ins-list' }, rows.slice(0, 8).map((r) => h('li', null, h('span', null, r.subject), h('span', null, money(r.amount || 0))))) : h('p', null, 'ไม่มี');
+    const list = (rows) => rows.length ? h('ul', { class: 'ins-list' }, rows.slice(0, 8).map((r) => h('li', null, h('span', null, r.subject), h('span', null, money(r.amount || 0))))) : h('p', { role: 'status' }, 'ไม่มี');
+    const face = bizFace(kit);
     host.replaceChildren(h('div', { class: 'ins-biz' },
-      h('div', { class: 'ins-kpis' },
-        kit.kpi('ยังมีผล', money(pack.openAmount)),
-        kit.kpi('เลยกำหนด ยังไม่คืน', fmt.num(pack.overdue.length) + ' ฉบับ'),
-        kit.kpi('ไม่มีวันสิ้นสุด', fmt.num(pack.noEnd.length) + ' ฉบับ')),
+      h('p', { class: 'insb-lede' }, 'หนังสือที่ยังไม่คืน และยังไม่เลยวันสิ้นสุด'),
+      h('div', { class: 'insb-hero-grid' },
+        face.hero({ label: 'ยังมีผล', value: money(pack.openAmount), sub: fmt.num(pack.openCount) + ' ฉบับ', spark: pack.schedule.map((m) => m.total) }),
+        face.hero({ label: 'เลยกำหนด ยังไม่คืน', value: fmt.num(pack.overdue.length) + ' ฉบับ', sub: money(pack.overdueAmount) }),
+        face.hero({ label: 'ไม่มีวันสิ้นสุด', value: fmt.num(pack.noEnd.length) + ' ฉบับ', sub: 'ยังไม่รู้ว่าวงเงินจะหลุดเมื่อไร' })),
       kit.badge(level(pack.datedOpen), pack.openCount, pack.limitYear, pack.limitYear),
       kit.section('วงเงินที่จะหลุดใน 24 เดือน', pack.schedule.some((m) => m.total) ? columnChart(pack.schedule.map((m) => ({ key: m.month, label: m.label, value: m.total, note: fmt.num(m.count) + ' ฉบับ' })), { unit: 'บาท', label: 'วงเงินที่จะหลุดแต่ละเดือน', ranked: false, hi: false }) : kit.empty('ยังไม่มีหนังสือที่มีผลและมีวันสิ้นสุดในช่วง 24 เดือน')),
       kit.section('วงเงินใช้ไปตอนนี้ และหลังหลุดใน 24 เดือน', pack.pools.length ? h('ul', { class: 'ins-list' }, pack.pools.map((p) => h('li', null, h('span', null, p.name), h('span', null, 'ใช้ ' + money(p.used) + ' → เหลือผูก ' + money(p.usedAfter))))) : kit.empty('ยังไม่มีวงเงินของปีนี้')),

@@ -1,6 +1,7 @@
 import { h, sb, fmt } from '../core.js';
 import { columnChart } from '../chart-columns.js';
 import { profitPack, readPages, DEFAULT_MARGIN } from '../insights-biz-data.js';
+import { bizFace } from './insights-sales.js';
 
 export const meta = { key: 'profit', label: 'กำไร', needs: ['finance/profit'] };
 const REPORTS = 'id,job_name,customer,fiscal_year,product,sales,total_cost,net';
@@ -42,13 +43,16 @@ export async function mount(host, ctx) {
     let line = DEFAULT_MARGIN;
     const paint = () => {
       const pack = profitPack(loaded.reports, loaded.projects, { line });
+      const face = bizFace(kit);
       host.replaceChildren(h('div', { class: 'ins-biz' },
-        h('p', null, pack.labelNote),
-        h('div', { class: 'ins-kpis' }, kit.kpi('กำไรตามแผนรวม', money(pack.planned)), kit.kpi('งานที่ต่ำกว่าเส้น', fmt.num(pack.below.length) + ' งาน')),
+        h('p', { class: 'insb-lede' }, pack.labelNote),
+        h('div', { class: 'insb-hero-grid' },
+          face.hero({ label: 'กำไรตามแผนรวม', value: money(pack.planned), sub: pack.from ? 'ปี ' + pack.from + ' ถึง ' + (pack.to || pack.from) : 'ยังไม่มีปี', spark: pack.byYear.map((r) => r.total) }),
+          face.hero({ label: 'งานที่ต่ำกว่าเส้น', value: fmt.num(pack.below.length) + ' งาน', sub: 'เส้น ' + fmt.num(line) + '%' })),
         kit.badge(level(pack.years), pack.count, pack.from, pack.to),
-        kit.section('อัตรากำไรตามสินค้า', pack.byProduct.length ? cols(pack.byProduct, 'กำไรตามสินค้า') : kit.empty()),
-        kit.section('อัตรากำไรตามลูกค้า', pack.byCustomer.length ? cols(pack.byCustomer, 'กำไรตามลูกค้า') : kit.empty()),
-        kit.section('อัตรากำไรตามปี', pack.byYear.length ? cols(pack.byYear, 'กำไรตามปีงบ') : kit.empty()),
+        kit.section('อัตรากำไรตามสินค้า', pack.byProduct.length ? cols(pack.byProduct, 'กำไรตามสินค้า') : kit.empty('ยังไม่มีสินค้าที่คำนวณกำไรได้')),
+        kit.section('อัตรากำไรตามลูกค้า', pack.byCustomer.length ? cols(pack.byCustomer, 'กำไรตามลูกค้า') : kit.empty('ยังไม่มีลูกค้าที่คำนวณกำไรได้')),
+        kit.section('อัตรากำไรตามปี', pack.byYear.length ? cols(pack.byYear, 'กำไรตามปีงบ') : kit.empty('ยังไม่มีปีที่คำนวณกำไรได้')),
         kit.section('งานที่ต่ำกว่าเส้นกำไร',
           h('label', null, 'เส้นกำไร (%) ', h('input', { type: 'number', min: '0', max: '100', step: '1', value: String(line), 'aria-label': 'เส้นกำไรเป็นเปอร์เซ็นต์',
             onchange: (e) => { const n = Number(e.target.value); if (Number.isFinite(n)) { line = Math.min(100, Math.max(0, n)); paint(); } } })),

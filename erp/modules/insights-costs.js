@@ -75,12 +75,16 @@ export async function mount(host, ctx) {
     body.replaceChildren(
       section(
         group.name + ' · ' + group.company,
-        kpi(
-          'ยอดจริงปีนี้ถึงเดือนนี้',
-          series.some((r) => r.month.startsWith(ctx.today.slice(0, 4))) ? money(actual) : 'ยังไม่มีข้อมูลปีนี้',
+        h(
+          'div',
+          { class: 'viz-kpi-grid' },
+          kpi(
+            'ยอดจริงปีนี้ถึงเดือนนี้',
+            series.some((r) => r.month.startsWith(ctx.today.slice(0, 4))) ? money(actual) : 'ยังไม่มีข้อมูลปีนี้',
+          ),
+          kpi('ค่าเฉลี่ยต่อเดือนที่มีข้อมูลในปีนี้', runRate == null ? 'ยังไม่มีเดือนที่ปิดแล้ว' : money(runRate)),
+          kpi('ประมาณการสิ้นปีนี้', full === null ? 'ข้อมูลยังไม่พอ' : fmt.num(Math.round(full)) + ' บาท'),
         ),
-        kpi('ค่าเฉลี่ยต่อเดือนที่มีข้อมูลในปีนี้', runRate == null ? 'ยังไม่มีเดือนที่ปิดแล้ว' : money(runRate)),
-        kpi('ประมาณการสิ้นปีนี้', full === null ? 'ข้อมูลยังไม่พอ' : fmt.num(Math.round(full)) + ' บาท'),
         method(
           'แยกตามบริษัทและหมวดเสมอ แต่ละปีอาจบันทึกคนละชุดหมวด จึงไม่เปรียบเทียบยอดรวมข้ามปี ประมาณการสิ้นปีรวมยอดจริงกับส่วนที่คาดว่ายังเหลือในเดือนนี้และเดือนถัดไป ต้องมีข้อมูลครบทุกเดือนที่ปิดแล้วของปีนี้',
         ),

@@ -130,3 +130,515 @@
     print-color-adjust: exact;
   }
 }
+
+/* Financial reports: blue for recorded amounts, amber for the second scale. */
+.insights,
+.sh-report,
+.ins-section,
+.viz-chart,
+.viz-heatbox,
+.ins-kpi {
+  --viz-blue: var(--accent, #255bdc);
+  --viz-light: color-mix(in srgb, var(--viz-blue) 56%, #65d3d0);
+  --viz-pale: color-mix(in srgb, var(--viz-blue) 13%, var(--surface));
+  --viz-gold: #a55a09;
+}
+html[data-theme='dark'] :is(.insights, .sh-report, .ins-section, .viz-chart, .viz-heatbox, .ins-kpi) {
+  --viz-gold: #ffc471;
+}
+.insights > h1 {
+  font-size: clamp(1.5rem, 2.6vw, 2.5rem);
+  letter-spacing: -0.025em;
+  margin: 0.3em 0;
+}
+.insights > nav {
+  padding: 0.4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 3px 14px #1935590b;
+}
+.insights nav a {
+  border: 0;
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 600;
+  transition: background 0.16s;
+}
+.insights nav a:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.insights nav [aria-current='page'] {
+  background: var(--viz-blue);
+  color: white;
+}
+.ins-section {
+  position: relative;
+  padding: clamp(15px, 2vw, 26px);
+  border-radius: 18px;
+  box-shadow: 0 6px 20px #18314c09;
+  gap: 14px;
+}
+.ins-section > h2 {
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
+  line-height: 1.45;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  color: var(--text);
+}
+.ins-section > h2:before {
+  content: '';
+  width: 4px;
+  height: 1.05em;
+  border-radius: 3px;
+  background: linear-gradient(var(--viz-light), var(--viz-blue));
+  flex: none;
+}
+.ins-grid > a.ins-section {
+  text-decoration: none;
+}
+.ins-grid > a.ins-section:hover {
+  border-color: var(--viz-blue);
+}
+.ins-kpi {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  padding: clamp(12px, 1.5vw, 20px);
+  border: 1px solid color-mix(in srgb, var(--viz-blue) 16%, var(--border));
+  border-radius: 14px;
+  background: linear-gradient(130deg, var(--surface) 24%, var(--viz-pale));
+  gap: 0.45rem;
+  align-content: start;
+}
+.ins-kpi:before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(var(--viz-light), var(--viz-blue));
+}
+.viz-klabel,
+.ins-kpi > small {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.ins-kpi strong {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  font-size: clamp(1.13rem, 1.65vw, 1.9rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+.ins-kpi strong.counting {
+  color: transparent;
+}
+.viz-count {
+  position: absolute;
+  inset: 0;
+  color: var(--text);
+}
+.viz-spark {
+  width: 120px;
+  max-width: 100%;
+  height: 34px;
+  color: var(--viz-blue);
+}
+.viz-trend {
+  width: fit-content;
+  font-size: 0.82rem;
+  font-weight: bold;
+}
+.viz-trend.up {
+  color: var(--success, #13765e);
+}
+.viz-trend.down {
+  color: var(--danger, #b43b4c);
+}
+.ins-confidence {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ins-confidence > b,
+.sh-status {
+  border-radius: 99px;
+  background: var(--viz-pale);
+  color: var(--text);
+  font-size: 0.78rem;
+  padding: 0.2rem 0.65rem;
+}
+.ins-confidence[data-level='good'] > b {
+  background: color-mix(in srgb, #32b99a 22%, var(--surface));
+}
+.ins-empty,
+.ins-skeleton {
+  padding: 1rem;
+  color: var(--muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: 0.8rem;
+  background: var(--surface-2);
+}
+.ins-skeleton {
+  display: grid;
+  gap: 0.6rem;
+}
+.ins-skeleton i {
+  display: block;
+  width: 45%;
+  height: 0.65rem;
+  border-radius: 20px;
+  background: linear-gradient(100deg, var(--border), var(--surface), var(--border));
+  background-size: 200% 100%;
+}
+.ins-skeleton i:last-child {
+  width: 27%;
+}
+.ins-method {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.7rem;
+  background: var(--surface-2);
+}
+.ins-method summary,
+.viz-chart summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.viz-scroll {
+  overflow-x: auto;
+  min-width: 0;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.viz-chart,
+.viz-heatbox {
+  min-width: 0;
+  position: relative;
+}
+.viz-canvas {
+  display: block;
+  width: 100%;
+  height: 225px;
+  overflow: visible;
+}
+.viz-canvas text {
+  font-family: inherit;
+  font-size: 11px;
+  fill: var(--muted);
+}
+.viz-gridline {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+}
+.viz-band {
+  fill: color-mix(in srgb, var(--viz-blue) 18%, transparent);
+}
+.viz-now,
+.viz-whisker {
+  stroke: var(--viz-blue);
+  stroke-width: 1.4;
+}
+.viz-now {
+  stroke-dasharray: 3 3;
+}
+.viz-guide {
+  stroke: var(--muted);
+  stroke-dasharray: 2 4;
+  opacity: 0;
+}
+.viz-mark:is(:hover, :focus) .viz-guide {
+  opacity: 1;
+}
+.viz-line path {
+  stroke: var(--viz-gold);
+  stroke-width: 2.5;
+}
+.viz-line circle {
+  fill: var(--viz-gold);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.viz-chip {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: 99px;
+  padding: 0.25rem 0.7rem;
+  font: inherit;
+  font-size: 0.83rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.viz-chip:before {
+  content: '';
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  background: var(--viz-blue);
+}
+.viz-chip.estimated:before {
+  background: repeating-linear-gradient(45deg, var(--viz-blue) 0 2px, var(--viz-pale) 2px 4px);
+}
+.viz-chip.line:before {
+  height: 3px;
+  background: var(--viz-gold);
+}
+.viz-chip[aria-pressed='false'] {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+.mute-actual .viz-bar.actual,
+.mute-estimated :is(.viz-band, .viz-bar.estimated, .viz-whisker),
+.mute-line .viz-line {
+  opacity: 0.12;
+}
+.viz-heat {
+  display: grid;
+  grid-template-columns: 4ch repeat(12, minmax(25px, 1fr));
+  align-items: center;
+  gap: 4px;
+  min-width: 425px;
+  text-align: center;
+  padding: 0.5rem 1px;
+}
+.viz-heat small {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+.viz-cell {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.viz-cell.known,
+.viz-cell.neg {
+  background: color-mix(in srgb, var(--viz-blue) var(--intensity), var(--surface-2));
+  color: var(--text);
+}
+.viz-cell.neg {
+  background: color-mix(in srgb, var(--viz-gold) var(--intensity), var(--surface-2));
+}
+:is(.insights, .sh-report) .vcol-bar:not(.vcol-stack) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--series, var(--viz-blue)) 74%, white),
+    var(--series, var(--viz-blue))
+  );
+  border-radius: 5px 5px 1px 1px;
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--series, var(--viz-blue)) 16%, transparent);
+}
+:is(.insights, .sh-report) .vdonut-ring {
+  filter: drop-shadow(0 5px 6px #18264422);
+}
+:is(.insights, .sh-report) .vcols:has(.vcol:is(:focus, :hover)) .vcol:not(:hover, :focus),
+.viz-canvas:has(.viz-mark:is(:focus, :hover)) .viz-mark:not(:focus, :hover) .viz-bar {
+  opacity: 0.45;
+}
+:is(.insights, .sh-report) .vdonut:has(.on) circle[data-exact]:not(.on) {
+  opacity: 0.5;
+}
+@keyframes viz-arrive {
+  from {
+    opacity: 0.35;
+    transform: translateY(7px);
+  }
+}
+@keyframes viz-grow {
+  from {
+    scale: 1 0.04;
+  }
+}
+@keyframes viz-ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@keyframes viz-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes viz-stripe {
+  from {
+    transform: translateX(-7px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off) .viz-enter {
+    animation: viz-arrive 0.4s ease-out both;
+  }
+  html:not(.fx-off) .viz-enter .vcol-bar {
+    transform-origin: bottom;
+    animation: viz-grow 0.48s cubic-bezier(0.2, 0.75, 0.2, 1) calc(var(--i, 0) * 18ms) backwards;
+  }
+  html:not(.fx-off) .viz-enter circle[data-exact] {
+    animation: viz-ring 0.7s ease-out;
+  }
+  html:not(.fx-off) .viz-enter .viz-hatch {
+    animation: viz-stripe 0.8s ease-out;
+  }
+  html:not(.fx-off) .ins-skeleton i {
+    animation: viz-sheen 1.6s linear infinite;
+  }
+}
+html.fx-paused :is(.viz-enter, .viz-enter *, .ins-skeleton i) {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.insights, .sh-report, .sh-drawer),
+  :is(.insights, .sh-report, .sh-drawer) * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html.fx-off :is(.insights, .sh-report, .sh-drawer) * {
+  animation: none !important;
+  transition: none !important;
+}
+@media print {
+  :is(.insights, .sh-report) * {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+  }
+  .ins-kpi strong.counting {
+    color: inherit;
+  }
+  .viz-count,
+  .chart-tip,
+  .ins-skeleton {
+    display: none !important;
+  }
+  .viz-scroll {
+    overflow: visible;
+  }
+  .viz-canvas {
+    width: 100%;
+    min-width: 0 !important;
+    height: auto;
+  }
+  .viz-heat {
+    min-width: 0;
+  }
+  .viz-chart:has(.viz-mark:nth-of-type(30)) .viz-scroll {
+    display: none;
+  }
+  .viz-chart:has(.viz-mark:nth-of-type(30)) details::details-content {
+    display: contents;
+    content-visibility: visible;
+  }
+  .viz-chart:has(.viz-mark:nth-of-type(30)) details {
+    columns: 3;
+  }
+  .ins-section,
+  .ins-kpi {
+    background: white;
+    color: black;
+  }
+  .viz-cell,
+  .viz-canvas {
+    print-color-adjust: exact;
+  }
+}
+
+.viz-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 0.7rem;
+}
+.viz-chart .chart-tip,
+.viz-heatbox .chart-tip {
+  pointer-events: none;
+  z-index: 5;
+}
+.ins-section .vchart {
+  min-width: 0;
+}
+.ins-section .vcols {
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .viz-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:is(.insights, .sh-report) circle[data-exact] {
+  stroke: var(--ring-paint);
+}
+
+html[data-theme='dark'] :is(.insights, .sh-report, .ins-section, .viz-chart, .viz-heatbox, .ins-kpi) {
+  --viz-blue: #88b3ff;
+  --viz-light: #79d8d4;
+  --viz-pale: color-mix(in srgb, #82adff 17%, var(--surface));
+}
+html[data-theme='dark'] .insights nav [aria-current='page'] {
+  color: #11243e;
+}
+@media print {
+  .viz-long .viz-scroll {
+    display: none;
+  }
+  .viz-long details {
+    columns: 3;
+  }
+  .viz-long details::details-content {
+    display: contents;
+    content-visibility: visible;
+  }
+  .viz-long details summary {
+    display: none;
+  }
+}
+
+:is(.sh-summary, .insights) :is(.vcol-bar, .vcol-val, .vdonut-ring svg) {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off) .viz-enter .viz-mark:nth-of-type(-n + 18) .viz-bar {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: viz-grow 0.44s ease-out calc(var(--step, 0) * 18ms) backwards;
+  }
+}
+
+.viz-cell:is(:focus-visible, :hover) {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.viz-chart .chart-tip,
+.viz-heatbox .chart-tip {
+  white-space: normal;
+  max-width: min(100%, 320px);
+}
+
+.insights>h1.viz-heading{display:flex;align-items:center;gap:.65em;min-height:clamp(76px,7vw,108px);margin:0;padding:.65em .85em;color:#f6faff;border-radius:16px;isolation:isolate;position:relative;overflow:hidden;background:linear-gradient(110deg,#143956 5%,#16486e 68%,#286a7a);box-shadow:0 6px 24px #15324615}
+.viz-heading:after{content:"";pointer-events:none;position:absolute;z-index:-1;inset:0 0 0 45%;opacity:.24;background-image:linear-gradient(90deg,transparent 96%,#afdbe6 96%),linear-gradient(transparent 96%,#afdbe6 96%);background-size:24px 24px;mask-image:linear-gradient(110deg,transparent,#000)}
+.viz-heading>svg,.viz-heading>.icon{flex:none;width:1.7em;height:1.7em;padding:.32em;border:1px solid #8ad4dd66;border-radius:.43em;background:#95d1df1c;color:#beedf2}
+@media print{.insights>h1.viz-heading{background:white;color:black;box-shadow:none;min-height:0;padding:0}.viz-heading:after,.viz-heading>svg{display:none}}
+
+
+@media print{
+ :is(.insights,.sh-report,.ins-section,.viz-chart,.viz-heatbox,.ins-kpi){--surface:white;--surface-2:#f3f5f7;--border:#bac4ce;--text:#162435;--muted:#435063;--dim:#435063}
+ html[data-theme] :is(.insights,.sh-report,.ins-section,.viz-chart,.viz-heatbox,.ins-kpi){--viz-blue:#254c89;--viz-light:#417e9a;--viz-gold:#88520b;--viz-pale:#d7e3f0}
+ .viz-long details{break-inside:auto}.viz-long details p{break-inside:avoid}
+}

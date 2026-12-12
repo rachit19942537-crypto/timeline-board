@@ -1,7 +1,7 @@
 import { h, fmt } from '../core.js';
 import { ringChart } from '../charts.js';
 import { tabs } from '../insights-tabs.js';
-import { section, kpi, empty, method } from '../insights-kit.js';
+import { section, kpi, heroKpi, comboChart, empty, method } from '../insights-kit.js';
 import { forecast } from '../forecast.js';
 import { purchaseData, grouped, itemPrices } from '../insights-data.js';
 import { money, columns, evidence, outlook } from './insights-common.js';
@@ -107,10 +107,26 @@ export async function mount(host, ctx) {
         row.value /
         series.filter((r) => r.month < ctx.today.slice(0, 7) && r.month.endsWith('-' + row.label)).length,
     }));
+  const countsByYear = new Map(
+    grouped(
+      dated,
+      (r) => String(Number(r.doc_date.slice(0, 4)) + 543),
+      () => 1,
+    ).map((r) => [r.label, r.value]),
+  );
   host.replaceChildren(
     section(
       'ยอดจัดซื้อตามวันที่เอกสาร',
-      kpi('ยอดสุทธิที่ระบุเป็นบาท', known.length ? money(series.reduce((s, r) => s + r.value, 0)) : 'ยังไม่มีข้อมูล'),
+      h(
+        'div',
+        { class: 'viz-kpi-grid' },
+        heroKpi({
+          label: 'ยอดสุทธิที่ระบุเป็นบาท',
+          value: known.length ? money(series.reduce((s, r) => s + r.value, 0)) : 'ยังไม่มีข้อมูล',
+          spark: byYear.map((r) => r.value),
+        }),
+        heroKpi({ label: 'เอกสารที่มีวันที่', value: fmt.num(dated.length) + ' รายการ' }),
+      ),
       h(
         'p',
         null,
@@ -126,7 +142,15 @@ export async function mount(host, ctx) {
         'รวมยอดสุทธิบาทที่ทะเบียนบันทึกไว้ ปีปัจจุบันเป็นยอดถึงวันนี้ เดือนที่ไม่มีรายการไม่ถือเป็นศูนย์ สัดส่วนสกุลเงินนับจำนวนเอกสาร ไม่บวกเงินคนละสกุล',
       ),
     ),
-    section('ยอดตามปีปฏิทิน', columns(byYear)),
+    section(
+      'ยอดตามปีปฏิทิน',
+      comboChart(
+        [...countsByYear]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([label, line]) => ({ label, line, value: byYear.find((r) => r.label === label)?.value ?? null })),
+        { barLabel: 'ยอดสุทธิ', lineLabel: 'เอกสารที่มีวันที่', unit: 'บาท', lineUnit: 'รายการ' },
+      ),
+    ),
     section('ยอดรายเดือน', ctx.kit.forecastChart(series, [])),
     section('ซื้อในประเทศและต่างประเทศ', columns(sumBy((r) => (r.kind === 'import' ? 'ต่างประเทศ' : 'ในประเทศ')))),
     section(
