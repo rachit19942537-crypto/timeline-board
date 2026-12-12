@@ -1,0 +1,70 @@
+.sh-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.sh-filters label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.sh-filters label:first-child {
+  flex: 2 1 240px;
+}
+.sh-filters .input {
+  width: 100%;
+  min-width: 0;
+}
+.sh-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-drawer.modal-backdrop {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+.sh-drawer .modal {
+  width: min(100%, 580px);
+  max-height: 100%;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.sh-drawer dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr);
+  gap: 0.45rem 1rem;
+}
+.sh-drawer dt {
+  color: var(--muted);
+}
+.sh-drawer dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sh-drawer .modal-foot {
+  flex-wrap: wrap;
+}
+.sh-filters ~ div tfoot {
+  font-weight: 700;
+  background: var(--surface-2);
+}
+@media (max-width: 600px) {
+  .sh-filters ~ div tfoot tr {
+    display: block;
+  }
+  .sh-filters ~ div tfoot th {
+    display: block;
+  }
+  .sh-filters ~ div tfoot td {
+    display: flex;
+    justify-content: space-between;
+  }
+  .sh-filters ~ div tfoot td:before {
+    content: attr(data-label);
+  }
+}

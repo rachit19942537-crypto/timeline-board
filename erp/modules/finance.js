@@ -1864,6 +1864,7 @@ export default {
   pages: [
     { id: 'invoices', title: 'ใบแจ้งหนี้', mount: invoicesPage },
     { id: 'receipts', title: 'รับชำระเงิน', mount: page(receiptsPage) },
+    { id: 'sales-history', title: 'ยอดขายย้อนหลัง', mount: async root => (await import('./sales-history.js')).mountSalesHistory(root) },
     { id: 'income-register', title: 'ทะเบียนรับเงินตามงาน', mount: (root,ctx) => mountIncomeRegister(root,downloadCsv,ctx.params) },
     { id: 'expenses', title: 'ค่าใช้จ่าย', mount: page(expensesPage) },
     { id: 'company-costs', title: 'ค่าใช้จ่ายบริษัท', mount: mountCompanyCosts },
