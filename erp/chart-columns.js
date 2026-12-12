@@ -49,7 +49,9 @@ export function barTips(wrap) {
   };
   const show = (row) => {
     if (!row || !wrap.contains(row)) return;
-    tip.textContent = row.dataset.exact;
+    const [heading, ...lines] = (row.dataset.tip || row.dataset.exact).split(' · ');
+    if (!wrap.closest('.insights,.sh-report')) tip.textContent = row.dataset.exact;
+    else tip.replaceChildren(node('strong', '', heading), ...lines.map(line => node('span', '', line)));
     tip.hidden = false;
     const b = row.getBoundingClientRect(), p = wrap.getBoundingClientRect();
     const above = b.top - p.top - tip.offsetHeight - 4;
@@ -156,10 +158,21 @@ export function columnChart(rows, options = {}) {
   list.style.setProperty('--nn', !ranked && smallRows.length > 6 ? Math.ceil(smallRows.length / 2) : smallRows.length);
   list.style.setProperty('--zw', wideHeights[0].zero.toFixed(2));
   list.style.setProperty('--zn', smallHeights[0].zero.toFixed(2));
+  const annual = !ranked && live.every(r => /^(19|20|25|26)\d{2}$/.test(String(r.label))) &&
+    new Set(live.map(r => Number(r.label))).size === live.length;
+  const years = annual ? new Map(live.map(r => [Number(r.label), r.value])) : null;
+  const latest = annual ? Math.max(...years.keys()) : null;
+  const peak = Math.max(...live.map(r => r.value));
   const column = (row, wideAt, smallAt, at) => {
     const v = row.value, other = Boolean(row.other);
     const said = row.exact || [row.label + (other && row.count ? ` (${count(row.count)} รายการ)` : ''), full(v), options.share && sumPositive ? decimal(v*100/sumPositive)+'%' : '', Number.isFinite(row.count) && !row.other ? count(row.count)+' รายการ' : '', row.note, row.detail].filter(Boolean).join(' · ');
     const col = mark(row, 'vcol' + (row === leader || (leader && same(row, leader)) ? ' hi' : '') + (v < 0 ? ' neg' : '') + (other ? ' vcol-other' : '') + (row.tone ? ' ' + row.tone : ''), said);
+    if (v === peak && !other) col.classList.add('chart-peak');
+    if (annual && Number(row.label) === latest) col.classList.add('vcol-latest-year');
+    const previous = years?.get(Number(row.label) - 1);
+    col.dataset.tip = [said, !options.share && sumPositive && unit !== '%' ?
+      'สัดส่วน ' + decimal(v * 100 / sumPositive) + '%' : '', numeric(previous) ?
+      'ปีก่อน ' + full(previous) + ' (' + (v >= previous ? '+' : '') + full(v - previous) + ')' : ''].filter(Boolean).join(' · ');
     if (wideAt < 0) col.classList.add('vcol-narrow-only');
     else if (smallAt < 0) col.classList.add('vcol-wide-only');
     const colour = other ? '' : row.colour || TONES[row.tone] || (v < 0 ? TONES.neg : inkOf.get(row.key ?? row.label));
@@ -194,7 +207,36 @@ export function columnChart(rows, options = {}) {
     placed.push({ row, w: -1, n: j, at: (before.length ? Math.max(...before) : -1) + 0.5 + j / 1000 });
   });
   placed.sort((a, b) => a.at - b.at).forEach((p) => list.append(column(p.row, p.w, p.n, p.w >= 0 ? p.w : p.n)));
-  wrap.append(list);
+  // Axis ticks and the average use the scale of the bars actually drawn at this width.
+  function axis(data, mode) {
+    const values = data.map(r => r.value), low = Math.min(0, ...values), high = Math.max(0, ...values);
+    const axis = node('div', 'chart-axis axis-' + mode);
+    axis.style.display = 'none';
+    axis.setAttribute('aria-hidden', 'true');
+    for (const fraction of high === low ? [0] : [0, 0.5, 1]) {
+      const tick = node('span', 'chart-tick', short(low + fraction * (high - low)));
+      tick.style.bottom = fraction * 100 + '%';
+      axis.append(tick);
+    }
+    if (values.length > 1 && high > low) {
+      const avg = values.reduce((a,b) => a+b, 0) / values.length;
+      const rule = node('span', 'chart-average', 'เฉลี่ย');
+      rule.title = 'เฉลี่ย ' + full(avg);
+      rule.style.bottom = (avg - low) / (high - low) * 100 + '%';
+      axis.append(rule);
+    }
+    return axis;
+  }
+  list.style.setProperty('--small-bars', smallRows.length);
+  const scroll = node('div', 'chart-track-scroll'), frame = node('div', 'chart-frame');
+  frame.append(axis(wideRows, 'wide'), axis(smallRows, 'small'), list);
+  scroll.append(frame);
+  wrap.append(scroll);
+  if (live.length === 1) {
+    const note = node('small', 'chart-single', 'มีข้อมูล 1 รายการ');
+    note.style.display = 'none';
+    wrap.append(note);
+  }
   if (!merge) {
     // the count differs on a narrow screen, so each width has its own sentence
     const from = options.of || count(live.length) + ' รายการ';
@@ -236,14 +278,26 @@ export function ringChart(rows, options = {}) {
   ring.append(paints);
   const key = node('ul', 'vdonut-key');
   if (label) key.setAttribute('aria-label', label);
+  const middle = node('div', 'vdonut-total');
+  const totalText = options.total ?? (unit === 'บาท' ? words.short(total) : count(total));
+  const totalUnit = options.totalLabel ?? (unit === 'บาท' ? words.label.replace('หน่วย: ', '') : unit || 'รวม');
+  const centerValue = node('b', '', totalText), centerLabel = node('small', '', totalUnit);
+  middle.append(centerValue, centerLabel);
   live.forEach((row, i) => {
     const colour = row.colour || reportInk(i, inks[i]), share = decimal(percent[i]) + '%';
     const said = row.exact || [row.label, full(row.value), share, Number.isFinite(row.count) ? count(row.count)+' รายการ' : ''].filter(Boolean).join(' · ');
-    const gap = live.length > 1 ? Math.min(0.7, arcs[i].size / 3) : 0;
+    const gap = live.length > 1 ? Math.min(1.8, arcs[i].size / 3) : 0;
     const slice = document.createElementNS(NS, 'circle');
     for (const [name, value] of Object.entries({ cx: 60, cy: 60, r: 46, pathLength: 100, fill: 'none', stroke: colour, 'stroke-width': 17,
       'stroke-dasharray': (arcs[i].size - gap) + ' ' + (100 - arcs[i].size + gap), transform: 'rotate(' + (-90 + arcs[i].start * 3.6) + ' 60 60)' }))
       slice.setAttribute(name, value);
+    if (live.length > 1 && arcs[i].size - gap > 6) {
+      // A round cap extends half a stroke at each end. Compensate in pathLength units.
+      const cap = 100 * 17 / (2 * Math.PI * 46), length = arcs[i].size - gap - cap;
+      slice.setAttribute('stroke-linecap', 'round');
+      slice.setAttribute('stroke-dasharray', length + ' ' + (100 - length));
+      slice.setAttribute('transform', 'rotate(' + (-90 + (arcs[i].start + cap / 2) * 3.6) + ' 60 60)');
+    }
     const gradient = document.createElementNS(NS,'linearGradient');
     gradient.id='erp-ring-paint-'+(++paintId);
     gradient.setAttribute('x2','0%');
@@ -266,6 +320,8 @@ export function ringChart(rows, options = {}) {
     const pair = (on) => {
       slice.classList.toggle('on', on);
       item.classList.toggle('on', on);
+      centerValue.textContent = on ? short(row.value) : totalText;
+      centerLabel.textContent = on ? row.label + ' · ' + share : totalUnit;
     };
     for (const el of [slice, item]) {
       el.addEventListener('pointerenter', () => pair(true));
@@ -282,9 +338,7 @@ export function ringChart(rows, options = {}) {
     li.append(item);
     key.append(li);
   });
-  const middle = node('div', 'vdonut-total');
-  middle.append(node('b', null, options.total ?? (unit === 'บาท' ? words.short(total) : count(total))),
-    node('small', null, options.totalLabel ?? (unit === 'บาท' ? words.label.replace('หน่วย: ', '') : unit || 'รวม')));
+
   const face = node('div', 'vdonut-ring');
   face.append(reliefRing(ring), middle);
   const body = node('div', 'vdonut');
