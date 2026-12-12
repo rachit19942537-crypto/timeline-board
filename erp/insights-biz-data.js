@@ -8,7 +8,11 @@ import { STEPS, jobStatus, stepDate } from './import-tracking.js';
 import { PROJECT_STAGES, projectStage, projectYear } from './project-stations.js';
 
 export const DOUBLE_COUNT_RULE =
-  'ยอดขายใช้เฉพาะสัญญาที่สถานะได้งานหรือส่งมอบแล้ว ไม่อ่านมูลค่าโครงการมาบวก งานในมือใช้เฉพาะโครงการที่ยังไม่รับเงินและยังไม่ปิด แม้จะเป็นงานเดียวกัน ก็ไม่นำสองยอดมาบวกกัน';
+  'ยอดขายจากสัญญาใช้เฉพาะสถานะได้งานหรือส่งมอบแล้ว ไม่อ่านมูลค่าโครงการมาบวก งานในมือคืองานที่ยังไม่รับเงินและยังไม่ปิด ยอดวางบิลจริงเป็นยอดขายชุดเดียวกันจากอีกแหล่ง ห้ามนำยอดวางบิล ยอดสัญญา และงานในมือมาบวกกัน';
+export const BILLED_YEAR_NOTE =
+  'ปีในชีตคือปีปฏิทิน พ.ศ. ของวันที่วางบิล ไม่ใช่ปีงบประมาณ';
+export const MIN_PAY_SAMPLES = 10;
+export const TOP_DEPT = 8;
 export const WIN_RATE_REASON =
   'บันทึกเฉพาะงานที่ได้ ไม่มีรายการที่ไม่ได้งาน จึงคำนวณอัตราได้งานจริงไม่ได้ ตัวเลขด้านล่างเป็นสมมติฐาน ไม่ใช่สถิติ';
 export const WON_STATUS = ['ได้งาน', 'ส่งมอบแล้ว'];
@@ -252,6 +256,133 @@ export function salesPack(contracts, projects, { asOf, overrides = {} } = {}) {
       outliers: outlook.outliers,
       dated: series.length,
       undated: won.filter((r) => !monthKey(r.date)).length,
+    },
+  };
+}
+
+function calendarYearBe(today, asOf) {
+  const src = String(today || (asOf ? asOf + '-01' : ''));
+  const year = Number(src.slice(0, 4));
+  return Number.isInteger(year) && year >= 1900 ? year + 543 : null;
+}
+function billYearBe(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 2400 && n <= 2700 ? n : null;
+}
+function billMonthNo(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
+}
+function ownSale(row) {
+  const v = row?.intercompany;
+  return v === true || v === 1 || v === 'true' || v === 't' || v === 'T';
+}
+function dayCount(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function payMedian(values) {
+  if (!values.length) return null;
+  const xs = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(xs.length / 2);
+  const raw = xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
+  return Math.round(raw * 10) / 10;
+}
+function foldGroups(groups, limit) {
+  const ranked = [...groups].sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || b.count - a.count || String(a.label).localeCompare(String(b.label), 'th'));
+  if (ranked.length <= limit) return ranked;
+  const tail = ranked.slice(limit);
+  return [...ranked.slice(0, limit), {
+    key: 'other', label: 'อื่น ๆ',
+    total: baht(tail.reduce((s, g) => s + Math.round(g.total * 100), 0)),
+    count: tail.reduce((s, g) => s + g.count, 0),
+  }];
+}
+
+// Bill year is the calendar Buddhist year on the sheet, not the fiscal year.
+export function billedSalesPack(rows, { asOf, today, year = null } = {}) {
+  const now = calendarYearBe(today, asOf);
+  let intercompany = 0;
+  const kept = [];
+  for (const row of rows || []) {
+    if (row?.deleted_at) continue;
+    if (ownSale(row)) { intercompany += 1; continue; }
+    const cents = moneyCents(row.amount_before_vat);
+    kept.push({
+      year: billYearBe(row.bill_year_be),
+      month: billMonthNo(row.bill_month),
+      cents,
+      company: tidy(row.company_code) || 'ไม่ระบุบริษัท',
+      dept: tidy(row.dept) || 'ไม่ระบุหน่วยงาน',
+      brand: brandNorm(row.brand),
+      method: tidy(row.purchase_method) || 'ไม่ระบุวิธีซื้อ',
+      kind: tidy(row.purchase_kind) || 'ไม่ระบุประเภท',
+      days: dayCount(row.days_to_pay),
+    });
+  }
+  const withYear = kept.filter((r) => r.year != null);
+  const dated = withYear.filter((r) => r.month != null && r.cents != null);
+  const focusYear = year == null || year === '' ? null : Number(year);
+  const focus = focusYear == null ? withYear : withYear.filter((r) => r.year === focusYear);
+  const moneyRows = (list) => list.map((r) => ({ ...r, cents: r.cents || 0 }));
+  const yearTotal = (be) => baht(sumCents(withYear.filter((r) => r.year === be), (r) => r.cents));
+  const yearBills = (be) => withYear.filter((r) => r.year === be).length;
+  const known = withYear.map((r) => r.year);
+  const latest = known.length ? Math.max(...known) : null;
+  const series = monthlySeries(dated.map((r) => ({
+    month: `${r.year - 543}-${String(r.month).padStart(2, '0')}`,
+    value: baht(r.cents),
+  })));
+  const outlook = forecast(series, asOf);
+  const payMap = new Map();
+  for (const row of (focusYear == null ? withYear : focus)) {
+    if (row.days == null) continue;
+    const g = payMap.get(row.year) || { year: row.year, days: [] };
+    g.days.push(row.days);
+    payMap.set(row.year, g);
+  }
+  const pay = [...payMap.values()].sort((a, b) => a.year - b.year).map((g) => ({
+    year: g.year, count: g.days.length, enough: g.days.length >= MIN_PAY_SAMPLES,
+    median: g.days.length >= MIN_PAY_SAMPLES ? payMedian(g.days) : null,
+  }));
+  const thisTotal = now == null ? 0 : yearTotal(now);
+  const lastTotal = now == null ? 0 : yearTotal(now - 1);
+  return {
+    rule: DOUBLE_COUNT_RULE,
+    yearNote: BILLED_YEAR_NOTE,
+    yearKind: 'calendar',
+    empty: kept.length === 0,
+    intercompany,
+    missingYear: kept.filter((r) => r.year == null).length,
+    missingMonth: withYear.filter((r) => r.month == null).length,
+    missingAmount: kept.filter((r) => r.cents == null).length,
+    leftOut: kept.filter((r) => r.year == null || r.month == null).length,
+    usedRows: dated.length,
+    thisYear: now,
+    lastYear: now == null ? null : now - 1,
+    thisTotal,
+    lastTotal,
+    thisBills: now == null ? 0 : yearBills(now),
+    lastBills: now == null ? 0 : yearBills(now - 1),
+    changePct: now == null || yearTotal(now - 1) === 0 ? null : round2((thisTotal - lastTotal) / Math.abs(lastTotal) * 100),
+    latest,
+    from: known.length ? Math.min(...known) : null,
+    to: latest,
+    byYear: groupBy(moneyRows(withYear), (r) => r.year, (key) => String(key)).sort((a, b) => a.key - b.key),
+    byCompany: groupBy(moneyRows(focus), (r) => r.company),
+    byDept: foldGroups(groupBy(moneyRows(focus), (r) => r.dept), TOP_DEPT),
+    byBrand: groupBy(moneyRows(focus), (r) => r.brand),
+    byMethod: groupBy(moneyRows(focus), (r) => r.method),
+    byKind: groupBy(moneyRows(focus), (r) => r.kind),
+    years: [...new Set(known)].sort((a, b) => a - b),
+    pay,
+    forecast: {
+      confidence: outlook.confidence,
+      series,
+      months: outlook.months,
+      yearly: outlook.yearly,
+      outliers: outlook.outliers,
     },
   };
 }

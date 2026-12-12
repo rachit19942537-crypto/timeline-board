@@ -1,5 +1,5 @@
 // Hand-worked cases for erp/insights-biz-data.js. Run: node erp/insights-biz-data.test.mjs
-import { salesPack, profitPack, receivablePack, guaranteePack, importPack, yearOf, beYear, WIN_RATE_REASON, DOUBLE_COUNT_RULE, MIN_STEP_SAMPLES } from './insights-biz-data.js';
+import { salesPack, profitPack, receivablePack, guaranteePack, importPack, billedSalesPack, yearOf, beYear, WIN_RATE_REASON, DOUBLE_COUNT_RULE, MIN_STEP_SAMPLES, MIN_PAY_SAMPLES, TOP_DEPT } from './insights-biz-data.js';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -110,6 +110,60 @@ eq('lead time needs 10 jobs and then stands on its own', [track.lead.find((s) =>
   { step: 2, label: '2 ขอใบเสนอราคา', samples: 10, median: 10, enough: true }, false, MIN_STEP_SAMPLES, 11, 1, 1,
 ]);
 eq('stuck days and a due date, with no arrival while later steps are thin', [track.stuck[0].days, track.dueLate.length, track.dueSoon[0].due, track.arrivalFor(imports[0])], [345, 1, '2026-12-20', null]);
+
+const bills = [
+  { company_code: 'SEI', dept: 'กรมน้ำ', brand: 'seba', amount_before_vat: 1000, bill_month: 1, bill_year_be: 2568, purchase_method: 'e-bidding', purchase_kind: 'ของ', days_to_pay: 10 },
+  { company_code: 'SEI', dept: 'กรมน้ำ', brand: 'Rika', amount_before_vat: 500, bill_month: 2, bill_year_be: 2568, purchase_method: 'e-bidding', purchase_kind: 'ของ', days_to_pay: 30 },
+  { company_code: 'BDS', dept: 'กองอื่น', brand: '', amount_before_vat: -100, bill_month: 3, bill_year_be: 2568, purchase_method: 'ใบสั่งซื้อราชการ', purchase_kind: 'บริการ' },
+  { company_code: 'SEI', dept: 'กรมน้ำ', amount_before_vat: 9999, bill_month: 1, bill_year_be: 2568, intercompany: true },
+  { company_code: 'PCM', amount_before_vat: 800, bill_month: 1, bill_year_be: 2568, deleted_at: 'x' },
+  { company_code: 'SEI', amount_before_vat: 50, bill_month: 1, bill_year_be: null },
+  { company_code: 'SWE', dept: 'กรมน้ำ', amount_before_vat: 200, bill_month: null, bill_year_be: 2569, purchase_method: 'ใบสั่งซื้อเอกชน' },
+  { company_code: 'SH', amount_before_vat: null, bill_month: 1, bill_year_be: 2569 },
+  { company_code: 'SCN', dept: 'เล็ก', amount_before_vat: 100, bill_month: 12, bill_year_be: 2568, days_to_pay: 5 },
+];
+const billed = billedSalesPack(bills, { today: '2026-06-01', asOf: '2026-06' });
+eq('billed sales drop own-company rows, keep credit notes, and skip a blank year', [
+  billed.yearKind, billed.intercompany, billed.missingYear, billed.missingMonth, billed.missingAmount, billed.leftOut,
+  billed.thisYear, billed.thisTotal, billed.thisBills, billed.lastTotal, billed.lastBills, billed.changePct,
+  billed.byYear.map((r) => [r.key, r.total, r.count]),
+  billed.byCompany.find((r) => r.key === 'SEI').total,
+], [
+  'calendar', 1, 1, 1, 1, 2,
+  2569, 200, 2, 1500, 4, -86.67,
+  [[2568, 1500, 4], [2569, 200, 2]],
+  1500,
+]);
+eq('a December bill stays in its calendar year', billed.byYear.find((r) => r.key === 2568).total, 1500);
+const y68 = billedSalesPack(bills, { today: '2026-06-01', asOf: '2026-06', year: 2568 });
+eq('one year splits company, brand and purchase method without the other years', [
+  y68.byCompany.map((r) => [r.key, r.total]),
+  y68.byBrand.map((r) => [r.key, r.total]),
+  y68.byMethod.map((r) => [r.key, r.total]),
+  y68.byKind.map((r) => [r.key, r.total]),
+  y68.pay,
+  y68.forecast.confidence,
+  y68.forecast.series.map((r) => [r.month, r.value]),
+], [
+  [['SEI', 1500], ['SCN', 100], ['BDS', -100]],
+  [['SEBA', 1000], ['Rika', 500], ['ไม่ระบุ', 0]],
+  [['e-bidding', 1500], ['ไม่ระบุวิธีซื้อ', 100], ['ใบสั่งซื้อราชการ', -100]],
+  [['ของ', 1500], ['ไม่ระบุประเภท', 100], ['บริการ', -100]],
+  [{ year: 2568, count: 3, enough: false, median: null }],
+  'none',
+  [['2025-01', 1000], ['2025-02', 500], ['2025-03', -100], ['2025-12', 100]],
+]);
+const payRows = Array.from({ length: 10 }, (_, i) => ({ company_code: 'SEI', amount_before_vat: 10, bill_month: 1, bill_year_be: 2568, days_to_pay: i + 1 }));
+eq('days to pay need ' + MIN_PAY_SAMPLES + ' bills before a median', billedSalesPack(payRows, { today: '2026-01-01' }).pay, [
+  { year: 2568, count: 10, enough: true, median: 5.5 },
+]);
+const depts = Array.from({ length: 9 }, (_, i) => ({ dept: 'ฝ่าย' + i, company_code: 'MKP', amount_before_vat: i === 0 ? 100 : 10, bill_month: 1, bill_year_be: 2566 }));
+const folded = billedSalesPack(depts, { today: '2026-01-01' });
+eq('a long department list keeps the biggest and folds the rest', [
+  folded.byDept.length, folded.byDept[0].label, folded.byDept.at(-1), TOP_DEPT,
+], [
+  TOP_DEPT + 1, 'ฝ่าย0', { key: 'other', label: 'อื่น ๆ', total: 10, count: 1 }, TOP_DEPT,
+]);
 
 if (fail) { console.log(fail + ' failed, ' + pass + ' passed'); process.exit(1); }
 console.log(pass + ' passed');
