@@ -1,3 +1,4 @@
+import { splitIncludedVat } from '../sales-pending-data.js';
 import { pendingInvoices } from './sales-pending.js';
 import { salesInsights } from './sales-insights.js';
 import {
@@ -286,7 +287,7 @@ export async function mountSalesHistory(root) {
     registerTitle.scrollIntoView({ block: 'start' });
     registerTitle.focus({ preventScroll: true });
   });
-  const pending = pendingInvoices({admin, history: () => rows, refresh});
+  const pending = pendingInvoices({admin, history: () => rows, refresh, review: source => edit(null, source)});
   root.append(
     pending.host,
     optionsHost,
@@ -628,20 +629,36 @@ export async function mountSalesHistory(root) {
     if (error) throw new Error(dbError(error));
     if (!data?.length) throw new Error('บันทึกไม่ได้ รายการอาจเปลี่ยนแล้ว กรุณาโหลดใหม่');
   }
-  async function edit(row = null) {
+  async function edit(row = null, source = null) {
     if (!admin) return;
+    const initial = row || (source ? {
+      company_code:source.company_code, dept:source.customer, office:source.office, job_no:source.job_no,
+      item:source.item, amount_total:source.total, status:source.status, bill_year_be:source.bill_year_be,
+    } : {});
     const saved = await openForm({
-      title: row ? 'แก้ไขยอดขายย้อนหลัง' : 'เพิ่มยอดขายย้อนหลัง',
+      title: source ? 'ตรวจข้อมูลก่อนเข้ายอดขาย' : row ? 'แก้ไขยอดขายย้อนหลัง' : 'เพิ่มยอดขายย้อนหลัง',
       wide: true,
       fields,
-      values: row || {},
+      values: initial,
+      extra: source ? (host, api) => {
+        const note = source.bill_year_be ? 'ปี '+source.bill_year_be+' มาจาก'+source.year_hint+' แก้ให้ตรงกับปีที่วางบิลได้' : 'ต้นทางไม่มีปีวางบิล กรุณาตรวจเอกสาร';
+        host.append(h('p',{},note),h('p',{class:'dim'},'ช่องว่างคือข้อมูลที่ต้นทางไม่ได้ระบุ ตรวจยอดรวมและภาษีก่อนบันทึก'));
+        const split = button('คำนวณก่อน VAT จากยอดรวม (7%)', () => {
+          try {
+            const parts = splitIncludedVat(api.getValues().amount_total);
+            for (const [key,value] of Object.entries(parts)) api.setValue(key,value);
+            api.markDirty?.();
+          } catch { api.setError('กรอกยอดรวม VAT เป็นบาทและสตางค์ก่อนคำนวณ'); }
+        });
+        host.append(split); host.parentNode.insertBefore(host,host.previousSibling);
+      } : undefined,
       onSubmit: async (input) => {
         const values = Object.fromEntries(Object.keys(labels).map((k) => [k, input[k]]));
         for (const name of ['bill', 'received']) {
           const parts = ['day', 'month', 'year_be'].map((s) => name + '_' + s),
             date = name + '_date';
-          const partsChanged = parts.some((k) => (row?.[k] ?? null) !== values[k]);
-          const dateChanged = (row?.[date] ?? null) !== values[date];
+          const partsChanged = parts.some((k) => (initial[k] ?? null) !== values[k]);
+          const dateChanged = (initial[date] ?? null) !== values[date];
           if (partsChanged) {
             const computed = partsDate(...parts.map((k) => values[k]));
             if (dateChanged && values[date] !== computed)
@@ -661,7 +678,13 @@ export async function mountSalesHistory(root) {
         const changes = Object.fromEntries(
           Object.entries(values).filter(([k, v]) => !row || (row[k] ?? null) !== v),
         );
-        if (Object.keys(changes).length) await write(row, changes);
+        if (source) {
+          const {data,error} = await sb.rpc('erp_sales_pending_work_apply',{p_source:source.source,p_action:'confirm',
+            p_ids:[source.source_id],p_values:values,p_revision:source.revision});
+          if (error?.code === '40001') throw Error('ข้อมูลต้นทางเปลี่ยนแล้ว ปิดฟอร์มแล้วเปิดรายการใหม่');
+          if (error) throw Error(dbError(error));
+          if (!data) throw Error('รายการนี้ไม่อยู่ในคิวแล้ว กรุณาปิดฟอร์มและตรวจรายการอีกครั้ง');
+        } else if (Object.keys(changes).length) await write(row, changes);
       },
     });
     if (saved && active) await refresh();
