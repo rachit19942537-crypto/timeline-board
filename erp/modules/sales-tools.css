@@ -1,0 +1,35 @@
+.st-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;min-width:0;max-width:100%}
+.st-tools button,.st-views button,.st-views input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:.7rem;min-height:44px}
+.st-tools button,.st-views button{padding:.35rem .8rem;cursor:pointer}
+.st-tools button:focus-visible,.st-views button:focus-visible,.st-views input:focus-visible{outline:2px solid var(--viz-blue);outline-offset:2px}
+.st-primary{background:var(--viz-blue);color:var(--viz-on-accent);border-color:transparent}
+.st-views{display:grid;gap:.45rem;min-width:0;max-width:100%;margin-top:.5rem}
+.st-save{display:flex;flex-wrap:wrap;gap:.4rem;align-items:flex-end;min-width:0}
+.st-save label{display:grid;gap:.15rem;color:var(--muted);font-size:.82rem;min-width:0;flex:1 1 12rem;max-width:18rem}
+.st-save input{width:100%;max-width:16rem;padding:.35rem .6rem}
+.st-note{margin:0;color:var(--muted);font-size:.82rem}
+.st-chips{display:flex;flex-wrap:wrap;gap:.4rem;min-width:0}
+.st-chip{display:flex;align-items:center;gap:.15rem;min-width:0;max-width:100%;padding:.1rem;border:1px solid var(--border);border-radius:.8rem;background:var(--surface-2)}
+.st-chip-apply{border:0;background:transparent;max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-icon{min-width:44px;padding:.2rem .45rem}
+.st-sheet{position:absolute;width:190mm;height:0;overflow:hidden;clip-path:inset(50%)}
+body.st-printing .st-sheet{position:relative;height:auto;overflow:visible;clip-path:none;background:white;color:black;font-family:system-ui,"Segoe UI",sans-serif}
+.st-sheet h1{font-size:18px;margin:0 0 4px}
+.st-sheet p{margin:0 0 6px}
+.st-cards{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.st-cards div{border:1px solid gray;padding:4px 6px;min-width:28mm}
+.st-cards b{display:block}
+.st-sheet table{width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11px}
+.st-sheet th,.st-sheet td{border-bottom:1px solid gray;text-align:left;padding:2px 4px}
+.st-sheet td.num,.st-sheet th.num{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:400px){
+  .st-save input{max-width:100%}
+  .st-chip-apply{max-width:9rem}
+}
+@media print{
+  .st-sheet{display:none !important}
+  body.st-printing{color-scheme:light}
+  body.st-printing *{visibility:hidden}
+  body.st-printing .st-sheet{display:block !important;visibility:visible;position:absolute;left:0;top:0;width:100%;height:auto;overflow:visible;clip-path:none;background:white;color:black;font-family:system-ui,"Segoe UI",sans-serif}
+  body.st-printing .st-sheet *{visibility:visible;color:black;background:transparent;box-shadow:none}
+}
