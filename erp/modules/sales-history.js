@@ -287,7 +287,7 @@ export async function mountSalesHistory(root) {
     registerTitle.scrollIntoView({ block: 'start' });
     registerTitle.focus({ preventScroll: true });
   });
-  const pending = pendingInvoices({admin, history: () => rows, refresh, review: source => edit(null, source)});
+  const pending = pendingInvoices({admin, history: () => rows, refresh, review: (source,warning) => edit(null, source,warning)});
   root.append(
     pending.host,
     optionsHost,
@@ -521,6 +521,7 @@ export async function mountSalesHistory(root) {
       [rules, aliases] = config;
       rows = loaded.map((r) => ({ ...r, product: classify(r, rules, aliases) }));
       ready = true;
+      pending.updateHistory();
       for (const key of Object.keys(dimensions)) {
         const values = [...new Set(rows.map((r) => r.product[key]))].sort((a, b) => a.localeCompare(b, 'th'));
         productLists[key].replaceChildren(...values.map((value) => h('option', { value }, value)));
@@ -629,7 +630,7 @@ export async function mountSalesHistory(root) {
     if (error) throw new Error(dbError(error));
     if (!data?.length) throw new Error('บันทึกไม่ได้ รายการอาจเปลี่ยนแล้ว กรุณาโหลดใหม่');
   }
-  async function edit(row = null, source = null) {
+  async function edit(row = null, source = null, warning = null) {
     if (!admin) return;
     const initial = row || (source ? {
       company_code:source.company_code, dept:source.customer, office:source.office, job_no:source.job_no,
@@ -641,6 +642,7 @@ export async function mountSalesHistory(root) {
       fields,
       values: initial,
       extra: source ? (host, api) => {
+        if (warning) host.append(warning);
         const note = source.bill_year_be ? 'ปี '+source.bill_year_be+' มาจาก'+source.year_hint+' แก้ให้ตรงกับปีที่วางบิลได้' : 'ต้นทางไม่มีปีวางบิล กรุณาตรวจเอกสาร';
         host.append(h('p',{},note),h('p',{class:'dim'},'ช่องว่างคือข้อมูลที่ต้นทางไม่ได้ระบุ ตรวจยอดรวมและภาษีก่อนบันทึก'));
         const split = button('คำนวณก่อน VAT จากยอดรวม (7%)', () => {

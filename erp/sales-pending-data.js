@@ -23,24 +23,49 @@ export function invoiceTotal(rows) {
 }
 
 const jobKey = value => key(value).replace(/\s+/gu,'');
+function difference(a,b) {
+  if (a == null || b == null) return null;
+  const negative = String(b).startsWith('-') ? String(b).slice(1) : '-'+b;
+  return invoiceTotal([{total:a},{total:negative}]);
+}
+function near(a,b) {
+  const delta=difference(a,b);
+  return delta!==null && /^-?(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(delta);
+}
+function companyYear(company,year) {
+  return key(company) && year ? JSON.stringify([key(company),String(year)]) : null;
+}
+
 export function relatedSales(history) {
-  const jobs = new Map(), numbers = new Map();
-  function add(map, id, row) {
+  const jobs=new Map(), invoices=new Map(), years=new Map();
+  function add(map,id,row) {
     if (!id) return;
     if (!map.has(id)) map.set(id,[]);
     map.get(id).push(row);
   }
   for (const row of history) {
     add(jobs,jobKey(row.job_no),row);
-    add(numbers,key(row.invoice_no),row);
+    add(invoices,key(row.invoice_no),row);
+    add(years,companyYear(row.company_code,row.bill_year_be),row);
   }
   return source => {
-    const found = new Set(numbers.get(key(source.invoice_no)));
-    for (const row of jobs.get(jobKey(source.job_no)) || []) {
-      if (row.amount_total == null || source.total == null) continue;
-      if (Math.abs(Number(row.amount_total)-Number(source.total)) <= 1) found.add(row);
-    }
-    return [...found];
+    const job=jobKey(source.job_no);
+    const jobRows=jobs.get(job) || [];
+    const byInvoice=invoices.get(key(source.invoice_no)) || [];
+    const fallback=!job && source.source==='project'
+      ? (years.get(companyYear(source.company_code,source.bill_year_be)) || []).filter(r=>near(r.amount_total,source.total))
+      : [];
+    const rows=[...new Set([...jobRows,...byInvoice,...fallback])];
+    const group=jobRows.length ? jobRows : rows;
+    const complete=group.length>0 && group.every(r=>r.amount_total!=null);
+    const sum=registerTotals(group,false).totals.amount_total;
+    let level='none', reason='';
+    if (byInvoice.length) { level='likely'; reason='เลขใบแจ้งหนี้ตรงกัน'; }
+    else if (jobRows.some(r=>near(r.amount_total,source.total))) { level='likely'; reason='ยอดของบิลตรงกับต้นทาง'; }
+    else if (jobRows.length && complete && near(sum,source.total)) { level='likely'; reason='ยอดรวมทุกงวดตรงกับต้นทาง'; }
+    else if (jobRows.length) { level='possible'; reason='เลขงานนี้มีในยอดขายแล้ว'; }
+    else if (fallback.length) { level='possible'; reason='ยอดและปีตรงกับรายการเดิม'; }
+    return {level,reason,rows,sum,jobGroup:jobRows.length>0,complete,difference:complete?difference(sum,source.total):null};
   };
 }
 export function splitIncludedVat(total) {
