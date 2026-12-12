@@ -331,3 +331,7 @@
   .sh-report .sh-kpis > .ins-kpi {padding:.95rem .8rem}
   .sh-report .sh-kpis > .ins-kpi:first-child strong {font-size:clamp(1.06rem,1.65cqi,1.5rem)}
 }
+
+.sp-plot {position:relative}
+.sp-plot .sp-track i {border-radius:3px;background-image:linear-gradient(130deg,transparent,color-mix(in srgb,var(--text) 12%,transparent))!important}
+.sp-plot .sp-track i:is(:hover,:focus-visible) {outline:2px solid var(--text);outline-offset:-2px}

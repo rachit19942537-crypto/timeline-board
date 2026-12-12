@@ -8,6 +8,7 @@ const motionOff = () =>
 const shown = new Set();
 const keyFor = (label) => location.hash.split('?')[0] + '|' + label;
 const reveals = new Map();
+const onEntry = new WeakMap();
 const observer =
   typeof IntersectionObserver === 'function'
     ? new IntersectionObserver((entries) => {
@@ -15,7 +16,8 @@ const observer =
           if (isIntersecting || !target.isConnected) {
             observer.unobserve(target);
             const key = reveals.get(target);
-            if (isIntersecting && !shown.has(key) && !motionOff()) {
+            if (isIntersecting && onEntry.has(target)) onEntry.get(target)();
+            else if (isIntersecting && !shown.has(key) && !motionOff()) {
               target.classList.add('viz-enter');
               setTimeout(() => target.classList.remove('viz-enter'), 900);
             }
@@ -24,21 +26,23 @@ const observer =
           }
       })
     : null;
+function observeEntry(element, key, callback) {
+  if (!observer || motionOff() || shown.has(key)) return;
+  if (callback) onEntry.set(element, callback);
+  requestAnimationFrame(() => {
+    for (const old of reveals.keys()) if (!old.isConnected) {
+      observer.unobserve(old);
+      reveals.delete(old);
+    }
+    if (element.isConnected) {
+      reveals.set(element, key);
+      observer.observe(element);
+    }
+  });
+}
 export function section(title, ...content) {
   const section = h('section', { class: 'ins-section' }, h('h2', null, title), ...content);
-  const key = keyFor(title);
-  if (observer && !motionOff() && !shown.has(key))
-    requestAnimationFrame(() => {
-      for (const old of reveals.keys())
-        if (!old.isConnected) {
-          observer.unobserve(old);
-          reveals.delete(old);
-        }
-      if (section.isConnected) {
-        reveals.set(section, key);
-        observer.observe(section);
-      }
-    });
+  observeEntry(section, keyFor(title));
   return section;
 }
 export const empty = (text = 'ยังไม่มีข้อมูลในช่วงนี้') => h('p', { class: 'ins-empty', role: 'status' }, text);
@@ -59,6 +63,11 @@ function svg(tag, attrs = {}, text) {
   if (text != null) el.textContent = text;
   return el;
 }
+// Horizontal control tangents keep a smoothed segment within its two observed values.
+function curveTo(x0, y0, x1, y1) {
+  const mid = (x0 + x1) / 2;
+  return ' C' + [mid, y0, mid, y1, x1, y1].join(' ');
+}
 export function sparkline(values, opts = {}) {
   const series = Array.isArray(values) ? values : [],
     nums = series.filter(finite);
@@ -71,20 +80,13 @@ export function sparkline(values, opts = {}) {
   if (!nums.length) return root;
   const min = Math.min(...nums),
     max = Math.max(...nums);
-  let d = '',
-    move = true;
+  let d = '', previous;
   series.forEach((v, i) => {
-    if (!finite(v)) {
-      move = true;
-      return;
-    }
-    d +=
-      (move ? 'M' : 'L') +
-      (2 + (116 * i) / Math.max(1, series.length - 1)) +
-      ' ' +
-      (max === min ? 17 : 30 - (26 * (v - min)) / (max - min)) +
-      ' ';
-    move = false;
+    if (!finite(v)) { previous = null; return; }
+    const x = 2 + 116 * i / Math.max(1, series.length - 1);
+    const y = max === min ? 17 : 30 - 26 * (v - min) / (max - min);
+    d += previous ? curveTo(...previous, x, y) : ' M' + x + ' ' + y;
+    previous = [x, y];
   });
   root.append(
     svg('path', {
@@ -128,28 +130,32 @@ export function heroKpi({ label, value, sub, trend: change, spark }) {
     !motionOff() &&
     Math.abs(Number(match[1].replaceAll(',', ''))) <= Number.MAX_SAFE_INTEGER
   ) {
-    shown.add(key);
-    const total = Number(match[1].replaceAll(',', '')),
-      digits = match[1].split('.')[1]?.length || 0;
-    const counter = new Intl.NumberFormat('th-TH', {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
-    const ghost = h('span', { 'aria-hidden': 'true', class: 'viz-count' });
-    visual.append(ghost);
-    const start = performance.now();
-    function frame(now) {
-      const t = Math.min(1, (now - start) / 500);
-      if (t >= 1 || !card.isConnected || motionOff() || document.hidden) {
-        ghost.remove();
-        visual.classList.remove('counting');
-        return;
+    const startCount = () => {
+      if (shown.has(key) || motionOff()) return;
+      shown.add(key);
+      const total = Number(match[1].replaceAll(',', '')),
+        digits = match[1].split('.')[1]?.length || 0;
+      const counter = new Intl.NumberFormat('th-TH', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+      const ghost = h('span', { 'aria-hidden': 'true', class: 'viz-count' });
+      visual.append(ghost);
+      const start = performance.now();
+      function frame(now) {
+        const t = Math.min(1, (now - start) / 500);
+        if (t >= 1 || !card.isConnected || motionOff() || document.hidden) {
+          ghost.remove();
+          visual.classList.remove('counting');
+          return;
+        }
+        visual.classList.add('counting');
+        ghost.textContent = counter.format(total * (1 - (1 - t) ** 3)) + match[2];
+        requestAnimationFrame(frame);
       }
-      visual.classList.add('counting');
-      ghost.textContent = counter.format(total * (1 - (1 - t) ** 3)) + match[2];
       requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    };
+    if (observer) observeEntry(card, key, startCount);
   }
   return card;
 }
@@ -226,7 +232,8 @@ export function heatmap(rows, opts = {}) {
       'div',
       { class: 'viz-heatbox' },
       h('div', { class: 'viz-scroll' }, grid),
-      h('small', { class: 'dim' }, 'สีเข้มหมายถึงยอดมาก · จุดหมายถึงไม่มีข้อมูล'),
+      h('div', { class: 'heat-scale' }, h('small', {}, 'น้อย'), h('i', { 'aria-hidden': 'true' }),
+        h('small', {}, 'มาก'), h('small', {}, '· จุดหมายถึงไม่มีข้อมูล')),
     ),
   );
 }
@@ -309,10 +316,22 @@ function chart(rows, opts, forecast) {
       svg('text', { x: start + 4, y: 16, class: 'viz-now-label' }, 'จากวันนี้ · ประมาณการ'),
     );
   }
-  let d = '',
-    move = true;
-  const lineDots = [],
-    descriptions = [];
+  const areaPaint = svg('linearGradient', { id: id + 'a', x2: '0%', y2: '100%' });
+  for (const [offset, opacity] of [[0, .19], [1, .015]])
+    areaPaint.append(svg('stop', { offset, 'stop-color': 'var(--viz-gold)', 'stop-opacity': opacity }));
+  defs.append(areaPaint);
+  const actual = rows.filter(r => !r.est && finite(r.value));
+  if (actual.length > 1 && bars.hi > bars.low) {
+    const avg = actual.reduce((sum,r) => sum + r.value, 0) / actual.length;
+    const y = bars.y(avg);
+    canvas.append(svg('line', { x1:L, x2:R, y1:y, y2:y, class:'viz-mean' }),
+      svg('text', { x:L + 3, y:y - 4 }, 'เฉลี่ย'));
+  }
+  const historical = new Map(actual.map(r => [String(r.exactLabel || r.label), r.value]));
+  const sum = actual.every(r => r.value >= 0) ? actual.reduce((n,r) => n + r.value, 0) : 0;
+  const segments = [];
+  let segment;
+  const descriptions = [];
   rows.forEach((r, i) => {
     const name = r.label,
       y = bars.y(r.value || 0),
@@ -340,6 +359,11 @@ function chart(rows, opts, forecast) {
       'aria-label': tip,
       'data-exact': tip,
     });
+    const period = String(r.exactLabel || name).match(/^(\d{4})(-\d{2})?$/);
+    const prior = period && historical.get(String(Number(period[1])-1) + (period[2] || ''));
+    g.dataset.tip = [tip, !r.est && sum > 0 && finite(v) && opts.unit !== '%'
+      ? 'สัดส่วนของยอดจริง ' + number.format(v * 100 / sum) + '%' : '',
+      finite(prior) ? 'ปีก่อน ' + number.format(prior) + ' ' + opts.unit : ''].filter(Boolean).join(' · ');
     g.append(
       svg('rect', { x: x(i) - step / 2, y: T, width: step, height: B - T, fill: 'transparent' }),
       svg('line', { x1: x(i), x2: x(i), y1: T, y2: B, class: 'viz-guide' }),
@@ -359,17 +383,25 @@ function chart(rows, opts, forecast) {
     if (r.est)
       g.append(svg('line', { x1: x(i), x2: x(i), y1: bars.y(r.low), y2: bars.y(r.high), class: 'viz-whisker' }));
     if (finite(r.line)) {
-      d += (move ? 'M' : 'L') + x(i) + ' ' + line.y(r.line) + ' ';
-      move = false;
-      lineDots.push(svg('circle', { cx: x(i), cy: line.y(r.line), r: 3 }));
-    } else move = true;
+      if (!segment) { segment = []; segments.push(segment); }
+      const point = [x(i), line.y(r.line)];
+      segment.push(point);
+      g.append(svg('circle', { cx:point[0], cy:point[1], r:4, class:'viz-point' }));
+    } else segment = null;
     g.append(svg('text', { x: x(i), y: B + 20, 'text-anchor': 'middle' }, name));
     canvas.append(g);
   });
-  if (d) {
-    const g = svg('g', { class: 'viz-line', 'pointer-events': 'none' });
-    g.append(svg('path', { d, fill: 'none' }), ...lineDots);
-    canvas.append(g);
+  for (const points of segments) {
+    const [start] = points, last = points.at(-1);
+    let path = 'M' + start.join(' ');
+    for (let i = 1; i < points.length; i++) {
+      path += curveTo(...points[i - 1], ...points[i]);
+    }
+    const layer = svg('g', { class: 'viz-line', 'pointer-events':'none' });
+    layer.append(svg('path', { d:path+' L'+last[0]+' '+line.y(0)+' L'+start[0]+' '+line.y(0)+'Z',
+      class:'viz-area', fill:'url(#'+id+'a)' }), svg('path', { d:path, pathLength:1, fill:'none', class:'viz-curve' }));
+    if (points.length === 1) layer.append(svg('circle', { cx:start[0], cy:start[1], r:3 }));
+    canvas.append(layer);
   }
   keyboardPlot(canvas, '.viz-mark');
   const wrap = h('div', { class: 'viz-chart' + (rows.length > 28 ? ' viz-long' : '') });

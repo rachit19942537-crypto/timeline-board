@@ -1,5 +1,5 @@
 import { h } from '../core.js';
-import { columnChart } from '../chart-columns.js';
+import { barTips, columnChart } from '../chart-columns.js';
 import { section, empty } from '../insights-kit.js';
 import { productRanking, registerTotals, unclassified, missingBrand } from '../sales-history-data.js';
 
@@ -32,9 +32,9 @@ function yearly(rows, dimension, names) {
   const span = top + bottom || 1,
     zero = (100 * bottom) / span;
   const color = (name) => 'var(--viz-s' + (names.indexOf(name) + 1) + ')';
-  return h(
+  return barTips(h(
     'div',
-    {},
+    { class:'sp-plot' },
     h(
       'div',
       { class: 'sp-legend' },
@@ -65,7 +65,7 @@ function yearly(rows, dimension, names) {
                   role: 'img',
                   tabindex: 0,
                   'aria-label': label,
-                  title: label,
+                  'data-exact': label,
                   style: 'background:' + color(p.label) + ';bottom:' + start + '%;height:' + height + '%',
                 });
               }),
@@ -94,7 +94,7 @@ function yearly(rows, dimension, names) {
         ),
       ),
     ),
-  );
+  ));
 }
 
 export function productPanel(rows, dimension, switchTo, filterTo) {
