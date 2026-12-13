@@ -280,7 +280,9 @@ function drawDetail(root, job, jobs, ctx, load, orderStatus) {
       h('span', { class: 'it-mark', 'aria-hidden': 'true' }, item.mark === 'done' || (status.done && item.mark === 'current') ? '✓' : String(item.no)),
       h('div', null,
         h('div', { class: 'it-step' }, `${item.no} ${item.name}`, item.mark === 'current' ? (status.done ? h('span', { class: 'badge green' }, 'สำเร็จ') : h('span', { class: 'badge blue' }, 'ขั้นปัจจุบัน')) : null),
-        h('div', { class: 'it-when' }, item.mark === 'current' && item.date ? 'เข้าขั้นนี้ ' + fmt.date(item.date) : markText(item))))));
+        h('div', { class: 'it-when' }, item.mark === 'current' && !item.date
+          ? 'ยังไม่ระบุวันที่เข้าขั้นนี้'
+          : item.mark === 'current' ? 'เข้าขั้นนี้ ' + fmt.date(item.date) : markText(item))))));
 
   const late = isOverdue(job, today), pastDue = isPastContract(job, today);
   const facts = h('dl', { class: 'kv' },

@@ -91,10 +91,10 @@ const go = (page, label, id, primary = false) =>
   h('a', { class: 'btn qpo-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
 const input = (name, type = 'text', value = '', props = {}) =>
   h('input', { class: 'input', name, type, value: value ?? '', ...props });
-function select(name, options, value = '') {
+function select(name, options, value = '', accessibleLabel) {
   const el = h(
     'select',
-    { class: 'input', name, 'aria-label': name },
+    { class: 'input', name, 'aria-label': accessibleLabel },
     options.map(([key, label]) => h('option', { value: key }, label)),
   );
   el.value = value;
@@ -258,7 +258,19 @@ function table(headers, rows, render, empty, companyOf) {
       host.append(h('nav', { class: 'qpo-group erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบสั่งซื้อ' },
         pageControls(page, pages, hint(`หน้า ${page + 1} จาก ${pages} · ${start + 1}–${Math.min(start + 40, rows.length)} / ${rows.length}`),
           (text, target, disabled) => {
-            const control = button(text, () => { page = target; draw(); });
+            const control = button(text, (event) => {
+              const hadFocus = document.activeElement === control;
+              const controls = [...host.querySelectorAll('nav button')];
+              const index = controls.indexOf(control);
+              page = target;
+              draw();
+              if (hadFocus) {
+                const updated = host.querySelectorAll('nav button');
+                const enabled = [...updated].filter(b => !b.disabled);
+                const nextFocus = updated[index].disabled ? (page === 0 ? enabled[0] : enabled.at(-1)) : updated[index];
+                nextFocus.focus({ preventScroll: event.detail !== 0 });
+              }
+            });
             control.disabled = disabled;
             return control;
           })));
@@ -526,7 +538,7 @@ function listPage(ctx, rows, receive) {
           statusCell(ctx, o),
           actions(ctx, o),
         ],
-        receive ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
+        receive && !rows.some(o => waiting.includes(o.status)) ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
         o => issuer(ctx, o.company_id),
       ),
     );
@@ -998,7 +1010,7 @@ function editor(ctx, original, vendors, projects) {
       required: true,
       placeholder: '1 หน่วย = กี่บาท เช่น 35.50',
     });
-  const projectSelect = select('project_id', []),
+  const projectSelect = select('project_id', [], '', 'เลือกโครงการ'),
     projectPicker = jobPicker(projectSelect),
     numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
     vatBox = group(),
@@ -1236,7 +1248,7 @@ function editor(ctx, original, vendors, projects) {
       summary.replaceChildren(h('dt', null, 'ตรวจตัวเลขในรายการ'));
     }
   }
-  function drawItems() {
+  function drawItems(focusRow) {
     itemBox.replaceChildren(
       ...rows.map((row, i) => {
         const amount = h('strong', { class: 'qpo-line-total' });
@@ -1295,11 +1307,11 @@ function editor(ctx, original, vendors, projects) {
           row.aiReview?.length ? h('small', { class: 'qpo-hint qpo-ai-flag' }, 'ตรวจรายการนี้: ' + row.aiReview.join(' · ')) : null,
           button(
             'ลบแถว',
-            () => {
+            (event) => {
               rows.splice(i, 1);
               if (!rows.length) rows.push(blank());
               mark();
-              drawItems();
+              drawItems(event.detail === 0 ? Math.min(i, rows.length - 1) : undefined);
             },
             'danger',
           ),
@@ -1307,6 +1319,7 @@ function editor(ctx, original, vendors, projects) {
       }),
     );
     totals();
+    if (focusRow != null) itemBox.querySelectorAll('textarea[name=description]')[focusRow]?.focus();
   }
   rate.oninput = () => {
     redrawVat();
@@ -1588,11 +1601,11 @@ function editor(ctx, original, vendors, projects) {
     ),
     panel(
       'รายการที่สั่งซื้อ',
-      button([icon('plus'), 'เพิ่มรายการ'], () => {
+      button([icon('plus'), 'เพิ่มรายการ'], (event) => {
         if (rows.length >= 300) throw Error('รองรับไม่เกิน 300 รายการ');
         rows.push(blank());
         mark();
-        drawItems();
+        drawItems(event.detail === 0 ? rows.length - 1 : undefined);
       }),
       pad(
         itemBox,
