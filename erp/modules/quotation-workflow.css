@@ -235,6 +235,15 @@
   background: var(--qw-surface);
   color: var(--text);
 }
+@media screen {
+  .qw-dialog > .qw-head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--qw-surface);
+  }
+  .qw-dialog > .qw-preview { isolation: isolate; }
+}
 .qw-dialog::backdrop {
   background: var(--backdrop);
 }

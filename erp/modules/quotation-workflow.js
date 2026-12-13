@@ -191,7 +191,11 @@ async function detail(id) {
 }
 async function preview(ctx, payloads, confirmSave) {
   const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
-  const close = () => dialog.close();
+  let saving = false;
+  const close = () => { if (!saving) dialog.close(); };
+  const closePreview = btn('ปิด', close);
+  const back = btn(confirmSave ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close);
+  dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
   const bodies = payloads.map(() => box('qw-preview'));
   function select(i) {
     bodies.forEach((b, j) => {
@@ -202,27 +206,40 @@ async function preview(ctx, payloads, confirmSave) {
   const tabs = strip(...payloads.map((p, i) =>
     colourCompanyElement(btn([companyDot(), p.company.code], () => select(i), 'company-tab'), p.company)));
   const warning = box('qw-error');
+  warning.setAttribute('role', 'alert');
+  const status = h('span', { class: 'qw-note', role: 'status' });
   dialog.append(
-    box('card-head qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), btn('ปิด', close)),
+    box('card-head qw-head', h('h2', null, 'พรีวิวใบเสนอราคา'), closePreview),
     tabs,
     ...bodies,
     warning,
     strip(
-      btn(confirmSave ? 'กลับไปแก้ไข' : 'ปิดตัวอย่าง', close),
+      back,
       confirmSave
         ? btn(
             confirmSave.label,
-            async () => {
+            async (event) => {
+              const submitButton = event.currentTarget;
+              saving = true;
+              closePreview.disabled = back.disabled = true;
+              status.textContent = 'กำลังบันทึก…';
               try {
                 await confirmSave.apply();
-                close();
+                dialog.close();
               } catch (e) {
                 warning.textContent = errorText(e);
+                submitButton.disabled = false;
+                submitButton.focus();
+              } finally {
+                saving = false;
+                closePreview.disabled = back.disabled = false;
+                status.textContent = '';
               }
             },
             'primary',
           )
         : null,
+      confirmSave ? status : null,
     ),
   );
   // one company without prices among others with prices is easy to miss: say it beside the button, do not block
