@@ -737,7 +737,7 @@ async function invoiceList(el, ctx, scope) {
     tableHost.replaceChildren();
     table = dataTable(tableHost, {
       columns, rows: rows.filter(pick), search: ['doc_no', 'company_code', 'customer_name', 'project_name'],
-      empty: rows.length ? 'ไม่มีใบแจ้งหนี้ในสถานะนี้' : (can('write') ? 'ยังไม่มีใบแจ้งหนี้ — กด "สร้างใบแจ้งหนี้" เพื่อเริ่มใบแรก' : 'ยังไม่มีใบแจ้งหนี้'),
+      empty: rows.length ? 'ไม่พบใบแจ้งหนี้ตามตัวกรอง ลองเลือกทุกบริษัทและทุกสถานะ' : (can('write') ? 'ยังไม่มีใบแจ้งหนี้ — กด "สร้างใบแจ้งหนี้" เพื่อเริ่มใบแรก' : 'ยังไม่มีใบแจ้งหนี้'),
       onRow: (r) => ctx.navigate('finance/invoices/' + r.id),
     });
     const tools = tableHost.querySelector('.dt-tools');

@@ -191,7 +191,7 @@ export async function mountIncomeRegister(root,downloadCsv,params=[]) {
       companies=result.data;company.refresh(companies);
       rows=list.sort((a,b)=>(a.sort_order??Infinity)-(b.sort_order??Infinity)||(b.fiscal_year||0)-(a.fiscal_year||0)||
         (a.source_ref||a.id).localeCompare(b.source_ref||b.id,'th',{numeric:true}));
-      if(params[0] && params[0]!=='outstanding'){const job=rows.find(r=>r.id===params[0]);if(job)await paymentList(job);else root.replaceChildren(h('p',{},'ไม่พบงานในทะเบียน'));return;}
+      if(params[0] && params[0]!=='outstanding'){const job=rows.find(r=>r.id===params[0]);if(job)await paymentList(job);else root.replaceChildren(heading('ไม่พบงานในทะเบียน','งานนี้อาจถูกซ่อน หรือลิงก์ไม่ถูกต้อง',h('a',{class:'btn',href:'#/'+base},'กลับทะเบียนรับเงิน')));return;}
       if(params[0]==='outstanding')rows=rows.filter(r=>balance(r)>0n);
       const prior=year.value, years=[...new Set(rows.map(r=>r.fiscal_year))].sort((a,b)=>b-a);
       year.replaceChildren(h('option',{value:''},'ทุกปีงบประมาณ'),...years.map(y=>h('option',{value:y??'unknown'},y??'ไม่ระบุปี')));
