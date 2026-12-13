@@ -120,16 +120,25 @@ function paged(host, headers, rows, empty, renderRow, companiesOf) {
   let page = 0;
   const size = 25;
   const pages = Math.ceil(rows.length / size);
-  function draw() {
+  function draw(focusLabel) {
     const pageRows = rows.slice(page * size, (page + 1) * size);
     host.replaceChildren(grid(headers, pageRows.map(renderRow), empty, companiesOf ? pageRows.map(companiesOf) : []));
     if (pages > 1) {
-      host.append(h('nav', { class: 'qw-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบเสนอราคา' },
+      const nav = h('nav', { class: 'qw-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบเสนอราคา' },
         pageControls(page, pages, note(`หน้า ${page + 1} จาก ${pages}`), (text, target, disabled) => {
-          const control = btn(text, () => { page = target; draw(); });
+          const control = btn(text, (event) => {
+            page = target;
+            draw(event.currentTarget.getAttribute('aria-label'));
+          });
           control.disabled = disabled;
           return control;
-        })));
+        }));
+      host.append(nav);
+      if (focusLabel) {
+        const controls = [...nav.querySelectorAll('button:enabled')];
+        const next = controls.find((control) => control.getAttribute('aria-label') === focusLabel);
+        (next || controls[page === 0 ? 0 : controls.length - 1])?.focus();
+      }
     }
   }
   draw();

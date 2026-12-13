@@ -709,7 +709,12 @@ function mountLegacy(root) {
   const pageLabel = h('span');
   let pages = 1;
   const pagerButton = (key, target) => pageControl(key, (text) => h('button', {
-    type: 'button', class: 'btn ghost small', disabled: true, onclick: () => { view.page = target(); drawLegacy(); },
+    type: 'button', class: 'btn ghost small', disabled: true, onclick: (event) => {
+      const control = event.currentTarget;
+      view.page = target();
+      drawLegacy();
+      (control.disabled ? (view.page === 1 ? next : prev) : control).focus();
+    },
   }, text));
   const first = pagerButton('first', () => 1);
   const prev = pagerButton('previous', () => view.page - 1);
