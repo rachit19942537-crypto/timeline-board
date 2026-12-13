@@ -538,7 +538,7 @@ function listPage(ctx, rows, receive) {
           statusCell(ctx, o),
           actions(ctx, o),
         ],
-        receive ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
+        receive && !rows.some(o => waiting.includes(o.status)) ? 'ไม่มีใบสั่งซื้อที่รอของ' : 'ไม่พบใบสั่งซื้อที่ตรงกับตัวกรอง',
         o => issuer(ctx, o.company_id),
       ),
     );
