@@ -371,6 +371,39 @@ table.dt tbody tr:has(.pj-overdue-mark):hover {
 .pj-job-rows .btn { margin-top: 6px; }
 .pj-job-sub { margin: var(--sp-2, 8px) 0 0; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-semibold); }
 .pj-job-table td.right, .pj-job-table th.right { text-align: right; white-space: nowrap; }
+
+@media screen and (max-width: 800px) {
+  .pj-job-body, .pj-job-rows { grid-template-columns: minmax(0, 1fr); }
+  .pj-job-table-wrap { position: relative; }
+  .pj-job-table, .pj-job-table tbody { display: block; }
+  .pj-job-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pj-job-table tbody tr {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+  }
+  .pj-job-table tbody tr + tr { border-top: 1px solid var(--border); }
+  table.pj-job-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: 8px;
+    padding: 2px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .pj-job-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    text-align: start;
+  }
+  .pj-job-table td.right { white-space: normal; }
+}
 .pj-list-code .job-tag { margin-left: 6px; }
 
 /* One-click project status: the badge is the button, the menu lists what happened. */

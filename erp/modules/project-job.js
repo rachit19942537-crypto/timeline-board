@@ -21,7 +21,7 @@ function rowsTable(headings, rows, cells) {
     ? h('button', { class: 'btn small', type: 'button', onclick: () => { draw(true); more.remove(); } }, `แสดงทั้งหมด (${rows.length})`)
     : null;
   return h('div', null,
-    h('div', { class: 'table-wrap' }, h('table', { class: 'table pj-job-table' },
+    h('div', { class: 'pj-job-table-wrap' }, h('table', { class: 'table pj-job-table' },
       h('thead', null, h('tr', null, headings.map(([label, cls]) => h('th', { scope: 'col', class: cls || null }, label)))), body)),
     more);
 }
@@ -90,7 +90,7 @@ export function projectJobSection({ project, purchaseOrders, supplierName, issue
       if (live.length) parts.push(rowsTable(
         [['เลขที่ใบสั่งซื้อ'], ['วันที่'], ['ผู้ขาย'], ['สถานะ'], ['ยอดรวม', 'right']], live,
         (o) => [
-          h('span', { class: 'num', style: 'white-space:nowrap' }, issuerBadge(o.company_id), ' ',
+          h('span', { class: 'num' }, issuerBadge(o.company_id), ' ',
             openPo ? h('a', { href: '#/purchase/orders/' + o.id }, o.doc_no) : o.doc_no),
           fmt.date(o.doc_date), supplierName(o.supplier_id), poStatus(o.status),
           money(o.total) + ((o.currency || 'THB') === 'THB' ? '' : ' ' + o.currency),
