@@ -127,6 +127,7 @@ export function mountPrintButton(host, api) {
     setTimeout(done, 1500);
   });
   fit(host);
+  host.classList.add('st-tools');
   host.append(button);
   return () => {
     button.remove();
