@@ -1575,7 +1575,7 @@ function viewContracts() {
     <div class="f"><label>บริษัทที่ขาย</label><select data-f="co">${opt(lists('company').map(l => [l.value, l.value]), F.co, 'ทุกบริษัท')}</select></div>
     <div class="f"><label>สินค้า/รุ่น</label><select data-f="mg">${opt(productsOf(F.br).map(l => [l.value, (l.group && !F.br ? l.group + ' ' : '') + l.label]), F.mg, 'ทุกสินค้า')}</select></div>
     <div class="f"><label>หน่วยงาน</label><select data-f="ag">${opt(lists('agency').map(l => [l.value, l.label]), F.ag, 'ทุกหน่วยงาน')}</select></div>
-    <div class="f ${F.y || F.co || F.br || F.mg || F.ag || F.st || F.q ? '' : 'hidden'}"><label>&nbsp;</label><button class="btn" id="clearF">✕ ล้างตัวกรอง</button></div>
+    <div id="clearJobFilters" class="f ${F.y || F.co || F.br || F.mg || F.ag || F.st || F.q ? '' : 'hidden'}"><label>&nbsp;</label><button class="btn" id="clearF">✕ ล้างตัวกรอง</button></div>
   </div></div>
   <div class="card tight"><div class="ct"><span class="muted small">${cs.length} งาน · ราคาขายรวม ${fmt0(totalSale)} บาท · แตะแถวเพื่อเปิด${F.ls ? ` · เรียงตาม ${({ fiscal_year: 'ปีงบ', contract_no: 'เลขสัญญา', company: 'บริษัท', qty: 'จำนวน', sale_total: 'ราคาขายรวม', check: 'แตกราคา', status: 'สถานะ' })[F.ls]} ${F.ls === 'fiscal_year' ? ((F.ld || 1) > 0 ? 'เก่า→ใหม่' : 'ใหม่→เก่า') : ((F.ld || 1) > 0 ? 'น้อย→มาก' : 'มาก→น้อย')} (กดหัวคอลัมน์เปลี่ยนได้)` : ' · กดหัวคอลัมน์เพื่อเรียง'}</span></div><div class="tw">
   <table class="cards"><thead><tr>${sortTh('ls', 'ld', 'fiscal_year', 'ปีงบ', '', -1)}${sortTh('ls', 'ld', 'contract_no', 'งาน')}${sortTh('ls', 'ld', 'company', 'บริษัทที่ขาย')}${sortTh('ls', 'ld', 'qty', 'จำนวน', 'num', -1)}${sortTh('ls', 'ld', 'sale_total', 'ราคาขายรวม', 'num', -1)}${sortTh('ls', 'ld', 'check', 'แตกราคา')}${sortTh('ls', 'ld', 'status', 'สถานะ')}</tr></thead><tbody>
@@ -3289,8 +3289,7 @@ function viewReport() {
 function bindReport() {
   document.querySelectorAll('[data-r]').forEach(el => el.onchange = () => {
     RP[el.dataset.r] = el.value;
-    render();
-    $(`select[data-r="${el.dataset.r}"]`).focus({ preventScroll: true });
+    renderFromFilter(el, `select[data-r="${el.dataset.r}"]`);
   });
   VZ.bindAll();
   $('#csvRep').onclick = () => { const keys = ['id', 'fiscal_year', 'brand', 'product', 'company', 'agency', 'contract_no', 'qty', 'budget_total', 'sale_total', 'status']; downloadCsv(`สรุปผล-${today()}.csv`, keys, S.db.Contracts.map(c => keys.map(k => c[k]))); };
@@ -3512,6 +3511,12 @@ function downloadCsv(name, header, rows) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = name; a.click();
 }
 function exportTable(t) { const rows = S.db[t]; if (!rows.length) return toast('ไม่มีข้อมูล'); const keys = Object.keys(rows[0]).filter(k => k !== '_row'); downloadCsv(`${t}-${today()}.csv`, keys, rows.map(r => keys.map(k => r[k]))); }
+function renderFromFilter(control, selector) {
+  const hadFocus = document.activeElement === control;
+  render();
+  if (hadFocus) $(selector)?.focus({ preventScroll: true });
+}
+
 // Update the matching rows in place so typing, selection and the mobile keyboard stay in the search box.
 function bindListSearch(input, setQuery, view, countSelector, clearSelector) {
   let timer;
@@ -3525,6 +3530,7 @@ function bindListSearch(input, setQuery, view, countSelector, clearSelector) {
       const body = $('.main .card.tight table.cards tbody');
       const fresh = next.content.querySelector('.card.tight table.cards tbody');
       body.replaceChildren(...fresh.childNodes);
+      body.querySelector('tr:only-child > td.muted[colspan]')?.classList.add('fx-empty');
       $(countSelector).textContent = next.content.querySelector(countSelector).textContent;
       $(clearSelector).classList.toggle('hidden', next.content.querySelector(clearSelector).classList.contains('hidden'));
       bindImages(body);
@@ -3539,17 +3545,16 @@ function bindView(route, arg) {
   bindSortTh();
   if (route === 'contracts') {
     $('#exportCs').onclick = () => { const keys = ['id', 'fiscal_year', 'company', 'agency', 'contract_no', 'contract_ref', 'brand', 'product', 'qty', 'budget_unit', 'budget_total', 'sale_unit', 'sale_total', 'status']; downloadCsv(`contracts-${today()}.csv`, keys.concat(['sum_items']), S.db.Contracts.map(c => keys.map(k => c[k]).concat([sumItems(c.id)]))); };
-    bindListSearch($('[data-f=q]'), value => { F.q = value; }, viewContracts, '.card.tight .ct > span', '.filters .f:has(#clearF)');
+    bindListSearch($('[data-f=q]'), value => { F.q = value; }, viewContracts, '.card.tight .ct > span', '#clearJobFilters');
     document.querySelectorAll('select[data-f]').forEach(el => el.oninput = () => {
       F[el.dataset.f] = el.value;
-      render();
-      $(`select[data-f="${el.dataset.f}"]`).focus({ preventScroll: true });
+      renderFromFilter(el, `select[data-f="${el.dataset.f}"]`);
     });
     $('#moreF').onclick = () => { F.more = !F.more; if (!F.more) { F.co = F.mg = F.ag = ''; } render(); };
     $('#clearF') && ($('#clearF').onclick = () => { Object.assign(F, { y: '', co: '', br: '', mg: '', ag: '', st: '', q: '', more: false }); render(); });
   }
   if (route === 'contract') bindContract(arg);
-  if (route === 'catalog') { [['f-br', 'cbr'], ['f-cat', 'ccat'], ['f-st', 'cst'], ['f-img', 'cimg'], ['f-used', 'cused']].forEach(([id, key]) => { const el = $('#' + id); if (el) el.onchange = e => { F[key] = e.target.value; render(); }; }); $('#f-clear') && ($('#f-clear').onclick = () => { F.cbr = F.ccat = F.cst = F.cimg = F.cused = F.cq = ''; render(); }); document.querySelectorAll('th.sortable[data-sort]:not([data-sortk])').forEach(h => h.onclick = () => { const k = h.dataset.sort, d0 = ['price', 'n'].includes(k) ? -1 : 1; if (F.cs === k) { if ((F.cd || 1) === d0) F.cd = -d0; else { F.cs = ''; F.cd = 1; } } else { F.cs = k; F.cd = d0; } render(); });   // กดครั้งแรก: ตัวเลขมาก→น้อย / ข้อความ ก→ฮ · กดซ้ำสลับ · กดครั้งที่ 3 กลับค่าเริ่มต้น
+  if (route === 'catalog') { [['f-br', 'cbr'], ['f-cat', 'ccat'], ['f-st', 'cst'], ['f-img', 'cimg'], ['f-used', 'cused']].forEach(([id, key]) => { const el = $('#' + id); if (el) el.onchange = () => { F[key] = el.value; renderFromFilter(el, '#' + id); }; }); $('#f-clear') && ($('#f-clear').onclick = () => { F.cbr = F.ccat = F.cst = F.cimg = F.cused = F.cq = ''; render(); }); document.querySelectorAll('th.sortable[data-sort]:not([data-sortk])').forEach(h => h.onclick = () => { const k = h.dataset.sort, d0 = ['price', 'n'].includes(k) ? -1 : 1; if (F.cs === k) { if ((F.cd || 1) === d0) F.cd = -d0; else { F.cs = ''; F.cd = 1; } } else { F.cs = k; F.cd = d0; } render(); });   // กดครั้งแรก: ตัวเลขมาก→น้อย / ข้อความ ก→ฮ · กดซ้ำสลับ · กดครั้งที่ 3 กลับค่าเริ่มต้น
     $('#fixSku') && ($('#fixSku').onclick = fixBadSkus); bindListSearch($('#cq'), value => { F.cq = value; }, () => viewCatalog(arg && decodeURIComponent(arg)), '.fbar .cnt', '#f-clear'); $('#addCat') && ($('#addCat').onclick = () => editCatalog('')); }
   if (route === 'settings') bindSettings();
   if (route === 'compare') { bindCompare(); fitSheet(); requestAnimationFrame(fitSheet); setTimeout(fitSheet, 400); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSheet); }   // ย่อตารางให้พอดีจอ (วัดซ้ำหลังฟอนต์/รูปมา)
