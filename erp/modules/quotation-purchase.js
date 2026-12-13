@@ -1248,7 +1248,7 @@ function editor(ctx, original, vendors, projects) {
       summary.replaceChildren(h('dt', null, 'ตรวจตัวเลขในรายการ'));
     }
   }
-  function drawItems() {
+  function drawItems(focusRow) {
     itemBox.replaceChildren(
       ...rows.map((row, i) => {
         const amount = h('strong', { class: 'qpo-line-total' });
@@ -1307,11 +1307,11 @@ function editor(ctx, original, vendors, projects) {
           row.aiReview?.length ? h('small', { class: 'qpo-hint qpo-ai-flag' }, 'ตรวจรายการนี้: ' + row.aiReview.join(' · ')) : null,
           button(
             'ลบแถว',
-            () => {
+            (event) => {
               rows.splice(i, 1);
               if (!rows.length) rows.push(blank());
               mark();
-              drawItems();
+              drawItems(event.detail === 0 ? Math.min(i, rows.length - 1) : undefined);
             },
             'danger',
           ),
@@ -1319,6 +1319,7 @@ function editor(ctx, original, vendors, projects) {
       }),
     );
     totals();
+    if (focusRow != null) itemBox.querySelectorAll('textarea[name=description]')[focusRow]?.focus();
   }
   rate.oninput = () => {
     redrawVat();
@@ -1600,11 +1601,11 @@ function editor(ctx, original, vendors, projects) {
     ),
     panel(
       'รายการที่สั่งซื้อ',
-      button([icon('plus'), 'เพิ่มรายการ'], () => {
+      button([icon('plus'), 'เพิ่มรายการ'], (event) => {
         if (rows.length >= 300) throw Error('รองรับไม่เกิน 300 รายการ');
         rows.push(blank());
         mark();
-        drawItems();
+        drawItems(event.detail === 0 ? rows.length - 1 : undefined);
       }),
       pad(
         itemBox,
