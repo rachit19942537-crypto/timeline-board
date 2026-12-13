@@ -91,10 +91,10 @@ const go = (page, label, id, primary = false) =>
   h('a', { class: 'btn qpo-btn' + (primary ? ' primary' : ''), href: '#/' + route(page, id) }, label);
 const input = (name, type = 'text', value = '', props = {}) =>
   h('input', { class: 'input', name, type, value: value ?? '', ...props });
-function select(name, options, value = '') {
+function select(name, options, value = '', accessibleLabel) {
   const el = h(
     'select',
-    { class: 'input', name, 'aria-label': name },
+    { class: 'input', name, 'aria-label': accessibleLabel },
     options.map(([key, label]) => h('option', { value: key }, label)),
   );
   el.value = value;
@@ -258,7 +258,19 @@ function table(headers, rows, render, empty, companyOf) {
       host.append(h('nav', { class: 'qpo-group erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบสั่งซื้อ' },
         pageControls(page, pages, hint(`หน้า ${page + 1} จาก ${pages} · ${start + 1}–${Math.min(start + 40, rows.length)} / ${rows.length}`),
           (text, target, disabled) => {
-            const control = button(text, () => { page = target; draw(); });
+            const control = button(text, () => {
+              const hadFocus = document.activeElement === control;
+              const controls = [...host.querySelectorAll('nav button')];
+              const index = controls.indexOf(control);
+              page = target;
+              draw();
+              if (hadFocus) {
+                const updated = host.querySelectorAll('nav button');
+                const enabled = [...updated].filter(b => !b.disabled);
+                const nextFocus = updated[index].disabled ? (page === 0 ? enabled[0] : enabled.at(-1)) : updated[index];
+                nextFocus.focus({ preventScroll: true });
+              }
+            });
             control.disabled = disabled;
             return control;
           })));
@@ -998,7 +1010,7 @@ function editor(ctx, original, vendors, projects) {
       required: true,
       placeholder: '1 หน่วย = กี่บาท เช่น 35.50',
     });
-  const projectSelect = select('project_id', []),
+  const projectSelect = select('project_id', [], '', 'เลือกโครงการ'),
     projectPicker = jobPicker(projectSelect),
     numberLabel = field('เลขที่', col(number, hint('แก้ได้ · เว้นว่าง = รันอัตโนมัติ'))),
     vatBox = group(),
