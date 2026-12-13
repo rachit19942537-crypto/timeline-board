@@ -853,6 +853,7 @@ function mountProjectsList(el, ctx) {
       stationHost.replaceChildren(stationCountLine(counts, {
         rowsFor:key=>scoped.filter(r=>!key || at(r)===key).map(r=>[r.name,r.code]),
         selected: stationFilter, total: scoped.length, chips: jobChips(counts),
+        hint: 'เลือกสถานี แล้วกด «ดูทั้งหมด» เพื่อกรองรายการโครงการ',
         onPick: (key) => { stationFilter = key; applyFilter(); },
       }));
       if (keepFocus) stationHost.querySelector('[aria-pressed="true"]')?.focus();

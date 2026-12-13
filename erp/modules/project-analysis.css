@@ -38,7 +38,7 @@
 .bid-matrix { width: 100%; min-width: calc(150px + var(--cols, 4) * 92px); table-layout: fixed; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
 .bid-matrix thead th:first-child { width: 142px; }
 .bid-matrix th { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); padding: 4px 6px; text-align: right; white-space: nowrap; }
-.bid-matrix thead th { max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.bid-matrix thead th { max-width: 150px; white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }
 .bid-matrix th[scope="row"], .bid-matrix thead th:first-child { text-align: left; }
 .bid-matrix td { padding: 0; text-align: right; min-width: 84px; }
 .bid-matrix td.none { color: var(--dim); text-align: center; }
@@ -98,6 +98,7 @@
   .bid-filter { flex: 1 1 100%; }
   .bid-head .actions { flex-wrap: wrap; }
   .bid-head .actions .btn { flex: 1 1 auto; justify-content: center; }
+  .bid-matrix-card .card-head > h3 { flex-basis: 100%; }
   .bid-matrix-card .seg > button { min-height: 44px; }
   .bid-matrix-by { margin-left: 0; }
   .bid-table-head .note { margin-left: 0; flex-basis: 100%; }

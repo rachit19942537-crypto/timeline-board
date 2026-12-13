@@ -203,9 +203,13 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
     function drawTable() {
       const shown = pick ? rows.filter(pick.test) : rows;
       const total = shown.reduce((s, b) => round2(s + (Number(b.total) || 0)), 0);
+      const heading = h('h3', { tabindex: '-1' }, 'รายการโครงการ');
       tableHead.replaceChildren(...only(
-        h('h3', null, 'รายการโครงการ'),
-        pick ? h('button', { class: 'chip bid-pick', type: 'button', title: 'กดเพื่อกลับไปดูทุกรายการ', onclick: () => setPick(null) }, 'เฉพาะ ' + pick.label, icon('close', 'sm')) : null,
+        heading,
+        pick ? h('button', { class: 'chip bid-pick', type: 'button', title: 'กดเพื่อกลับไปดูทุกรายการ', onclick: () => {
+          setPick(null);
+          tableHead.querySelector('h3').focus({ preventScroll: true });
+        } }, 'เฉพาะ ' + pick.label, icon('close', 'sm')) : null,
         h('span', { class: 'note' }, `${fmt.num(shown.length)} รายการ · รวม ${baht(total)}`)));
       table.update(shown);
     }
@@ -234,7 +238,11 @@ export async function mountProjectAnalysis(el, ctx, { openProjectForm }) {
         if (winner !== NO_WINNER && (!top || c.total > top.total)) top = { ...c, winner, col };
       }
       const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'แยกตาม' }, Object.entries(dims).map(([k, [label]]) =>
-        h('button', { type: 'button', 'aria-pressed': String(dim === k), onclick: () => { dim = k; drawMatrix(sum); } }, label)));
+        h('button', { type: 'button', 'aria-pressed': String(dim === k), onclick: () => {
+          dim = k;
+          drawMatrix(sum);
+          matrixHost.querySelector('.seg button[aria-pressed="true"]').focus({ preventScroll: true });
+        } }, label)));
       const matrixWinners = namedFirst(sum.byWinner, NO_WINNER);
       const matrixForeign = coloursFor(matrixWinners.filter((w) => !find(w.key)).map((w) => w.key));
       let matrixAt = 0;

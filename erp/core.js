@@ -596,15 +596,34 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     searchInput ? h('div', { class: 'dt-tools' }, searchInput, countEl) : null,
     h('div', { class: 'dt-scroll' }, h('table', { class: 'dt' }, thead, tbody)), pager);
 
+  let focusKey = null;
+  function toggleSort(key) {
+    focusKey = key;
+    if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = 1; }
+    draw();
+  }
   function drawHead() {
+    const restore = focusKey;
+    focusKey = null;
+    let focusEl = null;
     thead.replaceChildren(h('tr', null, columns.map((c) => {
       const sortable = c.sortable !== false && !!c.key;
       const th = h('th', { class: [c.align === 'right' ? 'right' : c.align === 'center' ? 'center' : '', sortable ? 'sortable' : ''].filter(Boolean).join(' '), style: c.width ? { width: typeof c.width === 'number' ? c.width + 'px' : c.width } : null },
         c.label ?? '', sortable && sortKey === c.key ? h('span', { class: 'sort-mark' }, icon(sortDir > 0 ? 'sort-up' : 'sort-down', 'sm')) : null);
       if (sortable && sortKey === c.key) th.setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending');
-      if (sortable) th.addEventListener('click', () => { if (sortKey === c.key) sortDir = -sortDir; else { sortKey = c.key; sortDir = 1; } draw(); });
+      if (sortable) {
+        th.tabIndex = 0;
+        th.addEventListener('click', () => toggleSort(c.key));
+        th.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          ev.preventDefault();
+          toggleSort(c.key);
+        });
+        if (restore === c.key) focusEl = th;
+      }
       return th;
     })));
+    if (focusEl) focusEl.focus();
   }
 
   function draw() {

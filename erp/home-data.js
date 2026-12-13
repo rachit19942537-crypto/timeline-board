@@ -218,7 +218,7 @@ export function projectStatusOverview(rows, today) {
   const note = [
     runningTotals.baht != null ? (runningTotals.valued < runningRows.length ? 'มูลค่าที่ทราบ ' : 'มูลค่าสัญญา ') + plainMoney(runningTotals.baht) : '',
     counts.onHold ? `พักไว้ ${count(counts.onHold)}` : '',
-    counts.notWon ? `ไม่นับงานที่ยังไม่ได้ ${count(counts.notWon)}` : '',
+    counts.notWon ? `ไม่นับ ${count(counts.notWon)} งานที่ยังไม่ได้งาน` : '',
   ].filter(Boolean).join(' · ');
   return { count: runningRows.length, unit: 'โครงการ', say, note, counts, pills, runningTotals, runningRows, onHoldRows };
 }
@@ -357,7 +357,7 @@ export function importJobsOverview({ jobs = [], today }) {
   const note = [
     c.overdue ? `เลยวันนัดถัดไป ${count(c.overdue)} งาน` : '',
     c.arrived ? `ของถึงบริษัทแล้ว ${count(c.arrived)} งาน` : '',
-  ].filter(Boolean).join(' · ') || (c.open ? 'ไม่มีงานเลยวันนัด' : '');
+  ].filter(Boolean).join(' · ') || (c.open ? 'ไม่มีงานที่เลยวันนัด' : '');
   return { count: c.open, unit: 'งาน', say, note, counts: c };
 }
 
