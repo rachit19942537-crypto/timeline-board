@@ -358,6 +358,8 @@ test('the browser cannot write the log, and the sign-in form never asks for a st
   const page = read('./modules/access-log.js'), app = read('./app.js'), fn = read('../supabase/functions/erp-auth/index.ts');
   assert.doesNotMatch(page, /\.(insert|update|delete|upsert)\(/);
   assert.match(page, /if \(!can\('admin'\)\)/);
+  assert.match(page, /วันที่สิ้นสุดต้องเป็นวันเดียวกับหรือหลังวันที่เริ่มต้น/);
+  assert.match(page, /if \(rangeInvalid\(\)\)[\s\S]*return;/);
   assert.match(app, /await welcome\(me, res\.last_login_at\);\s+await enterShell\(\);/);
   assert.match(app, /await session\.signOut\(\{ log: true \}\)/);
   assert.doesNotMatch(app.slice(app.indexOf('function renderLogin'), app.indexOf('function renderSetup')), /staff_name|staffName\(/);

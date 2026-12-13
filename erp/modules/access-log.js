@@ -9,6 +9,7 @@ import {
 } from '../access-log.js';
 
 const PAGE = 50, EXPORT_MAX = 10000;
+const INVALID_RANGE = 'วันที่สิ้นสุดต้องเป็นวันเดียวกับหรือหลังวันที่เริ่มต้น';
 const COLUMNS = 'id,at,event,user_id,login_name,actor_id,detail,agent';
 const NOT_INSTALLED = 'ฐานข้อมูลยังไม่มีตารางประวัติการเข้าใช้งาน (migration 0029) กรุณาแจ้งผู้ดูแลระบบ';
 const missing = (error) => ['42P01', 'PGRST205', 'PGRST202'].includes(error?.code);
@@ -60,6 +61,14 @@ export function mountAccessLog(el) {
   let users = new Map();
   const note = (text) => body.replaceChildren(h('tr', null, h('td', { colspan: headings.length, class: 'muted' }, text)));
 
+  // Date boxes are YYYY-MM-DD, so a later start than end is a backwards range and must not be queried.
+  function rangeInvalid() {
+    const bad = Boolean(from.value && to.value && from.value > to.value);
+    to.setCustomValidity(bad ? INVALID_RANGE : '');
+    to.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    return bad;
+  }
+
   // The same filters for the page and for the export.
   function filtered(query) {
     const events = filterEvents(event.value), range = dayRange(from.value, to.value);
@@ -102,6 +111,14 @@ export function mountAccessLog(el) {
 
   async function load() {
     const turn = ++loading;
+    if (rangeInvalid()) {
+      pageLoading = false;
+      total = page = 0;
+      drawPager();
+      count.textContent = INVALID_RANGE;
+      note(INVALID_RANGE);
+      return;
+    }
     pageLoading = true;
     note('กำลังโหลด…');
     const { data, error, count: n } = await filtered(sb.from('erp_access_log').select(COLUMNS, { count: 'exact' }))
@@ -141,6 +158,7 @@ export function mountAccessLog(el) {
   }
 
   async function exportCsv() {
+    if (rangeInvalid()) { to.reportValidity(); return; }
     const rows = [];
     try {
       for (let at = 0; at < EXPORT_MAX; at += 1000) {
