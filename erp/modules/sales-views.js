@@ -145,19 +145,33 @@ export async function mountSavedViews(host, api) {
       const rename = h('button', { type: 'button', class: 'st-icon', 'aria-label': 'เปลี่ยนชื่อ ' + view.name }, 'แก้ชื่อ');
       rename.addEventListener('click', () => {
         const editor = h('input', { type: 'text', value: view.name, maxlength: '40', 'aria-label': 'ชื่อใหม่ของ ' + view.name });
-        const saveName = () => {
-          const result = renameView(views, view.id, editor.value);
-          if (result.error) { say('ใส่ชื่อก่อน'); paint(); return; }
-          views = result.views;
-          save(key, views);
-          say('เปลี่ยนชื่อแล้ว');
-          paint();
+        let finished = false;
+        const finish = (commit, returnFocus) => {
+          if (finished) return;
+          finished = true;
+          if (commit) {
+            const result = renameView(views, view.id, editor.value);
+            if (result.error) say('กรุณาใส่ชื่อมุมมอง ยังใช้ชื่อเดิมอยู่');
+            else {
+              views = result.views;
+              save(key, views);
+              view.name = views.find(v => v.id === view.id).name;
+              apply.textContent = view.name;
+              rename.setAttribute('aria-label', 'เปลี่ยนชื่อ ' + view.name);
+              drop.setAttribute('aria-label', 'ลบมุมมอง ' + view.name);
+              say('เปลี่ยนชื่อแล้ว');
+            }
+          } else say('ยกเลิกการเปลี่ยนชื่อ');
+          editor.replaceWith(apply);
+          if (returnFocus) rename.focus();
         };
-        editor.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter') saveName();
-          if (event.key === 'Escape') paint();
+        editor.addEventListener('keydown', event => {
+          if (event.isComposing || !['Enter','Escape'].includes(event.key)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          finish(event.key === 'Enter', true);
         });
-        editor.addEventListener('blur', saveName);
+        editor.addEventListener('blur', () => finish(true, false));
         apply.replaceWith(editor);
         editor.focus();
         editor.select();
