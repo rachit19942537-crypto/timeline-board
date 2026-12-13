@@ -280,6 +280,11 @@
     font-size: var(--fs-lg);
   }
 }
+@media screen {
+  /* The chat button sits on the corner. Leave room so the last card or the timeline frame can scroll clear of it. */
+  .page { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .frame-host { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+}
 @media print {
   .erp-chat,
   .chat-panel,
