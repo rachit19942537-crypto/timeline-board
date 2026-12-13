@@ -112,7 +112,7 @@ eq('projects card: counts only planning + active, sorts closest end_date first (
 }, {
   count: 3,
   say: 'ได้รับงาน 3',
-  note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1 · ไม่นับงานที่ยังไม่ได้ 2',
+  note: 'มูลค่าสัญญา 1 ล้านบาท · พักไว้ 1 · ไม่นับ 2 งานที่ยังไม่ได้งาน',
   order: [['PJ-2', 'เลยกำหนด 6 วัน', true], ['PJ-1', 'อีก 1 วัน', false], ['PJ-3', '', false]],
   hold: ['PJ-H'],
   baht: 1000000,
@@ -200,6 +200,9 @@ eq('importOrders card: empty waiting state still reports drafts',
     [ov.count, ov.unit, ov.say, ov.note],
     [7, 'งาน', 'ขอราคา 3 · สั่งซื้อแล้ว 2 · กำลังส่ง/ถึงไทย 1 · ยังไม่ยืนยันขั้น 1', 'เลยวันนัดถัดไป 1 งาน · ของถึงบริษัทแล้ว 1 งาน']);
   eq('importJobs card: nothing open', importJobsOverview({ jobs: [{ step: 11 }], today: '2026-12-10' }).say, 'ตอนนี้ไม่มีงานสั่งของต่างประเทศที่ค้างอยู่');
+  eq('importJobs card: open jobs and none past the next date',
+    importJobsOverview({ jobs: [{ step: 1, next_date: '2026-12-20' }], today: '2026-12-10' }).note,
+    'ไม่มีงานที่เลยวันนัด');
 }
 
 eq('quotation chart keeps zero, excludes future months and highlights tied peaks',
