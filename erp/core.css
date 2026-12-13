@@ -490,7 +490,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: po
 @media (max-width: 600px) {
   .page-head h2 { font-size: var(--fs-2xl); }
   .page-head .actions { width: 100%; }
-  .page-head .actions .btn { flex: 1; }
+  .page-head .actions .btn { flex: 1 1 auto; min-width: min(100%, max-content); }
   .filter-bar > .input, .filter-bar > select, .filter-bar > .field, .filter-bar > .grow { flex: 1 1 100%; max-width: none; }
 }
 
@@ -850,6 +850,7 @@ table.dt th, table.table th {
 }
 table.dt th.sortable { cursor: pointer; }
 table.dt th.sortable:hover { color: var(--text); }
+table.dt th.sortable:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 table.dt th .sort-mark { display: inline-flex; vertical-align: -3px; margin-left: 2px; color: var(--primary-text); }
 table.dt td, table.table td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table.dt tr:last-child td, table.table tr:last-child td { border-bottom: 0; }
