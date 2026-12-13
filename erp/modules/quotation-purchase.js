@@ -258,7 +258,7 @@ function table(headers, rows, render, empty, companyOf) {
       host.append(h('nav', { class: 'qpo-group erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบสั่งซื้อ' },
         pageControls(page, pages, hint(`หน้า ${page + 1} จาก ${pages} · ${start + 1}–${Math.min(start + 40, rows.length)} / ${rows.length}`),
           (text, target, disabled) => {
-            const control = button(text, () => {
+            const control = button(text, (event) => {
               const hadFocus = document.activeElement === control;
               const controls = [...host.querySelectorAll('nav button')];
               const index = controls.indexOf(control);
@@ -268,7 +268,7 @@ function table(headers, rows, render, empty, companyOf) {
                 const updated = host.querySelectorAll('nav button');
                 const enabled = [...updated].filter(b => !b.disabled);
                 const nextFocus = updated[index].disabled ? (page === 0 ? enabled[0] : enabled.at(-1)) : updated[index];
-                nextFocus.focus({ preventScroll: true });
+                nextFocus.focus({ preventScroll: event.detail !== 0 });
               }
             });
             control.disabled = disabled;
