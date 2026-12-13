@@ -93,6 +93,7 @@ function mount(el) {
     disposeScroll = mountPriceScroll(page, doc);
     doc.addEventListener('wheel', fieldWheel, { passive: false });
     doc.documentElement.classList.add('price-in-shell');
+    doc.head.append(styles.cloneNode());
     size.observe(page);
     size.observe(doc.body);
     overlays.observe(doc.body, { childList: true });

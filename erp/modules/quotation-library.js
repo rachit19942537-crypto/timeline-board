@@ -709,7 +709,12 @@ function mountLegacy(root) {
   const pageLabel = h('span');
   let pages = 1;
   const pagerButton = (key, target) => pageControl(key, (text) => h('button', {
-    type: 'button', class: 'btn ghost small', disabled: true, onclick: () => { view.page = target(); drawLegacy(); },
+    type: 'button', class: 'btn ghost small', disabled: true, onclick: (event) => {
+      const control = event.currentTarget;
+      view.page = target();
+      drawLegacy();
+      (control.disabled ? (view.page === 1 ? next : prev) : control).focus();
+    },
   }, text));
   const first = pagerButton('first', () => 1);
   const prev = pagerButton('previous', () => view.page - 1);
@@ -824,6 +829,10 @@ function mountLegacy(root) {
     const detail = row.detail && typeof row.detail === 'object' ? structuredClone(row.detail) : {};
     const code = codeOf(companies, row.company_id);
     const editable = write() && !asNew;
+    const title = asNew ? 'ทำใบใหม่จาก' : editable ? 'แก้ไขข้อมูล' : 'ข้อมูลที่อ่านได้';
+    const note = editable
+      ? 'แก้หัวเอกสารที่อ่านได้ รายการสินค้าแก้ต่อในหน้าสร้างใบเสนอราคา'
+      : 'แสดงหัวเอกสารและรายการที่อ่านได้จากต้นฉบับ';
     const values = {};
     const control = (key, label, wide = false) => {
       const el = key === 'address' || key === 'payment' ? h('textarea', { rows: '2' }, detail[key] || '') : input({ value: detail[key] || '' });
@@ -832,12 +841,12 @@ function mountLegacy(root) {
       return field(label, el, wide);
     };
     const form = h('div', { class: 'ql-stack' },
-      asNew ? h('p', { class: 'ql-warn' }, 'หน้าสร้างใบเสนอราคายังไม่รับข้อมูลจากไฟล์นี้เข้าฟอร์มให้อัตโนมัติ ใช้รายการด้านล่างเป็นต้นแบบ แล้วเลือกลูกค้าจากทะเบียน') : h('p', { class: 'ql-note' }, 'แก้หัวเอกสารที่อ่านได้ รายการสินค้าแก้ต่อในหน้าสร้างใบเสนอราคา'),
+      asNew ? h('p', { class: 'ql-warn' }, 'หน้าสร้างใบเสนอราคายังไม่รับข้อมูลจากไฟล์นี้เข้าฟอร์มให้อัตโนมัติ ใช้รายการด้านล่างเป็นต้นแบบ แล้วเลือกลูกค้าจากทะเบียน') : h('p', { class: 'ql-note' }, note),
       h('p', null, 'บริษัท ', h('b', null, code), ' · เลขที่ ', h('b', null, row.doc_no || 'รอตรวจสอบ')),
       h('div', { class: 'ql-form' }, control('customer', 'ชื่อลูกค้า', true), control('address', 'ที่อยู่', true), control('project', 'โครงการ', true), control('phone', 'โทรศัพท์'), control('date', 'วันที่ในเอกสาร'), control('validity', 'กำหนดยืนราคา (วัน)'), control('delivery', 'กำหนดส่งมอบ (วัน)'), control('payment', 'เงื่อนไขการชำระเงิน', true)),
       detailItems(detail, code));
     const foot = h('div', { class: 'ql-actions' });
-    const dialog = openDialog(asNew ? 'ทำใบใหม่จาก ' + (row.doc_no || row.name) : 'แก้ไขข้อมูล ' + (row.doc_no || row.name), form, foot);
+    const dialog = openDialog(title + ' ' + (row.doc_no || row.name), form, foot);
     if (asNew && write()) foot.append(button('ไปหน้าสร้างใบเสนอราคา', () => { dialog.close(); location.hash = '#/quotation/create'; }, 'btn primary'));
     if (editable) foot.append(button('บันทึกข้อมูลที่อ่านได้', async () => {
       const next = { ...detail };
