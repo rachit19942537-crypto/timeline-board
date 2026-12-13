@@ -45,3 +45,41 @@
 }
 .price-scroll-footer input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media print { .price-scroll-footer { display: none; } }
+
+/* The embedded price sheet has its own palette and document. */
+@media screen {
+  .price-in-shell[data-theme="dark"] :is(.card .ct, .tip, .tabs a.on) {
+    background: var(--panel);
+    color: var(--text);
+    border-color: var(--line);
+  }
+  .price-in-shell[data-theme="dark"] .tabs a.on {
+    color: var(--brand);
+    border-color: var(--brand);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(th, td) {
+    border-color: var(--line);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(th, td.n, td.n b) {
+    color: var(--text);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(thead th .s, .det) {
+    color: var(--muted);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(thead th, th.nm, .addrow td) {
+    background: var(--brand-soft);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(tbody tr:nth-child(even) td, tfoot td) {
+    background: var(--panel);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet :is(th.plan, td.plan, tbody tr:hover td, tbody tr:hover td.plan) {
+    background: var(--brand-soft);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet tr.partial td:nth-child(2),
+  .price-in-shell[data-theme="dark"] table.sheet tr.tot td {
+    background: var(--warn-soft);
+  }
+  .price-in-shell[data-theme="dark"] table.sheet tr.tgt td {
+    background: var(--brand-soft);
+  }
+}

@@ -60,7 +60,7 @@ const errorText = (e) =>
   /conflict/.test(e?.message || '')
     ? 'ข้อมูลเปลี่ยนไปแล้ว กรุณาโหลดใหม่ก่อนบันทึก ข้อมูลที่กรอกยังอยู่'
     : dbError(e);
-function btn(label, action, style = '') {
+function btn(label, action, style = '', { keepFocus = false } = {}) {
   return h(
     'button',
     {
@@ -68,14 +68,17 @@ function btn(label, action, style = '') {
       class: 'btn qw-btn ' + style,
       onclick: async (e) => {
         const b = e.currentTarget;
-        if (b.disabled) return;
-        b.disabled = true;
+        if (b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+        // Keep the preview trigger focused while its document is loading.
+        if (keepFocus) b.setAttribute('aria-disabled', 'true');
+        else b.disabled = true;
         try {
           await action(e);
         } catch (err) {
           toast(errorText(err), 'err');
         } finally {
-          b.disabled = false;
+          if (keepFocus) b.removeAttribute('aria-disabled');
+          else b.disabled = false;
         }
       },
     },
@@ -117,16 +120,25 @@ function paged(host, headers, rows, empty, renderRow, companiesOf) {
   let page = 0;
   const size = 25;
   const pages = Math.ceil(rows.length / size);
-  function draw() {
+  function draw(focusLabel) {
     const pageRows = rows.slice(page * size, (page + 1) * size);
     host.replaceChildren(grid(headers, pageRows.map(renderRow), empty, companiesOf ? pageRows.map(companiesOf) : []));
     if (pages > 1) {
-      host.append(h('nav', { class: 'qw-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบเสนอราคา' },
+      const nav = h('nav', { class: 'qw-pager erp-pager', 'aria-label': 'เปลี่ยนหน้ารายการใบเสนอราคา' },
         pageControls(page, pages, note(`หน้า ${page + 1} จาก ${pages}`), (text, target, disabled) => {
-          const control = btn(text, () => { page = target; draw(); });
+          const control = btn(text, (event) => {
+            page = target;
+            draw(event.currentTarget.getAttribute('aria-label'));
+          });
           control.disabled = disabled;
           return control;
-        })));
+        }));
+      host.append(nav);
+      if (focusLabel) {
+        const controls = [...nav.querySelectorAll('button:enabled')];
+        const next = controls.find((control) => control.getAttribute('aria-label') === focusLabel);
+        (next || controls[page === 0 ? 0 : controls.length - 1])?.focus();
+      }
     }
   }
   draw();
@@ -189,7 +201,7 @@ async function detail(id) {
   r.items.sort((a, b) => a.line_no - b.line_no);
   return r;
 }
-async function preview(ctx, payloads, confirmSave) {
+async function preview(ctx, payloads, opener, confirmSave) {
   const dialog = h('dialog', { class: 'qw-dialog', 'aria-label': 'พรีวิวใบเสนอราคา' });
   let saving = false;
   const close = () => { if (!saving) dialog.close(); };
@@ -247,8 +259,11 @@ async function preview(ctx, payloads, confirmSave) {
   if (unpriced.length && unpriced.length < payloads.length)
     warning.textContent = unpriced.join(', ') + ' ยังไม่มีราคา ยอดรวมเป็น 0.00 บาท · ถ้าไม่ได้ตั้งใจ กด “กลับไปแก้ไข” แล้วใส่ราคา หรือกด “คำนวณราคาบริษัทอื่น”';
   ctx.root.append(dialog);
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }, { once: true });
   dialog.showModal();
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
   select(0);
   try {
     await Promise.all(payloads.map(async (p, i) => {
@@ -259,11 +274,11 @@ async function preview(ctx, payloads, confirmSave) {
     warning.textContent = errorText(e);
   }
 }
-async function viewQuote(ctx, q) {
+async function viewQuote(ctx, q, opener) {
   const doc = await detail(q.id);
   await preview(ctx, [
     { company: issuer(ctx, doc.company_id), document: doc, items: doc.items, provisional: false },
-  ]);
+  ], opener);
   const dialog = ctx.root.querySelector('dialog[open]');
   if (!dialog) return;
   const wrap = h('details', { class: 'qw-related' }, h('summary', null, 'โครงการและใบแจ้งหนี้ที่เกี่ยวข้อง'));
@@ -359,7 +374,7 @@ function quoteStatus(ctx, q) {
 }
 function actions(ctx, q) {
   return strip(
-    btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
+    btn('ดูตัวอย่าง', (event) => viewQuote(ctx, q, event.currentTarget), '', { keepFocus: true }),
     can('write') && !['won', 'lost'].includes(q.status) ? link('แก้ไข', 'create', '', 'edit', q.id) : null,
     quoteStatus(ctx, q),
     can('delete') ? btn('ลบ', () => trash(ctx, [q], true), 'danger') : null,
@@ -389,7 +404,7 @@ function quoteList(ctx, rows, mode) {
           strip(
             can('write')
               ? link('แก้ไขร่าง', 'create', 'primary', 'edit', q.id)
-              : btn('ดูตัวอย่าง', () => viewQuote(ctx, q)),
+              : btn('ดูตัวอย่าง', (event) => viewQuote(ctx, q, event.currentTarget), '', { keepFocus: true }),
             ...gs.map(doc => can('write') ? h('span', { 'data-status-row': doc.id }, gs.length > 1 ? doc.doc_no + ' ' : null, quoteStatus(ctx, doc)) : null),
             can('delete') ? btn('ลบ', () => trash(ctx, gs, true), 'danger') : null,
           ),
@@ -1426,7 +1441,7 @@ async function editor(ctx) {
       savingNote(form, false);
     }
   }
-  async function submit(isDraft) {
+  async function submit(isDraft, opener) {
     try {
       if (!validate(!isDraft)) return;
       if (
@@ -1470,7 +1485,7 @@ async function editor(ctx) {
         items: p.items,
         provisional: !docs.has(chosen[i].code) && !p.header.manual_number,
       }));
-      await preview(ctx, previews, {
+      await preview(ctx, previews, opener, {
         label: original ? 'บันทึกการแก้ไข' : 'สร้างใบเสนอราคา',
         apply: () => save(packets, false),
       });
@@ -1481,7 +1496,7 @@ async function editor(ctx) {
   }
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    submit(false);
+    submit(false, e.submitter);
   });
   // A draft left by a reload or an expired login comes back, with a line that says so and a way to drop it.
   const kept = draft.read(draftVersion);
