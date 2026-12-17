@@ -1143,6 +1143,16 @@ function editor(ctx, original, vendors, projects) {
     typeButtons.append(h('label',{class:'chip'},h('input',{type:'radio',name:'purchase_type',value:key,
       checked:key===purchaseType, disabled:!!original?.shipmentLocked,onchange:()=>{manualType=true;selectType(key);}}),label));
   }
+  const missingVendor = 'กรุณากรอกชื่อผู้ขาย';
+  function clearVendorError() {
+    if (fields.vendorName.value.trim() && error.textContent === missingVendor) error.textContent = '';
+  }
+  fields.vendorName.addEventListener('invalid', (event) => {
+    if (!fields.vendorName.validity.valueMissing) return;
+    event.preventDefault();
+    error.textContent = missingVendor;
+    fields.vendorName.focus();
+  });
   pick.onchange = () => {
     supplierId = pick.value;
     const v = active.find((x) => x.id === supplierId);
@@ -1156,10 +1166,12 @@ function editor(ctx, original, vendors, projects) {
       selectType(type);
     }
     if (v) for (const [key, k] of Object.entries(vendorKeys)) fields[key].value = v[k] || '';
+    clearVendorError();
   };
   fields.vendorCountry.addEventListener('change',()=>{if(!manualType)selectType(supplierType(fields.vendorCountry.value));});
   fx.addEventListener('input',()=>{importRate=fx.value;});
   fields.vendorName.addEventListener('input', () => {
+    clearVendorError();
     const v = active.find((x) => x.id === supplierId);
     if (v && fields.vendorName.value.trim() !== v.name) {
       supplierId = '';
