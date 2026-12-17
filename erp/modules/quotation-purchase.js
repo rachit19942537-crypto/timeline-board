@@ -1394,6 +1394,8 @@ function editor(ctx, original, vendors, projects) {
     if (saving || form.inert) return;
     form.inert = true;
     try { await attachment.wait(); } finally { form.inert = false; }
+    // Thai text in the browser's own bubble, beside the field, whatever the browser language.
+    fields.vendorName.setCustomValidity(fields.vendorName.value.trim() ? '' : 'กรุณากรอกชื่อผู้ขาย');
     if (!form.reportValidity()) return;
     error.textContent = '';
     try {
@@ -1444,6 +1446,7 @@ function editor(ctx, original, vendors, projects) {
       error.scrollIntoView({ block: 'nearest' });
     }
   }
+  form.noValidate = true; // submit() checks, so the Thai text is always set first
   form.onsubmit = (e) => {
     e.preventDefault();
     submit(false);
