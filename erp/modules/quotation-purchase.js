@@ -1143,16 +1143,6 @@ function editor(ctx, original, vendors, projects) {
     typeButtons.append(h('label',{class:'chip'},h('input',{type:'radio',name:'purchase_type',value:key,
       checked:key===purchaseType, disabled:!!original?.shipmentLocked,onchange:()=>{manualType=true;selectType(key);}}),label));
   }
-  const missingVendor = 'กรุณากรอกชื่อผู้ขาย';
-  function clearVendorError() {
-    if (fields.vendorName.value.trim() && error.textContent === missingVendor) error.textContent = '';
-  }
-  fields.vendorName.addEventListener('invalid', (event) => {
-    if (!fields.vendorName.validity.valueMissing) return;
-    event.preventDefault();
-    error.textContent = missingVendor;
-    fields.vendorName.focus();
-  });
   pick.onchange = () => {
     supplierId = pick.value;
     const v = active.find((x) => x.id === supplierId);
@@ -1166,12 +1156,10 @@ function editor(ctx, original, vendors, projects) {
       selectType(type);
     }
     if (v) for (const [key, k] of Object.entries(vendorKeys)) fields[key].value = v[k] || '';
-    clearVendorError();
   };
   fields.vendorCountry.addEventListener('change',()=>{if(!manualType)selectType(supplierType(fields.vendorCountry.value));});
   fx.addEventListener('input',()=>{importRate=fx.value;});
   fields.vendorName.addEventListener('input', () => {
-    clearVendorError();
     const v = active.find((x) => x.id === supplierId);
     if (v && fields.vendorName.value.trim() !== v.name) {
       supplierId = '';
@@ -1406,6 +1394,8 @@ function editor(ctx, original, vendors, projects) {
     if (saving || form.inert) return;
     form.inert = true;
     try { await attachment.wait(); } finally { form.inert = false; }
+    // Thai text in the browser's own bubble, beside the field, whatever the browser language.
+    fields.vendorName.setCustomValidity(fields.vendorName.value.trim() ? '' : 'กรุณากรอกชื่อผู้ขาย');
     if (!form.reportValidity()) return;
     error.textContent = '';
     try {
@@ -1456,6 +1446,7 @@ function editor(ctx, original, vendors, projects) {
       error.scrollIntoView({ block: 'nearest' });
     }
   }
+  form.noValidate = true; // submit() checks, so the Thai text is always set first
   form.onsubmit = (e) => {
     e.preventDefault();
     submit(false);
