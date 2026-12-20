@@ -14,7 +14,6 @@ import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear } from './document-year.j
 const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
 const LAST_NAME_KEY = 'erp-last-name';
-const NAV_OPEN_KEY = 'erp-nav-open';
 const NAV_COLLAPSE_KEY = 'erp-nav-collapsed';
 const APP_NAME = 'ERP Survey';
 const PIN_RE = /^[0-9]{4,8}$/;
@@ -294,6 +293,9 @@ function findPage(routeKey) {
   return visiblePages(mod).find((p) => p.id === pageId) || null;
 }
 
+// Presentation only. Remove the key to restore the menu without changing routes or grants.
+const hiddenNavGroups = new Set(['insights']);
+
 /** Menu from nav.js, plus any module page nav.js does not know yet (so a new page is never unreachable). */
 function menuForUser() {
   const menu = buildMenu(user(), (r) => !!findPage(r));
@@ -309,7 +311,7 @@ function menuForUser() {
       g.items.push({ route: r, label: p.title || p.id });
     }
   }
-  return menu;
+  return menu.filter(group => !hiddenNavGroups.has(group.key));
 }
 
 /** Apply the same rule to route links rendered by modules, including their local tabs. */
@@ -348,35 +350,13 @@ function watchMenuLinks() {
 }
 
 /* ============================================================ shell */
-// Sidebar groups: the group of the open page is open; a group the user opened by hand stays open (remembered) until they close it.
-function pinnedGroups() {
-  try { const v = JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
-}
+// A group opens only on demand. The active route is marked separately.
+const wideMenu = window.matchMedia('(min-width: 961px)');
 function rail() {
-  return !!ui?.shell.classList.contains('nav-collapsed') && window.matchMedia('(min-width: 961px)').matches;
+  return !!ui?.shell.classList.contains('nav-collapsed') && wideMenu.matches;
 }
 function navCollapsedSaved() {
   try { return localStorage.getItem(NAV_COLLAPSE_KEY) === '1'; } catch { return false; }
-}
-function showGroup(el, open) {
-  const opened = open && !el.classList.contains('open');
-  el.classList.toggle('open', open);
-  if (!rail()) syncFlyAria(el, false);
-  if (opened) refreshMenuCounts({ group: el.dataset.group });
-}
-function toggleGroup(el, ev) {
-  if (rail()) { toggleFly(el, { focus: ev?.detail === 0 }); return; }
-  const open = !el.classList.contains('open');
-  el.classList.remove('closing');
-  if (!open && fxOn()) {   // the list fades out first, then gives its room back
-    el.classList.add('closing');
-    setTimeout(() => { el.classList.remove('closing'); syncNavInd(); }, 140);
-  }
-  showGroup(el, open);
-  syncNavInd();
-  const set = pinnedGroups();
-  if (open) set.add(el.dataset.group); else set.delete(el.dataset.group);
-  try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ }
 }
 let navWatch = null;
 // The colour of the open section for parts that live outside the shell (dialogs): the glow of a field in use (vivid.css --fx-area).
@@ -402,7 +382,7 @@ function syncNavInd() {
 }
 function hideNavTip() { if (ui?.navTip) ui.navTip.hidden = true; }
 function showNavTip(el) {
-  if (!rail() || !ui?.navTip || !el || el.closest('.nav-group.fly')) { hideNavTip(); return; }
+  if (!rail() || !ui?.navTip || !el || ui.nav.querySelector('.nav-group.fly')) { hideNavTip(); return; }
   const label = el.querySelector('.lbl')?.textContent?.trim();
   if (!label) { hideNavTip(); return; }
   const tip = ui.navTip;
@@ -416,66 +396,91 @@ function showNavTip(el) {
 function railItem(node) {
   return node?.closest?.('.nav > a, .nav-group > .nav-title, .nav-group > .nav-title-split') || null;
 }
-function placeFly(el) {
-  const sub = el.querySelector('.nav-sub');
-  const anchor = el.querySelector(':scope > .nav-title, :scope > .nav-title-split');
-  if (!sub || !anchor) return;
-  const box = anchor.getBoundingClientRect();
-  const railBox = ui.sidebar.getBoundingClientRect();
-  sub.style.position = 'fixed';
-  sub.style.left = Math.round(railBox.right + 8) + 'px';
-  let top = Math.round(box.top);
-  sub.style.top = top + 'px';
-  const height = sub.getBoundingClientRect().height;
-  if (top + height > window.innerHeight - 8) sub.style.top = Math.max(8, Math.round(window.innerHeight - 8 - height)) + 'px';
+function flyButton(group) {
+  return group.querySelector(':scope > button.nav-title, :scope > .nav-title-split > button');
 }
-function syncFlyAria(el, open) {
-  const split = el.querySelector(':scope > .nav-title-split');
-  const link = split?.querySelector(':scope > a');
-  const btn = split ? split.querySelector('button') : el.querySelector(':scope > button.nav-title');
-  const onRail = rail();
-  if (link) {
-    if (onRail) {
-      link.setAttribute('aria-expanded', String(open));
-      link.setAttribute('aria-haspopup', 'menu');
-      const id = el.querySelector('.nav-sub')?.id;
-      if (id) link.setAttribute('aria-controls', id);
-    } else {
-      link.removeAttribute('aria-expanded');
-      link.removeAttribute('aria-haspopup');
-      link.removeAttribute('aria-controls');
-    }
+
+function placeFly() {
+  const group = ui?.nav.querySelector('.nav-group.fly');
+  if (!group || !wideMenu.matches) return;
+  const panel = group.querySelector('.nav-sub');
+  const anchor = group.querySelector('.nav-title').getBoundingClientRect();
+  const bounds = ui.nav.getBoundingClientRect();
+  if (anchor.bottom <= bounds.top || anchor.top >= bounds.bottom) {
+    closeFlyouts();
+    return;
   }
-  if (!btn) return;
-  if (onRail && split) { btn.tabIndex = -1; btn.setAttribute('aria-hidden', 'true'); }
-  else { btn.tabIndex = 0; btn.removeAttribute('aria-hidden'); }
-  btn.setAttribute('aria-expanded', String(onRail ? open : el.classList.contains('open')));
+  // Measure the layout box, not its animated transform. Keep the pointer with the source row.
+  const center = anchor.top + anchor.height / 2;
+  const minTop = ui.shell.querySelector('.topbar').getBoundingClientRect().bottom + 10;
+  const top = Math.max(minTop, Math.min(center - 30, innerHeight - panel.offsetHeight - 10));
+  panel.style.setProperty('--fly-y', Math.round(top) + 'px');
+  panel.style.setProperty('--fly-x', Math.round(ui.sidebar.getBoundingClientRect().right + 10) + 'px');
+  panel.style.setProperty('--join', Math.max(17, Math.min(center - top, panel.offsetHeight - 17)) + 'px');
 }
+
 function closeFlyouts({ focus = false } = {}) {
-  if (!ui) return;
-  for (const el of ui.nav.querySelectorAll('.nav-group.fly')) {
-    el.classList.remove('fly');
-    const sub = el.querySelector('.nav-sub');
-    if (sub) { sub.style.position = ''; sub.style.left = ''; sub.style.top = ''; }
-    syncFlyAria(el, false);
-    if (focus) (el.querySelector('.nav-title-split > a') || el.querySelector('.nav-title'))?.focus();
-  }
+  const group = ui?.nav.querySelector('.nav-group.fly');
+  if (!group) return;
+  const button = flyButton(group);
+  group.classList.remove('fly');
+  button.setAttribute('aria-expanded', 'false');
+  if (focus) button.focus({ preventScroll: true });
 }
-function toggleFly(el, { focus = false } = {}) {
-  if (!el) return;
-  const was = el.classList.contains('fly');
+
+function toggleFly(group, keyboard) {
+  const wasOpen = group.classList.contains('fly');
   closeFlyouts();
   hideNavTip();
-  if (was) return;
-  el.classList.add('fly');
-  placeFly(el);
-  syncFlyAria(el, true);
-  if (focus) el.querySelector('.nav-sub a')?.focus();
+  if (wasOpen) return;
+  group.classList.add('fly');
+  flyButton(group).setAttribute('aria-expanded', 'true');
+  const list = group.querySelector('.fly-list');
+  list.scrollTop = 0;
+  placeFly();
+  refreshMenuCounts({ group: group.dataset.group });
+  const first = list.querySelector('a.active') || list.querySelector('a');
+  if (keyboard || !wideMenu.matches) first?.focus({ preventScroll: true });
+  if (first && first.offsetTop + first.offsetHeight > list.clientHeight) {
+    list.scrollTop = first.offsetTop - (list.clientHeight - first.offsetHeight) / 2;
+  }
 }
-function syncRailControls() {
-  if (!ui) return;
-  for (const el of ui.nav.querySelectorAll('.nav-group')) syncFlyAria(el, el.classList.contains('fly'));
+
+function navKeys(ev) {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  const group = ev.target.closest('.nav-group');
+  const open = group?.classList.contains('fly');
+  if (group && !open && ev.key === 'ArrowRight') {
+    ev.preventDefault();
+    toggleFly(group, true);
+    return;
+  }
+  if (open && ev.key === 'ArrowLeft') {
+    ev.preventDefault();
+    closeFlyouts({ focus: true });
+    return;
+  }
+  if (ev.key === 'Tab' && ui.shell.classList.contains('nav-open')) {
+    const stops = [...ui.nav.querySelectorAll(open ? '.fly .nav-sub :is(a,button)' : 'a,button')]
+      .filter(el => el.offsetWidth && getComputedStyle(el).visibility === 'visible');
+    const end = ev.shiftKey ? stops[0] : stops.at(-1);
+    if (ev.target === end) {
+      ev.preventDefault();
+      (ev.shiftKey ? stops.at(-1) : stops[0])?.focus();
+    }
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(ev.key)) return;
+  const stops = open ? [...group.querySelectorAll('.nav-sub a')]
+    : [...ui.nav.querySelectorAll(':scope > a, button.nav-title, .nav-title-split > :is(a,button)')];
+  if (!stops.length) return;
+  const index = stops.indexOf(ev.target);
+  const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? stops.length - 1
+    : (index + (ev.key === 'ArrowDown' ? 1 : -1) + stops.length) % stops.length;
+  ev.preventDefault();
+  stops[next].focus();
 }
+
 function syncRailDots() {
   if (!ui) return;
   for (const group of ui.nav.querySelectorAll('.nav-group')) {
@@ -502,9 +507,8 @@ function applyNavCollapsed(collapsed, { save = true } = {}) {
   ui.collapseBtn.setAttribute('aria-label', label);
   ui.collapseBtn.title = label;
   ui.collapseLabel.textContent = collapsed ? 'กางเมนู' : 'พับเมนู';
-  if (!collapsed || !rail()) closeFlyouts();
+  closeFlyouts();
   hideNavTip();
-  syncRailControls();
   if (save) { try { localStorage.setItem(NAV_COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* storage blocked */ } }
   notifyLayout();
 }
@@ -544,16 +548,38 @@ function refreshMenuCounts({ group, route, force = false } = {}) {
 window.addEventListener(DOCUMENT_LISTS_CHANGED, event => refreshMenuCounts({ group: event.detail, force: true }));
 window.addEventListener(DOCUMENT_YEAR_CHANGED, event => refreshMenuCounts({ route: event.detail, force: true }));
 
+// Reuse the shell's SVG set. Unknown module pages keep a document icon.
+const pageSymbols = {
+  requests: 'inbox', create: 'plus', 'import-create': 'plus', drafts: 'edit', legacy: 'clock',
+  trash: 'trash', settings: 'settings', 'history-overview': 'chart', 'import-history-overview': 'chart',
+  domestic: 'cart', import: 'cart', 'domestic-receive': 'inbox', 'import-receive': 'inbox',
+  history: 'clock', 'import-history': 'clock', tracking: 'compass', shipments: 'truck', simulate: 'calculator',
+  list: 'folder', analysis: 'chart', milestones: 'flag', 'income-register': 'money', 'sales-history': 'chart',
+  expenses: 'calculator', 'company-costs': 'database', profit: 'trend-up', guarantees: 'lock',
+  customers: 'users', products: 'cart', suppliers: 'truck', company: 'home', users: 'users',
+  'access-log': 'clock', 'doc-types': 'folder', backup: 'database',
+};
+// A document list may canonicalize its bare menu link to /year/<remembered>.
+// Scope, document IDs and other filters still represent different destinations.
+function selectMenuLink(ev) {
+  const href = ev.currentTarget.getAttribute('href');
+  const current = href === location.hash || (location.hash.startsWith(href + '/year/') &&
+    location.hash === href + '/year/' + rememberedDocumentYear(href.slice(2)));
+  ui.returnTo = null;
+  closeDrawer();
+  closeFlyouts({ focus: current });
+  if (current && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) ev.preventDefault();
+}
+
 function buildNav() {
   const nav = ui.nav;
-  const open = pinnedGroups();
   ui.menuCounts = [];
   const link = (item, label, ico, group) => {
     const unit = menuCountUnit(item.route);
     const pill = unit ? h('span', { class: 'nav-count', hidden: true, 'aria-hidden': 'true' }) : null;
     const el = h('a', {
       href: `#/${item.route}`, dataset: { route: item.route },
-      onclick: (ev) => { closeDrawer(); closeFlyouts(); if (ev.currentTarget.getAttribute('href') === location.hash) { ev.preventDefault(); route(); } },
+      onclick: selectMenuLink,
     }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label), pill);
     if (pill) ui.menuCounts.push({ route: item.route, group, label, unit, link: el, pill });
     return el;
@@ -566,33 +592,36 @@ function buildNav() {
       entry.dataset.group = g.key;
       return entry;
     }
-    const isOpen = open.has(g.key);
     const subId = `nav-sub-${g.key}`;
     const groupIcon = h('span', { class: 'ico' }, icon(g.icon), h('span', { class: 'nav-dot', hidden: true, 'aria-hidden': 'true' }));
     const groupLabel = h('span', { class: 'lbl' }, g.label);
     const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('chevron', 'sm'));
     const toggle = {
-      type: 'button', 'aria-expanded': String(isOpen), 'aria-controls': subId,
-      onclick: (ev) => toggleGroup(ev.currentTarget.closest('.nav-group'), ev),
+      type: 'button', 'aria-expanded': 'false', 'aria-controls': subId,
+      onclick: (ev) => toggleFly(ev.currentTarget.closest('.nav-group'), ev.detail === 0),
     };
     const title = g.landing
       ? h('div', { class: 'nav-title nav-title-split' },
-          h('a', { href: '#/' + g.landing.route, onclick: (ev) => {
-            if (rail()) { ev.preventDefault(); toggleFly(ev.currentTarget.closest('.nav-group'), { focus: ev.detail === 0 }); return; }
-            closeDrawer();
-          } }, groupIcon, groupLabel),
+          h('a', { href: '#/' + g.landing.route, onclick: selectMenuLink }, groupIcon, groupLabel),
           h('button', { ...toggle, 'aria-label': 'เมนูย่อย' + g.label }, chevron))
       : h('button', { ...toggle, class: 'nav-title' }, groupIcon, groupLabel, chevron);
-    return h('div', { class: 'nav-group' + (isOpen ? ' open' : ''), dataset: { group: g.key } },
-      title,
-      h('div', { class: 'nav-sub', id: subId }, g.items.map((item) => link(item, item.label, null, g.key))));
+    const back = h('button', { type: 'button', class: 'fly-back', 'aria-label': 'กลับเมนูหลัก',
+      onclick: () => closeFlyouts({ focus: true }) }, icon('back'), 'กลับ');
+    const head = h('div', { class: 'fly-head' }, back, h('span', { class: 'ico' }, icon(g.icon)),
+      h('strong', {}, g.label), h('button', { type: 'button', class: 'fly-close', 'aria-label': 'ปิดเมนูย่อย',
+        onclick: () => closeFlyouts({ focus: true }) }, icon('close', 'sm')));
+    return h('div', { class: 'nav-group', dataset: { group: g.key } }, title,
+      h('div', { class: 'nav-sub', id: subId, role: 'group', 'aria-label': g.label }, head,
+        h('div', { class: 'fly-list' }, g.items.map(item =>
+          link(item, item.label, pageSymbols[item.route.split('/')[1]] || 'quote', g.key)))));
   }));
   ui.navInd = h('span', { class: 'nav-ind', 'aria-hidden': 'true' });
   nav.append(ui.navInd);
-  // rows above the open page can grow or shrink later (a group folding, a count arriving): follow them
+  // Keep the marker and open panel aligned when fonts or counts change.
   navWatch?.disconnect();
   if (typeof ResizeObserver === 'function') {
-    navWatch = new ResizeObserver(() => syncNavInd());
+    navWatch = new ResizeObserver(() => { syncNavInd(); placeFly(); });
+    for (const panel of nav.querySelectorAll('.nav-sub')) navWatch.observe(panel);
     for (const el of nav.children) if (el !== ui.navInd) navWatch.observe(el);
   }
   refreshMenuCounts();
@@ -616,11 +645,13 @@ function openDrawer() {
   if (!ui) return;
   ui.shell.classList.add('nav-open');
   ui.menuBtn.setAttribute('aria-expanded', 'true');
-  (ui.nav.querySelector('a.active') || ui.nav.querySelector('a, button'))?.focus();
+  (ui.nav.querySelector('.current > .nav-title-split > a, .current > button.nav-title, :scope > a.active')
+    || ui.nav.querySelector('a, button'))?.focus();
 }
 function closeDrawer() {
   if (!ui || !ui.shell.classList.contains('nav-open')) return;
   const hadFocus = ui.sidebar.contains(document.activeElement);
+  closeFlyouts();
   ui.shell.classList.remove('nav-open');
   ui.menuBtn.setAttribute('aria-expanded', 'false');
   if (hadFocus) ui.menuBtn.focus();
@@ -717,7 +748,7 @@ async function enterShell() {
       page, frameHost),
     navTip);
 
-  ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, collapseBtn, collapseLabel, navTip, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null };
+  ui = { shell, sidebar, nav, avatar, whoName, whoRole, menuName, menuRole, themeBtn, menuBtn, collapseBtn, collapseLabel, navTip, crumbs, userBtn, userMenu, page, frameHost, frame: null, menu: [], active: null, offsets: new Map() };
   app.replaceChildren(shell);
   shellEvents?.abort();
   shellEvents = new AbortController();
@@ -728,27 +759,24 @@ async function enterShell() {
   nav.addEventListener('mouseout', (ev) => { if (!railItem(ev.relatedTarget)) hideNavTip(); }, listen);
   nav.addEventListener('focusin', (ev) => { const item = railItem(ev.target); if (item) showNavTip(item); }, listen);
   nav.addEventListener('focusout', () => hideNavTip(), listen);
-  window.addEventListener('resize', () => syncNavInd(), listen);
-  nav.addEventListener('scroll', () => { const open = nav.querySelector('.nav-group.fly'); if (open) placeFly(open); }, { ...listen, passive: true });
-  document.addEventListener('pointerdown', (ev) => {
-    if (!ui?.nav.querySelector('.fly')) return;
-    if (ev.target.closest?.('.nav-group.fly')) return;
-    closeFlyouts();
+  nav.addEventListener('keydown', navKeys, listen);
+  window.addEventListener('resize', () => { syncNavInd(); placeFly(); }, listen);
+  nav.addEventListener('scroll', () => { hideNavTip(); placeFly(); }, { ...listen, passive: true });
+  const dismissOutside = (ev) => {
+    if (!ev.target.closest?.('.nav-group.fly')) closeFlyouts();
+  };
+  document.addEventListener('pointerdown', dismissOutside, listen);
+  document.addEventListener('focusin', dismissOutside, listen);
+  window.addEventListener('blur', () => {
+    if (document.activeElement?.tagName === 'IFRAME') closeFlyouts();
   }, listen);
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Escape' || !ui?.nav.querySelector('.fly')) return;
-    if (document.querySelector('dialog[open], .modal')) return;
-    ev.preventDefault();
-    closeFlyouts({ focus: true });
-  }, listen);
-  window.matchMedia('(min-width: 961px)').addEventListener('change', () => {
-    closeFlyouts(); hideNavTip(); syncRailControls(); notifyLayout();
+  wideMenu.addEventListener('change', () => {
+    closeDrawer(); closeFlyouts(); hideNavTip(); notifyLayout();
   }, listen);
   disposeChat?.();
   disposeChat = mountChat(shell, { visible: allowed, ask: (body, signal) => invokeChat(sb, body, signal) });
   applyTheme(currentTheme(), { save: false });
   buildNav();
-  syncRailControls();
   drawUser();
   disposeMenuLinks?.();
   disposeMenuLinks = watchMenuLinks();
@@ -781,7 +809,9 @@ function parseHash(hash = location.hash) {
 
 function navigate(path) {
   const target = '#/' + String(path || '').replace(/^#?\/*/, '');
-  if (location.hash === target) route(); else location.hash = target;
+  if (location.hash === target) return;
+  if (ui) ui.returnTo = ui.origin && target === '#/' + ui.origin.route ? ui.origin : null;
+  location.hash = target;
 }
 
 /** Mark the open page in the sidebar and write the top bar ("group › page"). */
@@ -794,18 +824,16 @@ function setActive(routeKey, title) {
     a.classList.toggle('active', on);
     if (on) { a.setAttribute('aria-current', 'page'); activeGroup = a.closest('.nav-group'); } else a.removeAttribute('aria-current');
   }
-  const pinned = pinnedGroups();
   for (const g of ui.nav.querySelectorAll('.nav-group')) {
     g.classList.toggle('current', g === activeGroup);
-    showGroup(g, g === activeGroup || pinned.has(g.dataset.group));
   }
-  ui.nav.querySelector('a.active')?.scrollIntoView({ block: 'nearest' });
+  (activeGroup || ui.nav.querySelector(':scope > a.active'))?.scrollIntoView({ block: 'nearest' });
   syncNavInd();
 
   ui.active = { routeKey, title };
   ui.shell.dataset.area = info.group || 'settings';
   syncFxArea();
-  ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon || 'settings';
+  ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon || (info.group === 'insights' ? 'chart' : 'settings');
   const withGroup = info.groupLabel && info.groupLabel !== title;
   ui.crumbs.replaceChildren(
     h('span', { class: 'crumb-symbol', 'aria-hidden': 'true' }, icon(ui.page.dataset.symbol)),
@@ -820,7 +848,68 @@ function pageMessage(el, { icon: ico, title, text, action }) {
     action ? h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', onclick: action.onClick }, action.label)) : null));
 }
 
-async function route() {
+// Only the mounted shell retains offsets. History identifies a visit, never a
+// document or account. A fresh link to the same list gets a fresh entry.
+function visitKey() {
+  const key = window.navigation?.currentEntry?.key;
+  if (key) return key;
+  if (history.state?.erpVisit) return history.state.erpVisit;
+  const id = crypto.randomUUID?.() || String(performance.timeOrigin + performance.now());
+  history.replaceState({ ...history.state, erpVisit: id }, '');
+  return id;
+}
+
+function changeVisit(old, routeKey, parts, top) {
+  const key = visitKey();
+  const saved = key !== ui.visit && ui.offsets.get(key);
+  ui.offsets.delete(key);
+  if (ui.visit && ui.visit !== key && ui.active?.routeKey) {
+    ui.offsets.set(ui.visit, { route: ui.active.routeKey, top });
+    if (ui.offsets.size > 64) ui.offsets.delete(ui.offsets.keys().next().value);
+  }
+  ui.visit = key;
+  const parent = ui.returnTo?.route === routeKey && parts.length === 2 ? ui.returnTo.top : 0;
+  ui.returnTo = null;
+  // Only a direct list → detail → "back to list" via the module's navigate().
+  // In particular, clicking a menu from a detail is still a new visit.
+  ui.origin = old === '#/' + routeKey && parts.length === 3 && parts[2] !== 'new' &&
+    ['projects/list', 'purchase/tracking', 'finance/invoices', 'sales/customers', 'sales/products', 'sales/quotations'].includes(routeKey)
+    ? { route: routeKey, top } : null;
+  return saved?.route === routeKey ? saved.top : parent;
+}
+
+// Lists can render after mount resolves. Wait for the actual height, but yield
+// immediately to the user, an error focus, or a different page.
+function restoreWhenReady(inner, top) {
+  const owner = ui;
+  const { page, shell } = owner;
+  const controller = new AbortController();
+  const observer = new ResizeObserver(restore);
+  const stop = () => {
+    controller.abort();
+    observer.disconnect();
+    clearTimeout(timer);
+    owner.stopRestore = null;
+  };
+  const timer = setTimeout(stop, 5000);
+  owner.stopRestore = stop;
+  const options = { capture: true, passive: true, signal: controller.signal };
+  shellEvents.signal.addEventListener('abort', stop, options);
+  // Before the list has painted keyboard focus may still be on the body.
+  window.addEventListener('keydown', stop, options);
+  for (const type of ['pointerdown', 'wheel', 'touchstart']) shell.addEventListener(type, stop, options);
+  page.addEventListener('scroll', () => { if (page.scrollTop) stop(); }, options);
+  function restore() {
+    if (controller.signal.aborted) return;
+    if (!inner.isConnected || page.scrollTop || inner.contains(document.activeElement)) return stop();
+    if (page.scrollHeight - page.clientHeight < top) return;
+    stop();
+    page.scrollTop = top;
+  }
+  observer.observe(inner);
+}
+
+async function route(old = '') {
   if (!ui || !user()) return;
   const original = parseHash();
   let parts = purchaseBookmark(original);
@@ -829,6 +918,8 @@ async function route() {
   if (!parts.length && first) { history.replaceState(null, '', '#/' + first); return route(); }
 
   const token = ++navToken;
+  ui.stopRestore?.();
+  const previousTop = ui.page.hidden ? 0 : ui.page.scrollTop; // before cleanup can remove the list
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   closeModals(); // a question asked by the page the user just left must not hang over the next page
   setLeaveGuard(null);
@@ -871,6 +962,7 @@ async function route() {
   }
   const routeKey = mod && page && !mod.broken ? `${mod.id}/${page.id}` : (mod && parts[1] ? `${mod.id}/${parts[1]}` : '');
 
+  const restoreTop = changeVisit(old, routeKey, parts, previousTop);
   if (page?.frame && !denied) {
     setActive(routeKey, routeInfo(routeKey).label || page.title);
     ui.page.hidden = true;
@@ -886,7 +978,7 @@ async function route() {
   ui.frameHost.hidden = true;
   ui.page.hidden = false;
   // fx-page-in: the page rises into place; fx-fresh: the tables it draws first bring their rows in one by one
-  const inner = h('div', { class: 'page-inner fx-page-in fx-fresh' });
+  const inner = h('div', { class: restoreTop ? 'page-inner' : 'page-inner fx-page-in fx-fresh' });
   ui.page.replaceChildren(inner);
   const settle = () => setTimeout(() => inner.classList.remove('fx-fresh'), 900);
   ui.page.scrollTop = 0;
@@ -905,12 +997,14 @@ async function route() {
   }
 
   setActive(routeKey, routeInfo(routeKey).label || page.title);
+  if (restoreTop) restoreWhenReady(inner, restoreTop);
   try {
     const ret = await page.mount(inner, { params: parts.slice(2), navigate });
     if (typeof ret === 'function') { if (token === navToken) cleanup = ret; else { try { ret(); } catch (e) { console.error(e); } } }
   } catch (e) {
     console.error(`page ${routeKey}`, e);
     if (token === navToken) {
+      ui.stopRestore?.();
       pageMessage(inner, { icon: 'alert', title: 'เปิดหน้านี้ไม่สำเร็จ', text: dbError(e), action: { label: 'ลองใหม่', onClick: () => route() } });
     }
   } finally { settle(); }
@@ -922,12 +1016,14 @@ window.addEventListener('hashchange', async (ev) => {
   const guard = leaveGuard();
   const old = ev.oldURL ? new URL(ev.oldURL).hash : '';
   if (guard && !leaveAgreed && old && old !== location.hash) {
-    history.pushState(history.state, '', old);   // the form stays on screen under its own address
+    // Do not copy the destination visit key into the form entry on older browsers.
+    const state = history.state;
+    history.pushState(state?.erpVisit ? { ...state, erpVisit: ui?.visit } : state, '', old);
     if (leaveAsked) return;
     leaveAsked = true;
     let ok = false;
     try { ok = await guard(); } finally { leaveAsked = false; }
-    if (!ok) return;
+    if (!ok) { if (ui) ui.returnTo = null; return; }
     leaveAgreed = true;
     history.back();                              // to the entry the user was going to
     return;
@@ -938,10 +1034,15 @@ window.addEventListener('hashchange', async (ev) => {
   try { handled = !!cleanup?.handleHashChange?.(old, location.hash); }
   catch (error) { console.error(error); }
   if (handled) return;
-  route();
+  route(old);
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape' || !ui) return;
+  if (ev.key !== 'Escape' || !ui || ev.defaultPrevented || document.querySelector('dialog[open], .modal')) return;
+  if (ui.nav.querySelector('.fly')) {
+    ev.preventDefault();
+    closeFlyouts({ focus: true });
+    return;
+  }
   if (!ui.userMenu.hidden) closeUserMenu({ focus: true });
   else closeDrawer();
 });

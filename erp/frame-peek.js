@@ -1,3 +1,5 @@
+import { peekMotion } from './peek-motion.js';
+
 // Card summaries for the pages shown in an iframe (timeline.html, price-breakdown.html, cost.html).
 // A card is any element matched by one of the given selectors; a click, Enter or Space opens a read-only
 // summary. Inside the ERP the shell draws the dialog (window.erpPeek in erp/card-peek.js) so it looks the same
@@ -11,18 +13,17 @@ function shellDialog(win) {
   catch { return null; }   // a parent of another origin
 }
 
-// Stand-alone dialog: plain, no animation, hidden on paper.
-function localDialog(doc, { title, value, detail, facts = [], rows = [], onAll, actionLabel }, onClose) {
+// Stand-alone dialog uses native focus containment and is hidden on paper.
+function localDialog(doc, { title, value, detail, facts = [], rows = [], onAll, actionLabel }, onClose, anchor, origin) {
   const el = (tag, css, text) => { const n = doc.createElement(tag); if (css) n.style.cssText = css; if (text != null) n.textContent = text; return n; };
   if (!doc.getElementById('frame-peek-print')) {
     const style = el('style'); style.id = 'frame-peek-print';
-    style.textContent = '@media print{.frame-peek{display:none!important}}';
+    style.textContent = '.frame-peek::backdrop{background:rgb(0 0 0 / .45)}@media print{.frame-peek,.erp-peek-outline{display:none!important}}';
     doc.head.append(style);
   }
-  const back = el('div', 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:12px;background:rgb(0 0 0 / .45)');
-  back.className = 'frame-peek';
-  const box = el('div', 'box-sizing:border-box;width:min(100%,30rem);max-height:85dvh;overflow-y:auto;overflow-wrap:anywhere;padding:16px;border-radius:12px;background:Canvas;color:CanvasText;border:1px solid GrayText;font:inherit');
-  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title || '');
+  const box = el('dialog', 'box-sizing:border-box;width:min(calc(100% - 24px),30rem);max-height:85dvh;overflow-y:auto;overflow-wrap:anywhere;padding:16px;border-radius:12px;background:Canvas;color:CanvasText;border:1px solid GrayText;font:inherit');
+  box.className = 'frame-peek';
+  box.setAttribute('aria-label', title || '');
   box.append(el('h3', 'margin:0 0 8px;font-size:1.05rem', title), el('strong', 'display:block;font-size:1.35rem;font-variant-numeric:tabular-nums', value));
   if (detail) box.append(el('p', 'margin:.4rem 0;opacity:.75', detail));
   const lines = (items, limit, heading) => {
@@ -41,21 +42,32 @@ function localDialog(doc, { title, value, detail, facts = [], rows = [], onAll, 
   if (rows.length > 8) box.append(el('small', 'opacity:.75', 'แสดง 8 จาก ' + rows.length.toLocaleString('th-TH') + ' รายการ'));
   const foot = el('div', 'display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px');
   const button = (text, run) => { const b = el('button', 'min-height:36px;padding:6px 14px;border-radius:8px;border:1px solid GrayText;background:ButtonFace;color:ButtonText;font:inherit;cursor:pointer', text); b.type = 'button'; b.onclick = run; return b; };
-  const close = () => { if (!back.isConnected) return; back.remove(); onClose(); };
+  const openedOn = doc.URL;
+  const close = (restore = true) => {
+    if (!box.open) return;
+    const dialogs = [...doc.querySelectorAll('dialog:modal')];
+    const returning = restore && doc.URL === openedOn && dialogs.at(-1) === box;
+    const finishMotion = returning && peekMotion.close(box, origin);
+    box.close();
+    box.remove();
+    if (returning) anchor()?.focus({ preventScroll: true });
+    if (finishMotion) finishMotion();
+    onClose(returning);
+  };
   if (onAll) foot.append(button(actionLabel || 'ดูทั้งหมด', () => { close(); onAll(); }));
   const shut = button('ปิด', close);
-  foot.append(shut); box.append(foot); back.append(box);
-  back.addEventListener('click', e => { if (e.target === back) close(); });
-  back.addEventListener('keydown', e => {
-    e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-    if (e.key !== 'Tab') return;
-    const stops = [...foot.querySelectorAll('button')], first = stops[0], last = stops.at(-1);
-    if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+  foot.append(shut); box.append(foot);
+  box.addEventListener('click', e => {
+    if (e.target !== box) return;
+    const rect = box.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
   });
-  doc.body.append(back);
+  box.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  doc.body.append(box);
+  box.showModal();
   shut.focus();
+  peekMotion.open(box, origin);
+  return { close };
 }
 
 /**
@@ -69,7 +81,7 @@ function localDialog(doc, { title, value, detail, facts = [], rows = [], onAll, 
  */
 export function framePeek(doc, cards, dialog) {
   const win = doc.defaultView;
-  let replay = false, timer = 0;
+  let replay = false, timer = 0, active;
   const find = node => {
     for (let el = node; el && el.nodeType === 1; el = el.parentElement) {
       const def = cards.find(c => el.matches(c.sel));
@@ -98,18 +110,26 @@ export function framePeek(doc, cards, dialog) {
   function open(card, def) {
     const data = def.read(card);
     if (!data) return false;
-    const key = [...doc.querySelectorAll(def.sel)].indexOf(card);
-    const back = () => {   // the page may have drawn the card again while the dialog was open
-      const now = card.isConnected ? card : doc.querySelectorAll(def.sel)[key];
-      try { win.focus(); if (now) focusStop(now, def).focus({ preventScroll: true }); } catch { /* the frame is gone */ }
+    active?.close();
+    const openedOn = doc.URL;
+    const currentCard = () => {
+      if (doc.URL !== openedOn) return null;
+      if (card.isConnected) return card;
+      const matches = [...doc.querySelectorAll(def.sel)].filter(other => def.read(other)?.title === data.title);
+      return matches.length === 1 ? matches[0] : null;
     };
+    const anchor = () => {
+      const current = currentCard();
+      return current ? focusStop(current, def) : null;
+    };
+    anchor()?.focus({ preventScroll: true });
+    const onClose = () => { active = undefined; };
     const onAll = data.onAll || (data.original ? () => {
-      const now = card.isConnected ? card : doc.querySelectorAll(def.sel)[key];
-      replay = true; try { now?.click(); } finally { replay = false; }
+      replay = true; try { currentCard()?.click(); } finally { replay = false; }
     } : null);
     const host = dialog || shellDialog(win);
-    if (host) host({ ...data, onAll, href: null }, back);
-    else localDialog(doc, { ...data, onAll }, back);
+    active = host ? host({ ...data, onAll, href: null }, onClose, anchor, card) :
+      localDialog(doc, { ...data, onAll }, onClose, anchor, card);
     return true;
   }
   function onClick(e) {
@@ -126,13 +146,19 @@ export function framePeek(doc, cards, dialog) {
     if (!hit || e.target !== focusStop(hit.card, hit.def) || e.target.matches('button,a[href]')) return;   // a native control clicks by itself
     if (open(hit.card, hit.def)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }
+  const closeActive = () => active?.close(false);
   const watch = new win.MutationObserver(() => { if (!timer) timer = win.setTimeout(decorate, 80); });
+  win.addEventListener('hashchange', closeActive);
+  win.addEventListener('pagehide', closeActive);
   doc.addEventListener('click', onClick, true);
   doc.addEventListener('keydown', onKey, true);
   watch.observe(doc.body, { childList: true, subtree: true });
   decorate();
   return () => {
+    closeActive();
     watch.disconnect(); win.clearTimeout(timer);
+    win.removeEventListener('hashchange', closeActive);
+    win.removeEventListener('pagehide', closeActive);
     doc.removeEventListener('click', onClick, true);
     doc.removeEventListener('keydown', onKey, true);
   };

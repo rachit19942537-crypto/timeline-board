@@ -1433,3 +1433,53 @@ button.ov-co-pill.ov-pick:focus-visible { outline: 2px solid var(--primary); out
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   html:not(.fx-off) .peek-card:hover {box-shadow:var(--shadow-sm);translate:0 var(--fx-lift,-2px)}
 }
+
+
+/* Shared loading, save, and detail feedback. The loading message stays visible and readable without motion. */
+.erp-loading { padding:clamp(12px, 3vw, 26px); text-align:start; container-type:inline-size; }
+.erp-loading > .loading-text { display:block; margin-block-end:10px; white-space:normal; }
+.erp-load-shape {
+  display:grid; gap:10px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-md);
+  background:var(--bg-1);
+}
+.erp-load-line { display:grid; grid-template-columns:1.35fr 1fr .8fr .65fr; gap:clamp(6px, 2cqi, 18px); }
+.erp-load-line > span {
+  min-width:0; height:12px; border-radius:var(--radius-sm); background:var(--bg-2); width:86%;
+}
+.erp-load-line:first-child > span { height:9px; width:64%; }
+.erp-load-line > span:nth-child(3) { width:70%; }
+@container (max-width:460px) {
+  .erp-load-line { grid-template-columns:1.35fr 1fr .65fr; }
+  .erp-load-line > :nth-child(4) { display:none; }
+}
+@container (max-width:265px) {
+  .erp-load-line { grid-template-columns:1.35fr 1fr; }
+  .erp-load-line > :nth-child(3) { display:none; }
+}
+.modal-backdrop.show > .modal.peek-dialog { transition:none; }
+
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off,.fx-paused) .erp-load-line > span {
+    background-image:linear-gradient(90deg, transparent, rgb(139 190 255 / .38), transparent);
+    background-repeat:no-repeat; background-size:42% 100%; background-position:185% 0;
+    animation:erp-loading-light 1200ms linear 2 backwards;
+  }
+  @keyframes erp-loading-light {
+    0% { background-position:-85% 0; }
+    22%, 100% { background-position:185% 0; }
+  }
+  html:not(.fx-off,.fx-paused) .erp-row-sweep { position:relative; }
+  html:not(.fx-off,.fx-paused) .erp-row-sweep::after {
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:linear-gradient(90deg, transparent, rgb(83 155 255 / .20), rgb(162 207 255 / .32), transparent) no-repeat;
+    background-size:38% 100%; animation:erp-save-sweep 240ms ease-out 1 both;
+  }
+  @keyframes erp-save-sweep {
+    from { background-position:-65% 0; }
+    to { background-position:165% 0; }
+  }
+}
+@media print {
+  .erp-load-shape, .erp-peek-outline { display:none !important; }
+  .erp-loading > .loading-text { margin:0; }
+}

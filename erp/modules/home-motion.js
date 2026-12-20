@@ -55,9 +55,44 @@ export function emptyArt() {
   }
   return svg;
 }
+
+// The last section can shrink to a single loading line. Without a floor the
+// browser clamps .page.scrollTop before even a cached result can paint.
+// Keep only the portion already on screen, and give it back on upward scroll.
+function steadyTopics(root, signal) {
+  const section = root.querySelector('.ht-section');
+  const page = root.closest('.page');
+  if (!section || !page) return;
+  let floor = 0, origin = 0;
+  function setFloor(height) {
+    floor = Math.max(0, height);
+    if (floor) section.style.setProperty('--topic-floor', floor + 'px');
+    else section.style.removeProperty('--topic-floor');
+  }
+  // Capture before the control redraws, including Escape inside a comparison.
+  function reserve(event) {
+    if (event.type === 'keydown' && !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'Escape'].includes(event.key)) return;
+    if (!event.target.closest('.ht-tabs, .compare-tools, .is-comparing, button[aria-expanded]')) return;
+    origin = page.scrollTop;
+    const below = Math.max(0, page.scrollHeight - page.clientHeight - origin);
+    setFloor(origin > 0 ? section.getBoundingClientRect().height - below : 0);
+  }
+  section.addEventListener('click', reserve, { capture: true, signal });
+  section.addEventListener('keydown', reserve, { capture: true, signal });
+  page.addEventListener('scroll', () => {
+    if (!floor) return;
+    const top = page.scrollTop;
+    if (top >= origin) return;
+    setFloor(top > 0 ? floor - (origin - top) : 0);
+    origin = top;
+  }, { passive: true, signal });
+  window.addEventListener('resize', () => setFloor(0), { signal });
+}
+
 /** Animate each new chart when it first enters the scrollable home page. */
 export function homeInteractions(root) {
   const effects = new AbortController();
+  steadyTopics(root, effects.signal);
   const chart = '.ht-months,.workflow-steps,.ov-follow-list';
   const seen = new IntersectionObserver(entries => {
     for (const entry of entries) {

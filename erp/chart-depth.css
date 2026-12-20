@@ -11,7 +11,7 @@
   .ph-columns .ph-column.peak .ph-year-space i::before {background:var(--peak-base)}
   .relief-ring .ring-wall {display:inline;filter:brightness(.61);pointer-events:none}
   svg.relief-ring {filter:drop-shadow(0 4px 3px rgb(12 25 47 / .20))}
-  .relief-ring > :not(.ring-wall):is(:hover,:focus-visible,:focus-within) {
+  .relief-ring > :not(.ring-wall,.ring-hit,.ring-surface):is(:hover,:focus-visible,:focus-within) {
     translate:0 -2px;filter:brightness(1.09) drop-shadow(0 2px 1px rgb(0 0 0 / .28))
   }
   .relief-ring .ring-wall circle {transition:none}
@@ -37,7 +37,7 @@
   [data-theme="dark"] .viz .dl {fill:#edf3ff}
 }
 @media screen and (prefers-reduced-motion:no-preference) {
-  .relief-ring > :not(.ring-wall),.chart-solid {transition:translate .14s ease,filter .14s ease}
+  .relief-ring > :not(.ring-wall,.ring-hit,.ring-surface),.chart-solid {transition:translate .14s ease,filter .14s ease}
   .fin-mini {transform-origin:left;animation:relief-rank .32s ease-out}
   @keyframes relief-rank {from {scale:0 1}}
   .chart-solid {transform-box:fill-box;transform-origin:bottom;animation:relief-column .32s ease-out}

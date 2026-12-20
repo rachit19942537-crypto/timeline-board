@@ -103,17 +103,41 @@ function customerBars(rows, fy) {
     parts: ['pipeline', 'won', 'done'].map((key) => ({ value: b.groups[key].baht, cls: 'customer-' + key })),
   }));
   const draw = (first) => {
+    // The home year picker replaces the entire chart asynchronously. Read the
+    // current on-screen heights before it swaps the body, including mid-transition.
+    const previous = first ? document.querySelector('.home-dashboard .ov-chart .ov-customers') : host;
+    const heights = new Map();
+    if (previous && !document.documentElement.matches('.fx-off,.fx-paused') &&
+        matchMedia('screen and (prefers-reduced-motion: no-preference)').matches) {
+      for (const col of previous.querySelectorAll('.vcol[data-k]:not(.vcol-other)')) {
+        const plot = col.querySelector('.vcol-plot').getBoundingClientRect();
+        if (!plot.width) continue;
+        const bar = col.querySelector('.vcol-bar')?.getBoundingClientRect();
+        heights.set(col.dataset.k, { height: bar?.height || 0, bottom: bar ? plot.bottom - bar.bottom - 1 : 0 });
+      }
+    }
     const story = folded(RANK_LIMIT), small = folded(RANK_LIMIT_NARROW);
     const pick = (scope, label) => h('button', { type: 'button', 'aria-pressed': String((story.allYears ? 'all' : 'year') === scope),
-      onclick: () => { if (customerScope !== scope) { customerScope = scope; draw(false); } } }, label);
+      onclick: () => {
+        if (customerScope === scope) return;
+        // A longer customer name can wrap the headline above this switch.
+        // Compensate only for the actual movement of the switch in this redraw.
+        const page = host.closest('.page');
+        const before = host.getBoundingClientRect().top;
+        customerScope = scope;
+        draw(false);
+        const shift = host.getBoundingClientRect().top - before;
+        if (page && Math.abs(shift) >= 1) page.scrollTop += shift;
+      } }, label);
     host.replaceChildren(...[
       h('div', { class: 'seg', role: 'group', 'aria-label': 'ปีงบที่นับ', style: 'margin-bottom:12px' }, pick('year', `ปีงบ ${fy}`), pick('all', 'ทุกปีงบ')),
       h('div',{class:'customer-key'},h('span',null,'แต่ละลูกค้าคนละสี · ในแท่งเดียวกัน สีเข้มคือยังไม่ได้งาน สีกลางคือได้งานแล้วรอส่งหรือรอเก็บเงิน สีอ่อนคือรับเงินแล้วหรือปิดงาน')),
-      columnChart(columns(story), { unit: 'บาท', hi: story.bars[0]?.kind !== 'none', narrowRows: columns(small), label: 'มูลค่าโครงการแยกลูกค้า' }),
+      columnChart(columns(story), { previousHeights: heights, unit: 'บาท', hi: story.bars[0]?.kind !== 'none', narrowRows: columns(small), label: 'มูลค่าโครงการแยกลูกค้า' }),
       story.note ? h('p', { class: 'exec-note' }, icon('info'), h('span', null, story.note)) : null,
       story.more ? h('p', { class: 'exec-note' }, h('span', null, story.more)) : null,
     ].filter(Boolean));
     if (!first) {
+      host.querySelector('.seg [aria-pressed="true"]')?.focus({ preventScroll: true });
       const box = host.closest('.ov-chart'), [head, rest] = splitSay(story.say);
       if (box) { box.querySelector('.ov-chart-title').textContent = head; box.querySelector('.ov-chart-sub').textContent = rest; }
     }
@@ -239,6 +263,35 @@ export function mountExec({ today, visible }) {
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { src = sources(today, visible); drawToday(); draw(); } }, 'ลองใหม่')));
 
   const asOf = `ยอด ณ วันที่ ${thaiDate(today)}`;
+
+  function deadline(date, today, windowDays = 7) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+    const time = Date.parse(date);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) return '';
+    const days = (time - Date.parse(today)) / 86400000;
+    if (days < 0) return 'late';
+    if (days === 0) return 'today';
+    return days <= windowDays ? 'soon' : '';
+  }
+
+  const deadlineLabels = { late: 'เลยกำหนด', today: 'ครบกำหนดวันนี้', soon: 'ใกล้ถึงกำหนด' };
+
+  function deadlineCounts(dates, today, windowDays) {
+    const counts = { late: 0, today: 0, soon: 0 };
+    for (const date of dates) {
+      const status = deadline(date, today, windowDays);
+      if (status) counts[status]++;
+    }
+    return Object.entries(counts).filter(([, count]) => count > 0);
+  }
+
+  function duePill(status, text = deadlineLabels[status]) {
+    return h('span', { class: 'ov-due-pill', dataset: { due: status } }, text);
+  }
+  function dueSuffix(date) {
+    const status = deadline(date, today);
+    return status === 'today' || status === 'soon' ? duePill(status) : null;
+  }
 
   async function cashDialog(kind, label, ico, to, period, snapshot) {
     const isToday = ['owed', 'owe', 'projects', 'todoQuotes', 'importOrders'].includes(kind);
@@ -421,7 +474,7 @@ export function mountExec({ today, visible }) {
               h('div', { class: 'ov-tx-date-col' },
                 item.end ? h('time', { class: 'ov-tx-date', datetime: item.end }, shortThaiDate(item.end))
                   : h('span', { class: 'ov-tx-date dim' }, 'ไม่กำหนด'),
-                item.dueText ? h('span', { class: 'ov-tx-due' + (item.late ? ' is-late' : item.soon ? ' is-soon' : '') }, item.dueText) : null),
+                item.dueText ? duePill(deadline(item.end, today, 14), item.dueText) : null),
               h('div', { class: 'ov-tx-main' },
                 tags.length ? h('div', { class: 'ov-tx-tags' }, tags) : null,
                 h('div', { class: 'ov-tx-title', title: mainText }, mainText),
@@ -513,6 +566,7 @@ export function mountExec({ today, visible }) {
                     item.channel ? h('span', { class: 'ov-tx-cat' }, item.channel) : null,
                     item.dueRaw ? h('span', { class: item.dueLate ? 'ov-tx-late' : 'ov-tx-cat' },
                       'กำหนดส่ง ' + (item.dueKey ? shortThaiDate(item.dueKey) : item.dueRaw)) : null,
+                    dueSuffix(item.dueKey),
                   ].filter(Boolean);
                   return h('li', { class: 'ov-tx-row' + (item.dueLate ? ' is-late' : '') },
                     h('div', { class: 'ov-tx-date-col' },
@@ -614,7 +668,7 @@ export function mountExec({ today, visible }) {
                   String(r.ref_no || '').trim() ? h('span', { class: 'ov-tx-chip' }, String(r.ref_no).trim()) : null,
                   String(r.job_no || '').trim() ? h('span', { class: 'ov-tx-cat' }, 'JOB ' + String(r.job_no).trim()) : null,
                   h('span', { class: 'ov-st-pill tone-' + (item.phase === 'shipping' ? 'green' : item.phase === 'ordered' ? 'blue' : item.phase === 'asking' ? 'gray' : 'amber') }, st.label),
-                  item.late ? h('span', { class: 'ov-tx-late' }, `เลยนัด ${X.count(item.lateDays)} วัน`) : null,
+                  item.late ? h('span', { class: 'ov-tx-late' }, `เลยนัด ${X.count(item.lateDays)} วัน`) : dueSuffix(item.nextDate),
                 ].filter(Boolean);
                 const due = String(r.contract_due || '').slice(0, 10);
                 return h('li', { class: 'ov-tx-row' + (item.late ? ' is-late' : '') },
@@ -659,7 +713,7 @@ export function mountExec({ today, visible }) {
                 co ? companyChip(co) : null,
                 projChip ? h('span', { class: 'ov-tx-cat' }, projChip) : null,
                 h('span', { class: 'ov-st-pill tone-' + item.stageTone }, item.stageText),
-                item.late ? h('span', { class: 'ov-tx-late' }, `เลย ${X.count(item.lateDays)} วัน`) : null,
+                item.late ? h('span', { class: 'ov-tx-late' }, `เลย ${X.count(item.lateDays)} วัน`) : dueSuffix(item.expectedDate),
               ].filter(Boolean);
               return h('li', { class: 'ov-tx-row' + (item.late ? ' is-late' : '') },
                 h('div', { class: 'ov-tx-date-col' },
@@ -995,6 +1049,10 @@ export function mountExec({ today, visible }) {
         cmp.className = 'ov-card-cmp flat';
         cmp.replaceChildren(h('span', null, res.note || ''));
       }
+      const due = res.due || [];
+      if (due.length) card.insertBefore(h('span', { class: 'ov-card-due' },
+        due.map(([status, count]) => duePill(status,
+          (status === 'soon' ? `ใน ${res.dueWindow || 7} วัน` : deadlineLabels[status]) + ' ' + X.count(count)))), cmp);
     }).catch((e) => {
       if (!alive || !card.isConnected) return;
       console.warn('home: ' + label, e);
@@ -1050,7 +1108,8 @@ export function mountExec({ today, visible }) {
       kind: 'projects', label: 'สถานะโครงการ', ico: 'folder', to: 'projects/list',
       load: async () => {
         const ov = projectStatusOverview(await src.projectRows(), today);
-        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf };
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf,
+          due: deadlineCounts(ov.runningRows.map(item => item.end), today, 14), dueWindow: 14 };
       },
     }));
     if (show.quoteRequests) work.push(answer({
@@ -1062,15 +1121,18 @@ export function mountExec({ today, visible }) {
           show.quoteDrafts ? src.draftQuotes() : [],
         ]);
         const ov = todoQuotesOverview({ requests, drafts, showRequests: show.quoteRequests, showDrafts: show.quoteDrafts, today });
-        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf };
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note || asOf,
+          due: deadlineCounts(ov.requestRows.map(item => item.dueKey), today, 7), dueWindow: 7 };
       },
     }));
     // one source: the overseas tracker when the account sees it, otherwise the import purchase orders
     if (visible(TRACKING_ROUTE)) work.push(answer({
       kind: 'importOrders', label: 'สถานะของต่างประเทศ', ico: 'truck', to: TRACKING_ROUTE,
       load: async () => {
-        const ov = importJobsOverview({ jobs: await src.importJobs(), today });
-        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note };
+        const jobs = await src.importJobs();
+        const ov = importJobsOverview({ jobs, today });
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note,
+          due: deadlineCounts(importJobRows({ jobs, today }).map(item => item.nextDate), today) };
       },
     }));
     else if (show.importReceive) work.push(answer({
@@ -1078,7 +1140,8 @@ export function mountExec({ today, visible }) {
       load: async () => {
         const [waiting, drafts] = await Promise.all([src.importWaiting(), src.importDrafts()]);
         const ov = importOrdersOverview({ waiting, drafts, today });
-        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note };
+        return { count: ov.count, unit: ov.unit, say: ov.say, note: ov.note,
+          due: deadlineCounts(ov.rows.map(item => item.expectedDate), today, 7), dueWindow: 7 };
       },
     }));
     workCards.replaceChildren(...work);

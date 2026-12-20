@@ -1,12 +1,29 @@
-import { h, openModal } from './core.js';
+import { h, openModal, peekMotion } from './core.js';
 
 const controls = 'a[href],button,input,textarea,select,summary,label,[role="button"],[role="tab"],[tabindex],[contenteditable="true"]';
 
 // The read-only summary dialog itself. Embedded pages (timeline, price breakdown, import cost) open it through
-// window.erpPeek so their cards look and behave like the shell's; onClose lets them put the focus back in the frame.
-export function peekDialog({ title, value, detail, facts = [], rows = [], href, onAll, actionLabel }, onClose) {
-  const modal = openModal({title, size:'narrow peek-dialog'});
-  if (onClose) { const close = modal.close; modal.close = () => { close(); onClose(); }; }
+// window.erpPeek so their cards look and behave like the shell's, including returning focus to the trigger.
+export function peekDialog({ title, value, detail, facts = [], rows = [], href, onAll, actionLabel }, onClose, anchor, origin = anchor) {
+  const modal = openModal({
+    title, size: 'narrow peek-dialog', immediate: true,
+    returnFocus: anchor ? () => {
+      const target = typeof anchor === 'function' ? anchor() : anchor;
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    } : undefined,
+  });
+  if (anchor || onClose) {
+    const close = modal.close;
+    let closed = false;
+    modal.close = (restore = true) => {
+      if (closed) return;
+      closed = true;
+      const finishMotion = restore !== false && origin?.isConnected && peekMotion.close(modal.box, origin);
+      const returning = close(restore);
+      if (returning && finishMotion) finishMotion();
+      onClose?.(returning);
+    };
+  }
   modal.backdrop.addEventListener('click', e => { if (e.target === modal.backdrop) modal.close(); });
   modal.body.append(h('strong',{class:'peek-value'},value));
   if (detail) modal.body.append(h('p',{class:'peek-detail'},detail));
@@ -20,10 +37,11 @@ export function peekDialog({ title, value, detail, facts = [], rows = [], href, 
   lines(facts,6);
   lines(rows,8,'รายการที่เกี่ยวข้อง');
   if (rows.length > 8) modal.body.append(h('small',{class:'muted'},'แสดง 8 จาก '+rows.length.toLocaleString('th-TH')+' รายการ'));
-  if (href) modal.foot.append(h('a',{class:'btn primary',href,onclick:()=>modal.close()},actionLabel || 'ดูทั้งหมด'));
+  if (href) modal.foot.append(h('a',{class:'btn primary',href,onclick:()=>modal.close(false)},actionLabel || 'ดูทั้งหมด'));
   else if (onAll) modal.foot.append(h('button',{type:'button',class:'btn primary',onclick:()=>{ modal.close(); onAll(); }},actionLabel || 'ดูทั้งหมด'));
   modal.foot.append(h('button',{type:'button',class:'btn',onclick:()=>modal.close()},'ปิด'));
   modal.box.querySelector('.modal-head button').focus();
+  if (origin?.isConnected) peekMotion.open(modal.box, origin);
   return modal;
 }
 if (typeof window !== 'undefined') window.erpPeek = peekDialog;
@@ -50,7 +68,7 @@ export function cardPeek(card, read, composite = false) {
     trigger.focus({preventScroll:true});
     const modal = peekDialog({ ...data,
       href: data.href || (card.matches('a[href]') ? card.getAttribute('href') : null),
-      onAll: data.onAll || (data.original ? () => { replay = true; try { card.click(); } finally { replay = false; } } : null) });
+      onAll: data.onAll || (data.original ? () => { replay = true; try { card.click(); } finally { replay = false; } } : null) }, undefined, trigger, card);
     // onOpen lets one card add its own content to the dialog (rows loaded on demand); the other cards do not set it
     if (data.onOpen) data.onOpen(modal);
   }

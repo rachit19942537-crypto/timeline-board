@@ -1,4 +1,5 @@
 import { cardPeek } from '../card-peek.js';
+import { cashTrend } from './home-cash-trend.js';
 import { countValue, emptyArt, slidePick } from './home-motion.js';
 import { barTips, exactRow, columnChart, ringChart } from '../charts.js';
 import { h, dbError } from '../core.js';
@@ -73,13 +74,15 @@ function sales(data, period, today) {
     ranked.length ? columns(ranked,'บาท','ยอดเสนอราคาแยกลูกค้า',true) : null,['ลูกค้า','มูลค่า'],ranked.map(r=>[r.name,money(r.value)]),route,'ดูใบเสนอราคา')];
 }
 
-function cash(invoices,receipts,expenses,p) {
+function cash(invoices,receipts,expenses,p,today) {
   const groups=[['วางบิล',invoices.map(r=>({d:r.doc_date,v:r.total}))],['รับเงินจริง',receipts],['จ่ายจริง',expenses]]
     .map(([name,rows])=>({name,...sumRange(rows,p.from,p.to)}));
   const diff=groups[1].baht-groups[2].baht, any=groups.some(r=>r.count);
+  const metrics = groups.map((r,i)=>h('div',{class:i===1?'good':''},
+    h('span',null,r.name),h('span',{dataset:{metric:r.name,value:r.baht}},money(r.baht))));
   return block('วางบิล รับเงิน และจ่ายจริงเท่าไร?',p.label,any ? (diff===0?'รับเงินเท่ากับที่จ่ายไป ต่างกัน 0 บาท':
     (diff>0?'รับเงินมากกว่าที่จ่าย ':'จ่ายมากกว่าเงินที่รับ ')+money(Math.abs(diff))) : 'ยังไม่มีการวางบิล รับเงิน หรือจ่ายเงินในช่วงนี้',
-    any ? h('div',{class:'ht-metrics'},groups.map((r,i)=>h('div',{class:i===1?'good':''},h('span',null,r.name),h('span',{dataset:{metric:r.name,value:r.baht}},money(r.baht))))) : null,
+    any ? h('div',null,h('div',{class:'ht-metrics'},metrics),cashTrend(receipts,expenses,p,today)) : null,
     ['ประเภท','ยอดเงิน','จำนวน'],any ? groups.map(r=>[r.name,money(r.baht),n(r.count)+' รายการ']) : [],
     periodRoute('finance/income-register',p),'ดูรายการรับเงิน');
 }
@@ -129,7 +132,7 @@ export function homeTopics({show,visible,source,reload,period,today}) {
       const [receipts,expenses] = cashAllowed ? await Promise.all([s.receipts(),s.expenses()]) : [[],[]];
       if (!inv.length && !receipts.length && !expenses.length)
         return [notice('ยังไม่มีข้อมูลใบแจ้งหนี้ในระบบ เมื่อเริ่มออกใบแจ้งหนี้ ตัวเลขจะขึ้นที่นี่','finance/invoices','ดูรายการใบแจ้งหนี้')];
-      return [cashAllowed && cash(inv,receipts,expenses,period()),agingAllowed && aging(inv,today)].filter(Boolean);
+      return [cashAllowed && cash(inv,receipts,expenses,period(),today),agingAllowed && aging(inv,today)].filter(Boolean);
     }},
     {id:'purchase',label:'สั่งซื้อ',allowed:show.purchase,load:async()=>purchase(await source().orders(),today)},
     {id:'profit',label:'กำไรงานนำเข้า',allowed:show.cost,load:async()=>profit(await source().jobs())},

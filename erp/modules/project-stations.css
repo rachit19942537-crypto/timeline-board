@@ -189,54 +189,23 @@ button.pst-doc-no.link:hover { text-decoration: underline; }
   .pst-pop, .pst-pop.end { position: static; width: auto; max-width: none; margin: 2px 0 8px 52px; box-shadow: none; background: var(--panel-strong); }
 }
 
-/* Motion. On load the line runs out to the current station and the stations pop in one after another. Then the
-   current station keeps blinking like the lamp of the next stop: the lamp dims and lights, two rings spread from it,
-   its label glows, and a light runs along the track towards the next station. Not for a job that is on hold or
-   cancelled, and all of it off under prefers-reduced-motion. It also pauses while the pointer or the keyboard focus
-   is on the strip, so anyone can stop it. One blink takes 1.4 s: far below three flashes a second. */
+/* Motion, once. The passed stretch draws out to the station the job is actually at, and one dot rides that
+   stretch and stays there. It does not run on, blink, or paint a station that is still ahead. Hold, ended, and
+   fx-off draw the same still picture. prefers-reduced-motion and fx-paused skip the ride and leave the end state. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes pst-run { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   @keyframes pst-pop { from { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.18); opacity: 1; } to { transform: scale(1); opacity: 1; } }
-  @keyframes pst-lamp { 0%, 100% { background-color: var(--st); } 50% { background-color: color-mix(in srgb, var(--st) 38%, var(--panel)); } }
-  @keyframes pst-ring { from { transform: scale(.6); opacity: .8; } to { transform: scale(1.5); opacity: 0; } }
-  @keyframes pst-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 55%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--st) 0%, transparent); } }
-  @keyframes pst-flow { from { background-position: -60% 0; } to { background-position: 160% 0; } }
-  @keyframes pst-flow-down { from { background-position: 0 -60%; } to { background-position: 0 160%; } }
-  @keyframes pst-mini-blink { 0%, 100% { box-shadow: 0 0 0 2px var(--st), 0 0 0 2px color-mix(in srgb, var(--st) 55%, transparent); background-color: var(--st); } 50% { box-shadow: 0 0 0 2px var(--st), 0 0 0 6px color-mix(in srgb, var(--st) 0%, transparent); background-color: color-mix(in srgb, var(--st) 45%, var(--panel)); } }
 
-  .pst-st.reached::after { transform-origin: left center; animation: pst-run .28s ease-out both; animation-delay: calc(var(--i) * 70ms); }
+  .pst-st.reached::after { transform-origin: left center; animation: pst-run .55s ease-out both; animation-delay: calc(var(--i) * 70ms); }
   .pst:not(.pst-count) .pst-st .pst-dot { animation: pst-pop .32s ease-out both; animation-delay: calc(var(--i) * 70ms + 60ms); }
-  .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current .pst-dot { animation: pst-pop .32s ease-out both, pst-lamp 2.4s ease-in-out .7s infinite; animation-delay: calc(var(--i) * 70ms + 60ms), .7s; }
-  .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current .pst-dot::before, .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current .pst-dot::after {
-    content: ""; position: absolute; inset: -11px; border-radius: 50%; border: 2px solid var(--st); opacity: 0; pointer-events: none;
-    animation: pst-ring 2.4s ease-out .7s infinite;
-  }
-  .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current .pst-dot::after { animation-delay: 2.4s; }
-  .pst:not(.hold):not(.ended) .pst-here { animation: pst-glow 2.4s ease-in-out .7s infinite; }
-  /* a long list stays still; only the row under the pointer, or the one row that just changed, breathes */
-  .pj-status-cell:hover .pst-mini:not(.hold):not(.ended) .pst-mini-dots i.current,
-  tr:hover .pst-mini:not(.hold):not(.ended) .pst-mini-dots i.current,
-  .pst-mini.pst-mini-land:not(.hold):not(.ended) .pst-mini-dots i.current { animation: pst-mini-blink 1.6s ease-in-out 2; }
-  @media (min-width: 720.02px) {
-    /* the light on the track runs from the current station to the next one */
-    .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current + .pst-st::before {
-      background-image: linear-gradient(90deg, transparent, var(--st-p), transparent); background-size: 40% 100%; background-repeat: no-repeat;
-      animation: pst-flow 2.4s linear .7s infinite;
-    }
-    .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current + .pst-st::before { animation-play-state: paused; }
-  }
   @media (max-width: 720px) {
     @keyframes pst-run-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-    .pst:not(.pst-count) .pst-st:has(+ .reached)::after { transform-origin: center top; animation: pst-run-down .28s ease-out both; animation-delay: calc(var(--i) * 70ms); }
-    .pst:not(.hold):not(.ended):not(.pst-count) .pst-st.current:not(:last-child)::before {
-      background-image: linear-gradient(180deg, transparent, var(--st), transparent); background-size: 100% 40%; background-repeat: no-repeat;
-      animation: pst-flow-down 2.4s linear .7s infinite;
-    }
-    .pst:not(.hold):not(.pst-count):is(:hover, :focus-within) .pst-st.current:not(:last-child)::before { animation-play-state: paused; }
+    .pst:not(.pst-count) .pst-st:has(+ .reached)::after { transform-origin: center top; animation: pst-run-down .55s ease-out both; animation-delay: calc(var(--i) * 70ms); }
   }
 }
-/* flow-fx: one dot along the work already done, a hop when the step changes, checks that draw, counts that climb.
-   Endless motion stays on the single detail strip. html.fx-off and prefers-reduced-motion leave the state in place. */
+/* One dot rides the stretch already passed and stops on the current station. The view adds the lane only when
+   the status is clear and at least one step is behind. Hold and ended strips do not get a lane. The dot never
+   loops, and it does not take clicks or focus. fx-off, reduced motion, print, and fx-paused keep the still line. */
 .pst-scroll { position: relative; }
 .pst-spark-lane, .pst-travel-lane { display: none; }
 html.fx-off .pst-spark-lane, html.fx-off .pst-travel-lane { display: none; }
@@ -251,23 +220,19 @@ html.fx-off .pst-spark-lane, html.fx-off .pst-travel-lane { display: none; }
   @keyframes flow-fx-hop-y { from { transform: translateY(-100%); } to { transform: translateY(0); } }
   @keyframes flow-fx-hop-y-back { from { transform: translateY(0); } to { transform: translateY(-100%); } }
   @keyframes flow-fx-draw { to { stroke-dashoffset: 0; } }
-  @keyframes flow-fx-cheer {
-    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 70%, transparent); }
-    100% { box-shadow: 0 0 0 18px transparent; }
-  }
   @keyframes flow-fx-halt { from { opacity: .4; } to { opacity: 1; } }
 
-  html:not(.fx-off) .pst:not(.pst-count) .pst-spark-lane,
+  html:not(.fx-off) .pst:not(.pst-count):not(.hold):not(.ended) .pst-spark-lane,
   html:not(.fx-off) .pst:not(.pst-count) .pst-travel-lane {
     display: block; position: absolute; z-index: 2; pointer-events: none; overflow: hidden;
   }
-  html:not(.fx-off) .pst-spark-run { width: 100%; height: 100%; animation: flow-fx-spark 1.8s linear infinite; }
+  html:not(.fx-off):not(.fx-paused) .pst-spark-run { width: 100%; height: 100%; animation: flow-fx-spark 1.15s cubic-bezier(.22,.7,.2,1) 1 both; }
+  html.fx-paused .pst-spark-run { width: 100%; height: 100%; animation: none; transform: none; }
   html:not(.fx-off) .pst-spark-lane i, html:not(.fx-off) .pst-travel-lane i {
-    position: absolute; right: 0; top: 0; width: 16px; height: 8px; border-radius: 8px;
-    background: radial-gradient(circle at 30% 50%, #fff 0 35%, var(--cur, var(--st, #fff)) 72%);
-    box-shadow: 0 0 8px 1px var(--cur, var(--st, #fff));
+    position: absolute; right: 0; top: 0; width: 14px; height: 8px; border-radius: 8px;
+    background: var(--cur, var(--st));
   }
-  html:not(.fx-off) .pst:not(.pst-count) .pst-spark-lane {
+  html:not(.fx-off) .pst:not(.pst-count):not(.hold):not(.ended) .pst-spark-lane {
     top: 44px; height: 8px;
     left: calc(100% / var(--n) / 2);
     width: calc(var(--at) * 100% / var(--n));
@@ -277,34 +242,35 @@ html.fx-off .pst-spark-lane, html.fx-off .pst-travel-lane { display: none; }
     left: calc((var(--fx-a) + .5) / var(--n) * 100%);
     width: calc(var(--fx-span) / var(--n) * 100%);
   }
-  html:not(.fx-off) .pst-travel-lane .pst-spark-run { animation: flow-fx-hop 640ms cubic-bezier(.2,.7,.2,1) 1 both; }
-  html:not(.fx-off) .pst-travel-lane.back .pst-spark-run { animation-name: flow-fx-hop-back; }
-  html:not(.fx-off) .pst:not(.pst-count):is(:hover, :focus-within) .pst-spark-run { animation-play-state: paused; }
+  html:not(.fx-off):not(.fx-paused) .pst-travel-lane .pst-spark-run { animation: flow-fx-hop 640ms cubic-bezier(.2,.7,.2,1) 1 both; }
+  html:not(.fx-off):not(.fx-paused) .pst-travel-lane.back .pst-spark-run { animation-name: flow-fx-hop-back; }
 
-  html:not(.fx-off) .pst-dot .pst-tick path {
+  html:not(.fx-off):not(.fx-paused) .pst-dot .pst-tick path {
     stroke-dasharray: 22; stroke-dashoffset: 22;
     animation: flow-fx-draw .4s ease-out forwards;
     animation-delay: calc(var(--i) * 70ms + 200ms);
   }
-  html:not(.fx-off) .pst:not(.pst-count) .pst-st.pst-land .pst-dot { animation: pst-pop .45s cubic-bezier(.3,1.45,.5,1) both; }
-  html:not(.fx-off) .pst.pst-celebrate .pst-st.pst-land .pst-dot { animation: pst-pop .45s cubic-bezier(.3,1.45,.5,1) both, flow-fx-cheer .8s ease-out .15s 2; }
+  html:not(.fx-off):not(.fx-paused) .pst:not(.pst-count) .pst-st.pst-land .pst-dot { animation: pst-pop .45s cubic-bezier(.3,1.45,.5,1) both; }
   html:not(.fx-off) .pst-halt .pst-line { animation: flow-fx-halt .45s ease-out 1; }
+  html.fx-paused .pst-halt .pst-line,
+  html.fx-paused .pst-st.reached::after,
+  html.fx-paused .pst:not(.pst-count) .pst-st .pst-dot { animation: none; }
 
   html:not(.fx-off) .pst-count .pst-st.heat .pst-dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--st) calc(28% + var(--heat) * 24%), transparent); }
   html:not(.fx-off) .pst-count .pst-line:is(:hover, :focus-within) .pst-st { opacity: .38; transition: opacity 140ms ease; }
   html:not(.fx-off) .pst-count .pst-line:is(:hover, :focus-within) .pst-st:is(:hover, :focus-within) { opacity: 1; }
 
   @media (max-width: 720px) {
-    html:not(.fx-off) .pst:not(.pst-count) .pst-spark-lane {
+    html:not(.fx-off) .pst:not(.pst-count):not(.hold):not(.ended) .pst-spark-lane {
       top: 28px; left: 16px; width: 10px; height: calc(var(--at) / var(--n) * 100%);
     }
     html:not(.fx-off) .pst:not(.pst-count) .pst-travel-lane {
       top: calc((var(--fx-a) + .5) / var(--n) * 100%);
       left: 14px; width: 12px; height: calc(var(--fx-span) / var(--n) * 100%);
     }
-    html:not(.fx-off) .pst-spark-run { animation-name: flow-fx-spark-y; }
-    html:not(.fx-off) .pst-travel-lane .pst-spark-run { animation-name: flow-fx-hop-y; }
-    html:not(.fx-off) .pst-travel-lane.back .pst-spark-run { animation-name: flow-fx-hop-y-back; }
+    html:not(.fx-off):not(.fx-paused) .pst-spark-run { animation-name: flow-fx-spark-y; }
+    html:not(.fx-off):not(.fx-paused) .pst-travel-lane .pst-spark-run { animation-name: flow-fx-hop-y; }
+    html:not(.fx-off):not(.fx-paused) .pst-travel-lane.back .pst-spark-run { animation-name: flow-fx-hop-y-back; }
     html:not(.fx-off) .pst-spark-lane i, html:not(.fx-off) .pst-travel-lane i { right: auto; left: 0; top: auto; bottom: 0; width: 8px; height: 16px; }
   }
 }

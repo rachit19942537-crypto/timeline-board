@@ -49,52 +49,85 @@ function buildRig(figure, art, pose) {
   return { rig, animations };
 }
 
-export function animateWorkers(steps, signal) {
+// Translate a track-width layer so resizing never needs a new timer or a measured distance.
+// Fade at each desk to keep the number readable. No carousel or scroll changes.
+function paperLoop(sheet, count) {
+  const frames = [];
+  for (let i = 0; i < count - 1; i++) {
+    for (const [fraction, opacity, lift, angle] of [[0, 0, 0, -2], [.12, 1, -3, -3], [.5, 1, -14, 1], [.88, 1, -3, 3], [1, 0, 0, 0]]) {
+      const offset = (i + fraction) / (count - 1);
+      // The sheet travels to the receiving desk before fading into the handoff.
+      frames.push({ offset, opacity, transform: `translateX(${offset * 100}%) translateY(${lift}px) rotate(${angle}deg)`, easing: fraction === 0 ? 'ease-in' : fraction === .88 ? 'ease-out' : 'linear' });
+    }
+  }
+  const animation = sheet.animate(frames, { duration: (count - 1) * 3600, iterations: Infinity });
+  const glowFrames = [];
+  for (let i = 0; i < count - 1; i++) {
+    for (const [fraction, opacity] of [[0, 0], [.82, 0], [.94, .45], [1, 0]]) {
+      glowFrames.push({ offset: (i + fraction) / (count - 1), opacity });
+    }
+  }
+  const glow = sheet.animate(glowFrames, { duration: (count - 1) * 3600, iterations: Infinity, pseudoElement: '::after' });
+  animation.pause(); glow.pause();
+  return { get playState() { return animation.playState; },
+    play() { animation.play(); glow.play(); },
+    pause() { animation.pause(); glow.pause(); },
+    cancel() { animation.cancel(); glow.cancel(); } };
+}
+
+export function animateWorkers(steps, signal, sheet) {
   if (!('IntersectionObserver' in window) || !Element.prototype.animate || signal.aborted) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const records = new Map();
+  let paper;
 
-  function removeRig(figure, record) {
-    if (!record.motion) return;
-    figure.classList.remove('is-animated');
-    record.motion.animations.forEach((animation) => animation.cancel());
-    record.motion.rig.remove();
-    record.motion = null;
-  }
-
-  function syncWorker(figure, record, active) {
-    if (reduced.matches) removeRig(figure, record);
-    const playing = active && record.visible && !document.hidden && !reduced.matches && !signal.aborted;
+  function syncWorker(figure, record, playing) {
     if (!playing) {
-      record.motion?.animations.forEach((animation) => animation.pause());
+      record.motion?.animations.forEach(animation => animation.pause());
       return;
     }
     if (!record.art) {
       const art = record.art = new Image();
       art.src = new URL(`../assets/workflow/motion/${record.stage}.webp`, import.meta.url).href;
       art.decode().then(() => {
+        if (signal.aborted) return;
         record.ready = true;
         syncAll();
       }).catch(() => { /* Keep the original illustration if the motion art fails to load. */ });
       return;
     }
     if (!record.ready) return;
-    record.motion ??= buildRig(figure, record.art, record.pose);
-    record.motion.animations.forEach((animation) => animation.play());
+    if (!record.motion) {
+      record.motion = buildRig(figure, record.art, record.pose);
+      record.motion.animations.forEach((animation, index) => {
+        animation.currentTime = (record.pose.cycle + index * 397) % record.pose.breath;
+      });
+    }
+    record.motion.animations.forEach(animation => {
+      if (animation.playState !== 'running') animation.play();
+    });
   }
 
   function syncAll() {
-    // Each illustration uses three loops. Give the visible, focused station priority.
-    const eligible = [...records].filter(([, record]) => record.visible);
-    const active = eligible.find(([figure]) => figure.parentElement.matches(':hover,:focus-within')) || eligible[0];
-    for (const [figure, record] of records) syncWorker(figure, record, figure === active?.[0]);
+    if (signal.aborted) return;
+    const enabled = !document.hidden && !reduced.matches &&
+      !document.documentElement.matches('.fx-off,.fx-paused');
+    let any = false;
+    for (const [figure, record] of records) {
+      const playing = enabled && record.visible;
+      syncWorker(figure, record, playing);
+      any ||= playing;
+    }
+    if (sheet && any && steps.children.length > 1) {
+      paper ??= paperLoop(sheet, steps.children.length);
+      if (paper.playState !== 'running') paper.play();
+    } else paper?.pause();
   }
 
-  const observer = new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting, intersectionRatio } of entries) {
-      const record = records.get(target);
-      if (!record) continue;
-      record.visible = isIntersecting && intersectionRatio >= .1;
+  const observer = new IntersectionObserver(entries => {
+    if (signal.aborted) return;
+    for (const entry of entries) {
+      records.get(entry.target).visible = entry.isIntersecting && entry.intersectionRatio >= .1;
     }
     syncAll();
   }, { threshold: .1 });
@@ -108,13 +141,20 @@ export function animateWorkers(steps, signal) {
     observer.observe(figure);
   }
 
-  for (const event of ['pointerover','pointerleave','focusin','focusout'])
-    steps.addEventListener(event, syncAll, { signal });
+  const setting = new MutationObserver(syncAll);
+  setting.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   reduced.addEventListener('change', syncAll, { signal });
   document.addEventListener('visibilitychange', syncAll, { signal });
   signal.addEventListener('abort', () => {
     observer.disconnect();
-    for (const [figure, record] of records) removeRig(figure, record);
+    setting.disconnect();
+    paper?.cancel();
+    for (const [figure, record] of records) {
+      if (!record.motion) continue;
+      figure.classList.remove('is-animated');
+      record.motion.animations.forEach(animation => animation.cancel());
+      record.motion.rig.remove();
+    }
     records.clear();
   }, { once: true });
 }

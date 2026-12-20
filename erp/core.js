@@ -1,4 +1,5 @@
 import { pageControls } from './pagination.js';
+export { peekMotion } from './peek-motion.js';
 // ERP Survey — shared core: Supabase client, session, permissions, UI kit.
 // This file is the only shared API for modules. The contract is documented in ERP-DEV.md.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -324,13 +325,22 @@ export function setFx(on) {
   document.documentElement.classList.toggle('fx-off', !on);
   try { if (on) localStorage.removeItem(FX_KEY); else localStorage.setItem(FX_KEY, 'off'); } catch { /* storage blocked */ }
 }
-/** One blink on a row or card that was just saved or changed. */
+const rowSweepTimers = new WeakMap();
+/** One sweep on a row or card after its saved state is displayed. */
 export function flashRow(el) {
-  if (!el || !fxOn()) return;
-  el.classList.remove('fx-flash');
-  void el.offsetWidth;   // restart when the same row is saved twice in a row
-  el.classList.add('fx-flash');
-  setTimeout(() => el.classList.remove('fx-flash'), 1000);
+  if (!el) return;
+  clearTimeout(rowSweepTimers.get(el));
+  el.classList.remove('erp-row-sweep');
+  if (!fxOn() || document.documentElement.classList.contains('fx-paused')) {
+    rowSweepTimers.delete(el);
+    return;
+  }
+  void el.offsetWidth;   // a second successful save restarts the sweep
+  el.classList.add('erp-row-sweep');
+  rowSweepTimers.set(el, setTimeout(() => {
+    el.classList.remove('erp-row-sweep');
+    rowSweepTimers.delete(el);
+  }, 280));
 }
 /** One blink of the ring round a field whose value was just filled in for the user or saved. */
 export function flashField(el) {
@@ -374,7 +384,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || !modalStack.length) return;
   ev.preventDefault();
   ev.stopPropagation();
-  modalStack[modalStack.length - 1].requestClose();
+  if (!ev.repeat) modalStack[modalStack.length - 1].requestClose();
 }, true);
 
 /**
@@ -460,7 +470,7 @@ let leaveGuardFn = null;
 export function setLeaveGuard(fn) { leaveGuardFn = typeof fn === 'function' ? fn : null; }
 export function leaveGuard() { return leaveGuardFn; }
 
-export function openModal({ title, size = '', onRequestClose, onLeave }) {
+export function openModal({ title, size = '', onRequestClose, onLeave, immediate = false, returnFocus }) {
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
   const foot = h('div', { class: 'modal-foot' });
@@ -472,14 +482,20 @@ export function openModal({ title, size = '', onRequestClose, onLeave }) {
   const api = {
     box, body, foot, backdrop, openedOn: location.hash, onLeave,
     requestClose() { (onRequestClose || api.close)(); },
-    close() {
+    close(restore = true) {
       if (closed) return;
       closed = true;
       const i = modalStack.indexOf(api);
+      const returning = restore !== false && i === modalStack.length - 1 && api.openedOn === location.hash;
       if (i >= 0) modalStack.splice(i, 1);
       backdrop.classList.remove('show');
-      setTimeout(() => backdrop.remove(), 160);
-      if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') prevFocus.focus();
+      if (immediate) backdrop.remove();
+      else setTimeout(() => backdrop.remove(), 160);
+      if (returning) {
+        if (returnFocus) returnFocus();
+        else if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
+      }
+      return returning;
     },
     focusFirst() {
       const first = box.querySelector('[autofocus]') ||
@@ -501,7 +517,8 @@ export function openModal({ title, size = '', onRequestClose, onLeave }) {
   });
   document.body.append(backdrop);
   modalStack.push(api);
-  requestAnimationFrame(() => backdrop.classList.add('show'));
+  if (immediate) backdrop.classList.add('show');
+  else requestAnimationFrame(() => { if (!closed) backdrop.classList.add('show'); });
   return api;
 }
 
@@ -533,10 +550,13 @@ export function pageHeader(el, { title, subtitle, actions = [] } = {}) {
   return head;
 }
 
-// With effects on, moving bars stand in for the spinner line; the text stays for screen readers and for effects off.
+// Keep the status separate from the decorative placeholders.
 function loadingNode(text) {
-  return h('div', { class: 'loading' }, h('span', { class: 'loading-text' }, h('span', { class: 'spinner' }), ' ', text),
-    h('span', { class: 'fx-skel', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')));
+  const lines = Array.from({ length: 3 }, () =>
+    h('div', { class: 'erp-load-line' }, h('span'), h('span'), h('span'), h('span')));
+  return h('div', { class: 'loading erp-loading', role: 'status' },
+    h('span', { class: 'loading-text' }, text),
+    h('div', { class: 'erp-load-shape', 'aria-hidden': 'true' }, lines));
 }
 
 /** Loading placeholder. Returns the element (remove it or clear the parent when data arrives). */
@@ -570,7 +590,7 @@ const SEEN_ROWS = new WeakMap();   // host element -> id and save time of the ro
 export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยังไม่มีข้อมูล', search, pageSize = 25 } = {}) {
   let all = rows, q = '', page = 0, sortKey = null, sortDir = 1;
   let arrive = true;        // the next draw shows a fresh list: its first rows come in one after another
-  let changed = null;       // ids of the rows that were added or saved since the last update: they blink once
+  let changed = null;       // ids of the rows that were added or saved since the last update: they get one sweep
   const stampOf = (r) => (r && r.id != null ? String(r.updated_at ?? '') : null);
   let seen = SEEN_ROWS.get(el) || null;   // kept per host element: most pages build a new table after a save
   const remember = (list) => {
@@ -579,12 +599,12 @@ export function dataTable(el, { columns = [], rows = [], onRow, empty = 'ยั�
     if (seen && seen.size && next.size) {
       const diff = [...next].filter(([id, st]) => seen.get(id) !== st).map(([id]) => id);
       // more than a few, or nothing left of the old list: a reload, a filter or another tab, not a save
-      changed = diff.length && diff.length <= 5 && diff.length < next.size ? new Set(diff) : null;
+      changed = diff.length && diff.length <= 5 && (diff.length < next.size || (next.size === 1 && seen.has(diff[0]))) ? new Set(diff) : null;
     }
     if (list) { seen = next; SEEN_ROWS.set(el, next); }
   };
   remember(rows);
-  if (changed) arrive = false;   // the saved row blinks; the list around it stays still
+  if (changed) arrive = false;   // the updated row gets a sweep; the list around it stays still
   const searchInput = search && search.length
     ? h('input', { class: 'input dt-search', type: 'search', placeholder: 'ค้นหา…', 'aria-label': 'ค้นหา', oninput: (e) => { q = e.target.value.trim().toLowerCase(); page = 0; draw(); } })
     : null;

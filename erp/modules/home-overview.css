@@ -31,6 +31,7 @@
 @keyframes ov-appear {from{opacity:.2}}
 
 .ht-section { margin: 1.25rem 0; }
+@media screen { .home-dashboard .ht-section { min-block-size: var(--topic-floor, 0); } }
 .ht-section h3 { margin: 0 0 .65rem; }
 .ht-tabs { display:flex; flex-wrap:wrap; gap:.35rem; margin:.7rem 0; }
 .ht-tabs button { font:inherit; font-weight:600; color:var(--muted); background:var(--panel); border:1px solid var(--border); border-radius:.55rem; padding:.45rem .95rem; min-height:40px; cursor:pointer; }
@@ -254,4 +255,41 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
   .pipeline-rail {grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;gap:.3cm;padding:.2cm}
   .pipeline-step {padding:.2cm;box-shadow:none}
   .pipeline-rail li::after {display:none}
+}
+
+/* The cash graphic and deadline labels stay still in every motion mode. */
+.ht-cash-trend {
+  margin: 0 0 .75rem;
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--primary-soft) 45%, var(--panel));
+}
+.ht-cash-trend figcaption { color: var(--muted); font-size: var(--fs-xs); }
+.ht-cash-trend svg { display: block; width: 100%; height: 44px; margin-block: .2rem; }
+.ht-cash-trend polyline { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ht-cash-trend polyline.ht-cash-out { stroke-dasharray: 4 3; }
+.ht-cash-zero { stroke: var(--muted); opacity: .35; }
+.ht-cash-in { color: var(--primary-text); }
+.ht-cash-out { color: var(--text); }
+.ht-cash-legend { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: var(--fs-xs); }
+.ht-cash-legend span::before {
+  content: ''; display: inline-block; width: 1.2em; margin-inline-end: .35em;
+  border-block-start: 2px solid currentColor; vertical-align: middle;
+}
+.ht-cash-legend .ht-cash-out::before { border-block-start-style: dashed; }
+
+.ov-card-due { display: flex; flex-wrap: wrap; gap: 4px; }
+.ov-due-pill { color: var(--muted); font-size: var(--fs-xs); }
+.ov-due-pill:is([data-due=late], [data-due=today], [data-due=soon]) {
+  display: inline-block; width: fit-content; max-width: 100%; padding: 1px 7px;
+  border-radius: var(--radius-full); line-height: 1.55; font-weight: var(--fw-semibold);
+}
+.ov-due-pill[data-due=late] { color: var(--danger-text); background: var(--danger-soft); }
+.ov-due-pill[data-due=today] { color: var(--warning-text); background: var(--warning-soft); }
+.ov-due-pill[data-due=soon] { color: var(--primary-text); background: var(--primary-soft); }
+@media print {
+  .ht-cash-trend { break-inside: avoid; }
+  .ht-cash-trend :is(.ht-cash-in, .ht-cash-out, figcaption), .ov-due-pill[data-due] { color: #161b26; }
+  .ht-cash-trend, .ov-due-pill[data-due] { background: transparent; }
 }

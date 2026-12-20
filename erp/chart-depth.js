@@ -1,7 +1,7 @@
 // The interactive arcs remain the top surface. The side wall repeats only their
 // geometry, so links, accessible names and focus order stay on the originals.
 export function reliefRing(ring) {
-  const arcs = ring.querySelectorAll('circle[stroke-dasharray]');
+  const arcs = ring.querySelectorAll(':scope > circle[stroke-dasharray]');
   if (!arcs.length) return ring;
   const ns = ring.namespaceURI;
   const wall = document.createElementNS(ns, 'g');

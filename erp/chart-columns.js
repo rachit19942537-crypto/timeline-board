@@ -3,6 +3,7 @@
 // the name under the column in at most two lines; the full name and the full amount open from the column.
 // Fixed ranges (ageing, months, steps) keep their given order. A share of a whole with up to six groups is a ring
 // with its total in the middle and one key row per group (colour, name, value, percent).
+import { compareColumns } from './chart-compare.js';
 import { reliefRing } from './chart-depth.js';
 import { chartTheme, coloursFor } from './chart-palette.js';
 import { foldRanked, shares, ringArcs, columnHeights, RANK_LIMIT, RANK_LIMIT_NARROW, RING_GROUPS } from './chart-shape.js';
@@ -48,7 +49,7 @@ export function barTips(wrap) {
     tip.hidden = true;
   };
   const show = (row) => {
-    if (!row || !wrap.contains(row)) return;
+    if (!row || !wrap.contains(row) || wrap.classList.contains('is-comparing')) return;
     const [heading, ...lines] = (row.dataset.tip || row.dataset.exact).split(' · ');
     if (!wrap.closest('.insights,.sh-report')) tip.textContent = row.dataset.exact;
     else tip.replaceChildren(node('strong', '', heading), ...lines.map(line => node('span', '', line)));
@@ -183,8 +184,15 @@ export function columnChart(rows, options = {}) {
     const plot = node('span', 'vcol-plot');
     plot.setAttribute('aria-hidden', 'true');
     plot.append(node('b', 'vcol-val', row.text ?? short(v)));
-    if (v) {
+    const origin = !other && options.previousHeights?.get(row.key);
+    if (origin) {
+      col.classList.add('vcol-rescale');
+      col.style.setProperty('--from-height', origin.height + 'px');
+      col.style.setProperty('--from-bottom', origin.bottom + 'px');
+    }
+    if (v || origin?.height) {
       const bar = node('i', 'vcol-bar');
+      if (!v) bar.classList.add('vcol-to-zero');
       for (const part of row.parts || []) {
         if (!(part.value > 0)) continue;
         const piece = node('span', part.cls);
@@ -245,6 +253,13 @@ export function columnChart(rows, options = {}) {
     if (a) wrap.append(node('p', 'chart-note' + (a === b ? '' : ' vcol-wide-only'), a));
     if (b && a !== b) wrap.append(node('p', 'chart-note vcol-narrow-only', b));
   }
+  // Purchase reports sometimes plot a placeholder at zero for a missing
+  // exchange rate or missing amount. Never compare that as real money.
+  const missing = unit === 'บาท' && live.some(r => r.value === 0 &&
+    (r.text === 'ไม่มีอัตรา' || r.exact?.startsWith(r.label + ' · ไม่มียอด · ')));
+  if (unit && !missing && wideRows.length > 1 && smallRows.length > 1) {
+    compareColumns(wrap, list, placed.map(p => p.row), unit);
+  }
   return barTips(wrap);
 }
 
@@ -283,6 +298,24 @@ export function ringChart(rows, options = {}) {
   const totalUnit = options.totalLabel ?? (unit === 'บาท' ? words.label.replace('หน่วย: ', '') : unit || 'รวม');
   const centerValue = node('b', '', totalText), centerLabel = node('small', '', totalUnit);
   middle.append(centerValue, centerLabel);
+  const paper = middle.cloneNode(true);
+  paper.className = 'vdonut-total vdonut-paper';
+  const detail = node('div', 'vdonut-detail');
+  detail.setAttribute('aria-hidden', 'true');
+  const pairs = [];
+  let current = null;
+  function highlight(index) {
+    if (current === index) return;
+    current = index;
+    pairs.forEach(({ slice, item, surface }, i) => {
+      for (const el of [slice, item, surface]) el.classList.toggle('on', i === index);
+    });
+    const pair = pairs[index];
+    centerValue.textContent = pair ? (unit === 'บาท' ? words.short(pair.value) : count(pair.value)) : totalText;
+    centerLabel.textContent = pair ? (unit === 'บาท' ? words.label.replace('หน่วย: ', '') : unit) + ' · ' + pair.share : totalUnit;
+    detail.textContent = pair ? pair.said : '';
+    middle.classList.toggle('is-preview', !!pair);
+  }
   live.forEach((row, i) => {
     const colour = row.colour || reportInk(i, inks[i]), share = decimal(percent[i]) + '%';
     const said = row.exact || [row.label, full(row.value), share, Number.isFinite(row.count) ? count(row.count)+' รายการ' : ''].filter(Boolean).join(' · ');
@@ -316,33 +349,52 @@ export function ringChart(rows, options = {}) {
     swatch.style.background = colour;
     swatch.setAttribute('aria-hidden', 'true');
     item.append(swatch, node('span', 'vdonut-name', row.label), node('b', null, short(row.value)), node('small', null, share));
-    // the slice follows its key row: pointing at one marks the other, and a press on the slice does what the row does
-    const pair = (on) => {
-      slice.classList.toggle('on', on);
-      item.classList.toggle('on', on);
-      centerValue.textContent = on ? short(row.value) : totalText;
-      centerLabel.textContent = on ? row.label + ' · ' + share : totalUnit;
-    };
+    // The hit arc stays fixed as its painted face lifts. Moving the hit target
+    // itself makes a pointer near the inner edge flicker between two slices.
+    const surface = document.createElementNS(NS, 'g');
+    surface.setAttribute('class', 'ring-surface');
+    surface.setAttribute('pointer-events', 'none');
+    const angle = (arcs[i].start + arcs[i].size / 2) * Math.PI / 50;
+    surface.style.setProperty('--lift-x', (live.length === 1 ? 0 : Math.sin(angle) * 4) + 'px');
+    surface.style.setProperty('--lift-y', (live.length === 1 ? -3 : -Math.cos(angle) * 4 - 1) + 'px');
+    const paint = slice.cloneNode(false);
+    paint.removeAttribute('data-exact');
+    surface.append(paint);
+    slice.setAttribute('class', 'ring-hit');
+    // Let the enclosing preview recognise the click, but keep actual keyboard
+    // focus on the accessible legend, never inside the aria-hidden drawing.
+    slice.setAttribute('role', 'button');
+    pairs.push({ slice, item, surface, value: row.value, share, said });
     for (const el of [slice, item]) {
-      el.addEventListener('pointerenter', () => pair(true));
-      el.addEventListener('pointerleave', () => pair(false));
+      el.addEventListener('pointerenter', e => {
+        if (e.pointerType !== 'touch') highlight(i);
+      });
+      el.addEventListener('pointerleave', e => {
+        if (e.pointerType !== 'touch' && current === i) highlight(null);
+      });
     }
-    item.addEventListener('focus', () => pair(true));
-    item.addEventListener('blur', () => pair(false));
-    if (row.open || row.href) {
-      slice.style.cursor = 'pointer';
-      slice.addEventListener('click', () => item.click());
-    }
-    ring.append(slice);
+    item.addEventListener('focus', () => highlight(i));
+    item.addEventListener('blur', () => { if (current === i) highlight(null); });
+    item.addEventListener('click', () => {
+      item.focus({ preventScroll: true });
+      highlight(i);
+    }, true);
+    if (row.open || row.href) slice.style.cursor = 'pointer';
+    slice.addEventListener('click', () => item.click());
+    ring.append(surface, slice);
     const li = node('li');
     li.append(item);
     key.append(li);
   });
 
   const face = node('div', 'vdonut-ring');
-  face.append(reliefRing(ring), middle);
+  face.append(reliefRing(ring), middle, paper);
   const body = node('div', 'vdonut');
   body.append(face, key);
-  wrap.append(body);
-  return barTips(wrap);
+  wrap.append(body, detail);
+  wrap.classList.add('chart-tips');
+  wrap.addEventListener('keydown', e => {
+    if (e.key === 'Escape') highlight(null);
+  });
+  return wrap;
 }

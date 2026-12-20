@@ -62,7 +62,7 @@
 .vdonut-ring { position: relative; width: min(100%, 176px); aspect-ratio: 1; margin: 0 auto; }
 .vdonut-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .vdonut-ring circle { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.vdonut-ring svg > circle.on { filter: brightness(1.12); stroke-width: 19; }
+
 .vdonut-total { position: absolute; inset: 0; display: grid; place-content: center; gap: 1px; padding: 0 26%; text-align: center; pointer-events: none; }
 .vdonut-total b { font-size: var(--fs-xl); line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); }
 .vdonut-total small { font-size: var(--fs-xs); color: var(--muted); line-height: 1.25; }
@@ -77,7 +77,7 @@
 .vdonut-row > b { font-weight: var(--fw-bold); white-space: nowrap; text-align: right; }
 .vdonut-row > small { font-size: var(--fs-xs); color: var(--muted); text-align: right; white-space: nowrap; }
 .vdonut-row:is(a, [role="button"]) { cursor: pointer; }
-.vdonut-row.on, .vdonut-row:is(a, [role="button"]):is(:hover, :focus-visible) { background: var(--primary-soft); }
+.vdonut-row:is(a, [role="button"]):is(:hover, :focus-visible) { background: var(--primary-soft); }
 @container (min-width: 400px) {
   .vdonut { grid-template-columns: minmax(128px, 176px) minmax(0, 1fr); }
 }
@@ -105,7 +105,7 @@
   .vdonut-ring svg { animation: vcol-show .4s ease-out backwards; }
   .vdonut-ring svg > circle { transition: stroke-width .14s ease, filter .14s ease; }
   /* an entrance that waits for the tab would leave the columns unseen (also on paper) */
-  html.fx-paused :is(.vcol-bar, .vcol-val, .vdonut-ring svg) { animation: none; }
+  html:is(.fx-paused,.fx-off) :is(.vcol-bar, .vcol-val, .vdonut-ring svg) { animation: none; }
 }
 @keyframes vcol-rise { from { transform: scaleY(0); } }
 @keyframes vcol-show { from { opacity: 0; } }
@@ -114,4 +114,98 @@
   .vcol-bar, .vcol-val, .vdonut-ring svg { animation: none !important; }
   .vcol-plot::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .vcol-bar { box-shadow: none; }
+}
+
+/* Comparison is an explicit mode. It never changes the plotted values. */
+.compare-tools, .compare-result, .ring-surface, .vdonut-paper, .vdonut-detail { display: none; }
+@media screen {
+  .compare-tools {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+    gap: 6px; padding: 3px 0 9px;
+  }
+  @container (min-width: 430px) {
+    .vchart > .exec-unit:has(+ .compare-tools) {
+      float: left; max-width: calc(100% - 224px); margin: 12px 0 6px; text-align: left;
+    }
+    .compare-tools + .chart-track-scroll { clear: both; }
+  }
+  .compare-tools button {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 35%, var(--border));
+    border-radius: 22px; padding: 5px 13px; min-height: 38px;
+    font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+    background: var(--panel); color: var(--primary-text);
+  }
+  .compare-tools .compare-mode::before {
+    content: ''; width: 15px; height: 14px;
+    background: linear-gradient(currentColor 0 0) left bottom/6px 62% no-repeat,
+      linear-gradient(currentColor 0 0) right bottom/6px 100% no-repeat;
+  }
+  .compare-tools button:hover { background: var(--primary-soft); }
+  .compare-tools button[aria-pressed=true] { background: var(--primary-text); color: var(--panel); }
+  .compare-tools button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .compare-tools button:disabled { color: var(--muted); cursor: default; }
+  .compare-tools [hidden] { display: none; }
+  .compare-result:not([hidden]) {
+    display: grid; gap: 5px; padding: 12px; margin-top: 8px;
+    background: var(--primary-soft); border: 1px solid var(--border); border-radius: 12px;
+    font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .compare-item, .compare-delta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+  .compare-item strong { margin-inline-start: auto; }
+  .compare-delta { border-top: 1px solid var(--border-strong); padding-top: 7px; color: var(--primary-text); }
+  .compare-hint { color: var(--muted); }
+  .vchart.is-comparing .vcol { cursor: pointer; }
+  .vchart.is-comparing .vcol[data-pick] {
+    background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary-text);
+  }
+  .vchart.is-comparing .vcols .vcol[data-pick] .vcol-bar { opacity: 1 !important; }
+  :is(.insights,.sh-report) .vchart.is-comparing .vcols .vcol[data-pick] { filter: none !important; }
+  /* Give the order its own row so even very small values and the zero line stay clear. */
+  .vchart.is-comparing .vcol::after { content: ''; height: 22px; justify-self: center; }
+  .vchart.is-comparing .vcol[data-pick]::after {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--panel);
+    display: grid; place-items: center; color: var(--panel); background: var(--primary-text);
+    font-size: 13px; font-weight: 700; z-index: 3;
+  }
+  .vchart.is-comparing .vcol[data-pick="1"]::after { content: '1'; }
+  .vchart.is-comparing .vcol[data-pick="2"]::after { content: '2'; }
+  .vchart.is-comparing > .chart-tip { display: none !important; }
+  .vdonut-ring .ring-hit { stroke-opacity: 0; pointer-events: visibleStroke; outline: none; }
+  :is(.insights,.sh-report) .vdonut-ring .ring-hit.on { stroke-width: 17; }
+  .vdonut-ring .ring-surface { display: inline; }
+  :is(.insights,.sh-report) .ring-surface circle { stroke: var(--ring-paint); }
+  :is(.insights,.sh-report) .vdonut:has(.on) .ring-surface:not(.on) { filter: saturate(.35); }
+  .vdonut-ring .ring-surface.on { filter: brightness(1.07) drop-shadow(0 3px 2px #15263950); }
+  .vdonut-ring .ring-surface.on circle { stroke-width: 19; }
+  .vdonut-row.on { background: var(--primary-soft); }
+  .vdonut-detail {
+    display: block; min-height: 2.9em; margin-top: .45rem;
+    font-size: var(--fs-sm); line-height: 1.45; text-align: center;
+    color: var(--primary-text); font-weight: 600; overflow-wrap: anywhere;
+  }
+  .vdonut-total.is-preview { grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; padding-inline: 20%; }
+  .vdonut-total.is-preview b { font-size: var(--fs-lg); }
+  .vchart .vdonut .vdonut-total.is-preview small { white-space: normal; max-width: none; }
+  :root[data-theme="dark"] .vdonut-ring .ring-surface.on { filter: brightness(1.12) drop-shadow(0 0 4px #cae2ff66); }
+  :root[data-theme="dark"] .vcol:is(:hover,:focus-visible,[data-pick]) .vcol-bar {
+    box-shadow: 0 0 13px color-mix(in srgb, var(--series) 38%, transparent);
+  }
+}
+@media screen and (pointer: coarse) {
+  .compare-tools button, .vdonut-row { min-height: 44px; }
+}
+.vcol-to-zero { height: 0; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not(.fx-paused,.fx-off) .vcol-rescale .vcol-bar { animation: vcol-rescale .5s cubic-bezier(.2,.7,.2,1) backwards; }
+  html:not(.fx-paused,.fx-off) .vcol-rescale .vcol-val { animation: vcol-relabel .5s cubic-bezier(.2,.7,.2,1) backwards; }
+  html:not(.fx-paused,.fx-off) .vdonut-ring .ring-surface { transition: translate .18s ease, filter .18s ease; }
+  html:not(.fx-paused,.fx-off) .vdonut-ring .ring-surface.on { translate: var(--lift-x) var(--lift-y); }
+}
+@keyframes vcol-rescale { from { height: var(--from-height); bottom: var(--from-bottom); } }
+@keyframes vcol-relabel { from { bottom: calc(var(--from-height) + var(--from-bottom)); } }
+@media print {
+  .vdonut-total.is-preview { display: none; }
+  .vdonut-total.is-preview + .vdonut-paper { display: grid; }
 }

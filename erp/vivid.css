@@ -110,9 +110,8 @@
 }
 .nav .ico .icon { height: 17px; width: 17px; stroke-width: 2; }
 .nav-group.current > .nav-title, .nav a.active { background-color: var(--hue-wash); color: var(--hue-ink); }
-.nav-group.open:not(.current) > .nav-title { background-color: color-mix(in srgb, var(--hue) 6%, var(--panel)); }
 /* the left mark of the page you are on and of every open group */
-.nav-group.current > .nav-title, .nav-group.open > .nav-title, .nav > a.active {
+.nav-group.current > .nav-title, .nav > a.active {
   background-image: linear-gradient(var(--hue), var(--hue)); background-repeat: no-repeat;
   background-size: 3px 58%; background-position: left center;
 }
@@ -535,7 +534,7 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) .shell .page-head .page-symbol {animation:fx-pop var(--fx-slow) var(--fx-spring) 80ms backwards;}
   html:not(.fx-off) .crumbs > .here {animation:fx-slide var(--fx-base) var(--fx-ease);}
 
-  /* 2. side menu: a marker that glides to the open page, icons that answer the pointer, groups that unfold */
+  /* 2. side menu: a marker that glides to the open page, icons that answer the pointer, groups that open on the side */
   html:not(.fx-off) .nav {position:relative;}
   html:not(.fx-off) .nav-ind {display:block;position:absolute;left:12px;top:0;width:3px;height:26px;border-radius:3px;pointer-events:none;
     background:var(--hue,var(--primary));opacity:0;transform:translateY(var(--y,0px));}
@@ -546,17 +545,13 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) .nav .ico .icon {transition:transform var(--fx-base) var(--fx-spring);}
   html:not(.fx-off) :is(.nav a,.nav-title):active .ico .icon {transform:scale(.88);}
   html:not(.fx-off) .nav .chev {transition:transform var(--fx-base) var(--fx-ease);}
-  html:not(.fx-off) .shell:not(.nav-collapsed) .nav-group.open > .nav-sub > a {animation:fx-slide var(--fx-base) var(--fx-ease) backwards;animation-delay:calc(var(--fx-i,0) * 22ms);}
-  .nav-sub > a:nth-child(2) {--fx-i:1} .nav-sub > a:nth-child(3) {--fx-i:2} .nav-sub > a:nth-child(4) {--fx-i:3} .nav-sub > a:nth-child(5) {--fx-i:4}
-  .nav-sub > a:nth-child(6) {--fx-i:5} .nav-sub > a:nth-child(7) {--fx-i:6} .nav-sub > a:nth-child(n+8) {--fx-i:7}
-  html:not(.fx-off) .shell:not(.nav-collapsed) .nav-group.closing > .nav-sub {display:flex;animation:fx-leave var(--fx-fast) var(--fx-ease-in) forwards;}
-  html:not(.fx-off) .shell.nav-collapsed .nav-group.fly > .nav-sub {animation:fx-slide var(--fx-fast) var(--fx-ease);}
   html:not(.fx-off) .nav-tip:not([hidden]) {animation:fx-fade var(--fx-fast) ease-out;}
   html:not(.fx-off) .nav-count:not([hidden]) {animation:fx-pop var(--fx-base) var(--fx-spring);}
 
   /* 3. buttons, chips, cards: sink on press, a band of light on the main button */
   html:not(.fx-off) .btn {transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform var(--fx-fast) var(--fx-ease);}
-  html:not(.fx-off) .btn:active:not(:disabled) {transform:scale(.97);}
+  /* Keep the target steady between hover, press and release. */
+  html:not(.fx-off) .btn:active:not(:disabled) {box-shadow:inset 0 2px 4px #0a163833;}
   html:not(.fx-off) :is(.chip,.icon-btn,.seg > button,.user-btn,.menu-item) {transition:background-color .15s,color .15s,border-color .15s,transform var(--fx-fast) var(--fx-ease);}
   html:not(.fx-off) :is(.chip,.seg > button):active {transform:scale(.95);}
   html:not(.fx-off) .icon-btn:active {transform:scale(.88);}
@@ -616,8 +611,6 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
 }
 @media(prefers-reduced-motion:no-preference) and (hover:hover) {
   html:not(.fx-off) :is(.nav a,.nav-title):hover .ico .icon {transform:scale(1.14) rotate(-6deg);}
-  html:not(.fx-off) .btn:hover:not(:disabled) {transform:translateY(-1px);}
-  html:not(.fx-off) .btn:active:not(:disabled) {transform:scale(.97);}
   html:not(.fx-off) :is(.shell,.modal) .btn.primary:hover:not(:disabled) {box-shadow:0 5px 14px color-mix(in srgb,var(--btn-primary-bg) 32%,transparent);}
   html:not(.fx-off) :is(.shell,.modal) .btn.primary:hover:not(:disabled)::after {opacity:1;animation:fx-sheen 620ms ease-in-out 1;}
   html:not(.fx-off) .chip:hover {transform:translateY(-1px);}
@@ -699,3 +692,112 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) :is(.user-btn,.topbar .icon-btn,.topbar .nav-collapse):hover {
     box-shadow:0 0 0 3px var(--fx-glow),0 0 16px color-mix(in srgb,var(--area,var(--primary)) 38%,transparent);}
 }
+
+/* One click-only submenu for the full sidebar, compact rail and phone drawer. */
+.nav { overscroll-behavior: contain; }
+.nav > a, .nav-group { flex-shrink: 0; }
+.nav .nav-title-split > button { color: var(--hue-ink); }
+.nav .nav-title-split .chev { background: var(--hue-wash); border-radius: 8px; padding: 5px; color: inherit; }
+.nav .nav-group.fly > .nav-title {
+  background-color: var(--hue-wash); color: var(--hue-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--hue) 24%,transparent);
+}
+.nav-group.fly > .nav-title .chev { color: var(--hue-ink); transform: translateX(2px); }
+.shell .nav .nav-group.fly > .nav-sub {
+  --fly-edge: color-mix(in srgb,var(--hue) 19%,var(--border));
+  display: flex; position: fixed; z-index: 2; width: 324px; max-height: calc(100dvh - var(--topbar-h) - 20px);
+  gap: 0; padding: 0; margin: 0; overflow: visible;
+  border-radius: 18px; border: 1px solid var(--fly-edge); background: var(--panel);
+  box-shadow: 0 18px 48px #0a23512b, 0 3px 9px #0a235110;
+}
+:root[data-theme="dark"] .shell .nav .nav-group.fly > .nav-sub {
+  box-shadow: 0 15px 35px #0006, 0 0 28px color-mix(in srgb,var(--hue) 17%,transparent);
+}
+.fly-head {
+  display:flex; align-items:center; flex:none; gap:10px; border-radius:inherit; border-bottom-left-radius:0; border-bottom-right-radius:0;
+  background:linear-gradient(110deg,var(--hue-wash),transparent); color:var(--hue-ink);
+  padding:10px 12px 10px 16px; border-bottom:1px solid var(--fly-edge);
+}
+.fly-head strong { flex:1; font-size:var(--fs-lg); line-height:1.4; }
+.nav .fly-head .ico { color:var(--m-on); background:var(--hue); width:34px; height:34px; border-radius:11px; }
+.fly-head button {
+  display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent;
+  font:inherit; color:var(--muted); border-radius:10px; min-height:38px; min-width:38px; cursor:pointer;
+}
+.fly-head button:hover { background:var(--hue-wash); color:var(--hue-ink); }
+.fly-head .fly-back { display:none; }
+.fly-list { position:relative; overflow:auto; overscroll-behavior:contain; padding:8px; scrollbar-width:thin; }
+.shell .nav .nav-group.fly .fly-list > a[data-route] {
+  min-height:45px; padding:6px 10px 6px 24px; gap:10px; border-radius:11px;
+  color:var(--text); position:relative; overflow-wrap:anywhere;
+}
+.shell .nav .nav-group.fly .fly-list > a[data-route] .lbl { white-space:normal; }
+.nav .fly-list .ico { color:var(--hue-ink); background:transparent; }
+.nav .fly-list > a:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--hue) 6%,var(--panel)); }
+.nav .fly-list > a.active { background:var(--hue-wash); font-weight:var(--fw-semibold); }
+.shell .nav .fly-list > a.active[data-route] { color:var(--hue-ink); }
+.nav .fly-list > a:is(:hover,:focus-visible):not(.active) .ico { background:var(--panel); color:var(--hue-ink); }
+.nav .fly-list > a.active .ico { color:var(--m-on); background:var(--hue); }
+.nav .fly-list > a.active .nav-count { background:var(--panel); }
+.shell .nav .nav-group.fly > .nav-sub .fly-list a::before {
+  content:""; left:11px; width:1px; background:var(--fly-edge);
+}
+.shell .nav .nav-group.fly > .nav-sub .fly-list a:first-child::before { top:50%; }
+.shell .nav .nav-group.fly > .nav-sub .fly-list a:last-child::before { bottom:50%; }
+.nav .fly-list a .ico { position:relative; }
+.nav .fly-list .ico::after {
+  content:""; position:absolute; left:-15px; width:5px; height:5px; border-radius:50%; background:var(--hue);
+  box-shadow:0 0 0 2px var(--panel); opacity:.6;
+}
+.nav .fly-list a.active .ico::after { opacity:1; width:9px; height:9px; left:-17px; }
+.nav .fly-list a.active .ico::before {
+  content:""; position:absolute; right:100%; width:13px; height:2px; background:var(--hue);
+}
+.nav :is(a,button):focus-visible { outline:2px solid var(--hue); outline-offset:-2px; }
+@media (min-width:961px) {
+  .nav .nav-group.fly > .nav-sub { left:var(--fly-x); top:var(--fly-y); }
+  .nav .nav-group.fly > .nav-sub::before {
+    content:""; position:absolute; top:var(--join); left:-7px; width:12px; height:12px; background:var(--panel);
+    transform:translateY(-50%) rotate(45deg); border:solid var(--fly-edge); border-width:0 0 1px 1px;
+  }
+  .shell.nav-collapsed .nav .nav-title-split { margin-left:-4px; width:62px; padding:0; }
+  .shell.nav-collapsed .nav .nav-title-split > a { min-width:36px; padding:0; }
+  .shell.nav-collapsed .nav .nav-title-split > button { display:grid; flex-basis:26px; }
+  .shell.nav-collapsed .nav .nav-title-split .chev {
+    position:static; clip:auto; width:auto; height:auto; margin:0; padding:6px 3px;
+  }
+}
+@media (max-width:960px) {
+  /* Contain fixed descendants inside the moving drawer, outside the scrollable main list. */
+  .shell .sidebar { width:min(300px, calc(100vw - 84px)); }
+  .shell.nav-open .sidebar { transform:translateX(0); overflow:hidden; }
+  .shell.nav-open .nav:has(.fly) { overflow:hidden; }
+  .shell.nav-open .sidebar:has(.fly) .side-brand { visibility:hidden; }
+  .shell.nav-open .nav:has(.fly) > :not(.fly), .shell.nav-open .fly > .nav-title { visibility:hidden; }
+  .shell.nav-open .nav .nav-group.fly > .nav-sub {
+    inset:0; width:auto; max-height:none; border:none; border-radius:0; box-shadow:none;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);
+  }
+  .fly-head { padding:8px; }
+  .nav .fly-head .ico, .fly-head .fly-close { display:none; }
+  .fly-head .fly-back { display:flex; min-height:44px; gap:4px; color:var(--hue-ink); background:var(--panel); }
+  .fly-head strong { font-size:var(--fs-md); }
+  .shell .nav .nav-group.fly .fly-list > a[data-route] { min-height:50px; gap:8px; }
+  .fly-list { flex:1; }
+}
+@keyframes fly-in { from { transform:translateX(-10px); opacity:.35; } }
+@keyframes fly-next { from { transform:translateX(34%); opacity:.45; } }
+@keyframes fly-turn { from { transform:rotate(-55deg); } }
+@keyframes fly-drive { from { transform:translateX(-6px); } 70% { transform:translateX(2px); } }
+@keyframes fly-lift { from { transform:translateY(5px) rotate(-9deg); } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off,.fx-paused) .nav-group.fly > .nav-sub { animation:fly-in 190ms var(--fx-ease); }
+  html:not(.fx-off,.fx-paused) .nav-group.fly .fly-head .ico .icon,
+  html:not(.fx-off,.fx-paused) .nav-group.fly > .nav-title .ico .icon { animation:var(--fly-symbol,fly-lift) 240ms var(--fx-ease); }
+  .nav-group:is([data-group="settings"],[data-group="finance"]) { --fly-symbol:fly-turn; }
+  .nav-group:is([data-group="purchase"],[data-group="purchase-import"]) { --fly-symbol:fly-drive; }
+  @media (max-width:960px) {
+    html:not(.fx-off,.fx-paused) .nav-group.fly > .nav-sub { animation-name:fly-next; animation-duration:230ms; }
+  }
+}
+:is(html.fx-off,html.fx-paused) .sidebar, :is(html.fx-off,html.fx-paused) .nav * { transition:none; }
