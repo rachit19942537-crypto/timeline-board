@@ -1,0 +1,360 @@
+/* Size relative to the host column, including the collapsed navigation layout. */
+.wfo-scene {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+  overflow: clip;
+  overflow-anchor: none;
+  border-radius: 18px;
+  --bg: #ecf3fc;
+  --bg2: #d1e8ff;
+  --ink: #0a264b;
+  --mut: #435f80;
+  --soft: #516d90;
+  --line: #23518926;
+  --aqua: #00686e;
+  --gold: #934904;
+  --fill: #26558709;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 33% 40%, var(--bg2), transparent 61%), var(--bg);
+  font:
+    16px/1.5 'Leelawadee UI',
+    Tahoma,
+    sans-serif;
+}
+:root[data-theme='dark'] .wfo-scene {
+  --bg: #050c1b;
+  --bg2: #091b36;
+  --ink: #f2f8ff;
+  --mut: #a1b5d1;
+  --soft: #819dbd;
+  --line: #97c9ff26;
+  --aqua: #5ceae6;
+  --gold: #ffc467;
+  --fill: #99c6ff0c;
+}
+.wfo-scene button {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+  background: transparent;
+  line-height: 1.5;
+}
+.wfo-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(362px, calc(54cqi + 150px), 660px);
+  overflow-anchor: none;
+}
+.wfo-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wfo-space {
+  z-index: -2;
+}
+.wfo-core {
+  z-index: -1;
+}
+.wfo-scene .wfo-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: absolute;
+  isolation: isolate;
+}
+svg.wfo-model {
+  display: block;
+  pointer-events: none;
+  fill: none;
+  stroke: none;
+  stroke-width: 0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 2px #010d3699);
+}
+.wfo-sphere > svg.wfo-model {
+  width: 83%;
+  height: 83%;
+  filter: drop-shadow(0 2px 1px #02113599) drop-shadow(0 0 4px #03143873);
+}
+.wfo-node[data-key='projects'] .wfo-sphere > svg.wfo-model {
+  width: 82%;
+  height: 82%;
+}
+.wfo-node[data-key='delivery'] .wfo-sphere > svg.wfo-model {
+  width: 86%;
+  height: 86%;
+}
+.wfo-sphere {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--diam);
+  height: var(--diam);
+  border-radius: 50%;
+  color: #fff;
+  box-shadow:
+    0 12px 18px #0007,
+    0 0 30px -3px var(--shine),
+    inset 1px 2px 3px #e9ffffab,
+    inset -3px -9px 13px #020d35a8,
+    inset 0 0 0 1px var(--shine);
+  background:
+    radial-gradient(ellipse 40% 19% at 32% 11%, #fff9, transparent),
+    radial-gradient(ellipse 50% 17% at 48% 95%, var(--shine), transparent),
+    radial-gradient(circle at 33% 24%, var(--tone), #0d2452 68%, var(--shine) 98%);
+}
+.wfo-sphere:before,
+.wfo-sphere:after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.wfo-sphere:before {
+  inset: 5%;
+  border-top: 1px solid #fff6;
+  border-bottom: 1px solid var(--shine);
+  transform: rotate(-26deg);
+}
+.wfo-sphere:after {
+  inset: -8%;
+  border: 1px solid var(--shine);
+  opacity: 0.42;
+}
+.wfo-node[aria-pressed='true'] .wfo-sphere:after {
+  inset: -11%;
+  border: 2px solid var(--shine);
+  opacity: 1;
+  outline: 1px solid color-mix(in srgb, var(--shine) 55%, transparent);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 22px var(--shine),
+    inset 0 0 12px var(--shine);
+}
+.wfo-node[aria-pressed='true'] .wfo-sphere {
+  box-shadow:
+    0 0 45px var(--tone),
+    inset 2px 3px 4px #fff9,
+    inset 0 -7px 14px #03274855;
+}
+.wfo-node b {
+  display: block;
+  font-size: clamp(15px, 2.06cqi, 20px);
+  line-height: 1.36;
+}
+.wfo-node[aria-pressed='true'] b {
+  color: var(--aqua);
+  text-decoration: none;
+}
+.wfo-node small {
+  font-size: 14px;
+  color: var(--gold);
+  font-weight: 600;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.wfo-node small:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px #ffac40aa;
+}
+.wfo-node:hover .wfo-sphere {
+  filter: brightness(1.2);
+}
+.wfo-stage .wfo-node {
+  left: 0;
+  top: 0;
+  width: var(--diam);
+  height: var(--diam);
+  border-radius: 50%;
+  overflow: visible;
+  outline: none;
+}
+.wfo-stage .wfo-sphere {
+  flex: none;
+  pointer-events: none;
+}
+.wfo-stage .wfo-node:focus-visible .wfo-sphere {
+  outline: 3px solid var(--ink);
+  outline-offset: 6px;
+}
+.wfo-stage .wfo-node b,
+.wfo-stage .wfo-node small {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  white-space: nowrap;
+  width: max-content;
+  text-shadow:
+    0 1px 3px var(--bg),
+    0 0 6px var(--bg),
+    0 0 12px var(--bg);
+}
+
+.wfo-stage .wfo-node small {
+  margin-top: 1.8em;
+  line-height: 1.3;
+}
+
+.wfo-stage .wfo-node[aria-pressed='true'] b:before,
+.wfo-stage .wfo-node[aria-pressed='true'] b:after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 9px;
+  height: 2px;
+  margin: 0 6px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 5px var(--shine);
+}
+
+:root:not([data-theme='dark']) .wfo-stage .wfo-node[aria-pressed='true'] .wfo-sphere:after {
+  border-color: #1675be;
+  outline-color: #0983ba70;
+}
+:root:not([data-theme='dark']) .wfo-stage .wfo-node[aria-pressed='true'] .wfo-sphere {
+  box-shadow:
+    0 6px 19px #12519466,
+    0 0 28px var(--shine),
+    inset 2px 3px 4px #fff9,
+    inset 0 -7px 14px #03274855;
+}
+.wfo-scene .wfo-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  border-radius: 10px;
+  color: var(--ink);
+  padding-inline: 7px;
+}
+.wfo-scene .wfo-switch:before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 38px;
+  transform: translateY(-50%);
+}
+.wfo-scene .wfo-switch span {
+  display: flex;
+  align-items: center;
+  width: 32px;
+  height: 18px;
+  border-radius: 20px;
+  background: var(--fill);
+  border: 1px solid var(--soft);
+  padding-inline: 2px;
+}
+.wfo-scene .wfo-switch span:after {
+  content: '';
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+  background: var(--mut);
+}
+.wfo-scene .wfo-switch[aria-checked='true'] span {
+  background: var(--aqua);
+  border-color: var(--aqua);
+  justify-content: flex-end;
+}
+.wfo-scene .wfo-switch[aria-checked='true'] span:after {
+  background: var(--bg);
+}
+.wfo-scene .wfo-switch small {
+  color: var(--mut);
+  font: inherit;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.wfo-scene .wfo-switch:disabled {
+  color: var(--mut);
+}
+
+.wfo-scene .wfo-switch {
+  margin: auto;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 14px;
+}
+.wfo-scene .wfo-switch:hover:not(:disabled) {
+  background: var(--fill);
+}
+.wfo-scene .wfo-switch:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: -3px;
+}
+.wfo-scene .wfo-switch:disabled {
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.fx-off, .fx-paused) .wfo-sphere {
+    transition:
+      box-shadow 0.23s,
+      filter 0.18s;
+  }
+}
+@container (max-width:500px) {
+  .wfo-stage {
+    height: clamp(362px, 108cqi, 450px);
+  }
+  .wfo-stage .wfo-node b {
+    font-size: 14px;
+  }
+  .wfo-stage .wfo-node small {
+    font-size: 12px;
+    margin-top: 1.75em;
+  }
+  .wfo-scene .wfo-switch {
+    font-size: 13px;
+  }
+  .wfo-node .wfo-sphere > svg.wfo-model {
+    width: 87%;
+    height: 87%;
+    filter: drop-shadow(0 1px 1px #011133cc);
+  }
+}
+@container (max-width:330px) {
+  .wfo-stage .wfo-node b {
+    font-size: 13px;
+  }
+  .wfo-stage .wfo-node[aria-pressed='true'] b:before,
+  .wfo-stage .wfo-node[aria-pressed='true'] b:after {
+    width: 5px;
+    margin: 0 3px;
+  }
+  .wfo-scene .wfo-switch {
+    font-size: 12px;
+    gap: 6px;
+    padding: 0 2px;
+    flex-wrap: wrap;
+  }
+}
+
+/* ERP sets a nonzero transition duration on every element in reduced mode.
+   Avoid interpolating the initial coordinates from the upper-left corner. */
+@media (prefers-reduced-motion: reduce) {
+  .wfo-scene,
+  .wfo-scene *,
+  .wfo-scene *::before,
+  .wfo-scene *::after {
+    transition-property: none;
+  }
+}
