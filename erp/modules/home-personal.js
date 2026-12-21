@@ -46,7 +46,42 @@ export function homePersonal({ accountId, workCards, chartGrid, chartHead, topic
     editor.hidden = !editing;
     toggle.setAttribute('aria-expanded', String(editing));
     updateWork();
-    if (!editing) toggle.focus({ preventScroll: true });
+    if (!editing) restoreFocus();
+  }
+  function restoreFocus() {
+    const page = section.closest('.page') || section.closest('main');
+    const bounds = page?.getBoundingClientRect();
+    const top = Math.max(0, bounds?.top ?? 0);
+    const bottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight);
+    const left = Math.max(0, bounds?.left ?? 0);
+    const right = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth);
+    const onScreen = node => {
+      const rect = node.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && rect.top >= top && rect.bottom <= bottom &&
+        rect.left >= left && rect.right <= right && getComputedStyle(node).visibility === 'visible';
+    };
+    if (onScreen(toggle)) {
+      toggle.focus({ preventScroll: true });
+      return;
+    }
+    // Keep the next Tab in the visible part of the page after removing the editor.
+    const followsEditor = node => Boolean(section.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      !section.contains(node) && !node.closest('[inert], [aria-hidden="true"]');
+    const controls = page?.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]') || [];
+    const next = [...controls].find(node => followsEditor(node) && node.tabIndex >= 0 &&
+      !node.matches(':disabled') && onScreen(node));
+    if (next) {
+      next.focus({ preventScroll: true });
+      return;
+    }
+    const heading = [...(page?.querySelectorAll('h2, h3, h4') || [])].find(node => followsEditor(node) && onScreen(node));
+    if (heading) {
+      if (!heading.hasAttribute('tabindex')) {
+        heading.tabIndex = -1;
+        heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true });
+      }
+      heading.focus({ preventScroll: true });
+    }
   }
   function visibleOrder() {
     const current = new Set([...workCards.children].map(node => node.dataset.answer));
