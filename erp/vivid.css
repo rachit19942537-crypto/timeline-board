@@ -924,3 +924,88 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   }
 }
 :is(html.fx-off,html.fx-paused) .sidebar, :is(html.fx-off,html.fx-paused) .nav * { transition:none; }
+
+/* Shell shortcuts. The mobile row is a flex sibling, never a page overlay. */
+.quick-tools { display:flex; align-items:center; flex:none; gap:2px; }
+.quick-tools .icon-btn, .topbar .qt-bell { position:relative; }
+.quick-tools .qt-home, .qt-label, .quick-tools [hidden], .qt-dialog [hidden] { display:none; }
+.quick-tools .qt-saved, .quick-tools .icon-btn:hover, .topbar .qt-bell[aria-expanded=true] {
+  color:var(--primary-text); background:var(--primary-soft);
+}
+.qt-saved .icon, .qt-dialog [aria-pressed=true] .icon { fill:currentColor; }
+.qt-dialog {
+  margin:auto; padding:0; width:min(440px, calc(100vw - 24px)); max-height:min(610px, 85dvh);
+  border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg);
+  background:var(--panel); color:var(--text); overflow:auto; overscroll-behavior:contain;
+}
+.qt-dialog[open] { display:flex; flex-direction:column; }
+.qt-dialog::backdrop { background:var(--backdrop); }
+.qt-head { display:flex; align-items:center; padding:10px 12px 10px 18px; gap:8px; border-bottom:1px solid var(--border); }
+.qt-head h2 { flex:1; font-size:var(--fs-lg); }
+.qt-dialog :is(.qt-open,.qt-pin,.qt-clear) {
+  display:flex; align-items:center; gap:10px; font:inherit; text-align:start; color:inherit; border:0;
+  cursor:pointer; background:transparent; min-height:44px; border-radius:var(--radius-md);
+}
+.qt-dialog .qt-clear { font-size:var(--fs-sm); color:var(--muted); gap:5px; }
+.qt-dialog .qt-clear:hover { color:var(--danger-text); }
+.qt-dialog .qt-pin {
+  flex:none; margin:12px 14px 4px; justify-content:center; background:var(--primary-soft);
+  color:var(--primary-text); font-weight:var(--fw-semibold);
+}
+.qt-dialog .qt-pin:hover { box-shadow:inset 0 0 0 1px currentColor; }
+.qt-list { overflow:auto; overscroll-behavior:contain; padding:6px 10px; min-height:64px; }
+.qt-row { display:flex; align-items:center; gap:4px; padding:4px 0; }
+.qt-row + .qt-row { border-top:1px solid var(--border); }
+.qt-open { flex:1; min-width:0; padding:8px 10px; overflow-wrap:anywhere; }
+.qt-open small { display:block; color:var(--muted); }
+.qt-dialog .qt-open:hover { background:var(--panel-strong); }
+.qt-dialog .qt-open[aria-current], .qt-dialog .qt-toggle[aria-pressed=true] { color:var(--primary-text); }
+.qt-dialog .qt-toggle { width:44px; height:44px; }
+.qt-empty { text-align:center; color:var(--muted); padding:20px; }
+.qt-note { padding:11px 18px; color:var(--muted); background:var(--panel-strong); font-size:var(--fs-sm); }
+:is(.qt-dialog,.quick-tools) button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+
+@media (min-width:961px) and (max-width:1240px) {
+  .topbar .user-btn { max-width:148px; }
+  .topbar .top-clock .d, .topbar .top-clock .used .k, .topbar .crumbs :is(.grp,.sep) { display:none; }
+}
+@media (max-width:760px) {
+  .topbar { gap:4px; padding-inline:6px; }
+  .topbar .qt-bell .erp-alert-badge { inset-inline-end:-1px; inset-block-start:0; }
+  .main > .quick-tools {
+    justify-content:space-evenly; background:var(--panel); border-top:1px solid var(--border);
+    padding:4px max(6px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+  .main > .quick-tools .icon-btn {
+    display:inline-flex; flex:1; max-width:120px; flex-direction:column; gap:2px; height:48px; padding:0;
+  }
+  .quick-tools .qt-label { display:block; font-size:var(--fs-xs); line-height:1.35; }
+  /* Give the chat launcher its own slot, including above the safe area. */
+  .shell:has(.erp-chat) .main > .quick-tools { padding-right:calc(64px + env(safe-area-inset-right)); }
+  .shell .erp-chat .chat-launch {
+    width:44px; height:44px; right:calc(10px + env(safe-area-inset-right)); bottom:calc(6px + env(safe-area-inset-bottom));
+  }
+  .shell:not(:has(.chat-launch)) .back-to-top { margin-bottom:calc(56px + env(safe-area-inset-bottom)); }
+  .shell .frame-host { padding-bottom:0; }
+  .shell .page:has(.action-bar,.fin-actions,.sales-form-actions) { padding-bottom:12px; }
+  .toasts { bottom:calc(66px + env(safe-area-inset-bottom)); }
+}
+@media (max-width:380px) {
+  .topbar .top-clock .t { font-size:var(--fs-sm); }
+  .qt-head { padding-inline:10px; gap:4px; }
+}
+@keyframes qt-lift {
+  0% { transform:none; }
+  50% { transform:translateY(-3px) rotate(-10deg) scale(1.12); }
+  100% { transform:translateY(-1px) rotate(-4deg) scale(1.08); }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  html:not(.fx-off,.fx-paused) :is(.nav a,.nav-title):is(:hover,:focus-visible) .ico .icon,
+  html:not(.fx-off,.fx-paused) :is(.quick-tools .icon-btn,.topbar .qt-bell):is(:hover,:focus-visible) > .icon {
+    animation:qt-lift 300ms var(--fx-ease) both;
+  }
+}
+html:is(.fx-paused,.fx-off) :is(.nav .ico,.quick-tools,.qt-bell) .icon { animation:none!important; transform:none!important; }
+@media (prefers-reduced-motion:reduce) {
+  html .shell :is(.nav .ico,.quick-tools,.qt-bell) .icon { animation:none!important; transform:none!important; }
+}

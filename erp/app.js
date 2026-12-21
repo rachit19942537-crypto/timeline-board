@@ -3,6 +3,9 @@
 import { sb, user, can, h, icon, toast, confirmBox, closeModals, setLeaveGuard, leaveGuard, dropFormDrafts, authCall, session, ROLE_LABEL, dbError, fmt, fxOn, fxWanted, setFx } from './core.js';
 import { staffName, welcomeText } from './access-log.js';
 import { mountBackToTop } from './back-to-top.js';
+import { mountQuickTools } from './quick-tools.js';
+import { mountSearch } from './global-search.js';
+import { mountAlerts } from './alert-center.js';
 import { mountClock, markSessionStart, clearSessionStart } from './topbar-clock.js';
 import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
@@ -812,6 +815,18 @@ async function enterShell() {
   applyTheme(currentTheme(), { save: false });
   buildNav();
   drawUser();
+  const userId = user().id;
+  const active = () => !listen.signal.aborted && user()?.id === userId;
+  const visible = key => active() && !hiddenNavGroups.has(routeInfo(key).group)
+    && allowed(key) && !!findPage(key) && !modules.some(m => m.broken && m.id === key.split('/')[0]);
+  const tools = {
+    signal: listen.signal, userId, visible,
+    navigate: path => { if (active()) navigate(path); },
+    menu: () => active() ? menuForUser() : [],
+  };
+  ui.quick = mountQuickTools({ ...tools, shell, themeBtn });
+  mountSearch({ ...tools, button: ui.quick.search });
+  mountAlerts({ ...tools, button: ui.quick.alerts });
   disposeMenuLinks?.();
   disposeMenuLinks = watchMenuLinks();
   await route();
@@ -952,6 +967,7 @@ async function route(old = '') {
   if (!parts.length && first) { history.replaceState(null, '', '#/' + first); return route(); }
 
   const token = ++navToken;
+  ui.quick?.reset();
   ui.stopRestore?.();
   const previousTop = ui.page.hidden ? 0 : ui.page.scrollTop; // before cleanup can remove the list
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
@@ -1006,6 +1022,7 @@ async function route(old = '') {
       ui.frame.addEventListener('load', () => applyTheme(currentTheme(), { save: false }));
       ui.frameHost.append(ui.frame);
     }
+    ui.quick?.visit(routeKey, [], ui.frameHost);
     return;
   }
 
@@ -1035,6 +1052,7 @@ async function route(old = '') {
   try {
     const ret = await page.mount(inner, { params: parts.slice(2), navigate });
     if (typeof ret === 'function') { if (token === navToken) cleanup = ret; else { try { ret(); } catch (e) { console.error(e); } } }
+    if (token === navToken && !mod.broken) ui.quick?.visit(routeKey, parts.slice(2), inner);
   } catch (e) {
     console.error(`page ${routeKey}`, e);
     if (token === navToken) {
@@ -1102,11 +1120,13 @@ let authIdentity = null;
 sb.auth.onAuthStateChange((event, next) => {
   const nextId = next?.user?.id || null;
   if (event === 'SIGNED_IN' && authIdentity && nextId !== authIdentity && ui) {
+    shellEvents?.abort();
     disposeChat?.(); disposeChat = null;
     setTimeout(() => location.reload(), 0);
   }
   authIdentity = nextId;
   if (event === 'SIGNED_OUT') {
+    shellEvents?.abort();
     disposeChat?.(); disposeChat = null;
     if (user()) setTimeout(() => location.reload(), 0);
   }
