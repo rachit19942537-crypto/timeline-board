@@ -3,7 +3,9 @@ import { homeTopics } from './home-topics.js';
 import { homePeriod, reportYears } from '../home-topic-data.js';
 import { periodRoute } from '../overview-period.js';
 // Current work, project charts and the shared reporting period on the home page.
-import { sb, h, icon, fmt, dbError, openModal } from '../core.js';
+import { sb, user, h, icon, fmt, dbError, openModal } from '../core.js';
+import { homePersonal } from './home-personal.js';
+import { personalCharts } from './home-personal-data.js';
 import { companyChip } from '../company-colour.js';
 import { documentPages } from '../document-year.js';
 import { selectPurchaseOrderList, selectQuotationList, selectWaitingQuotationRequests } from '../document-lists.js';
@@ -176,7 +178,7 @@ export const hasExecMenu = (visible) => Object.values(executiveMenus).some(visib
 
 /* ---------- the view */
 /** Current balances, project charts and the permitted company figures. */
-export function mountExec({ today, visible }) {
+export function mountExec({ today, visible, accountId = user()?.id }) {
   const show = Object.fromEntries(Object.entries(executiveMenus).map(([key, route]) => [key, visible(route)]));
   if (!Object.values(show).some(Boolean)) return { top: null, charts: null, topics:null, stop() {} };
   let alive = true;
@@ -250,6 +252,12 @@ export function mountExec({ today, visible }) {
     how);
   const charts = h('div', { class: 'ov-charts' }, chartHead, chartGrid);
   const topics = homeTopics({show,visible,source:()=>src,reload:()=>{src=sources(today,visible);},period:()=>homePeriod(kind,today,pickYear),today});
+  const personal = homePersonal({
+    accountId, workCards, chartGrid, chartHead,
+    topicPanel: topics?.section.querySelector('[role=tabpanel]'),
+    charts: personalCharts(show, visible),
+  });
+  top.prepend(personal.section);
   if (show.projects) charts.prepend(periodBar);
   else if (topics) topics.section.insertBefore(periodBar,topics.section.children[1]);
 
@@ -1065,11 +1073,11 @@ export function mountExec({ today, visible }) {
   const links = (list) => list.filter((l) => l && visible(l[1])).map(([label, to], i) => h('a', { class: 'exec-link' + (i ? ' quiet' : ''), href: '#/' + to }, label, i ? null : icon('arrow')));
 
   /* --- a chart of the page: topic, the conclusion as its title, bars with their amounts, one line on how to read it */
-  function chart({ area, symbol, topic, caption, list, emptyText, load }, period, current) {
+  function chart({ key, area, symbol, topic, caption, list, emptyText, load }, period, current) {
     const title = current?.querySelector('.ov-chart-title') || h('h3', { class: 'ov-chart-title' }, wait('70%', 22));
     const sub = current?.querySelector('.ov-chart-sub') || h('p', { class: 'ov-chart-sub' });
     const body = current?.querySelector('.exec-body') || h('div', { class: 'exec-body', 'aria-busy': 'true' });
-    const box = current || h('section', { class: 'card exec-card ov-chart', dataset: { area, chart: area } },
+    const box = current || h('section', { class: 'card exec-card ov-chart', dataset: { area, chart: area, personalChart: key } },
       h('p', { class: 'ov-chart-topic' }, h('span', { class: 'question-symbol', 'aria-hidden': 'true' }, icon(symbol)), topic),
       title, sub, body, h('div', { class: 'exec-foot' }, links(list)));
     if (!current) cardPeek(box, () => ({
@@ -1145,6 +1153,7 @@ export function mountExec({ today, visible }) {
       },
     }));
     workCards.replaceChildren(...work);
+    personal.updateWork();
     workCards.style.setProperty('--n', String(work.length || 1));
     workGroup.hidden = !work.length;
 
@@ -1271,7 +1280,7 @@ export function mountExec({ today, visible }) {
     const list = [];
     const fy = period.kind === 'month' ? fiscalYearOf(today) : (period.year + 543) % 100;
     if (show.projects) list.push(chart({
-      area: 'projects', symbol: 'folder', topic: 'โครงการตามลูกค้า · มูลค่าสัญญา/งบประมาณ',
+      key: 'project-customers', area: 'projects', symbol: 'folder', topic: 'โครงการตามลูกค้า · มูลค่าสัญญา/งบประมาณ',
       caption: 'แต่ละแท่งคือมูลค่ารวมของโครงการของลูกค้ารายนั้น (ราคาที่ชนะ ถ้าไม่มีใช้งบประมาณ) · ลูกค้าคือชื่อลูกค้าที่ผูกกับโครงการ ถ้าไม่ได้ผูกไว้ใช้กรม ถ้าไม่มีกรมใช้กอง/สำนัก · แสดงไม่เกิน 8 รายแรกตามมูลค่า (จอแคบ 5 ราย) ที่เหลือรวมเป็น “อื่น ๆ” · แตะแท่งเพื่อเปิดรายการโครงการของรายนั้น',
       list: [['เปิดรายการโครงการ', 'projects/list'], ['ภาพรวมโครงการ', 'projects/analysis']],
       emptyText: 'ยังไม่มีโครงการ เมื่อเพิ่มหรือนำเข้าโครงการแล้ว กราฟจะแสดงที่นี่',
@@ -1280,7 +1289,7 @@ export function mountExec({ today, visible }) {
       },
     }, period, chartGrid.children[0]));
     if (show.projects) list.push(statusSource===src && chartGrid.children[1]?.querySelector('.ov-distribution') ? chartGrid.children[1] : chart({
-      area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะงาน',caption:'สัดส่วนจากจำนวนโครงการทุกปีงบ ณ วันนี้ · สถานะตามชีตงานงบ โครงการที่สร้างในระบบใช้สถานะที่ใกล้ที่สุด · แตะสถานะเพื่อเปิดรายการ · เปอร์เซ็นต์ปัดเศษ',
+      key:'project-status',area:'projects',symbol:'folder',topic:'โครงการแยกตามสถานะงาน',caption:'สัดส่วนจากจำนวนโครงการทุกปีงบ ณ วันนี้ · สถานะตามชีตงานงบ โครงการที่สร้างในระบบใช้สถานะที่ใกล้ที่สุด · แตะสถานะเพื่อเปิดรายการ · เปอร์เซ็นต์ปัดเศษ',
       list:[['เปิดทะเบียนโครงการ','projects/list']],emptyText:'ยังไม่มีโครงการ',
       load:async()=>{
         const {pills,say,empty}=projectStageOverview(await src.projectRows());
@@ -1291,11 +1300,12 @@ export function mountExec({ today, visible }) {
     charts.hidden = !list.length;
     statusSource = src;
     if (list.some((node,i)=>chartGrid.children[i]!==node)) chartGrid.replaceChildren(...list);
+    personal.applyCharts();
     topics?.refresh();
   }
 
   drawToday();
   draw();
   if(show.projects || topics) fillYears();
-  return { top, charts, topics: topics?.section, stop() { alive = false; } };
+  return { top, charts, topics: topics?.section, stop() { alive = false; personal.stop(); } };
 }
