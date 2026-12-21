@@ -126,6 +126,22 @@ function block(title, range, takeaway, graph, headers, data, route, link) {
     }));
 }
 
+// The period comparison reads the second field as a number and unit.
+// Keep the coverage in the count field and share all three fields with the table.
+export function quotationMonths({ months, values, counts, priced }) {
+  return months.labels.map((label, i) => {
+    const missing = counts[i] - priced[i];
+    const incomplete = priced[i] > 0 && missing > 0;
+    const amount = months.future[i] && !counts[i] ? 'ยังไม่ถึงเดือนนี้'
+      : Number.isFinite(values[i]) ? exactBahtFmt.format(values[i] || 0) + ' บาท' : 'ไม่ระบุยอด';
+    const count = incomplete
+      ? `ทราบยอด ${n(priced[i])} จาก ${n(counts[i])} ใบ (ยังขาด ${n(missing)} ใบ)`
+      : n(counts[i]) + ' ใบ';
+    const cells = [label, amount, count];
+    return { cells, text: cells.join(' · '), incomplete };
+  });
+}
+
 function sales(data, period, today) {
   if (!data.some(r=>r.status!=='draft')) return [notice('ยังไม่มีใบเสนอราคาที่ออกแล้ว เมื่อออกใบแรก ยอดเสนอราคาจะขึ้นที่นี่','quotation/quotes','ดูใบเสนอราคา')];
   const s = salesTopic(data,period,today), { months,values,counts } = s;
@@ -133,24 +149,18 @@ function sales(data, period, today) {
   const has = counts.some(Boolean);
   const peak = values.reduce((best,v,i) => s.priced[i] && (best < 0 || v > values[best]) ? i : best, -1);
   const max = Math.max(1,...values.map(Math.abs));
-  const monthRows = months.labels.map((label,i)=>[label,months.future[i] && !counts[i] ? 'ยังไม่ถึงเดือนนี้' : money(values[i]),n(counts[i])+' ใบ']);
-  const cols = h('div',{class:'ht-months'},monthRows.map(([label,value,count],i)=>{
-    const exactVal = months.future[i] && !counts[i]
-      ? value
-      : typeof values[i] === 'number' && Number.isFinite(values[i])
-        ? exactBahtFmt.format(values[i] === 0 ? 0 : values[i]) + ' บาท'
-        : value;
-    const incomplete = s.priced[i] > 0 && s.priced[i] < counts[i];
+  const monthRows = quotationMonths(s);
+  const cols = h('div',{class:'ht-months'},monthRows.map(({cells, text, incomplete},i)=>{
     return exactRow(h('div',{
       class:'ht-month'+(months.hi===i ? ' current' : ''),
-      title:[label,value,count].join(' · '),
+      role:'img', title:text,
       ...(incomplete ? {'data-incomplete':'true'} : null),
     },
-      h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,label)),[label,exactVal,count].join(' · '));
+      h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,cells[0])),text);
   }));
   const monthly = block(monthlyTitle, period.kind==='month' ? '12 เดือนถึง '+period.label.replace(/^เดือนนี้ \((.*)\)$/,'$1') : period.label,
     peak >= 0 ? months.labels[peak]+(s.priced.some((v,i)=>v<counts[i]) ? ' มียอดเสนอราคาที่ทราบสูงสุด ' : ' มียอดเสนอราคาสูงสุด ')+money(values[peak])+' จาก '+n(s.priced[peak])+' ใบ' : has ? 'มีใบเสนอราคาในช่วงนี้ แต่ยังไม่ระบุมูลค่า' : 'ยังไม่มีใบเสนอราคาที่ออกในช่วงนี้',
-    peak >= 0 ? barTips(h('div',{class:'ht-month-chart'},h('small',null,money(Math.max(...values))),cols,h('small',null,'0 บาท'))) : null,['เดือน','ยอดเสนอราคา','จำนวน'],has ? monthRows : [],
+    peak >= 0 ? barTips(h('div',{class:'ht-month-chart'},h('small',null,money(Math.max(...values))),cols,h('small',null,'0 บาท'))) : null,['เดือน','ยอดเสนอราคา','จำนวน'],has ? monthRows.map(row=>row.cells) : [],
     'quotation/quotes/period/'+months.keys[0]+'-01/'+period.to,'ดูใบเสนอราคา');
   const outcomes = Object.entries(s.outcomes).map(([key,value]) => ({
     name:{won:'ได้งาน',waiting:'รอคำตอบ',lost:'ไม่ได้งาน',cancelled:'ยกเลิก'}[key],value,
