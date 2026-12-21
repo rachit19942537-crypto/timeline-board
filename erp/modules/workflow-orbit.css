@@ -40,7 +40,8 @@
 .wfo-stage {
   position: relative;
   isolation: isolate;
-  height: clamp(362px, calc(54cqi + 150px), 660px);
+  /* Leave room above and below for the two-line labels without stretching the orbit on wide screens. */
+  height: clamp(406px, calc(23cqi + 304px), min(52svh, 494px));
   overflow-anchor: none;
 }
 .wfo-stage canvas {
@@ -236,7 +237,7 @@ svg.wfo-model {
 }
 @container (max-width:500px) {
   .wfo-stage {
-    height: clamp(362px, 108cqi, 450px);
+    height: clamp(350px, calc(44cqi + 199px), 419px);
   }
   .wfo-stage .wfo-node b {
     font-size: 14px;
