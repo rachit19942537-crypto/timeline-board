@@ -251,3 +251,10 @@ export function buildMenu(profile, hasPage = () => true) {
 
 /** Every route the menu or the off-menu list knows (for checks and docs). */
 export function knownRoutes() { return [...ENTRY_BY_ROUTE.keys(), ...Object.keys(OFF_MENU)]; }
+
+// Display and return link only. Access checks still use the shared purchase/orders route.
+export function orderListRoute(type) {
+  if (type === 'import') return 'quotation-purchase/import';
+  if (type === 'domestic') return 'quotation-purchase/domestic';
+  return '';
+}

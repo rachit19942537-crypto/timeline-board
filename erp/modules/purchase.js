@@ -4,6 +4,7 @@ import { quoteLink } from '../po-quote-attachment.js';
 import { documentYear, yearParams, documentSummary } from '../document-year.js';
 import { documentListsChanged, selectShipmentList } from '../document-lists.js';
 import { supplierType, typeBadge, typeSelector } from '../purchase-type.js';
+import { orderListRoute } from '../nav.js';
 import { poBaht } from '../chart-data.js';
 import { manageLink } from './module-layout.js';
 import {
@@ -215,7 +216,7 @@ function section(container, title) {
 
 function toolsBar(root, backPath, buttons) {
   root.append(h('div', { class: 'purchase-actions' },
-    link(backPath, [icon('back'), 'กลับรายการ'], 'btn ghost'), buttons,
+    h('a', { href: '#/' + backPath, class: 'btn ghost' }, icon('back'), 'กลับรายการ'), buttons,
   ));
 }
 
@@ -390,7 +391,7 @@ async function suppliersPage(root, ctx, refresh) {
     if (!root.isConnected) return;
     root.replaceChildren();
     pageHeader(root, { title: row.name, subtitle: 'ข้อมูลผู้ขาย' });
-    toolsBar(root, 'suppliers', [
+    toolsBar(root, 'purchase/suppliers', [
       can('write') && action('แก้ไขข้อมูล', () => supplierForm(row, refresh), 'primary'),
       can('delete') && action('ลบผู้ขาย', () => deleteSupplier(row, ctx), 'danger'),
     ]);
@@ -508,9 +509,11 @@ async function orderDetail(root, ctx, id, refresh) {
   ]);
   if (!root.isConnected) return;
   row.lines.sort((a, b) => a.line_no - b.line_no);
+  const listRoute = orderListRoute(row.purchase_type);
+  ctx.onOrderMenu?.(listRoute);
   root.replaceChildren();
   pageHeader(root, { title: orderNumber(row), subtitle: vendorName(row) || 'ใบสั่งซื้อ' });
-  toolsBar(root, 'orders', [
+  toolsBar(root, listRoute || 'purchase/orders', [
     quoteLink(row),
     canEditPo(row, can('write')) &&
       action('แก้ไขใบสั่งซื้อ', () => ctx.navigate('quotation-purchase/create/' + row.id)),
@@ -699,7 +702,7 @@ async function shipmentDetail(root, ctx, id, refresh) {
   if (!root.isConnected) return;
   root.replaceChildren();
   pageHeader(root, { title: row.ref_no, subtitle: row.forwarder || 'การขนส่งนำเข้า' });
-  toolsBar(root, 'shipments', [
+  toolsBar(root, 'purchase/shipments', [
     can('write') && row.status !== 'cancelled' && action('แก้ไขรายการขนส่ง', () => shipmentForm(row, null, refresh)),
     statusAction(row, TABLE.shipments, SHIPMENT_FLOW, SHIPMENT_STATUS, refresh),
   ]);

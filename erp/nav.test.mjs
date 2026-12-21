@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildMenu, menuCatalog, menuItemEnabled, routeAllowed } from './nav.js';
+import { buildMenu, menuCatalog, menuItemEnabled, routeAllowed, orderListRoute, routeInfo } from './nav.js';
 import { MILESTONES_ON } from './features.js';
 import { allowedTools, createTools } from '../supabase/functions/erp-chat/tools.js';
 
 const staff = { role: 'staff', active: true, menu_groups: null, menu_hidden: null };
 const fallback = { ...staff, menu_groups: ['finance'], menu_hidden: undefined };
+
+test('PO details point to the loaded order type without changing the shared route grant', () => {
+  for (const [type, group, label] of [
+    ['import', 'purchase-import', 'สั่งซื้อต่างประเทศ'],
+    ['domestic', 'purchase', 'สั่งซื้อในประเทศ'],
+  ]) {
+    const list = orderListRoute(type);
+    assert.equal(list, 'quotation-purchase/' + type);
+    const info = routeInfo(list);
+    assert.equal(info.group, group);
+    assert.equal(info.groupLabel, label);
+    assert.equal(info.under, list);
+    assert.equal(routeAllowed({ ...staff, menu_hidden: [list] }, 'purchase/orders/123'), false);
+  }
+  for (const type of [undefined, null, '', 'other']) assert.equal(orderListRoute(type), '');
+  assert.equal(routeInfo('purchase/orders').under, 'quotation-purchase/domestic');
+});
 
 test('existing 0009 group choices still allow home, help and PIN', () => {
   assert.deepEqual(buildMenu(fallback).map(({ key }) => key), ['home', 'finance', 'insights', 'help']);
