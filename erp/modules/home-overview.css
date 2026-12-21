@@ -10,7 +10,12 @@
 .ov-card[data-answer=importOrders] {--accent:#22827d}
 .ov-card[data-answer=owed] {--accent:#3374a5}
 .ov-card[data-answer=owe] {--accent:#bc8131}
-.ov-top .ov-card-ico {border-radius:12px;color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+.ov-top .ov-card-ico {
+  border-radius: 12px;
+  color: color-mix(in srgb, var(--accent) 48%, var(--text));
+  background: color-mix(in srgb, var(--accent) 17%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
 .ov-chart,.ov-detail .exec-card,.home-charts .chart-card {
   background:linear-gradient(145deg,var(--primary-soft) -70%,var(--panel) 50%);
   box-shadow:var(--shadow-sm);min-width:0;
@@ -25,8 +30,8 @@
 .home-charts .card-head h3 {border-inline-start:4px solid var(--primary);padding-inline-start:9px}
 .home-charts .chart-say {background:var(--primary-soft);border-radius:var(--radius-sm);padding:8px 12px}
 @media(max-width:1000px){.ov-chart-grid{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:no-preference){
-  .home-charts .chart-plot {animation:ov-appear 360ms ease-out}
+@media screen and (prefers-reduced-motion:no-preference){
+  html:not(.fx-off,.fx-paused) .home-charts .chart-plot {animation:ov-appear 360ms ease-out}
 }
 @keyframes ov-appear {from{opacity:.2}}
 
@@ -84,34 +89,19 @@
 .home-empty-art { width:1.6em;height:1.6em;vertical-align:middle;margin-inline-end:.5em;fill:none;stroke:var(--primary-text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
 :is(.ht-section,.ov-charts) .chart-tip { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .ht-tabs button,.ov-period .seg-btn,.home-year-wrap { position:relative; }
-@property --home-sweep { syntax:'<angle>'; inherits:false; initial-value:360deg; }
 @media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .ov-card,html:not(.fx-off) .home-topic-enter .ht-block {
-    animation:home-arrive var(--fx-slow,320ms) var(--fx-ease,ease-out) backwards;
-  }
-  html:not(.fx-off) :is(.ov-card,.ht-block) {
-    transition:translate var(--fx-fast,160ms) ease-out;
-  }
-  html:not(.fx-off) :is(.ov-card,.ht-block):nth-child(2) { animation-delay:var(--fx-step,28ms); }
-  html:not(.fx-off) :is(.ov-card,.ht-block):nth-child(3) { animation-delay:calc(2 * var(--fx-step,28ms)); }
-  html:not(.fx-off) :is(.ov-card,.ht-block):is(:hover,:focus-within) { translate:0 var(--fx-lift,-2px); }
-  html:not(.fx-off) .ov-card:is(:hover,:focus-visible) .ov-card-ico { animation:home-nod .4s ease-out; }
-  html:not(.fx-off) .ht-month i { height:100%!important; transform-origin:bottom; transform:scaleY(var(--bar-end)); animation:home-height .6s ease-out; }
-  html:not(.fx-off) .ht-section [data-exact]:is(:hover,:focus-visible) i { filter:brightness(1.18); }
-  html:not(.fx-off) :is(.ht-section,.ov-charts) .chart-tip { transition:transform var(--fx-fast,160ms) ease-out; }
-  html:not(.fx-off) .home-empty-art path:last-child { animation:home-draw .9s ease-out,home-float 1.8s ease-in-out 2 alternate; }
-  html:not(.fx-off) :is(.ht-tabs [aria-selected=true],.ov-period .seg-btn.on,.home-year-wrap:has(.on))::after {
+  html:not(.fx-off,.fx-paused) .ht-month i { height:100%!important; transform-origin:bottom; transform:scaleY(var(--bar-end)); animation:home-height .6s ease-out; }
+  html:not(.fx-off,.fx-paused) .ht-section [data-exact]:is(:hover,:focus-visible) i { filter:brightness(1.18); }
+  html:not(.fx-off,.fx-paused) :is(.ht-section,.ov-charts) .chart-tip { transition:transform var(--fx-fast,160ms) ease-out; }
+  html:not(.fx-off,.fx-paused) .home-empty-art path:last-child { animation:home-draw .9s ease-out; }
+  html:not(.fx-off,.fx-paused) :is(.ht-tabs [aria-selected=true],.ov-period .seg-btn.on,.home-year-wrap:has(.on))::after {
     content:'';position:absolute;bottom:1px;inset-inline:5px;height:2px;pointer-events:none;
     background:var(--primary);border-radius:2px;transform-origin:left;animation:home-pick .23s ease-out;
   }
 }
 @keyframes home-pick { from { transform:translate(var(--pick-x,0px),var(--pick-y,0px)) scaleX(var(--pick-scale,1)); } }
 @keyframes home-height { from { transform:scaleY(var(--bar-start,0)); } }
-@keyframes home-sweep { from { --home-sweep:0deg; } to { --home-sweep:360deg; } }
-@keyframes home-nod { 45% { transform:rotate(-7deg) scale(1.06); } }
-@keyframes home-arrive { from { opacity:.4;transform:translateY(4px); } }
 @keyframes home-draw { from { stroke-dasharray:35;stroke-dashoffset:35; } to { stroke-dasharray:35;stroke-dashoffset:0; } }
-@keyframes home-float { to { transform:translateY(-1px); } }
 html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov-period * {
   animation:none!important; transition:none!important;
 }
@@ -120,101 +110,170 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
 @media (prefers-reduced-motion:reduce) {
   :is(.ov-top,.ov-period,.ov-charts,.ht-section,.home-workflow) * { animation:none!important;transition:none!important; }
 }
-/* Home highlights. The header artwork is static unless motion is enabled. */
-.home-dashboard > .page-head {
-  isolation:isolate; position:relative; padding:clamp(14px,2vw,26px);
-  border-radius:16px; background:linear-gradient(110deg,var(--primary-soft),var(--panel) 72%);
-  border:1px solid var(--border);
-}
-.home-dashboard > .page-head::before {
-  content:""; position:absolute; z-index:-1; inset:0; pointer-events:none; border-radius:inherit;
-  background:repeating-radial-gradient(ellipse at 82% 160%,transparent 0 17px,color-mix(in srgb,var(--primary) 14%,transparent) 18px 19px,transparent 20px 32px);
-  mask-image:linear-gradient(90deg,transparent 20%,#000);
-}
-@media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .home-dashboard > .page-head::before { animation:home-contours 1.5s ease-out both; }
-  html:not(.fx-off) .home-dashboard .page-head .titles { animation:home-title-in .48s ease-out; }
-  html:not(.fx-off) .home-dashboard .ht-panel.home-topic-enter .ht-block { animation-name:home-topic-in; }
-  html:not(.fx-off) .home-dashboard .ov-card { isolation:isolate; }
-  html:not(.fx-off) .home-dashboard .ov-card-cmp svg { animation:home-trend .5s ease-out; }
-  html:not(.fx-off) .home-dashboard .ov-card :is(.skeleton,.ov-card-value:empty) { animation:home-loading 1.2s ease-in-out 3 alternate; }
-  html:not(.fx-off) .home-dashboard .ov-item { animation:home-title-in .35s ease-out backwards; }
-  html:not(.fx-off) .home-dashboard .ov-item:nth-child(2) { animation-delay:55ms; }
-  html:not(.fx-off) .home-dashboard .ov-item:nth-child(3) { animation-delay:110ms; }
-  html:not(.fx-off) .home-dashboard .ov-item.danger:first-child > summary .badge {
-    --fx-attn-c:color-mix(in srgb,var(--danger-text) 44%,transparent); animation:fx-attn 1.7s ease-out 2;
+/* Keep the shared header artwork and the space reserved by the dashboard. */
+@media screen {
+  .shell[data-area="home"] .home-dashboard > .page-head {
+    margin-block-end: 14px;
+    background: linear-gradient(110deg, var(--survey-hero-bg) 34%,
+      color-mix(in srgb, var(--survey-hero-bg) 87%, var(--survey-hero-lines)));
+    animation: none;
   }
-  html:not(.fx-off) .home-dashboard .workflow-step { container-type:inline-size; }
-  html:not(.fx-off) .home-dashboard .workflow-step:not(:last-child) .workflow-stop::after {
+
+  .shell[data-area="home"] .home-dashboard > .page-head .subtitle {
+    line-height: 1.5;
+  }
+
+  .home-dashboard > .page-head .actions > .btn,
+  .home-dashboard > .page-head .actions > .btn::after {
+    animation: none !important;
+  }
+
+  .shell[data-area="home"] .home-dashboard > .page-head > .head-fx {
+    display: none;
+  }
+
+  html.fx-paused .home-dashboard > .page-head .actions > .btn {
+    transition: none;
+  }
+
+  .home-dashboard > .home-workflow {
+    margin-block-start: clamp(12px, 1vw, 18px);
+  }
+
+  .home-dashboard .ov-top .ov-group-title {
+    font-weight: var(--fw-bold);
+  }
+
+  .home-dashboard .ov-top .ov-card {
+    --card-edge: color-mix(in srgb, var(--accent) 70%, var(--border));
+    transition: none;
+  }
+
+  .home-dashboard .ov-top a.ov-card:hover {
+    transform: none;
+  }
+
+  .home-dashboard .ov-top .ov-card:focus-visible {
+    border-color: var(--card-edge);
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .home-dashboard .ov-top .ov-card:focus-visible .ov-card-ico {
+    background-color: color-mix(in srgb, var(--accent) 30%, var(--panel));
+  }
+
+  .home-dashboard .ov-top .ov-card:focus-visible .ov-card-go {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+
+  .home-dashboard .ov-top .ov-card:active {
+    border-color: var(--card-edge);
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+    box-shadow: inset 0 0 0 1px var(--card-edge);
+  }
+
+  .shell[data-area="home"] .home-dashboard > .page-head .actions > .btn:active:not(:disabled) {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+}
+
+@media screen and (min-width: 1450px) {
+  .shell[data-area="home"] .home-dashboard > .page-head {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+    align-items: center;
+    column-gap: 24px;
+    padding-inline-end: clamp(144px, 11vw, 210px);
+  }
+
+  .home-dashboard > .page-head .titles {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .home-dashboard > .page-head .actions {
+    justify-content: flex-end;
+  }
+}
+
+@media screen and (hover: hover) {
+  .home-dashboard .ov-top .ov-card:hover:not(:active) {
+    border-color: var(--card-edge);
+    box-shadow: var(--shadow-md);
+  }
+
+  .home-dashboard .ov-top .ov-card:hover .ov-card-ico {
+    background-color: color-mix(in srgb, var(--accent) 30%, var(--panel));
+  }
+
+  .home-dashboard .ov-top .ov-card:hover .ov-card-go {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-top .ov-card {
+    transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+  }
+
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-top .ov-card-ico {
+    transition: background-color 160ms ease-out;
+  }
+}
+
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off,.fx-paused) .home-dashboard .ht-panel.home-topic-enter .ht-block { animation:home-topic-in 220ms ease-out backwards; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-card-cmp svg { animation:home-trend .5s ease-out; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-card :is(.skeleton,.ov-card-value:empty) { animation:home-loading 240ms ease-out; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-item { animation:home-title-in .35s ease-out backwards; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-item:nth-child(2) { animation-delay:55ms; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-item:nth-child(3) { animation-delay:110ms; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ov-item.danger:first-child > summary .badge {
+    --fx-attn-c:color-mix(in srgb,var(--danger-text) 44%,transparent); animation:fx-attn 1.7s ease-out 1;
+  }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step { container-type:inline-size; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step:not(:last-child) .workflow-stop::after {
     content:""; position:absolute; left:7px; top:2px; width:14px; height:4px; border-radius:50%;
     background:var(--primary-text); box-shadow:0 0 5px var(--primary); opacity:0;
     animation:home-transfer .65s ease-in-out calc(var(--home-step,0) * .48s) 1;
   }
-  html:not(.fx-off) .home-dashboard .ht-month i { animation-delay:calc(var(--home-step,0) * 32ms); animation-fill-mode:backwards; }
-  html:not(.fx-off) .home-dashboard .home-await-view :is(i,svg,.ov-item),
-  html:not(.fx-off) .home-dashboard .home-await-view .workflow-stop::after { animation-play-state:paused; }
-  html:not(.fx-off) .home-dashboard .ht-month { transition:opacity var(--fx-fast,140ms) ease; }
-  html:not(.fx-off) .home-dashboard .ht-months:has(:focus-visible) > :not(:focus-within) { opacity:.64; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ht-month i { animation-delay:calc(var(--home-step,0) * 32ms); animation-fill-mode:backwards; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .home-await-view :is(i,svg,.ov-item),
+  html:not(.fx-off,.fx-paused) .home-dashboard .home-await-view .workflow-stop::after { animation-play-state:paused; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ht-month { transition:opacity var(--fx-fast,140ms) ease; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ht-months:has(:focus-visible) > :not(:focus-within) { opacity:.64; }
 }
 @media screen and (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
-  html:not(.fx-off) .home-dashboard .ov-card:hover { transform:perspective(700px) rotateX(var(--home-rx,0deg)) rotateY(var(--home-ry,0deg)); box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 19%,transparent); }
-  html:not(.fx-off) .home-dashboard .ov-card:hover::after {
-    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-    background:linear-gradient(110deg,transparent 30%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 68%) 110% 0/260% 100%;
-    animation:home-card-light .58s ease-out both;
-  }
-  html:not(.fx-off) .home-dashboard .ht-months:has(> :hover) > :not(:hover):not(:focus-within) { opacity:.64; }
-  html:not(.fx-off) .home-dashboard .ov-item summary { transition:translate var(--fx-fast,140ms) ease; }
-  html:not(.fx-off) .home-dashboard .ov-item summary:hover { translate:3px 0; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .ht-months:has(> :hover) > :not(:hover):not(:focus-within) { opacity:.64; }
 }
-@keyframes home-contours { from { opacity:0; } }
-@keyframes home-title-in { from { opacity:.15; transform:translateX(-9px); } }
-@keyframes home-topic-in { from { opacity:.25; transform:translateX(var(--home-entry-x,14px)); } }
+@keyframes home-title-in { from { opacity:.4; } }
+@keyframes home-topic-in { from { opacity:.55; } }
 @keyframes home-trend { 45% { transform:translateY(-3px) scale(1.1); } }
 @keyframes home-transfer { 0% { opacity:0;transform:translateX(0); } 22%,78% { opacity:1; } 100% { opacity:0;transform:translateX(calc(100cqw + var(--workflow-gap) - 28px)); } }
-@keyframes home-card-light { from { background-position:110% 0; } to { background-position:-10% 0; } }
-@keyframes home-loading { from { opacity:.4; } to { opacity:.95; } }
+@keyframes home-loading { from { opacity:.65; } }
 @media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .home-dashboard .workflow-step:not(:last-child)::before {
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step:not(:last-child)::before {
     transform-origin:left; height:3px;
     background:linear-gradient(90deg,var(--primary-text),var(--primary));
     animation:home-rail .52s ease-out calc(var(--home-step,0) * .48s) backwards;
   }
-  html:not(.fx-off) .home-dashboard .home-busiest .workflow-stop {
+  html:not(.fx-off,.fx-paused) .home-dashboard .home-busiest .workflow-stop {
     --fx-attn-c:color-mix(in srgb,var(--primary-text) 60%,transparent);
-    animation:fx-attn 2.4s ease-out infinite;
+    animation:fx-attn 2.4s ease-out 1;
   }
-  html:not(.fx-off) .home-dashboard .home-await-view .workflow-step::before,
-  html:not(.fx-off) .home-dashboard .home-await-view .home-busiest .workflow-stop { animation-play-state:paused; }
-  html:not(.fx-off) .home-dashboard .workflow-step { transition:opacity var(--fx-base,200ms) ease; }
-  html:not(.fx-off) .home-dashboard .workflow-steps:has(:focus-visible) .workflow-step:not(:focus-within) { opacity:.65; }
-  html:not(.fx-off) .home-dashboard .workflow-step:focus-within .workflow-plaque { outline:2px solid var(--primary-text); }
+  html:not(.fx-off,.fx-paused) .home-dashboard .home-await-view .workflow-step::before,
+  html:not(.fx-off,.fx-paused) .home-dashboard .home-await-view .home-busiest .workflow-stop { animation-play-state:paused; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step { transition:opacity var(--fx-base,200ms) ease; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-steps:has(:focus-visible) .workflow-step:not(:focus-within) { opacity:.65; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step:focus-within .workflow-plaque { outline:2px solid var(--primary-text); }
 }
 @media screen and (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
-  html:not(.fx-off) .home-dashboard .workflow-steps:has(.workflow-step:hover) .workflow-step:not(:hover):not(:focus-within) { opacity:.65; }
-  html:not(.fx-off) .home-dashboard .workflow-step:hover .workflow-plaque { outline:2px solid var(--primary-text); }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-steps:has(.workflow-step:hover) .workflow-step:not(:hover):not(:focus-within) { opacity:.65; }
+  html:not(.fx-off,.fx-paused) .home-dashboard .workflow-step:hover .workflow-plaque { outline:2px solid var(--primary-text); }
 }
 @keyframes home-rail { from { transform:scaleX(0); } }
-/* Keep the shared header sweep a single pass while the workflow is on this page. */
-@media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .home-dashboard .head-fx::after { animation-iteration-count:1; }
-}
-@media screen and (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .home-dashboard .head-fx::before { animation-iteration-count:1; }
-  html:not(.fx-off) .home-dashboard .workflow-step:first-child { z-index:1; }
-  html:not(.fx-off) .home-dashboard .workflow-step:first-child:not(:last-child) .workflow-stop::before {
-    content:""; position:absolute; pointer-events:none; top:1px; left:0; width:10px; height:6px;
-    border-radius:50%; background:#fff; box-shadow:0 0 0 1px #2879ad,0 0 9px 2px #48baff;
-    opacity:0; animation:home-flow-light 8s linear 4s infinite;
-  }
-  html:not(.fx-off) .home-dashboard .home-await-view .workflow-stop::before { animation-play-state:paused; }
-}
-@keyframes home-flow-light {
-  0% { opacity:0; transform:translateX(0); }
-  4%,68% { opacity:1; }
-  75%,100% { opacity:0; transform:translateX(calc((100cqw + var(--workflow-gap)) * (var(--workflow-stages) - 1))); }
-}
-
 /* Follow-up queues in workflow order. The connecting arrow stays visible without motion. */
 .home-pipeline {min-width:0; overflow:hidden}
 .pipeline-rail {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:1.15rem;list-style:none;padding:1rem;margin:0}
@@ -238,8 +297,8 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
 .pipeline-detail:not([hidden]) {border-top:1px solid var(--border)}
 .pipeline-shortcuts {display:flex;gap:.5rem;padding:.5rem 1rem;flex-wrap:wrap}
 .pipeline-detail>p,.pipeline-detail>.btn {margin:1rem}
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.fx-off) .pipeline-rail li:not(:last-child)::after {animation:pipeline-forward 2.6s var(--fx-ease,ease-in-out) 2}
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:not(.fx-off,.fx-paused) .pipeline-rail li:not(:last-child)::after {animation:pipeline-forward 2.6s var(--fx-ease,ease-in-out) 1}
   html.fx-paused .pipeline-rail li::after {animation-play-state:paused!important}
 }
 @keyframes pipeline-forward {50% {transform:translateX(2px);opacity:.6}}
