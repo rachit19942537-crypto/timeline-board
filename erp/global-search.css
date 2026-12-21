@@ -1,0 +1,91 @@
+/* The search surface stays anchored while the list changes length. */
+dialog.gs-dialog {
+  position: fixed;
+  inset: max(10px, 10dvh) 0 auto;
+  margin: 0 auto;
+  padding: 0;
+  width: min(640px, calc(100% - 24px));
+  max-width: none;
+  max-height: 80vh;
+  max-height: 80dvh;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+html dialog.gs-dialog[open] { display: flex; flex-direction: column; animation: none; }
+.gs-dialog::backdrop { background: var(--backdrop); }
+.gs-field, .gs-help, .gs-status, .gs-dialog [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gs-field { padding: 10px 12px 10px 20px; color: var(--primary-text); border-bottom: 1px solid var(--border); }
+.gs-field > .icon { width: 22px; height: 22px; flex: none; }
+.gs-field input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 44px;
+  font: inherit;
+  font-size: 17px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  border-radius: 8px;
+}
+.gs-field input::placeholder { color: var(--muted); opacity: 1; }
+.gs-dialog button {
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.gs-exit { display: grid; place-items: center; }
+.gs-dialog button:hover, .gs-dialog .gs-retry { color: var(--primary-text); background: var(--primary-soft); }
+.gs-dialog button:focus-visible, .gs-dialog input:focus-visible { outline: 2px solid var(--focus); }
+.gs-help, .gs-status { color: var(--muted); font-size: 14px; padding: 10px 18px; }
+.gs-status { justify-content: space-between; }
+.gs-status:has(.gs-retry:not([hidden])) { color: var(--danger-text); }
+.gs-help { background: var(--bg-2); border-top: 1px solid var(--border); justify-content: center; gap: 24px; }
+.gs-dialog [role="listbox"] { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.gs-dialog [role="option"] {
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 10px;
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.gs-dialog [role="option"]:hover { background: var(--bg-2); }
+.gs-dialog [aria-selected="true"] { background: var(--primary-soft); box-shadow: inset 3px 0 var(--primary); }
+.gs-icon { display: grid; place-items: center; color: var(--primary-text); flex: none; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.gs-copy { flex: 1; min-width: 0; }
+.gs-copy strong, .gs-copy small { display: block; }
+.gs-copy strong { font-weight: 600; }
+.gs-copy small { font-size: 14px; color: var(--muted); }
+.gs-type { font-size: 14px; font-weight: 500; color: var(--primary-text); max-width: 35%; text-align: right; }
+
+@media (max-width: 540px), (max-height: 560px) {
+  dialog.gs-dialog { top: max(10px, env(safe-area-inset-top)); max-height: calc(100dvh - 24px - env(safe-area-inset-top)); }
+  .gs-field { padding: 6px 6px 6px 12px; gap: 6px; }
+  .gs-field input { font-size: 16px; }
+  .gs-help { display: none; }
+  .gs-status { padding: 8px 12px; }
+  .gs-dialog [role="option"] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; padding: 8px; }
+  .gs-icon { grid-row: 1 / 3; }
+  .gs-type { grid-row: 1; grid-column: 2; text-align: left; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.gs-dialog[open]::backdrop, .gs-dialog * { transition: none !important; animation: none !important; }
+}
+@media print { dialog.gs-dialog[open], dialog.gs-dialog::backdrop { display: none !important; } }
