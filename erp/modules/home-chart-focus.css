@@ -1,0 +1,115 @@
+/* Expanded home chart (home-chart-focus.js). The card itself fills the screen; nothing inside it moves. */
+.chart-focus-card { position: relative; }
+.chart-focus-card > .ov-chart-topic, .chart-focus-card > .ht-range { padding-inline-end: 3rem; }
+.chart-focus-toggle {
+  position: absolute; top: .6rem; inset-inline-end: .6rem; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-width: 2.25rem; min-height: 2.25rem; padding: 0 .5rem;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel); color: var(--muted); font: inherit; font-size: .875rem; font-weight: 600; line-height: 1;
+  cursor: pointer;
+}
+.chart-focus-toggle svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.chart-focus-toggle .chart-focus-text { display: none; }
+.chart-focus-toggle:hover { background: var(--primary-soft); color: var(--primary-text); border-color: var(--primary); }
+.chart-focus-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; color: var(--primary-text); }
+/* nothing to enlarge while the card loads or has no data */
+.ov-chart:has(> .exec-body[aria-busy="true"], .exec-empty) > .chart-focus-toggle { display: none; }
+@media (pointer: coarse) { .chart-focus-toggle { min-width: 2.75rem; min-height: 2.75rem; } }
+@media print { .chart-focus-toggle, .chart-focus-period { display: none !important; } }
+
+/* --- the expanded card: over the page in the top layer (or fixed where popover is missing) */
+.is-chart-focus.is-chart-focus.is-chart-focus {
+  position: fixed; inset: 0; box-sizing: border-box; width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+  padding: 4.25rem max(1rem, env(safe-area-inset-right), calc((100vw - 1180px) / 2)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left), calc((100vw - 1180px) / 2));
+  border: 0; border-radius: 0; box-shadow: none; overflow: auto; overscroll-behavior: contain;
+  background-color: var(--panel); color: var(--text); cursor: auto;
+  transform: none; opacity: 1; animation: none !important;
+}
+/* the card now has a fixed height: its parts keep their own height and the card scrolls */
+.is-chart-focus > * { flex-shrink: 0; }
+/* the chart body grows with its content from the top, so nothing spills over the heading or the foot */
+.is-chart-focus.is-chart-focus > .exec-body { flex: 1 0 auto; justify-content: flex-start; }
+.is-chart-focus.chart-focus-fixed { z-index: 95; }
+.is-chart-focus::backdrop { background: var(--panel); }
+.is-chart-focus > .chart-focus-toggle {
+  position: fixed; top: max(.75rem, env(safe-area-inset-top)); inset-inline-end: max(1rem, env(safe-area-inset-right), calc((100vw - 1180px) / 2));
+  min-height: 2.75rem; padding: 0 .9rem; color: var(--text); border-color: var(--border-strong, var(--border)); box-shadow: var(--shadow-sm);
+}
+.is-chart-focus > .chart-focus-toggle .chart-focus-text { display: inline; }
+.is-chart-focus > .peek-trigger { display: none; }
+.is-chart-focus > .ov-chart-topic, .is-chart-focus > .ht-range { padding-inline-end: 0; }
+/* more room for the drawing */
+.is-chart-focus .vcols { --plot: clamp(170px, 40vh, 380px); grid-template-columns: repeat(var(--n), minmax(0, 132px)); }
+.is-chart-focus .ht-month { height: clamp(9rem, 38vh, 21rem); }
+.is-chart-focus .ht-month-chart > small:nth-of-type(2) { margin-top: calc(clamp(9rem, 38vh, 21rem) - .5rem); }
+.is-chart-focus .vchart > .chart-tip { max-width: min(100%, 420px); }
+
+/* a page dialog opened from the expanded chart sits above it */
+.modal-backdrop.chart-focus-raised { width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; color: var(--text); overflow: auto; }
+
+/* --- period comparison */
+.chart-focus-period {
+  display: grid; gap: .65rem; margin: 1rem 0 .5rem; padding: .9rem 1rem;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-0); text-align: start;
+}
+.chart-focus-period-title { font-size: 1rem; }
+.chart-focus-fields { display: flex; flex-wrap: wrap; gap: .6rem 1rem; }
+.chart-focus-field { display: grid; gap: .2rem; font-size: .875rem; color: var(--muted); min-width: 8.5rem; flex: 1 1 8.5rem; max-width: 16rem; }
+.chart-focus-field select {
+  min-height: 2.75rem; padding: 0 .6rem; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px;
+  background: var(--panel); color: var(--text); font: inherit; font-size: 1rem;
+}
+.chart-focus-field select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chart-focus-result { display: grid; gap: .35rem; font-variant-numeric: tabular-nums; }
+.chart-focus-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
+.chart-focus-line strong { margin-inline-start: auto; }
+.chart-focus-tag {
+  flex: none; min-width: 3.1rem; padding: .1rem .45rem; border-radius: 6px; text-align: center; font-size: .8125rem; font-weight: 700;
+}
+.chart-focus-line.base .chart-focus-tag, [data-span-tag][data-span="base"]::before {
+  color: var(--text); border: 1.5px dashed var(--text);
+  background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--text) 16%, transparent) 4px 6px);
+}
+.chart-focus-line.now .chart-focus-tag, [data-span-tag][data-span="now"]::before {
+  color: var(--panel); background: var(--primary-text); border: 1.5px solid var(--primary-text);
+}
+.chart-focus-delta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; padding-top: .45rem; border-top: 1px solid var(--border); }
+.chart-focus-delta > span:last-child { color: var(--muted); }
+.chart-focus-delta.up .chart-focus-arrow, .chart-focus-delta.up strong { color: var(--success-text, var(--text)); }
+.chart-focus-delta.down .chart-focus-arrow, .chart-focus-delta.down strong { color: var(--danger-text, var(--text)); }
+.chart-focus-note { color: var(--muted); }
+
+/* the two spans on the bars: the base is dashed and hatched, the compared span is solid; the rest steps back */
+.chart-focus-spans > [data-span] { position: relative; }
+.chart-focus-spans > [data-span="base"] {
+  outline: 1.5px dashed var(--text); outline-offset: -1px;
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text) 11%, transparent) 5px 7px);
+}
+.chart-focus-spans > [data-span="now"] {
+  outline: 1.5px solid var(--primary-text); outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--primary) 13%, transparent);
+}
+.chart-focus-spans > :not([data-span]) > :is(i, .vcol-plot) { opacity: .42; }
+.chart-focus-spans > [data-span-tag]::before {
+  content: attr(data-span-tag); position: absolute; top: 2px; inset-inline-start: 2px; z-index: 1;
+  padding: 0 .35rem; border-radius: 5px; font-size: .75rem; font-weight: 700; line-height: 1.5; white-space: nowrap;
+  background-color: var(--panel);
+}
+.chart-focus-spans > [data-span-tag][data-span="now"]::before { background: var(--primary-text); }
+/* "compare 2 bars" owns the bars while it is on */
+.vchart.is-comparing .chart-focus-spans > [data-span] { outline: 0; background: none; }
+.vchart.is-comparing .chart-focus-spans > [data-span-tag]::before { content: none; }
+.vchart.is-comparing .chart-focus-spans > :not([data-span]) > .vcol-plot { opacity: 1; }
+
+@media (max-width: 520px) {
+  .is-chart-focus.is-chart-focus.is-chart-focus { padding-top: 4rem; }
+  .chart-focus-period { padding: .75rem; }
+  .chart-focus-field { max-width: none; }
+  .chart-focus-line strong { margin-inline-start: 0; flex-basis: 100%; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off, .fx-paused) .is-chart-focus.is-chart-focus.is-chart-focus { animation: chart-focus-in 170ms ease-out !important; }
+  html:not(.fx-off, .fx-paused) .chart-focus-toggle { transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+}
+@keyframes chart-focus-in { from { opacity: 0; transform: scale(.985); } }
