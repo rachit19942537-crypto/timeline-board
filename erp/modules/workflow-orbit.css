@@ -11,12 +11,8 @@
   --bg: #ecf3fc;
   --bg2: #d1e8ff;
   --ink: #0a264b;
-  --mut: #435f80;
-  --soft: #516d90;
-  --line: #23518926;
   --aqua: #00686e;
   --gold: #934904;
-  --fill: #26558709;
   color: var(--ink);
   background: radial-gradient(ellipse at 33% 40%, var(--bg2), transparent 61%), var(--bg);
   font:
@@ -28,12 +24,8 @@
   --bg: #050c1b;
   --bg2: #091b36;
   --ink: #f2f8ff;
-  --mut: #a1b5d1;
-  --soft: #819dbd;
-  --line: #97c9ff26;
   --aqua: #5ceae6;
   --gold: #ffc467;
-  --fill: #99c6ff0c;
 }
 .wfo-scene button {
   border: none;
@@ -235,75 +227,6 @@ svg.wfo-model {
     inset 2px 3px 4px #fff9,
     inset 0 -7px 14px #03274855;
 }
-.wfo-scene .wfo-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  border-radius: 10px;
-  color: var(--ink);
-  padding-inline: 7px;
-}
-.wfo-scene .wfo-switch:before {
-  content: '';
-  position: absolute;
-  inset: 50% 0 auto;
-  height: 38px;
-  transform: translateY(-50%);
-}
-.wfo-scene .wfo-switch span {
-  display: flex;
-  align-items: center;
-  width: 32px;
-  height: 18px;
-  border-radius: 20px;
-  background: var(--fill);
-  border: 1px solid var(--soft);
-  padding-inline: 2px;
-}
-.wfo-scene .wfo-switch span:after {
-  content: '';
-  height: 12px;
-  width: 12px;
-  border-radius: 50%;
-  background: var(--mut);
-}
-.wfo-scene .wfo-switch[aria-checked='true'] span {
-  background: var(--aqua);
-  border-color: var(--aqua);
-  justify-content: flex-end;
-}
-.wfo-scene .wfo-switch[aria-checked='true'] span:after {
-  background: var(--bg);
-}
-.wfo-scene .wfo-switch small {
-  color: var(--mut);
-  font: inherit;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-}
-.wfo-scene .wfo-switch:disabled {
-  color: var(--mut);
-}
-
-.wfo-scene .wfo-switch {
-  margin: auto;
-  justify-content: center;
-  min-height: 44px;
-  max-width: 100%;
-  font-size: 14px;
-}
-.wfo-scene .wfo-switch:hover:not(:disabled) {
-  background: var(--fill);
-}
-.wfo-scene .wfo-switch:focus-visible {
-  outline: 2px solid var(--aqua);
-  outline-offset: -3px;
-}
-.wfo-scene .wfo-switch:disabled {
-  cursor: default;
-}
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.fx-off, .fx-paused) .wfo-sphere {
     transition:
@@ -322,9 +245,6 @@ svg.wfo-model {
     font-size: 12px;
     margin-top: 1.75em;
   }
-  .wfo-scene .wfo-switch {
-    font-size: 13px;
-  }
   .wfo-node .wfo-sphere > svg.wfo-model {
     width: 87%;
     height: 87%;
@@ -339,12 +259,6 @@ svg.wfo-model {
   .wfo-stage .wfo-node[aria-pressed='true'] b:after {
     width: 5px;
     margin: 0 3px;
-  }
-  .wfo-scene .wfo-switch {
-    font-size: 12px;
-    gap: 6px;
-    padding: 0 2px;
-    flex-wrap: wrap;
   }
 }
 

@@ -293,9 +293,8 @@ const sweeps = curves.map((knots) => {
 });
 
 const mounted = new WeakMap();
-const intervalMs = 6000;
 
-export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, signal }) {
+export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal }) {
   const inert = { select() {}, setLate() {} };
   if (signal?.aborted) return inert;
   mounted.get(host)?.();
@@ -315,10 +314,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
     inView = false,
     away = false,
     seen = false;
-  let enabled = stages.length > 1,
-    reading = false,
-    timer,
-    paintFrame;
+  let paintFrame;
   function element(tag, className) {
     const el = document.createElement(tag);
     el.className = 'wfo-' + className;
@@ -345,7 +341,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
     const name = document.createElement('b');
     name.textContent = title;
     button.append(sphere, name);
-    listen(button, 'click', () => choose(i, true));
+    listen(button, 'click', () => choose(i));
     listen(button, 'keydown', (e) => {
       const n = nodes.length;
       const next = {
@@ -359,30 +355,17 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
       if (!valid(next) || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       nodes[next].focus({ preventScroll: true });
-      choose(next, true);
+      choose(next);
     });
     stage.append(button);
     return button;
   });
-  const toggle = element('button', 'switch');
-  toggle.type = 'button';
-  toggle.setAttribute('role', 'switch');
-  const label = 'สลับแผนกอัตโนมัติ';
-  toggle.setAttribute('aria-label', label);
-  const status = document.createElement('small');
-  status.id = 'wfo-mode-' + ++serial;
-  toggle.setAttribute('aria-describedby', status.id);
-  const knob = document.createElement('span');
-  knob.setAttribute('aria-hidden', 'true');
-  toggle.append(knob, label, status);
   scene.append(stage);
-  if (nodes.length > 1) scene.append(toggle);
   scene.hidden = !stylesheet.sheet;
   host.replaceChildren(scene);
 
-  function choose(i, manual, notify = true) {
+  function choose(i, notify = true) {
     if (life.signal.aborted || !valid(i)) return;
-    if (manual) hold();
     current = i;
     nodes.forEach((node, j) => node.setAttribute('aria-pressed', String(i === j)));
     draw();
@@ -398,7 +381,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
       if (!old) node.append(badge);
     } else if (old) old.remove();
     else return;
-    // Only this label changes. Avoid resetting the timer, canvas or orbit.
+    // Update the label without redrawing the scene.
     if (space) {
       labels[i] = measureLabel(node);
       placeNode(node, i, point(i));
@@ -993,32 +976,6 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
     }
     frame = requestAnimationFrame(tick);
   }
-  function sync() {
-    clearTimeout(timer);
-    if (life.signal.aborted || nodes.length < 2) return;
-    const on = enabled && !still;
-    const running = on && !reading && !paused();
-    toggle.disabled = still;
-    toggle.setAttribute('aria-checked', String(on));
-    status.textContent = still
-      ? 'ลดการเคลื่อนไหว'
-      : !enabled
-        ? 'ค้างให้อ่าน'
-        : reading
-          ? 'พักขณะอ่าน'
-          : 'ทุก 6 วินาที';
-    if (!running) return;
-    timer = setTimeout(() => {
-      if (life.signal.aborted || !enabled || reading || paused()) return;
-      choose((current + 1) % nodes.length, false);
-      sync();
-    }, intervalMs);
-  }
-  function hold() {
-    if (!enabled) return;
-    enabled = false;
-    sync();
-  }
   function effect() {
     if (life.signal.aborted) return;
     cancelAnimationFrame(frame);
@@ -1034,14 +991,12 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
       emblem();
     }
     if (!paused()) frame = requestAnimationFrame(tick);
-    sync();
   }
   function dispose() {
     if (life.signal.aborted) return;
     life.abort();
     cancelAnimationFrame(frame);
     cancelAnimationFrame(paintFrame);
-    clearTimeout(timer);
     resize.disconnect();
     settings.disconnect();
     visibility.disconnect();
@@ -1050,39 +1005,6 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
     for (const canvas of [layers.core, layers.space, plate, surface]) canvas.width = canvas.height = 0;
     depth = pixels = null;
   }
-  listen(toggle, 'click', () => {
-    enabled = !enabled;
-    reading = false;
-    sync();
-  });
-  // Intentional selection or reading stays locked until the switch is turned on.
-  // Do not lock on scrolling the entire ERP page just to reach the orbit.
-  for (const area of [stage, panel]) {
-    for (const type of ['focusin', 'pointerdown', 'keydown', 'click'])
-      listen(
-        area,
-        type,
-        (e) => {
-          if (area === panel || e.target.closest('.wfo-node')) hold();
-        },
-        { capture: true },
-      );
-  }
-  for (const type of ['pointerenter', 'pointerleave'])
-    listen(panel, type, (e) => {
-      if (e.pointerType !== 'mouse') return;
-      reading = type === 'pointerenter';
-      sync();
-    });
-  listen(panel, 'wheel', hold, { passive: true });
-  listen(
-    panel,
-    'scroll',
-    (e) => {
-      if (e.target.scrollTop > 0) hold();
-    },
-    { capture: true, passive: true },
-  );
   listen(media, 'change', effect);
   listen(document, 'visibilitychange', effect);
   listen(window, 'pagehide', () => {
@@ -1129,7 +1051,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, panel, onSelect, si
   effect();
   return {
     select(index) {
-      choose(index, true, false);
+      choose(index, false);
     },
     setLate,
   };

@@ -351,7 +351,7 @@ export function mountWorkflow(host, visible) {
   }
   choose(initialIndex);
   const orbit = mountOrbit(scene, {
-    stages: stages.map(({ key, title }) => ({ key, title })), initialIndex, panel, signal,
+    stages: stages.map(({ key, title }) => ({ key, title })), initialIndex, signal,
     onSelect: index => choose(index),
   });
   metrics.forEach(load);

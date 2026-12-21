@@ -33,7 +33,7 @@
   border-radius: 26px;
   box-shadow: var(--shadow-sm);
 }
-.wf-world { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.wf-world { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .wf-orbit { min-width: 0; width: 100%; }
 .wf-heading,.wf-caption,.wf-signal,.wf-fast,.wf-fast button,.wf-footer,.wf-open,.wf-tag,.wf-filters button {
   display: flex;
@@ -45,7 +45,7 @@
 .wf-count { font-size: var(--fs-md); color: var(--muted); border-left: 1px solid var(--wf-line); padding-left: 12px; }
 .wf-signal { margin-left: auto; color: var(--wf-ink); font-weight: 600; font-size: var(--fs-md); }
 .home-workflow .wf-due,.wf-fast b,.wf-fast .wf-retry { color: var(--wf-amber); }
-.wf-fast { border-top: 1px solid var(--wf-line); margin-top: 10px; padding-top: 6px; min-height: 52px; font-size: var(--fs-md); }
+.wf-fast { border-top: 1px solid var(--wf-line); padding-top: 6px; min-height: 52px; font-size: var(--fs-md); }
 .wf-fast > small { margin-inline: auto; color: var(--muted); font-size: var(--fs-sm); }
 .wf-fast > span { color: var(--muted); white-space: nowrap; }
 .wf-fast button,.wf-panel button {
