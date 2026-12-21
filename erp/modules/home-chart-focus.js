@@ -50,31 +50,49 @@ export function periodSpans(count, end, length, mode) {
   return { base: [from - back, end - back], now: [from, end] };
 }
 
-/** Totals of both spans and their difference. A step without a figure counts as zero and is reported. */
+/** Totals of both spans and their difference. A step without a figure (not stated, or a month still to come)
+ * is not zero: its span is incomplete, and then no total of that span, difference or percent is stated.
+ * A real 0 is a figure and compares as usual. `gaps` lists the steps without a figure. */
 export function periodCompare(points, spans, unit) {
   const baht = unit === 'บาท';
   const total = ([from, to]) => {
-    let sum = 0, missing = 0, rough = false;
+    let sum = 0, rough = false;
+    const gaps = [];
     for (let i = from; i <= to; i++) {
       const point = points[i];
-      if (point.value == null) { missing++; continue; }
+      if (point.value == null) { gaps.push(i); continue; }
       sum += baht ? Math.round(point.value * 100) : point.value;
       rough ||= Boolean(point.rough);
     }
-    return { from, to, sum: baht ? sum / 100 : sum, missing, rough };
+    return { from, to, sum: baht ? sum / 100 : sum, missing: gaps.length, gaps, rough };
   };
   const base = total(spans.base), now = total(spans.now);
   const said = comparison(base.sum, now.sum, unit);
+  const missing = base.missing + now.missing, rough = base.rough || now.rough;
+  if (missing) {
+    return {
+      base, now, complete: false, missing, rough, direction: null, difference: null, relative: null, sign: null,
+      amounts: [base.missing ? null : said.amounts[0], now.missing ? null : said.amounts[1]],
+    };
+  }
   return {
-    base, now, amounts: said.amounts, direction: said.direction, difference: said.difference,
-    relative: said.relative.replace('ฐานแรก', 'ช่วงฐาน'),
-    sign: Math.sign(now.sum - base.sum), rough: base.rough || now.rough, missing: base.missing + now.missing,
+    base, now, complete: true, missing, rough, amounts: said.amounts, direction: said.direction,
+    difference: said.difference, relative: said.relative.replace('ฐานแรก', 'ช่วงฐาน'),
+    sign: Math.sign(now.sum - base.sum),
   };
+}
+
+/** The chart cards in a node that take an expand button. A loading skeleton (.ht-skel-card) is not a chart yet:
+ * it is hidden from assistive technology and is replaced by the real card, which is then found here. */
+export function chartCards(node) {
+  const cards = node.matches(CARDS) ? [node] : [...node.querySelectorAll(CARDS)];
+  return cards.filter(card => !card.matches(SKELETON));
 }
 
 const NS = 'http://www.w3.org/2000/svg';
 const INNER = 'a[href],button,input,textarea,select,summary,label,[role="button"],[role="tab"],[tabindex],details,erp-chart-graphic';
 const CARDS = '.ov-chart,.ht-block';
+const SKELETON = '.ht-skel-card';
 const LENGTHS = { month: [1, 3, 6, 12], year: [1, 2, 3, 5] };
 const NOUN = { month: 'เดือน', year: 'ปี' };
 
@@ -117,7 +135,8 @@ function timeChart(card) {
       (list.matches('.ht-months') || (bar.matches('.vcol') && bar.getClientRects().length)));
     const points = bars.map(bar => {
       const [label, ...rest] = bar.dataset.exact.split(' · ');
-      return { bar, label, ...readAmount(rest) };
+      const amount = readAmount(rest), said = String(rest[0] ?? '').trim();
+      return { bar, label, ...amount, why: amount.value == null && said.length <= 24 ? said : '' };
     });
     const axis = timeAxis(points.map(point => point.label));
     const unit = points.find(point => point.value != null)?.unit;
@@ -179,14 +198,22 @@ function periodTools(chart) {
       points[from].bar.dataset.spanTag = tag;
     }
     const delta = part('div', 'chart-focus-delta ' + (data.sign > 0 ? 'up' : data.sign < 0 ? 'down' : 'same'));
-    delta.append(part('span', 'chart-focus-arrow', data.sign > 0 ? '▲' : data.sign < 0 ? '▼' : '='),
-      part('strong', '', data.sign ? 'ช่วงเทียบ' + data.direction + 'ช่วงฐาน ' + data.difference : 'เท่ากับช่วงฐาน'),
-      part('span', '', data.relative));
-    result.append(line('base', 'ฐาน', range(spans.base), data.amounts[0]),
-      line('now', 'เทียบ', range(spans.now), data.amounts[1]), delta);
     const notes = [];
-    if (data.rough) notes.push('ยอดระดับล้านอ่านจากตัวเลขที่ปัดแล้วบนกราฟ ผลต่างจึงเป็นค่าประมาณ');
-    if (data.missing) notes.push('มี ' + data.missing + ' ' + noun + 'ที่กราฟไม่มียอด นับเป็น 0');
+    if (data.complete) {
+      delta.append(part('span', 'chart-focus-arrow', data.sign > 0 ? '▲' : data.sign < 0 ? '▼' : '='),
+        part('strong', '', data.sign ? 'ช่วงเทียบ' + data.direction + 'ช่วงฐาน ' + data.difference : 'เท่ากับช่วงฐาน'),
+        part('span', '', data.relative));
+      if (data.rough) notes.push('ยอดระดับล้านอ่านจากตัวเลขที่ปัดแล้วบนกราฟ ผลต่างจึงเป็นค่าประมาณ');
+    } else {
+      // a figure that is missing is not zero: say which span lacks which step, and state no difference
+      const lacks = [['ช่วงฐาน', data.base], ['ช่วงเทียบ', data.now]].filter(([, span]) => span.missing)
+        .map(([name, span]) => name + 'ไม่มียอดของ ' + span.gaps.map(i =>
+          points[i].label + (points[i].why ? ' (' + points[i].why + ')' : '')).join(', '));
+      delta.append(part('strong', '', 'ข้อมูลไม่ครบ จึงยังไม่บอกผลต่างและเปอร์เซ็นต์'), part('span', '', lacks.join(' · ')));
+      notes.push('ลองเลื่อน' + noun + 'สิ้นสุดหรือลดความยาวช่วงให้พ้น' + noun + 'ที่ไม่มียอด');
+    }
+    result.append(line('base', 'ฐาน', range(spans.base), data.amounts[0] ?? 'ข้อมูลไม่ครบ'),
+      line('now', 'เทียบ', range(spans.now), data.amounts[1] ?? 'ข้อมูลไม่ครบ'), delta);
     if (notes.length) result.append(part('small', 'chart-focus-note', notes.join(' · ')));
   }
   for (const select of [length, end, mode]) select.addEventListener('change', draw);
@@ -212,7 +239,7 @@ export function chartFocus(root) {
 
   function equip(node) {
     if (node.nodeType !== 1) return;
-    const cards = node.matches(CARDS) ? [node] : node.querySelectorAll(CARDS);
+    const cards = chartCards(node);
     for (const card of cards) {
       if (card.querySelector(':scope > .chart-focus-toggle')) continue;
       const button = part('button', 'chart-focus-toggle');
