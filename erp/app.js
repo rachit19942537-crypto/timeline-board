@@ -12,7 +12,7 @@ import MODULE_IDS from './modules/registry.js';
 import { purchaseBookmark } from './purchase-scope.js';
 import { buildMenu, routeInfo, routeAllowed, PIN_ROUTE } from './nav.js';
 import { DOCUMENT_LISTS_CHANGED, isLazyMenuCount, menuCountUnit, readMenuCount } from './document-lists.js';
-import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear } from './document-year.js';
+import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear, yearParams } from './document-year.js';
 
 const app = document.getElementById('app');
 const THEME_KEY = 'erp-theme';
@@ -864,9 +864,9 @@ function navigate(path) {
 }
 
 /** Mark the open page in the sidebar and write the top bar ("group › page"). */
-function setActive(routeKey, title) {
-  const info = routeKey ? routeInfo(routeKey) : { group: null, groupLabel: '', under: '' };
-  const under = info.under || routeKey;
+function setActive(routeKey, title, menuKey = routeKey) {
+  const info = menuKey ? routeInfo(menuKey) : { group: null, groupLabel: '', under: '' };
+  const under = info.under || menuKey;
   let activeGroup = null;
   for (const a of ui.nav.querySelectorAll('a')) {
     const on = !!under && a.dataset.route === under;
@@ -879,10 +879,11 @@ function setActive(routeKey, title) {
   (activeGroup || ui.nav.querySelector(':scope > a.active'))?.scrollIntoView({ block: 'nearest' });
   syncNavInd();
 
-  ui.active = { routeKey, title };
+  ui.active = { routeKey, title, menuKey };
   ui.shell.dataset.area = info.group || 'settings';
   syncFxArea();
-  ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon || (info.group === 'insights' ? 'chart' : 'settings');
+  ui.page.dataset.symbol = ui.menu.find(g => g.key === info.group)?.icon ||
+    (routeKey === 'purchase/orders' ? 'cart' : info.group === 'insights' ? 'chart' : 'settings');
   const withGroup = info.groupLabel && info.groupLabel !== title;
   ui.crumbs.replaceChildren(
     h('span', { class: 'crumb-symbol', 'aria-hidden': 'true' }, icon(ui.page.dataset.symbol)),
@@ -1047,10 +1048,20 @@ async function route(old = '') {
     return;
   }
 
-  setActive(routeKey, routeInfo(routeKey).label || page.title);
+  const ctx = { params: parts.slice(2), navigate };
+  const title = routeInfo(routeKey).label || page.title;
+  // A PO detail URL has no type. Wait for the current visit's row before highlighting a list.
+  if (routeKey === 'purchase/orders' && yearParams(ctx.params)[0]) {
+    const hash = location.hash;
+    ctx.onOrderMenu = menuKey => {
+      if (token !== navToken || !inner.isConnected || hash !== location.hash || !allowed(routeKey)) return;
+      if (ui.active.menuKey !== menuKey) setActive(routeKey, title, menuKey);
+    };
+  }
+  setActive(routeKey, title, ctx.onOrderMenu ? '' : routeKey);
   if (restoreTop) restoreWhenReady(inner, restoreTop);
   try {
-    const ret = await page.mount(inner, { params: parts.slice(2), navigate });
+    const ret = await page.mount(inner, ctx);
     if (typeof ret === 'function') { if (token === navToken) cleanup = ret; else { try { ret(); } catch (e) { console.error(e); } } }
     if (token === navToken && !mod.broken) ui.quick?.visit(routeKey, parts.slice(2), inner);
   } catch (e) {
@@ -1112,7 +1123,7 @@ window.addEventListener('erp:user-changed', () => {
   disposeMenuLinks = watchMenuLinks();
   const open = ui.active?.routeKey;
   if (open && (!findPage(open) || !allowed(open))) route();
-  else if (ui.active) setActive(ui.active.routeKey, ui.active.title);
+  else if (ui.active) setActive(ui.active.routeKey, ui.active.title, ui.active.menuKey);
 });
 
 // Signed out elsewhere (another tab, expired login): start clean at the login screen.
