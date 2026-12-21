@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStep, timeAxis, readAmount, periodSpans, periodCompare } from './modules/home-chart-focus.js';
+import { parseStep, timeAxis, readAmount, periodSpans, periodCompare, chartCards } from './modules/home-chart-focus.js';
 
 test('a time axis is an unbroken run of months or years', () => {
   assert.deepEqual(parseStep('ม.ค.'), { kind: 'month', m: 0, y: null });
@@ -46,6 +46,8 @@ test('totals, difference and the base are stated for zero and negative bases', (
   assert.equal(zero.base.sum, 0);
   assert.equal(zero.now.sum, 300.6);
   assert.equal(zero.sign, 1);
+  assert.equal(zero.complete, true);
+  assert.equal(zero.missing, 0);
   assert.equal(zero.direction, 'มากกว่า');
   assert.equal(zero.difference, '300.60 บาท');
   assert.match(zero.relative, /ฐานเป็นศูนย์/);
@@ -61,12 +63,48 @@ test('totals, difference and the base are stated for zero and negative bases', (
   const same = periodCompare(points, { base: [0, 0], now: [1, 1] }, 'บาท');
   assert.equal(same.sign, 0);
   assert.equal(same.direction, 'เท่ากัน');
-  const gaps = periodCompare(points, { base: [8, 9], now: [10, 11] }, 'บาท');
-  assert.equal(gaps.missing, 1);
-  assert.equal(gaps.rough, true);
-  assert.equal(gaps.base.sum, 250);
-  assert.equal(gaps.now.sum, 1200050);
   const counts = periodCompare([{ value: 3 }, { value: 5 }], { base: [0, 0], now: [1, 1] }, 'ใบ');
   assert.equal(counts.difference, '2 ใบ');
   assert.equal(counts.rough, false);
+});
+
+test('a missing figure is not zero: no difference or percent, but a real 0 compares', () => {
+  const points = [250, null, 1200000, 50, 0, 0, 80].map(value => ({ value, rough: value === 1200000 }));
+  const gaps = periodCompare(points, { base: [0, 1], now: [2, 3] }, 'บาท');
+  assert.equal(gaps.complete, false);
+  assert.equal(gaps.missing, 1);
+  assert.deepEqual(gaps.base.gaps, [1]);
+  assert.deepEqual(gaps.now.gaps, []);
+  assert.deepEqual([gaps.difference, gaps.relative, gaps.direction, gaps.sign], [null, null, null, null]);
+  assert.deepEqual(gaps.amounts, [null, '1,200,050.00 บาท']);
+  const late = periodCompare(points, { base: [3, 3], now: [1, 1] }, 'บาท');
+  assert.equal(late.complete, false);
+  assert.deepEqual(late.now.gaps, [1]);
+  assert.deepEqual(late.amounts, ['50.00 บาท', null]);
+  assert.equal(late.difference, null);
+  const both = periodCompare([{ value: null }, { value: null }], { base: [0, 0], now: [1, 1] }, 'บาท');
+  assert.equal(both.missing, 2);
+  assert.deepEqual(both.amounts, [null, null]);
+  const zeros = periodCompare(points, { base: [4, 5], now: [6, 6] }, 'บาท');
+  assert.equal(zeros.complete, true);
+  assert.equal(zeros.difference, '80.00 บาท');
+  assert.match(zeros.relative, /ฐานเป็นศูนย์/);
+  const flat = periodCompare(points, { base: [4, 4], now: [5, 5] }, 'บาท');
+  assert.equal(flat.complete, true);
+  assert.equal(flat.sign, 0);
+});
+
+test('a loading skeleton card gets no expand button, at first or when added later', () => {
+  const fake = (classes, kids = []) => ({
+    classes, kids,
+    matches(list) { return list.split(',').some(one => one.trim().split('.').filter(Boolean).every(name => classes.includes(name))); },
+    querySelectorAll(list) { return kids.flatMap(kid => [...(kid.matches(list) ? [kid] : []), ...kid.querySelectorAll(list)]); },
+  });
+  const chart = fake(['card', 'exec-card', 'ov-chart']), topic = fake(['card', 'ht-block']);
+  const loading = fake(['card', 'ht-block', 'ht-skel-card']);
+  const root = fake(['home-dashboard'], [fake(['ov-chart-grid'], [chart]), fake(['ht-grid'], [loading, topic])]);
+  assert.deepEqual(chartCards(root), [chart, topic]);
+  assert.deepEqual(chartCards(loading), []);
+  assert.deepEqual(chartCards(fake(['ht-grid'], [loading])), []);
+  assert.deepEqual(chartCards(topic), [topic]);
 });
