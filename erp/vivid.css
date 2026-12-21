@@ -381,6 +381,89 @@ table.dt td, table.table td { font-variant-numeric: tabular-nums; }
   .shell:not([data-area="home"]) .page .page-head .actions {grid-column:1/-1;}
 }
 
+/* List pages share a readable content width and one rhythm above the table. */
+@media screen {
+  .shell:not([data-area="home"]) .page > .page-inner:has(
+    > .page-head ~ .dt,
+    > .erp-sales > .page-head ~ .dt,
+    > .stack > .pj-toolbar,
+    > .stack > .fin-stats ~ div > .dt,
+    > .qw-content > .qw-inside > .doc-year + .qw-tools
+  ) {
+    container: erp-list / inline-size;
+    max-inline-size: 100rem;
+    --list-gap: clamp(12px, 1.4cqi, 20px);
+
+    & > .page-head,
+    & > :is(.erp-sales, .qw-content) > .page-head,
+    & > .stack:has(> .pj-toolbar) > :first-child > .page-head {
+      align-items: center;
+      margin-block-end: var(--list-gap);
+      overflow-wrap: anywhere;
+
+      & > .titles { flex: 1 1 13rem; min-inline-size: 0; }
+      & > .actions { max-inline-size: 100%; }
+      & > .actions > .btn { min-inline-size: 0; white-space: normal; }
+    }
+
+    & > .stack:has(> .pj-toolbar) { gap: var(--list-gap); }
+    & > .stack:has(> .pj-toolbar) > :first-child > .page-head,
+    & > .qw-content > .page-head,
+    & .pj-toolbar { margin-block-end: 0; }
+    & .pj-toolbar > .pj-summary-pill {
+      flex: 1 1 16rem;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    & :is(.dt-tools, .fin-tools, .sales-filters, .qw-inside > .qw-tools) > :is(input, select, label) {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+    & :is(.dt-search, .qw-inside > .qw-tools > input[type="search"]) { flex: 1 1 15rem; }
+    & .dt-tools { margin-block-end: var(--sp-3); }
+    & :is(.dt-scroll, .qw-inside > :has(> .qw-table)) {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      overflow-x: auto;
+    }
+
+    & .fin-stats { gap: var(--sp-3); }
+    & .fin-stats > .fin-stat { overflow-wrap: anywhere; }
+    & .fin-stats:has(> :nth-child(4):last-child) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    & .qw-inside:has(> .doc-year + .qw-tools) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--sp-3);
+    }
+    & .qw-inside:has(> .doc-year + .qw-tools) > .doc-year .field {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+
+    @container erp-list (min-width: 52rem) {
+      & .fin-stats:has(> :nth-child(4):last-child) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      & .qw-inside:has(> .doc-year + .qw-tools) {
+        grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+        align-items: end;
+      }
+      & .qw-inside > .doc-year:has(+ .qw-tools) { grid-column: 1; }
+    }
+
+    @container erp-list (max-width: 32rem) {
+      & .dt-tools > .dt-search { flex-basis: 100%; max-inline-size: none; }
+      & .pj-toolbar > .pj-summary-pill { margin-inline: 0; }
+      & .qw-inside > .qw-tools > .input { flex: 1 1 100%; }
+    }
+  }
+}
+
+
 .page .card .exec-q {margin:0;}
 
 .page .qw-companies .qw-issuer[aria-pressed="true"] {
