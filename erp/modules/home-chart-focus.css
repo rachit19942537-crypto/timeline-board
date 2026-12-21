@@ -24,7 +24,13 @@
   padding: 4.25rem max(1rem, env(safe-area-inset-right), calc((100vw - 1180px) / 2)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left), calc((100vw - 1180px) / 2));
   border: 0; border-radius: 0; box-shadow: none; overflow: auto; overscroll-behavior: contain;
   background-color: var(--panel); color: var(--text); cursor: auto;
-  transform: none; opacity: 1; animation: none !important;
+  opacity: 1; animation: none !important;
+  /* the restore button is fixed to the screen: a card that is moved, scaled or filtered would become the
+     button's containing block and carry it away with the scroll, so no hover lift (core.css .peek-card:hover),
+     press scale, entry movement or transition may reach the expanded card */
+  translate: none !important; rotate: none !important; scale: none !important; transform: none !important;
+  perspective: none !important; filter: none !important; backdrop-filter: none !important;
+  will-change: auto !important; transition: none !important; box-shadow: none !important;
 }
 /* the card now has a fixed height: its parts keep their own height and the card scrolls */
 .is-chart-focus > * { flex-shrink: 0; }
@@ -112,4 +118,5 @@
   html:not(.fx-off, .fx-paused) .is-chart-focus.is-chart-focus.is-chart-focus { animation: chart-focus-in 170ms ease-out !important; }
   html:not(.fx-off, .fx-paused) .chart-focus-toggle { transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
 }
-@keyframes chart-focus-in { from { opacity: 0; transform: scale(.985); } }
+/* opacity only: a transform here would move the fixed restore button with the card while it plays */
+@keyframes chart-focus-in { from { opacity: 0; } }
