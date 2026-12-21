@@ -9,7 +9,8 @@ import { mountOrbit, orbitIcon } from './workflow-orbit.js';
 import { MILESTONES_ON } from '../features.js';
 
 const styles = new URL('./home-workflow.css', import.meta.url);
-document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
+if (typeof document !== 'undefined' && document.head && !document.querySelector('link[href="' + styles.href + '"]'))
+  document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
 
 const stationNames = Object.fromEntries(STATIONS.map(({ key, name }) => [key, name]));
 
@@ -207,6 +208,41 @@ function showList(list, metric, lateOnly) {
   }
 }
 
+const signalLoading = () => [h('span', { class: 'wf-skel wf-skel-dot', 'aria-hidden': 'true' }), 'กำลังตรวจสอบ…'];
+
+const fastLoading = () => h('div', { class: 'wf-fast-wait', role: 'status' },
+  h('small', { class: 'wf-load-text' }, 'กำลังตรวจสอบกำหนดงาน…'),
+  h('span', { class: 'wf-fast-skels', 'aria-hidden': 'true' },
+    h('span', { class: 'wf-skel' }),
+    h('span', { class: 'wf-skel' })));
+
+function setQueueLoading(metric) {
+  metric.value.classList.add('is-loading');
+  metric.value.replaceChildren(
+    h('span', { class: 'wf-skel wf-skel-qty', 'aria-hidden': 'true' }),
+    h('span', { class: 'sr-only wf-print-text' }, 'กำลังโหลด…'));
+}
+
+function sumSkeleton(metric) {
+  const single = metric.peek.kind === 'requests' || metric.peek.kind === 'importJobs';
+  return h('div', { class: 'wf-skel-sum', 'aria-hidden': 'true' },
+    single
+      ? h('span', { class: 'wf-skel wf-skel-note' })
+      : h('div', null, h('span', { class: 'wf-skel wf-skel-k' }), h('span', { class: 'wf-skel wf-skel-v-lg' })));
+}
+
+function listSkeleton() {
+  const row = (cls) => h('div', { class: 'wf-skel-row ' + cls },
+    h('span', { class: 'wf-skel-copy' },
+      h('span', { class: 'wf-skel wf-skel-title' }),
+      h('span', { class: 'wf-skel wf-skel-meta' })),
+    h('span', { class: 'wf-skel wf-skel-tag' }));
+  return h('div', { class: 'wf-loading', role: 'status' },
+    h('p', { class: 'wf-load-status' }, 'กำลังโหลดรายการ…'),
+    h('div', { class: 'wf-skel-list', 'aria-hidden': 'true' },
+      row('is-a'), row('is-b'), row('is-c')));
+}
+
 export function mountWorkflow(host, visible) {
   const stages = workflowStages(visible);
   if (!stages.length) return { shown: false, stop() {} };
@@ -216,9 +252,9 @@ export function mountWorkflow(host, visible) {
   const metrics = stages.flatMap(stage => stage.metrics);
   const initialIndex = Math.max(0, stages.findIndex(stage => stage.key === 'delivery'));
   let active, selected, lateOnly;
-  const alert = h('span', { class: 'wf-signal' });
+  const alert = h('span', { class: 'wf-signal' }, ...signalLoading());
   const fast = h('div', { class: 'wf-fast', role: 'group', 'aria-label': 'ทางลัดงานที่เลยกำหนดนานที่สุด' },
-    h('small', null, 'กำลังตรวจสอบกำหนดงาน…'));
+    fastLoading());
   const scene = h('div', { class: 'wf-orbit' });
   const caption = h('div', { class: 'wf-caption' });
   const queues = h('div', { class: 'wf-queues', role: 'group', 'aria-label': 'ประเภทงาน' });
@@ -259,14 +295,22 @@ export function mountWorkflow(host, visible) {
     sum.replaceChildren();
     note.textContent = lateOnly ? 'ยอดด้านบนรวมทุกรายการ' : 'ทุกช่วงเวลา · ณ ' + fmt.date(today);
     if (!data) {
-      list.append(h('p', { class: 'wf-state', role: metric.failed ? 'alert' : 'status' },
-        metric.failed ? 'โหลดรายการไม่สำเร็จ' : 'กำลังโหลดรายการ…'));
-      if (metric.failed) list.append(h('button', { type: 'button', class: 'wf-more', onclick: () => {
-        metric.button.focus({ preventScroll: true });
-        load(metric);
-      } }, 'ลองใหม่'));
+      if (metric.failed) {
+        panel.setAttribute('aria-busy', 'false');
+        list.append(
+          h('p', { class: 'wf-state', role: 'alert' }, 'โหลดรายการไม่สำเร็จ'),
+          h('button', { type: 'button', class: 'wf-more', onclick: () => {
+            metric.button.focus({ preventScroll: true });
+            load(metric);
+          } }, 'ลองใหม่'));
+      } else {
+        panel.setAttribute('aria-busy', 'true');
+        sum.append(sumSkeleton(metric));
+        list.append(listSkeleton());
+      }
       return;
     }
+    panel.setAttribute('aria-busy', 'false');
     const facts = workflowPeekFacts(data.summary, metric);
     if (facts.length) {
       for (const [label, value] of facts) sum.append(h('div', null, h('span', null, label), h('b', null, value)));
@@ -296,9 +340,9 @@ export function mountWorkflow(host, visible) {
     });
     const loading = metrics.some(m => !m.data && !m.failed);
     const failed = metrics.filter(m => m.failed);
-    alert.classList.toggle('wf-due', !!urgent.length || !!failed.length);
+    alert.classList.toggle('wf-due', !!urgent.length || (!loading && !!failed.length));
     alert.replaceChildren(...(urgent.length ? [icon('alert', 'sm'), 'เลยกำหนด ' + urgent.length + ' แผนก'] :
-      [loading ? 'กำลังตรวจสอบ…' : failed.length ? 'ข้อมูลไม่ครบ' : 'ไม่มีงานเลยกำหนด']));
+      loading ? signalLoading() : [failed.length ? 'ข้อมูลไม่ครบ' : 'ไม่มีงานเลยกำหนด']));
     // Do not replace a shortcut under a pointer or keyboard while other requests finish.
     if (loading) return;
     const links = urgent.sort((a,b) => b.days - a.days).slice(0, 3).map(({ index, worst, days }) =>
@@ -307,13 +351,22 @@ export function mountWorkflow(host, visible) {
         orbit.select(index);
         choose(index, worst, true);
       } }, h('span', null, worst.label), h('b', null, fmt.num(days) + ' วัน'), icon('arrow', 'sm')));
-    if (failed.length) links.push(h('button', { class: 'wf-retry', type: 'button', onclick: () => {
-      const index = stages.findIndex(stage => stage.metrics.includes(failed[0]));
-      orbit.select(index);
-      choose(index, failed[0]);
-      failed[0].button.focus({ preventScroll: true });
-      failed.forEach(load);
-    } }, 'ลองใหม่ ' + failed.length + ' คิว'));
+    if (failed.length) {
+      const retryBtn = h('button', { class: 'wf-retry', type: 'button', onclick: () => {
+        const index = stages.findIndex(stage => stage.metrics.includes(failed[0]));
+        orbit.select(index);
+        if (!urgent.length) fast.replaceChildren(fastLoading());
+        else retryBtn.replaceWith(h('small', { class: 'wf-load-text', role: 'status' }, 'กำลังโหลดใหม่…'));
+        if (!urgent.length) {
+          alert.classList.remove('wf-due');
+          alert.replaceChildren(...signalLoading());
+        }
+        failed.forEach(load);
+        choose(index, failed[0]);
+        failed[0].button.focus({ preventScroll: true });
+      } }, 'ลองใหม่ ' + failed.length + ' คิว');
+      links.push(retryBtn);
+    }
     fast.replaceChildren(...(links.length
       ? [urgent.length && h('span', null, 'ช้าที่สุดก่อน'), ...links].filter(Boolean)
       : [h('small', null, 'เลือกแผนกเพื่อดูรายการค้าง')]));
@@ -324,16 +377,18 @@ export function mountWorkflow(host, visible) {
     metric.loading = true;
     const retry = metric.failed;
     metric.failed = false;
-    metric.value.textContent = 'กำลังโหลด…';
+    setQueueLoading(metric);
     if (retry && selected === metric) display(metric, false);
     try {
       const rows = await metric.read(signal);
       if (signal.aborted) return;
       metric.data = snapshot(metric, rows, today);
+      metric.value.classList.remove('is-loading');
       metric.value.textContent = fmt.num(metric.data.summary.count) + ' ' + metric.unit;
     } catch (error) {
       if (signal.aborted) return;
       metric.failed = true;
+      metric.value.classList.remove('is-loading');
       metric.value.textContent = 'โหลดไม่ได้';
       console.warn('home workflow:', metric.route, error?.code || 'load failed');
     } finally {
@@ -345,7 +400,8 @@ export function mountWorkflow(host, visible) {
   }
 
   for (const metric of metrics) {
-    metric.value = h('b', null, 'กำลังโหลด…');
+    metric.value = h('b', null);
+    setQueueLoading(metric);
     metric.button = h('button', { class: 'wf-queue', type: 'button', onclick: () => display(metric, false) },
       h('span', null, metric.label), metric.value);
   }

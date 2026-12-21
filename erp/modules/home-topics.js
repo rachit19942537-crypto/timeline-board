@@ -7,10 +7,91 @@ import { periodRoute } from '../overview-period.js';
 import { agingStory, sumRange, satang } from '../exec-data.js';
 import { topicMoney as money, salesTopic, waitingStages, costTopic } from '../home-topic-data.js';
 
+const styles = new URL('./home-topics.css', import.meta.url);
+if (typeof document !== 'undefined' && document.head && !document.querySelector('link[href="' + styles.href + '"]'))
+  document.head.append(h('link', { rel: 'stylesheet', href: styles.href }));
+
 const n = value => value.toLocaleString('th-TH');
 const allTime = 'ทุกช่วงเวลา';
 const labelMoney = v => money(v == null ? null : v / 100);
 const pct = v => v.toLocaleString('th-TH',{maximumFractionDigits:1}) + '%';
+const bahtFmt = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
+const exactBahtFmt = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const millionFmt = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const isMillionUnit = v => Math.abs(v) >= 1e6;
+
+// Lock intermediate count frames to the target value's unit so animations never flip between บาท and ล้านบาท.
+export function metricFormatter(target) {
+  if (!Number.isFinite(target)) return money;
+  const inMillions = isMillionUnit(target);
+  return v => {
+    if (v === target) return money(target);
+    const clean = !Number.isFinite(v) || Math.abs(v) < 1e-6 ? 0 : v;
+    if (inMillions) {
+      const scaled = clean / 1e6;
+      return millionFmt.format(Math.abs(scaled) < 0.05 ? 0 : scaled) + ' ล้านบาท';
+    }
+    const rounded = Math.round(clean);
+    return bahtFmt.format(rounded === 0 ? 0 : rounded) + ' บาท';
+  };
+}
+
+export function metricStart(prior, target) {
+  if (prior === undefined || !Number.isFinite(prior) || !Number.isFinite(target)) return 0;
+  if (prior === 0) return 0;
+  return isMillionUnit(prior) === isMillionUnit(target) ? prior : target;
+}
+
+function skelPlot(kind) {
+  if (kind === 'months') {
+    const heights = [34, 52, 44, 68, 58, 82, 48, 74, 62, 90, 56, 70];
+    return h('div', { class: 'ht-skel-months' },
+      heights.map(p => h('span', { class: 'ht-skel-mcol' },
+        h('i', { class: 'ht-skel', style: { height: p + '%' } }))));
+  }
+  if (kind === 'ring') {
+    return h('div', { class: 'ht-skel-donut' },
+      h('span', { class: 'ht-skel ht-skel-ring' }),
+      h('div', { class: 'ht-skel-legend' },
+        [0, 1, 2, 3].map(() => h('div', { class: 'ht-skel-lrow' },
+          h('i', { class: 'ht-skel' }),
+          h('span', { class: 'ht-skel' }),
+          h('b', { class: 'ht-skel' })))));
+  }
+  if (kind === 'metrics') {
+    return h('div', { class: 'ht-skel-cash' },
+      h('div', { class: 'ht-skel-metrics' },
+        [0, 1, 2].map(() => h('div', { class: 'ht-skel-mrow' },
+          h('span', { class: 'ht-skel ht-skel-mlabel' }),
+          h('span', { class: 'ht-skel ht-skel-mval' })))),
+      h('div', { class: 'ht-skel-trend' },
+        h('span', { class: 'ht-skel ht-skel-tcap' }),
+        h('span', { class: 'ht-skel ht-skel-tplot' })));
+  }
+  const heights = [86, 68, 54, 42, 30];
+  return h('div', { class: 'ht-skel-cols' },
+    heights.map(p => h('div', { class: 'ht-skel-vcol' },
+      h('span', { class: 'ht-skel-vtrack' },
+        h('i', { class: 'ht-skel', style: { height: p + '%' } })),
+      h('span', { class: 'ht-skel ht-skel-vname' }))));
+}
+
+function topicSkeleton(topic) {
+  const shapes = topic.shapes?.length ? topic.shapes : ['cols'];
+  return shapes.map((kind, i) => h('div', {
+    class: 'card ht-skel-card',
+    ...(i ? { 'aria-hidden': 'true' } : null),
+  },
+    i === 0
+      ? h('p', { class: 'ht-load-status', role: 'status' }, 'กำลังโหลด…')
+      : h('span', { class: 'ht-skel ht-skel-range', 'aria-hidden': 'true' }),
+    h('div', { class: 'ht-skel-body', 'aria-hidden': 'true' },
+      h('span', { class: 'ht-skel ht-skel-title' }),
+      h('span', { class: 'ht-skel ht-skel-say' }),
+      skelPlot(kind),
+      h('span', { class: 'ht-skel ht-skel-btn' }),
+      h('span', { class: 'ht-skel ht-skel-link' }))));
+}
 
 // Shared columns for one card. rows: { name, value, tone, detail }; ranked sorts high to low, the others keep their order.
 const asRows = rows => rows.map(r => ({label:r.name,value:r.value,tone:r.tone || undefined,colour:r.colour,detail:r.detail}));
@@ -53,9 +134,20 @@ function sales(data, period, today) {
   const peak = values.reduce((best,v,i) => s.priced[i] && (best < 0 || v > values[best]) ? i : best, -1);
   const max = Math.max(1,...values.map(Math.abs));
   const monthRows = months.labels.map((label,i)=>[label,months.future[i] && !counts[i] ? 'ยังไม่ถึงเดือนนี้' : money(values[i]),n(counts[i])+' ใบ']);
-  const cols = h('div',{class:'ht-months'},monthRows.map(([label,value,count],i)=>exactRow(h('div',{
-    class:'ht-month'+(months.hi===i ? ' current' : ''),title:[label,value,count].join(' · ')},
-    h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,label)),[label,value,count].join(' · '))));
+  const cols = h('div',{class:'ht-months'},monthRows.map(([label,value,count],i)=>{
+    const exactVal = months.future[i] && !counts[i]
+      ? value
+      : typeof values[i] === 'number' && Number.isFinite(values[i])
+        ? exactBahtFmt.format(values[i] === 0 ? 0 : values[i]) + ' บาท'
+        : value;
+    const incomplete = s.priced[i] > 0 && s.priced[i] < counts[i];
+    return exactRow(h('div',{
+      class:'ht-month'+(months.hi===i ? ' current' : ''),
+      title:[label,value,count].join(' · '),
+      ...(incomplete ? {'data-incomplete':'true'} : null),
+    },
+      h('i',{'aria-hidden':'true',style:{height:(Math.abs(values[i])/max*100)+'%'}}), h('small',null,label)),[label,exactVal,count].join(' · '));
+  }));
   const monthly = block(monthlyTitle, period.kind==='month' ? '12 เดือนถึง '+period.label.replace(/^เดือนนี้ \((.*)\)$/,'$1') : period.label,
     peak >= 0 ? months.labels[peak]+(s.priced.some((v,i)=>v<counts[i]) ? ' มียอดเสนอราคาที่ทราบสูงสุด ' : ' มียอดเสนอราคาสูงสุด ')+money(values[peak])+' จาก '+n(s.priced[peak])+' ใบ' : has ? 'มีใบเสนอราคาในช่วงนี้ แต่ยังไม่ระบุมูลค่า' : 'ยังไม่มีใบเสนอราคาที่ออกในช่วงนี้',
     peak >= 0 ? barTips(h('div',{class:'ht-month-chart'},h('small',null,money(Math.max(...values))),cols,h('small',null,'0 บาท'))) : null,['เดือน','ยอดเสนอราคา','จำนวน'],has ? monthRows : [],
@@ -126,53 +218,82 @@ function profit(data) {
 export function homeTopics({show,visible,source,reload,period,today}) {
   const cashAllowed=show.invoices && show.receipts && show.expenses, agingAllowed=show.invoices && visible('finance/receipts');
   const topics=[
-    {id:'sales',label:'ขาย',allowed:show.quotation,load:async()=>sales(await source().quotes(),period(),today)},
-    {id:'money',label:'เงิน',allowed:cashAllowed||agingAllowed,load:async()=>{
+    {id:'sales',label:'ขาย',shapes:['months','ring','cols'],allowed:show.quotation,load:async()=>sales(await source().quotes(),period(),today)},
+    {id:'money',label:'เงิน',shapes:[cashAllowed&&'metrics',agingAllowed&&'cols'].filter(Boolean),allowed:cashAllowed||agingAllowed,load:async()=>{
       const s=source(), inv=await s.invoices();
       const [receipts,expenses] = cashAllowed ? await Promise.all([s.receipts(),s.expenses()]) : [[],[]];
       if (!inv.length && !receipts.length && !expenses.length)
         return [notice('ยังไม่มีข้อมูลใบแจ้งหนี้ในระบบ เมื่อเริ่มออกใบแจ้งหนี้ ตัวเลขจะขึ้นที่นี่','finance/invoices','ดูรายการใบแจ้งหนี้')];
       return [cashAllowed && cash(inv,receipts,expenses,period(),today),agingAllowed && aging(inv,today)].filter(Boolean);
     }},
-    {id:'purchase',label:'สั่งซื้อ',allowed:show.purchase,load:async()=>purchase(await source().orders(),today)},
-    {id:'profit',label:'กำไรงานนำเข้า',allowed:show.cost,load:async()=>profit(await source().jobs())},
+    {id:'purchase',label:'สั่งซื้อ',shapes:['cols'],allowed:show.purchase,load:async()=>purchase(await source().orders(),today)},
+    {id:'profit',label:'กำไรงานนำเข้า',shapes:['cols','cols'],allowed:show.cost,load:async()=>profit(await source().jobs())},
   ].filter(t=>t.allowed);
   if (!topics.length) return null;
   const panel=h('div',{id:'home-topic-panel',class:'ht-panel',role:'tabpanel',tabindex:0});
   const tabs=h('div',{class:'ht-tabs',role:'tablist','aria-label':'หัวข้อตัวเลขของบริษัท'});
   const section=h('section',{class:'ht-section','aria-labelledby':'home-topic-title'},h('h3',{id:'home-topic-title'},'ตัวเลขของบริษัท'),tabs,panel);
   let selected=0, version=0;
+  const metricKey = (topicId, el) => topicId + '|' + (el.closest('.ht-block')?.querySelector('h4')?.textContent || '') + '|' + el.dataset.metric;
+  const readMetric = el => {
+    const target = Number(el.dataset.value);
+    const node = el.querySelector('.home-count');
+    const shown = node?.firstElementChild?.textContent?.trim();
+    if (!shown || shown === node.dataset.final) return target;
+    const parsed = Number(shown.replace(/[^\d.-]/g, ''));
+    if (!Number.isFinite(parsed)) return target;
+    return shown.endsWith('ล้านบาท') ? parsed * 1e6 : parsed;
+  };
   async function select(index) {
     panel.style.setProperty('--home-entry-x', index < selected ? '-14px' : '14px');
     slidePick(tabs.children[selected],tabs.children[index]);
     selected=index;
     const revision=++version;
+    const topic = topics[index];
     [...tabs.children].forEach((b,i)=>{b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;});
     panel.setAttribute('aria-labelledby',tabs.children[index].id);
     panel.setAttribute('aria-busy','true');
-    if (!panel.firstChild || panel.dataset.topic!==topics[index].id) panel.replaceChildren(h('p',{role:'status'},'กำลังโหลด…'));
+    if (!panel.firstChild || panel.dataset.topic!==topic.id) {
+      delete panel.dataset.topic;
+      panel.classList.remove('home-topic-enter');
+      panel.replaceChildren(...topicSkeleton(topic));
+    }
     try {
-      const cards=await topics[index].load();
+      const cards=await topic.load();
       if(revision!==version)return;
+      const sameTopic = panel.dataset.topic === topic.id;
       const readBars = root => [...root.querySelectorAll('.ht-month')].map(row=>{
         const fill=row.querySelector('i');
         const key=row.closest('.ht-block').querySelector('h4').textContent+'|'+row.querySelector('small').textContent;
         return {fill,key,size:parseFloat(fill.style.height)/100};
       });
-      const old=new Map(readBars(panel).map(b=>[b.key,b]));
-      const metrics=new Map([...panel.querySelectorAll('[data-metric]')].map(m=>[m.dataset.metric,Number(m.dataset.value)]));
-      panel.classList.toggle('home-topic-enter',panel.dataset.topic!==topics[index].id);
-      panel.dataset.topic=topics[index].id;
+      const old = sameTopic ? new Map(readBars(panel).map(b=>[b.key,b])) : new Map();
+      const metrics = sameTopic
+        ? new Map([...panel.querySelectorAll('[data-metric]')].map(m=>[metricKey(topic.id,m),readMetric(m)]))
+        : new Map();
+      panel.classList.toggle('home-topic-enter',!sameTopic);
+      panel.dataset.topic=topic.id;
       panel.replaceChildren(...cards);
       for (const {fill,key,size} of readBars(panel)) {
         const prior = old.get(key);
         fill.style.setProperty('--bar-start',String(prior?.size || 0));
         fill.style.setProperty('--bar-end',String(size));
       }
-      for (const m of panel.querySelectorAll('[data-metric]'))
-        m.replaceChildren(countValue(Number(m.dataset.value),money,metrics.get(m.dataset.metric)||0));
+      for (const m of panel.querySelectorAll('[data-metric]')) {
+        const next = Number(m.dataset.value);
+        if (!Number.isFinite(next)) continue;
+        const key = metricKey(topic.id, m);
+        const from = metrics.has(key) ? metricStart(metrics.get(key), next) : 0;
+        m.replaceChildren(countValue(next, metricFormatter(next), from));
+      }
     } catch(e) {
-      if(revision===version)panel.replaceChildren(h('p',{role:'alert'},'โหลดข้อมูลไม่สำเร็จ · '+dbError(e)),h('button',{type:'button',class:'btn',onclick:()=>{reload();select(index);}},'ลองใหม่'));
+      if(revision===version){
+        delete panel.dataset.topic;
+        panel.classList.remove('home-topic-enter');
+        panel.replaceChildren(h('div',{class:'card ht-error'},
+          h('p',{role:'alert'},'โหลดข้อมูลไม่สำเร็จ · '+dbError(e)),
+          h('button',{type:'button',class:'btn',onclick:()=>{reload();select(index);}},'ลองใหม่')));
+      }
     } finally { if(revision===version)panel.setAttribute('aria-busy','false'); }
   }
   topics.forEach((t,i)=>tabs.append(h('button',{role:'tab',type:'button',id:'home-topic-'+t.id,'aria-controls':panel.id,onclick:()=>select(i),
