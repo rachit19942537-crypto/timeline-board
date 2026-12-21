@@ -1,0 +1,272 @@
+/* Skeleton placeholders, metric alignment, and error state for home-topics.js. */
+.ht-metrics [data-metric] {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+.ht-metrics .home-count {
+  justify-items: end;
+  text-align: end;
+}
+.ht-skel-card,
+.ht-error {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(.9rem, 1.6vw, 1.4rem);
+  overflow-wrap: anywhere;
+}
+.ht-skel-card {
+  container-type: inline-size;
+  pointer-events: none;
+}
+.ht-load-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.45;
+}
+.ht-skel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.ht-skel {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.ht-skel-range {
+  width: 42%;
+  height: .95rem;
+  margin: .18rem 0;
+}
+.ht-skel-title {
+  width: 74%;
+  height: 1.4rem;
+  margin: .38rem 0;
+}
+.ht-skel-say {
+  width: 88%;
+  height: 1.05rem;
+  margin: .35rem 0 1rem;
+}
+.ht-skel-btn {
+  width: 6.4rem;
+  height: 1.85rem;
+  margin-top: .35rem;
+}
+.ht-skel-link {
+  width: 7.6rem;
+  height: 1rem;
+  margin-top: auto;
+  padding-top: .65rem;
+  background-clip: content-box;
+}
+
+/* 12-month bar plot placeholder */
+.ht-skel-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: .25rem;
+  height: 7rem;
+  margin: .45rem 0 2.15rem;
+  padding-inline-start: 2.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.ht-skel-mcol {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+}
+.ht-skel-mcol > i {
+  width: 74%;
+  border-radius: 4px 4px 0 0;
+}
+
+/* Donut + legend placeholder (matches .vdonut container query at 400px) */
+.ht-skel-donut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px 20px;
+  align-items: center;
+  margin: .2rem 0 .65rem;
+}
+.ht-skel-ring {
+  width: min(100%, 164px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--panel) 44%, transparent 45%), var(--bg-2);
+}
+.ht-skel-legend {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ht-skel-lrow {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 3.6rem;
+  gap: 9px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 6px;
+}
+.ht-skel-lrow > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.ht-skel-lrow > span {
+  height: .9rem;
+  width: 76%;
+}
+.ht-skel-lrow:nth-child(even) > span {
+  width: 58%;
+}
+.ht-skel-lrow > b {
+  height: .9rem;
+  width: 100%;
+}
+@container (min-width: 400px) {
+  .ht-skel-donut {
+    grid-template-columns: minmax(128px, 164px) minmax(0, 1fr);
+  }
+}
+
+/* Cash metrics + trend placeholder */
+.ht-skel-cash {
+  display: grid;
+  gap: .75rem;
+  margin-bottom: .35rem;
+}
+.ht-skel-metrics {
+  display: grid;
+  gap: .5rem;
+  margin: .65rem 0 .25rem;
+}
+.ht-skel-mrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: .52rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.ht-skel-mlabel {
+  width: 5.2rem;
+  height: .95rem;
+}
+.ht-skel-mrow:nth-child(2) .ht-skel-mlabel {
+  width: 6.2rem;
+}
+.ht-skel-mval {
+  width: 7.4rem;
+  height: 1.35rem;
+}
+.ht-skel-trend {
+  display: grid;
+  gap: .4rem;
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--primary-soft) 35%, var(--panel));
+}
+.ht-skel-tcap {
+  width: 46%;
+  height: .75rem;
+}
+.ht-skel-tplot {
+  width: 100%;
+  height: 44px;
+}
+
+/* Vertical columns placeholder (matches .vcols 150px desktop / 132px narrow) */
+.ht-skel-cols {
+  --ht-plot: 150px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 108px));
+  justify-content: center;
+  gap: 8px 6px;
+  margin: .35rem 0 .45rem;
+}
+.ht-skel-vcol {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ht-skel-vtrack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--ht-plot);
+  margin-top: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.ht-skel-vtrack > i {
+  width: min(44px, 72%);
+  border-radius: 7px 7px 0 0;
+}
+.ht-skel-vname {
+  width: 78%;
+  height: .85rem;
+  margin: 0 auto .6rem;
+}
+
+/* Error block inside .ht-panel */
+.ht-error {
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  gap: .65rem;
+}
+.ht-error > p {
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .ht-skel-title {
+    height: 2.3rem;
+  }
+  .ht-skel-say {
+    height: 1.9rem;
+  }
+  .ht-skel-months {
+    gap: .13rem;
+    padding-inline-start: 1.5rem;
+  }
+}
+@media (max-width: 479px) {
+  .ht-skel-cols {
+    --ht-plot: 132px;
+    gap: 8px 4px;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not(.fx-off, .fx-paused) .ht-skel:not(.ht-skel-ring, .ht-skel-link) {
+    background: linear-gradient(90deg, var(--bg-2) 25%, var(--panel-strong) 50%, var(--bg-2) 75%) 0 0 / 200% 100%;
+    animation: skeleton 1.4s linear infinite;
+  }
+  html:not(.fx-off, .fx-paused) .ht-skel-link {
+    background-image: linear-gradient(90deg, var(--bg-2) 25%, var(--panel-strong) 50%, var(--bg-2) 75%);
+    background-size: 200% 100%;
+    background-clip: content-box;
+    animation: skeleton 1.4s linear infinite;
+  }
+}
+
+@media print {
+  .ht-skel-body,
+  .ht-skel-card[aria-hidden="true"] {
+    display: none !important;
+  }
+  .ht-skel-card {
+    padding: .25rem 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+}
