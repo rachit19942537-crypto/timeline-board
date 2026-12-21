@@ -116,6 +116,16 @@
   background-size: 3px 58%; background-position: left center;
 }
 .nav-group.current > .nav-title .ico, .nav > a.active .ico { color: var(--m-on); background: var(--hue); }
+.nav .nav-group :is(button.nav-title, .nav-title-split > button) > .chev {
+  padding: 5px; border-radius: 8px; color: var(--hue-ink);
+  background: color-mix(in srgb, var(--hue) 8%, var(--panel));
+}
+.nav .nav-group :is(button.nav-title, .nav-title-split > button):is(:hover,:focus-visible,[aria-expanded="true"]) > .chev {
+  background: color-mix(in srgb, var(--hue) 18%, var(--panel));
+}
+.nav-group:is(.current,.fly) > .nav-title .ico, .nav > a.active .ico {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue-ink) 24%, transparent);
+}
 .nav .nav-sub { margin-left: 22px; border-color: color-mix(in srgb,var(--hue) 30%,var(--border)); }
 .nav .nav-sub a::before { background: color-mix(in srgb, var(--hue) 34%, var(--border)); }
 .nav .nav-sub a.active::before { background: var(--hue); }
@@ -154,7 +164,7 @@
 table.dt th, table.table th { background: var(--area-wash); color: var(--text); font-weight: var(--fw-bold); }
 table.dt td, table.table td { font-variant-numeric: tabular-nums; }
 @media(min-width:801px) {
-  table.dt tbody tr:nth-child(even):not(:hover), table.table tbody tr:nth-child(even):not(:hover) { background: color-mix(in srgb,var(--bg-0) 39%,var(--panel)); }
+  table:is(.dt,.table) tbody tr:where(:nth-child(even):not(:hover)) { background: color-mix(in srgb,var(--bg-0) 39%,var(--panel)); }
 }
 .badge:not(:empty)::before {content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none;}
 .field label { font-weight: var(--fw-semibold); }
@@ -516,8 +526,25 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
    (pages, side menu, buttons, tables, dialogs, toasts). Built on the motion kit above; the same switch turns it off. */
 .head-fx, .nav-ind {display:none;}
 :is(.btn,.chip,.icon-btn,.seg > button):focus-visible {box-shadow:0 0 0 6px var(--fx-glow);}
-@media(hover:hover) {
-  table:is(.dt,.table) > tbody > tr:hover > td:first-child:not([colspan]) {box-shadow:inset 3px 0 0 var(--area,var(--primary));}
+@media screen {
+  .page table:is(.dt,.table) {
+    --row-hover: color-mix(in srgb, var(--area,var(--primary)) 9%, var(--panel));
+  }
+  :where(.page) table:is(.dt,.table) > tbody > tr:where(:has(> td:not([colspan]))):is(:focus-visible,:has(:focus-visible)) {
+    background-color: var(--row-hover);
+  }
+  :where(.page) table:is(.dt,.table) > tbody > tr:is(:focus-visible,:has(:focus-visible)) > td:where(:first-child:not([colspan])) {
+    box-shadow: inset 3px 0 0 var(--focus);
+  }
+  .page-inner > .stack + .module-charts { margin-block-start: var(--sp-6); }
+}
+@media screen and (hover:hover) {
+  :where(.page) table:is(.dt,.table) > tbody > tr:where(:has(> td:not([colspan]))):hover {
+    background-color: var(--row-hover);
+  }
+  :where(.page) table:is(.dt,.table) > tbody > tr:hover:where(:not(:focus-visible,:has(:focus-visible))) > td:where(:first-child:not([colspan])) {
+    box-shadow: inset 3px 0 0 var(--area,var(--primary));
+  }
 }
 @media(prefers-reduced-motion:no-preference) {
   @keyframes hero-sweep {0%,70%{transform:translateX(-160%) skewX(-18deg);opacity:0}73%,96%{opacity:1}100%{transform:translateX(1250%) skewX(-18deg);opacity:0}}
@@ -544,7 +571,12 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) .nav-ind.glide {transition:transform var(--fx-slow) var(--fx-ease),opacity var(--fx-base),background-color var(--fx-base);}
   html:not(.fx-off) .nav .ico .icon {transition:transform var(--fx-base) var(--fx-spring);}
   html:not(.fx-off) :is(.nav a,.nav-title):active .ico .icon {transform:scale(.88);}
-  html:not(.fx-off) .nav .chev {transition:transform var(--fx-base) var(--fx-ease);}
+  html:not(.fx-off,.fx-paused) .nav .chev {
+    transition: transform var(--fx-base) var(--fx-ease), background-color var(--fx-fast);
+  }
+  html:not(.fx-off,.fx-paused) :where(.page) table:is(.dt,.table) > tbody > tr {
+    transition: background-color var(--fx-fast);
+  }
   html:not(.fx-off) .nav-tip:not([hidden]) {animation:fx-fade var(--fx-fast) ease-out;}
   html:not(.fx-off) .nav-count:not([hidden]) {animation:fx-pop var(--fx-base) var(--fx-spring);}
 
@@ -629,10 +661,9 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
    Glow and blink (branch ui-glow). Same switch as the motion above: html.fx-off or the system setting ends all of it.
    Only opacity, transform, box-shadow and background-position move. Nothing blinks faster than 2.5 times a second,
    a blink ends by itself, and the few endless pulses sit on single items (open menu row, focused field, main button).
-   Shared names: --fx-area   keyframes fx-breathe fx-ping fx-blink fx-sweep fx-field-glow fx-field-flash fx-field-alarm fx-attn
+   Shared names: --fx-area   keyframes fx-ping fx-blink fx-sweep fx-field-glow fx-field-flash fx-field-alarm fx-attn
    classes .fx-attn (slow ring on one item that waits for the user) .fx-blink (ring blinks twice) .fx-field-flash (field just filled or saved) */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes fx-breathe {from{opacity:.2}to{opacity:1}}
   @keyframes fx-ping {0%{opacity:.75;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.6)}}
   @keyframes fx-blink {0%,100%{opacity:0}50%{opacity:1}}
   @keyframes fx-sweep {from{background-position:150% 0}to{background-position:-50% 0}}
@@ -650,13 +681,8 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
 
   html.fx-paused *, html.fx-paused *::before, html.fx-paused *::after {animation-play-state:paused !important;}   /* tab in the background */
 
-  /* 1. side menu: the open row breathes, a band of light crosses a row under the pointer, counts call for a look */
-  html:not(.fx-off) .nav-ind.on::after {content:"";position:absolute;inset:-3px -4px;border-radius:6px;background:var(--hue,var(--primary));
-    filter:blur(4px);pointer-events:none;animation:fx-breathe 1.7s ease-in-out infinite alternate;}
   html:not(.fx-off) .nav .ico {position:relative;}
-  html:not(.fx-off) :is(.nav-group.current > .nav-title,.nav > a.active) .ico::before {content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;
-    box-shadow:0 0 0 2px color-mix(in srgb,var(--hue) 30%,transparent),0 0 12px 1px color-mix(in srgb,var(--hue) 60%,transparent);
-    animation:fx-breathe 1.7s ease-in-out infinite alternate;}
+  /* Side menu pointer feedback and counters. */
   html:not(.fx-off) :is(.nav a,.nav-title) {position:relative;}
   html:not(.fx-off) :is(.nav a,.nav-title)::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
     background:linear-gradient(100deg,transparent 0,color-mix(in srgb,var(--hue,var(--primary)) 20%,transparent) 50%,transparent 100%) no-repeat 150% 0/45% 100%;}
