@@ -366,7 +366,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
 
   function choose(i, notify = true) {
     if (life.signal.aborted || !valid(i)) return;
-    if (i !== current) pulseStart = notify && !paused() ? performance.now() : null;
+    if (i !== current) pulseStart = paused() ? null : performance.now();
     current = i;
     nodes.forEach((node, j) => node.setAttribute('aria-pressed', String(i === j)));
     draw();
