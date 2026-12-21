@@ -20,7 +20,6 @@
   background:linear-gradient(145deg,var(--primary-soft) -70%,var(--panel) 50%);
   box-shadow:var(--shadow-sm);min-width:0;
 }
-.ov-chart-grid {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
 .ov-chart .exec-body,.ov-columns {min-width:0}
 .ov-columns .ph-columns {width:auto}
 .ov-columns .ph-column {grid-template-rows:auto 150px auto auto}
@@ -29,7 +28,6 @@
 .ov-distribution {min-width:0}
 .home-charts .card-head h3 {border-inline-start:4px solid var(--primary);padding-inline-start:9px}
 .home-charts .chart-say {background:var(--primary-soft);border-radius:var(--radius-sm);padding:8px 12px}
-@media(max-width:1000px){.ov-chart-grid{grid-template-columns:minmax(0,1fr)}}
 @media screen and (prefers-reduced-motion:no-preference){
   html:not(.fx-off,.fx-paused) .home-charts .chart-plot {animation:ov-appear 360ms ease-out}
 }
@@ -110,13 +108,37 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
 @media (prefers-reduced-motion:reduce) {
   :is(.ov-top,.ov-period,.ov-charts,.ht-section,.home-workflow) * { animation:none!important;transition:none!important; }
 }
-/* Keep the shared header artwork and the space reserved by the dashboard. */
+/* Measure the available dashboard space after the sidebar and page gutters. */
 @media screen {
+  .page-inner.home-dashboard {
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+
   .shell[data-area="home"] .home-dashboard > .page-head {
+    display: flex;
+    align-items: center;
+    min-height: 0;
+    padding: clamp(16px, 1.5vw, 22px) clamp(16px, 2vw, 28px);
+    gap: 12px 20px;
     margin-block-end: 14px;
     background: linear-gradient(110deg, var(--survey-hero-bg) 34%,
       color-mix(in srgb, var(--survey-hero-bg) 87%, var(--survey-hero-lines)));
     animation: none;
+  }
+
+  .shell[data-area="home"] .home-dashboard > .page-head .titles {
+    flex: 1 1 15rem;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .shell[data-area="home"] .home-dashboard > .page-head .actions {
+    margin: 0 0 0 auto;
+    max-width: 100%;
+    justify-content: flex-end;
   }
 
   .shell[data-area="home"] .home-dashboard > .page-head .subtitle {
@@ -177,24 +199,122 @@ html.fx-off :is(.ov-top,.ov-charts,.ht-section,.home-workflow) *,html.fx-off .ov
   .shell[data-area="home"] .home-dashboard > .page-head .actions > .btn:active:not(:disabled) {
     box-shadow: inset 0 0 0 2px currentColor;
   }
-}
 
-@media screen and (min-width: 1450px) {
-  .shell[data-area="home"] .home-dashboard > .page-head {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
-    align-items: center;
-    column-gap: 24px;
-    padding-inline-end: clamp(144px, 11vw, 210px);
+  .home-dashboard .ov-top { container: answers / inline-size; }
+  .home-dashboard .ov-charts { container: charts / inline-size; }
+  .home-dashboard .ov-answers { gap: 14px; }
+  .home-dashboard .ov-cards { container: cards / inline-size; gap: 14px; }
+  .home-dashboard .ov-group { gap: 8px; }
+  .home-dashboard .ov-top .ov-group-title {
+    flex-wrap: wrap;
+    white-space: normal;
   }
-
-  .home-dashboard > .page-head .titles {
-    min-width: 0;
+  .home-dashboard .ov-top .ov-group-title .note {
+    overflow: visible;
+  }
+  .home-dashboard .ov-top .ov-card {
+    padding: 14px 16px;
+    gap: 5px;
     overflow-wrap: anywhere;
   }
-
-  .home-dashboard > .page-head .actions {
-    justify-content: flex-end;
+  .home-dashboard .ov-card-value {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    max-width: 100%;
   }
+  .home-dashboard .ov-card-value .home-count {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .home-dashboard .ov-chart-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  @container charts (width < 840px) {
+    .home-dashboard .ov-chart-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* The two groups share the title row even if one note wraps. */
+  @container answers (width >= 900px) {
+    .home-dashboard .ov-answers:has(> .ov-group:not([hidden]) + .ov-group:not([hidden])) {
+      grid-template-columns: var(--ov-cols);
+      row-gap: 8px;
+    }
+    .home-dashboard .ov-group:not([hidden]) {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container answers (width < 900px) {
+    .home-dashboard .ov-cards {
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+      gap: 10px;
+    }
+    .home-dashboard .ov-top .ov-card { padding: 12px; }
+    .home-dashboard .ov-card-label { gap: 6px; }
+  }
+
+  /* A full-width summary (e.g. finance only) can put details beside the total. */
+  @container cards (width >= 660px) {
+    .home-dashboard .ov-top .ov-card:only-child {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) auto;
+      gap: 0 12px;
+      align-items: center;
+    }
+    .home-dashboard .ov-card:only-child > :is(.ov-card-label, .ov-card-value, .ov-card-go) {
+      grid-row: 1 / span 3;
+      margin: 0;
+      padding: 0;
+    }
+    .home-dashboard .ov-card:only-child .ov-card-go { grid-column: 4; }
+    .home-dashboard .ov-card:only-child > :is(.ov-card-say, .ov-card-due, .ov-card-cmp) {
+      grid-column: 3;
+    }
+  }
+
+  /* Phones: keep the value beside its label when it fits, with room to wrap. */
+  @container answers (width < 660px) {
+    .home-dashboard .ov-cards { grid-template-columns: minmax(0, 1fr); }
+    .home-dashboard .ov-top .ov-card {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 10px 12px;
+    }
+    .home-dashboard .ov-card-label { flex: 1 1 auto; }
+    .home-dashboard .ov-card-value { font-size: var(--fs-2xl); }
+    .home-dashboard .ov-card-say,
+    .home-dashboard .ov-card-due { flex-basis: 100%; }
+    .home-dashboard .ov-card-cmp { flex: 1 1 55%; min-width: 0; }
+    .home-dashboard .ov-card-go { margin: 0 0 0 auto; padding: 0; }
+  }
+}
+
+@media screen and (max-width: 660px) {
+  .shell[data-area="home"] .home-dashboard > .page-head {
+    padding: 14px;
+    gap: 10px;
+    margin-block-end: 12px;
+  }
+  .shell[data-area="home"] .home-dashboard > .page-head .actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .home-dashboard > .page-head .actions > .btn {
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  .home-dashboard > .page-head .actions > .btn:first-child:is(:only-child, :nth-last-child(3)) { grid-column: 1 / -1; }
 }
 
 @media screen and (hover: hover) {
