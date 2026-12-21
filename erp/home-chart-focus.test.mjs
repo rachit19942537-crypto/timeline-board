@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStep, timeAxis, readAmount, periodSpans, periodCompare, chartCards } from './modules/home-chart-focus.js';
+import { parseStep, timeAxis, readAmount, periodSpans, periodCompare, chartCards, readPoint } from './modules/home-chart-focus.js';
 
 test('a time axis is an unbroken run of months or years', () => {
   assert.deepEqual(parseStep('ม.ค.'), { kind: 'month', m: 0, y: null });
@@ -107,4 +107,25 @@ test('a loading skeleton card gets no expand button, at first or when added late
   assert.deepEqual(chartCards(loading), []);
   assert.deepEqual(chartCards(fake(['ht-grid'], [loading])), []);
   assert.deepEqual(chartCards(topic), [topic]);
+});
+
+test('a bar marked incomplete is a gap of the comparison, though its text holds a figure', () => {
+  assert.deepEqual(readPoint('พ.ย. · 640,000 บาท · 3 ใบ'), { label: 'พ.ย.', value: 640000, unit: 'บาท', rough: false, why: '' });
+  assert.deepEqual(readPoint('พ.ย. · 640,000 บาท · 3 ใบ', true),
+    { label: 'พ.ย.', value: null, unit: 'บาท', rough: false, why: 'บางใบยังไม่ระบุยอด' });
+  assert.deepEqual(readPoint('ธ.ค. · 1.2 ล้านบาท · 5 ใบ', true),
+    { label: 'ธ.ค.', value: null, unit: 'บาท', rough: false, why: 'บางใบยังไม่ระบุยอด' });
+  assert.deepEqual(readPoint('ต.ค. · ไม่ระบุยอด · 2 ใบ'), { label: 'ต.ค.', value: null, unit: '', rough: false, why: 'ไม่ระบุยอด' });
+  assert.deepEqual(readPoint('ก.ย. · 0 บาท · 0 ใบ'), { label: 'ก.ย.', value: 0, unit: 'บาท', rough: false, why: '' });
+  const points = ['ก.ย. · 0 บาท · 0 ใบ', 'ต.ค. · 250,000 บาท · 1 ใบ', 'พ.ย. · 640,000 บาท · 3 ใบ', 'ธ.ค. · 90,000 บาท · 1 ใบ']
+    .map((exact, i) => readPoint(exact, i === 2));
+  const part = periodCompare(points, { base: [0, 1], now: [2, 3] }, 'บาท');
+  assert.equal(part.complete, false);
+  assert.deepEqual(part.now.gaps, [2]);
+  assert.deepEqual([part.difference, part.relative, part.sign], [null, null, null]);
+  assert.deepEqual(part.amounts, ['250,000.00 บาท', null]);
+  assert.equal(points[2].why, 'บางใบยังไม่ระบุยอด');
+  const clear = periodCompare(points, { base: [0, 0], now: [1, 1] }, 'บาท');
+  assert.equal(clear.complete, true);
+  assert.equal(clear.difference, '250,000.00 บาท');
 });

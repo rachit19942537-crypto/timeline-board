@@ -42,6 +42,16 @@ export function readAmount(parts) {
   return { value: null, unit: '', rough: false };
 }
 
+/** One bar of a time chart, from its exact text "label · amount · …". A bar marked incomplete (some papers of
+ * that step have no price yet) shows only the part that is known: for a period comparison it is a gap with a
+ * reason, even though its text holds a figure. The bar and its text are not changed. */
+export function readPoint(exact, incomplete = false) {
+  const [label, ...rest] = String(exact ?? '').split(' · ');
+  const amount = readAmount(rest), said = String(rest[0] ?? '').trim();
+  if (incomplete) return { label, value: null, unit: amount.unit, rough: false, why: 'บางใบยังไม่ระบุยอด' };
+  return { label, ...amount, why: amount.value == null && said.length <= 24 ? said : '' };
+}
+
 /** Index ranges [from, to] of the compared span and its base, or null when the chart does not reach back that far. */
 export function periodSpans(count, end, length, mode) {
   const from = end - length + 1;
@@ -133,11 +143,7 @@ function timeChart(card) {
   for (const list of card.querySelectorAll('.ht-months,.vcols')) {
     const bars = [...list.children].filter(bar => bar.dataset.exact &&
       (list.matches('.ht-months') || (bar.matches('.vcol') && bar.getClientRects().length)));
-    const points = bars.map(bar => {
-      const [label, ...rest] = bar.dataset.exact.split(' · ');
-      const amount = readAmount(rest), said = String(rest[0] ?? '').trim();
-      return { bar, label, ...amount, why: amount.value == null && said.length <= 24 ? said : '' };
-    });
+    const points = bars.map(bar => ({ bar, ...readPoint(bar.dataset.exact, bar.dataset.incomplete === 'true') }));
     const axis = timeAxis(points.map(point => point.label));
     const unit = points.find(point => point.value != null)?.unit;
     if (!axis || unit == null || unit === '%') continue;
