@@ -664,8 +664,8 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   html:not(.fx-off) .nav-count {position:relative;}
   html:not(.fx-off) .nav-count::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
     box-shadow:0 0 0 2px color-mix(in srgb,var(--hue,var(--primary)) 70%,transparent);}
-  html:not(.fx-off) .nav :is(.nav-group.current,.nav > a.active) a:not([data-route$="/trash"]) > .nav-count:not(.zero,[hidden],.fx-blink)::after,
-  html:not(.fx-off) .nav > a.active > .nav-count:not(.zero,[hidden],.fx-blink)::after {animation:fx-ping 2.6s ease-out infinite;}
+  html:not(.fx-off) .nav :is(.nav-group.current,.nav > a.active) a:not([data-route$="/trash"]) > .nav-count[data-state="ready"]:not(.zero,[hidden],.fx-blink)::after,
+  html:not(.fx-off) .nav > a.active > .nav-count[data-state="ready"]:not(.zero,[hidden],.fx-blink)::after {animation:fx-ping 2.6s ease-out infinite;}
   html:not(.fx-off) .nav .nav-count.fx-blink::after, html:not(.fx-off) .fx-blink:not(.nav-count) {animation:fx-blink 400ms ease-in-out 2;}
   html:not(.fx-off) .nav .nav-count.fx-blink::after {box-shadow:0 0 0 3px var(--hue,var(--primary));}
   /* top bar and chat: a soft halo under the pointer */
@@ -738,7 +738,17 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
 .shell .nav .fly-list > a.active[data-route] { color:var(--hue-ink); }
 .nav .fly-list > a:is(:hover,:focus-visible):not(.active) .ico { background:var(--panel); color:var(--hue-ink); }
 .nav .fly-list > a.active .ico { color:var(--m-on); background:var(--hue); }
+/* Reserve a stable trailing slot while the count loads. Long labels and exceptional totals can wrap. */
+.nav .fly-list .nav-count {
+  margin-inline-start:auto; min-width:min(4.6em, 42%); max-width:42%; padding:3px 7px;
+  font-size:var(--fs-sm); font-weight:var(--fw-bold); line-height:1.45; overflow-wrap:anywhere;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
 .nav .fly-list > a.active .nav-count { background:var(--panel); }
+.nav .fly-list .nav-count[data-state="loading"] { color:var(--muted); background:var(--bg-2); }
+.nav .fly-list .nav-count[data-state="error"] {
+  color:var(--danger-text); background:var(--danger-soft); font-size:var(--fs-xs);
+}
 .shell .nav .nav-group.fly > .nav-sub .fly-list a::before {
   content:""; left:11px; width:1px; background:var(--fly-edge);
 }
@@ -784,6 +794,10 @@ html.fx-off::view-transition-group(*), html.fx-off::view-transition-old(*), html
   .fly-head strong { font-size:var(--fs-md); }
   .shell .nav .nav-group.fly .fly-list > a[data-route] { min-height:50px; gap:8px; }
   .fly-list { flex:1; }
+}
+@media (max-width:380px) {
+  .shell .nav .nav-group.fly .fly-list > a[data-route] { padding-inline:20px 4px; gap:5px; }
+  .nav .fly-list .nav-count { padding-inline:4px; min-width:min(4em, 42%); }
 }
 @keyframes fly-in { from { transform:translateX(-10px); opacity:.35; } }
 @keyframes fly-next { from { transform:translateX(34%); opacity:.45; } }

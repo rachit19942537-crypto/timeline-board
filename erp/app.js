@@ -8,7 +8,7 @@ import { mountChat, invokeChat } from './chatbot.js';
 import MODULE_IDS from './modules/registry.js';
 import { purchaseBookmark } from './purchase-scope.js';
 import { buildMenu, routeInfo, routeAllowed, PIN_ROUTE } from './nav.js';
-import { DOCUMENT_LISTS_CHANGED, menuCountUnit, readMenuCount } from './document-lists.js';
+import { DOCUMENT_LISTS_CHANGED, isLazyMenuCount, menuCountUnit, readMenuCount } from './document-lists.js';
 import { DOCUMENT_YEAR_CHANGED, rememberedDocumentYear } from './document-year.js';
 
 const app = document.getElementById('app');
@@ -486,7 +486,8 @@ function syncRailDots() {
   for (const group of ui.nav.querySelectorAll('.nav-group')) {
     const dot = group.querySelector('.nav-dot');
     if (!dot) continue;
-    dot.hidden = ![...group.querySelectorAll('.nav-count')].some((pill) => !pill.hidden && !pill.classList.contains('zero'));
+    // Keep the last confirmed dot during refresh, never count a loading or error label.
+    dot.hidden = !ui.menuCounts.some(entry => entry.group === group.dataset.group && entry.count > 0);
   }
 }
 function notifyLayout() {
@@ -513,36 +514,69 @@ function applyNavCollapsed(collapsed, { save = true } = {}) {
   notifyLayout();
 }
 
+// Only reuse a successful count across quick close/reopen gestures. Year and list changes bypass this.
+const MENU_COUNT_TTL = 3000;
+
+function showMenuCount(entry, state, count) {
+  const { pill, link, label, unit } = entry;
+  const ready = state === 'ready';
+  const text = ready ? fmt.num(count) : state === 'loading' ? '…' : 'โหลดไม่ได้';
+  const detail = ready ? `${text} ${unit}` : state === 'loading' ? 'กำลังโหลดจำนวน' : 'โหลดจำนวนไม่ได้';
+  pill.dataset.state = state;
+  pill.classList.toggle('zero', ready && count === 0);
+  pill.textContent = text;
+  pill.hidden = false;
+  link.setAttribute('aria-label', `${label} ${detail}`);
+  link.title = `${label} · ${detail}`;
+}
+
+async function loadMenuCount(shell, entry) {
+  entry.pending = true;
+  showMenuCount(entry, 'loading');
+  let count;
+  do {
+    // Coalesce invalidations during a read. Never paint a result from the previous year.
+    entry.dirty = false;
+    try { count = await readMenuCount(entry.route); }
+    catch { count = null; }
+    if (ui !== shell || !entry.link.isConnected) return;
+  } while (entry.dirty);
+  entry.pending = false;
+  if (Number.isSafeInteger(count) && count >= 0) {
+    showMenuCount(entry, 'ready', count);
+    if (entry.count != null && entry.count !== count && fxOn()) {
+      const { pill } = entry;
+      pill.classList.remove('fx-blink'); void pill.offsetWidth; pill.classList.add('fx-blink');
+      setTimeout(() => pill.classList.remove('fx-blink'), 900);
+    }
+    entry.count = count;
+    entry.freshUntil = Date.now() + MENU_COUNT_TTL;
+  } else {
+    showMenuCount(entry, 'error');
+    entry.count = null;
+    entry.freshUntil = 0;
+  }
+  syncRailDots();
+}
+
 function refreshMenuCounts({ group, route, force = false } = {}) {
   const shell = ui;
   if (!shell) return;
   for (const entry of shell.menuCounts) {
-    const purchaseEntry = entry.route.startsWith('quotation-purchase/') || entry.group === 'purchase-import';
-    if ((group && group !== entry.group && !(group === 'purchase' && purchaseEntry)) || (route && route !== entry.route) || (entry.pending && !force)) continue;
-    const request = readMenuCount(entry.route).catch(() => null);
-    entry.pending = request;
-    request.then(count => {
-      if (ui !== shell || !entry.link.isConnected || entry.pending !== request) return;
-      entry.pending = null;
-      entry.pill.hidden = count === null;
-      if (count === null) {
-        entry.link.removeAttribute('aria-label');
-        return;
-      }
-      const label = fmt.num(count);
-      const shown = count >= 1000 ? '999+' : label;
-      if (entry.pill.textContent && entry.pill.textContent !== shown && fxOn()) {   // the number moved: two blinks of its ring
-        const pill = entry.pill;
-        pill.classList.remove('fx-blink'); void pill.offsetWidth; pill.classList.add('fx-blink');
-        setTimeout(() => pill.classList.remove('fx-blink'), 900);
-      }
-      entry.pill.textContent = shown;
-      entry.pill.classList.toggle('zero', count === 0);
-      entry.link.setAttribute('aria-label', `${entry.label} ${label} ${entry.unit}`);
-      syncRailDots();
-    });
+    // Purchases share change events, but opening one flyout never loads its sibling.
+    const related = force && group === 'purchase' && entry.group === 'purchase-import';
+    if ((group && group !== entry.group && !related) || (route && route !== entry.route)) continue;
+    if (entry.lazy && !entry.opened) {
+      if (force || !group) continue;
+      entry.opened = true;
+    }
+    if (entry.pending) {
+      if (force) entry.dirty = true;
+      continue;
+    }
+    if (!force && entry.freshUntil > Date.now()) continue;
+    loadMenuCount(shell, entry);
   }
-  syncRailDots();
 }
 
 window.addEventListener(DOCUMENT_LISTS_CHANGED, event => refreshMenuCounts({ group: event.detail, force: true }));
@@ -581,7 +615,7 @@ function buildNav() {
       href: `#/${item.route}`, dataset: { route: item.route },
       onclick: selectMenuLink,
     }, ico ? h('span', { class: 'ico' }, icon(ico)) : null, h('span', { class: 'lbl' }, label), pill);
-    if (pill) ui.menuCounts.push({ route: item.route, group, label, unit, link: el, pill });
+    if (pill) ui.menuCounts.push({ route: item.route, group, label, unit, link: el, pill, lazy: isLazyMenuCount(item.route) });
     return el;
   };
 
