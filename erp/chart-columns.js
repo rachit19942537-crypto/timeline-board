@@ -55,6 +55,15 @@ export function barTips(wrap) {
     else tip.replaceChildren(node('strong', '', heading), ...lines.map(line => node('span', '', line)));
     tip.hidden = false;
     const b = row.getBoundingClientRect(), p = wrap.getBoundingClientRect();
+    if (wrap.classList.contains('ht-month-chart')) {
+      // Monthly hit targets span the plot. Keep wrapped text above the month
+      // labels and table toggle, even when the chart resizes with the tip open.
+      const center = 100 * (b.left - p.left + b.width / 2) / (p.width || 1);
+      tip.style.top = '4px';
+      tip.style.left = '0';
+      tip.style.transform = `translateX(clamp(0px, ${center}cqw - 50%, 100cqw - 100%))`;
+      return;
+    }
     const above = b.top - p.top - tip.offsetHeight - 4;
     const x = Math.max(0, Math.min(p.width - tip.offsetWidth, b.left - p.left + b.width / 2 - tip.offsetWidth / 2));
     const y = above >= 0 ? above : b.bottom - p.top + 4;
