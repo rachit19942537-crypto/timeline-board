@@ -314,7 +314,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
     inView = false,
     away = false,
     seen = false;
-  let paintFrame;
+  let paintFrame, pulseStart = null;
   function element(tag, className) {
     const el = document.createElement(tag);
     el.className = 'wfo-' + className;
@@ -366,6 +366,7 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
 
   function choose(i, notify = true) {
     if (life.signal.aborted || !valid(i)) return;
+    if (i !== current) pulseStart = notify && !paused() ? performance.now() : null;
     current = i;
     nodes.forEach((node, j) => node.setAttribute('aria-pressed', String(i === j)));
     draw();
@@ -523,7 +524,6 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
     phase = from + delta * u * u * (3 - 2 * u) + tangent * u * v * v;
     speed = (6 * delta * u * v + tangent * v * (1 - 3 * u)) / duration;
     if (u === 1) settle();
-    projectOrbit();
   }
   function trails(a, i, z) {
     // Arc on the very same projection as the icon. The wake shortens as it docks.
@@ -591,7 +591,38 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
     }
     return radius;
   }
-  function projectOrbit() {
+  // The start is the front rim of the stationary base. Read the selected
+  // sphere from the current projection so the pulse follows every turn.
+  function drawPulse(t) {
+    if (pulseStart === null || paused()) return;
+    const age = Math.max(0, (t - pulseStart) / 520);
+    if (age >= 1) {
+      pulseStart = null;
+      return;
+    }
+    const progress = Math.min(1, age / 0.84);
+    const head = progress * progress * (3 - 2 * progress);
+    if (head === 0) return;
+    const tail = Math.max(0, head - 0.27);
+    const baseY = y + ry * 0.224 + 50 * s * 0.7;
+    const [endX, endY] = point(current);
+    const at = fraction => [x + (endX - x) * fraction, baseY + (endY - baseY) * fraction];
+    const from = at(tail),
+      to = at(head);
+    const [bright, ink] = hues[current];
+    const streak = grad(...from, ...to, [(light ? ink : bright) + '00', light ? ink : bright, light ? '#e2fbff' : '#f4ffff']);
+    const fade = Math.min(1, age / 0.12, (1 - age) / 0.16);
+    const width = w < 500 ? 1.5 : 2.2;
+    c.save();
+    c.lineCap = 'round';
+    c.globalAlpha = fade * 0.25;
+    path([from, to], streak, width * 3.5);
+    c.globalAlpha = fade * 0.95;
+    path([from, to], streak, width);
+    glow(...to, width * 4.5, bright + 'aa');
+    c.restore();
+  }
+  function projectOrbit(t = performance.now()) {
     c = space;
     c.clearRect(0, 0, w, h);
     c.drawImage(plate, 0, 0, w, h);
@@ -600,17 +631,9 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
       const radius = placeNode(b, i, [u, v, z]);
       trails(a, i, z);
       glow(u, v, radius * 2.45, hues[i][1] + (light ? '36' : '62'));
-      if (i === current) {
-        const end = [x, y + ry * 0.2 + 25 * s];
-        const bridge = grad(u, v, ...end, [hues[i][0], light ? '#225fa9' : '#c1ffff', '#4ca0ff00']);
-        c.globalAlpha = Math.max(0, z) ** 5;
-        path([[u, v], end], bridge, 1.8);
-        c.globalAlpha *= 0.16;
-        path([[u, v], end], bridge, 9);
-        c.globalAlpha = 1;
-        glow(u, v, radius * 2, hues[i][0] + '68', 0.54);
-      }
+      if (i === current) glow(u, v, radius * 2, hues[i][0] + '68', 0.54);
     });
+    drawPulse(t);
   }
   function draw() {
     if (life.signal.aborted || scene.hidden) return;
@@ -968,12 +991,14 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
 
   function tick(t) {
     if (life.signal.aborted || paused() || !space) return;
+    const redrawOrbit = turn || pulseStart !== null;
     if (turn) advance(t);
     else if (t - last > 48) {
       angle += Math.min(70, t - last) * 0.00069;
       last = t;
       emblem();
     }
+    if (redrawOrbit) projectOrbit(t);
     frame = requestAnimationFrame(tick);
   }
   function effect() {
@@ -984,7 +1009,10 @@ export function mountOrbit(host, { stages, initialIndex = 0, onSelect, signal })
     const changed = light !== newLight || still !== newStill;
     light = newLight;
     still = newStill;
-    if (paused()) settle();
+    if (paused()) {
+      pulseStart = null;
+      settle();
+    }
     if (changed || !space) draw();
     else if (paused()) {
       projectOrbit();
