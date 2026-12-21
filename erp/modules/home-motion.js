@@ -1,3 +1,5 @@
+import { chartFocus } from './home-chart-focus.js';
+
 // The formatted final value reserves its space while the visible digits change.
 const motion = () => matchMedia('screen and (prefers-reduced-motion: no-preference)').matches &&
   !document.documentElement.classList.contains('fx-off') && !document.documentElement.classList.contains('fx-paused');
@@ -93,6 +95,7 @@ function steadyTopics(root, signal) {
 export function homeInteractions(root) {
   const effects = new AbortController();
   steadyTopics(root, effects.signal);
+  const stopFocus = chartFocus(root);
   const chart = '.ht-months,.workflow-steps,.ov-follow-list';
   const seen = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -149,5 +152,5 @@ export function homeInteractions(root) {
     });
   }, {signal:effects.signal, passive:true});
   root.addEventListener('pointerleave', reset, {signal:effects.signal});
-  return () => { reset(); effects.abort(); seen.disconnect(); added.disconnect(); };
+  return () => { stopFocus(); reset(); effects.abort(); seen.disconnect(); added.disconnect(); };
 }
