@@ -1,0 +1,140 @@
+.erp-alert-badge[hidden], .erp-alert-panel[hidden], .erp-alert-panel [hidden] {
+  display: none;
+}
+
+.erp-alert-badge {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -5px;
+  min-width: 19px;
+  padding: 1px 4px;
+  border: 1px solid var(--panel);
+  border-radius: 999px;
+  background: var(--danger-text);
+  color: var(--panel);
+  font: 700 11px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.erp-alert-panel {
+  position: fixed;
+  z-index: 49;
+  top: var(--erp-alert-top, 64px);
+  right: min(var(--erp-alert-right, 8px), max(8px, calc(100% - 428px)));
+  width: min(420px, calc(100% - 16px));
+  max-height: calc(100dvh - var(--erp-alert-top, 64px) - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 14px);
+  box-shadow: var(--shadow-lg);
+}
+
+.erp-alert-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.erp-alert-panel h2 {
+  margin: 0;
+  font-size: var(--fs-xl, 1.2rem);
+}
+
+.erp-alert-panel :is(button, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.erp-alert-panel button {
+  min-height: 36px;
+}
+
+.erp-alert-status {
+  margin: 8px 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.erp-alert-group {
+  margin-top: 10px;
+}
+
+.erp-alert-group h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--primary-text);
+  background: var(--primary-soft);
+  font-size: var(--fs-base, 1rem);
+}
+
+.erp-alert-group[data-group=late] h3 {
+  color: var(--danger-text);
+  background: var(--danger-soft);
+}
+
+.erp-alert-group[data-group=today] h3 {
+  color: var(--warning-text);
+  background: var(--warning-soft);
+}
+
+.erp-alert-group ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.erp-alert-group li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 38%);
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.erp-alert-group :is(a, .erp-alert-unlinked) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.erp-alert-group a {
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.erp-alert-group a:is(:hover, :focus-visible) {
+  background: var(--primary-soft);
+  text-decoration: underline;
+}
+
+.erp-alert-group :is(time, small, li span) {
+  color: var(--muted);
+  font-size: var(--fs-sm, .875rem);
+}
+
+.erp-alert-group time {
+  text-align: end;
+}
+
+.erp-alert-group .erp-alert-more {
+  margin-top: 6px;
+}
+
+@media print {
+  .erp-alert-panel, .erp-alert-badge { display: none !important; }
+}
